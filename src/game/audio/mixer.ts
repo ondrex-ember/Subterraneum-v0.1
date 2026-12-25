@@ -18,6 +18,7 @@ export function directionVector(dir:Direction):{x:number;z:number} {
   return [{x:0,z:-1},{x:1,z:0},{x:0,z:1},{x:-1,z:0}][dir];
 }
 export const ROOM_PROFILES={
+  [-1]:{cellar:.14,crypt:.09,lowpass:17500},
   0:{cellar:0,crypt:0,lowpass:19000},
   1:{cellar:.19,crypt:0,lowpass:16500},
   2:{cellar:0,crypt:.26,lowpass:14000},

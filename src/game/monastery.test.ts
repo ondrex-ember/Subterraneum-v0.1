@@ -1,0 +1,72 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createInitialGameState,createMonasteryVisit,interactDungeon,moveParty,performHomeAction,turnParty,relightTorch} from './engine';
+import {FACILITIES,HOME_FUEL_MAX,HOME_POS,JOB_DEFS} from './monasteryData';
+test('The new upper floor preserves the original underground start and all three existing floors',()=>{
+ const s=createInitialGameState(1465,true);assert.equal(s.floor,1);assert.deepEqual([s.x,s.y],[3,8]);
+ assert.deepEqual(Object.keys(s.floors).sort(),['-1','0','1','2']);
+ assert.equal(s.floors[0].tiles[HOME_POS.garden.y][HOME_POS.garden.x].kind,'monastery_up');
+ assert.equal(s.floors[0].tiles.some(r=>r.some(t=>t.kind==='hatch_down')),true);
+});
+test('Both rooms are connected, actual fixtures block steps, and the route spends no RPG torch or XP',()=>{
+ let s=createMonasteryVisit();const fuel=s.torchFuel,xp=s.party.player.xp;
+ for(let i=0;i<3;i++)s=moveParty(s,'forward').state;assert.equal(s.y,2);
+ assert.equal(moveParty(s,'forward').moved,false);
+ assert.equal(interactDungeon(s).state.activeInscription?.facility,'hearth');
+ s=moveParty(s,'backward').state;s=turnParty(s,1);
+ for(let i=0;i<6;i++){const res=moveParty(s,'forward');assert.equal(res.moved,true);s=res.state;}
+ assert.equal(s.x,9);s=turnParty(s,-1);s=moveParty(s,'forward').state;
+ assert.equal(interactDungeon(s).state.activeInscription?.facility,'cookfire');
+ assert.equal(s.torchFuel,fuel);assert.equal(s.party.player.xp,xp);
+ const found=s.floors[-1].tiles.flat().map(t=>t.facility).filter(Boolean);
+ assert.deepEqual([...found].sort(),Object.keys(FACILITIES).sort());
+});
+test('The same player returns from upper hall to the original grove and re-enters',()=>{
+ let s=createMonasteryVisit();s.x=3;s.y=5;s.dir=2;
+ s=interactDungeon(s).state;assert.equal(s.floor,0);assert.deepEqual([s.x,s.y],[HOME_POS.garden.x,HOME_POS.garden.y]);
+ s=interactDungeon(s).state;assert.equal(s.floor,-1);assert.deepEqual([s.x,s.y],[HOME_POS.entry.x,HOME_POS.entry.y]);
+});
+test('Fuel duration, cap, ash/soot cooldown and station authorization follow local rules',()=>{
+ let s=createMonasteryVisit();assert.equal(performHomeAction(s,{kind:'fuel',fuel:'log'}),s);
+ for(let i=0;i<3;i++)s=moveParty(s,'forward').state;s=interactDungeon(s).state;
+ const fuel=s.monastery.fuel,stock=s.monastery.stock.log;
+ s=performHomeAction(s,{kind:'fuel',fuel:'log'});assert.equal(s.monastery.fuel,fuel+14400);assert.equal(s.monastery.stock.log,stock-1);
+ s=performHomeAction(s,{kind:'fuel',fuel:'charcoal'});s=performHomeAction(s,{kind:'fuel',fuel:'log'});s=performHomeAction(s,{kind:'fuel',fuel:'log'});assert.ok(s.monastery.fuel<=HOME_FUEL_MAX);
+ s=performHomeAction(s,{kind:'sweep'});assert.equal(s.monastery.stock.ash,4);assert.equal(s.monastery.stock.carbonBlack,4);assert.equal(performHomeAction(s,{kind:'sweep'}),s);
+ assert.equal(performHomeAction(s,{kind:'window'}),s);
+});
+test('Recipe cannot be collected early or duplicated, and does not change RPG inventory',()=>{
+ let s=createMonasteryVisit();s.x=9;s.y=2;s.dir=0;s=interactDungeon(s).state;
+ const grose=s.grose;
+ s=performHomeAction(s,{kind:'start',job:'porridge'});assert.equal(s.monastery.stock.oats,4);assert.equal(s.monastery.jobs[0].readyAt,s.monastery.time+JOB_DEFS.porridge.duration);
+ assert.equal(performHomeAction(s,{kind:'collect',job:'porridge'}),s);
+ s=performHomeAction(s,{kind:'wait',seconds:3600});s=performHomeAction(s,{kind:'collect',job:'porridge'});
+ assert.equal(s.monastery.stock.porridge,1);assert.equal(performHomeAction(s,{kind:'collect',job:'porridge'}),s);assert.equal(s.grose,grose);
+});
+
+test('Moravian hatch is exactly at western Foculus (1,3) and enters the original dungeon spawn without restarting',()=>{
+ let s=createMonasteryVisit(1465);
+ s.x=1;s.y=3;s.dir=3;
+ assert.equal(s.floors[-1].tiles[3][1].kind,'hatch_down');
+ s.grose=37;s.torchFuel=64;s.party.player.hp=19;s.monastery.stock.ash=4;
+ const original=s;
+ const r=interactDungeon(s);
+ assert.equal(r.sound,'stairs');s=r.state;
+ assert.deepEqual([s.floor,s.x,s.y,s.dir],[1,3,8,0]);
+ assert.equal(s.grose,37);assert.equal(s.torchFuel,64);assert.equal(s.party.player.hp,19);assert.equal(s.monastery.stock.ash,4);
+ assert.deepEqual(s.enemies,original.enemies);assert.equal(s.floors[1].tiles[8][3].kind,'foculus_up');
+ assert.equal(moveParty(s,'forward').moved,true);
+ s=interactDungeon(s).state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[-1,1,3,1]);
+ assert.equal(s.grose,37);assert.deepEqual(s.enemies,original.enemies);
+});
+test('Hatch is reachable from in front, does not teleport from distant or wrong-facing tiles, and old grove hatch still connects to its original cellar location',()=>{
+ let s=createMonasteryVisit();s.x=2;s.y=3;s.dir=1;
+ assert.equal(interactDungeon(s).state.floor,-1);
+ s.dir=3;assert.equal(interactDungeon(s).state.floor,1);
+ s.x=3;s.y=3;assert.equal(interactDungeon(s).state.floor,-1);
+ s=createInitialGameState(1465,true);s.floor=0;s.x=4;s.y=6;s.dir=0;
+ s=interactDungeon(s).state;
+ assert.deepEqual([s.floor,s.x,s.y],[1,1,1]);
+ s=interactDungeon(s).state;
+ assert.deepEqual([s.floor,s.x,s.y],[0,4,6]);
+});

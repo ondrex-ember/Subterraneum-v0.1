@@ -1,6 +1,8 @@
+import type { FacilityId, MonasteryState } from './monasteryData';
+
 export type Direction = 0 | 1 | 2 | 3; // 0 = N, 1 = E, 2 = S, 3 = W
 
-export type FloorId = 0 | 1 | 2; // 0 = Chronicon Surface, 1 = Cellar 1241, 2 = Flooded Crypt 1419
+export type FloorId = -1 | 0 | 1 | 2; // 0 = Chronicon Surface, 1 = Cellar 1241, 2 = Flooded Crypt 1419
 
 export type TileKind =
   | 'floor'
@@ -19,7 +21,11 @@ export type TileKind =
   | 'water'
   | 'gas'
   | 'shrine'
-  | 'sealed_deep';
+  | 'sealed_deep'
+  | 'fixture'
+  | 'monastery_up'
+  | 'monastery_down'
+  | 'foculus_up';
 
 export type EnemySpriteId = 'smuggler' | 'wolf' | 'wraith';
 
@@ -59,6 +65,7 @@ export interface TileNote {
   title: string;
   body: string;
   latin?: string;
+  facility?: FacilityId;
 }
 
 export interface TileLoot {
@@ -71,6 +78,7 @@ export interface TileLoot {
 
 export interface DungeonTile {
   kind: TileKind;
+  facility?: FacilityId;
   note?: TileNote;
   loot?: TileLoot;
   lockDc?: number;
@@ -159,6 +167,7 @@ export interface GameState {
   foliosFound: number;
   secretsFound: number;
   totalSecrets: number;
+  monastery: MonasteryState;
   belt: BeltStock;
   party: {
     player: PartyMember;

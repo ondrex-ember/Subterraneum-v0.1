@@ -1,3 +1,4 @@
+import { createMonasteryFloor, HOME_POS } from './monasteryData';
 import { DungeonEnemy, DungeonTile, FloorId, FloorMap, TileKind } from './types';
 
 function makeTile(kind: TileKind, extra?: Partial<DungeonTile>): DungeonTile {
@@ -273,6 +274,8 @@ export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
       }),
   });
 
+  // The added route is separate from the original shrine, wolf and cellar hatch.
+  floor0Tiles[HOME_POS.garden.y][HOME_POS.garden.x]=makeTile('monastery_up',{note:{title:'Schodiště do kláštera',body:'Kamenné schody vedou do Foculu a přilehlé kuchyně.'}});
   const floor0: FloorMap = {
     id: 0,
     name: 'Křoviny za klášterem',
@@ -286,6 +289,8 @@ export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
     entryFromBelow: { x: 4, y: 6, dir: 0 },
   };
 
+  // Return ladder at the original start of the dungeon; the old grove hatch stays independent.
+  floor1Tiles[HOME_POS.cellar.y][HOME_POS.cellar.x]=makeTile('foculus_up',{note:{title:'Žebřík do Foculu',body:'Pod moravským poklopem vede žebřík přímo zpět do klášterního sálu.'}});
   const floor1: FloorMap = {
     id: 1,
     name: 'Staré sklepy a Bertoldova chodba',
@@ -316,7 +321,7 @@ export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
   // Carve the dynamic seeded side-wing in Floor 2
   carveProceduralWing(floor2, seed);
 
-  return { 0: floor0, 1: floor1, 2: floor2 };
+  return { [-1]:createMonasteryFloor(), 0: floor0, 1: floor1, 2: floor2 };
 }
 
 export function createInitialEnemies(): DungeonEnemy[] {

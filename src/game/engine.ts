@@ -1,3 +1,4 @@
+import { MONASTERY_FLOOR, HOME_POS, createMonasteryState, advanceMonastery, FACILITIES, FUEL_SECONDS, FUEL_LABEL, HOME_FUEL_MAX, JOB_DEFS, canStartJob, type HomeAction, type HomeStock } from './monasteryData';
 import { createInitialEnemies, createInitialFloors } from './dungeonData';
 import {
   Direction,
@@ -26,7 +27,7 @@ function cloneState(state: GameState): GameState {
 
 export function revealAround(state: GameState, floorId: FloorId, cx: number, cy: number): void {
   const map = state.floors[floorId];
-  const radius = map.isOutdoors ? 2 : 1;
+  const radius = map.isOutdoors || floorId===MONASTERY_FLOOR ? 2 : 1;
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const nx = cx + dx;
@@ -76,6 +77,7 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
     foliosFound: 0,
     secretsFound: 0,
     totalSecrets: 1,
+    monastery:createMonasteryState(),
     belt: {
       torches: 3,
       bandages: 3,
@@ -157,7 +159,8 @@ export function isPassable(tile: DungeonTile | null): boolean {
     tile.kind === 'inscription' ||
     tile.kind === 'water' ||
     tile.kind === 'gas' ||
-    tile.kind === 'shrine'
+    tile.kind === 'shrine' ||
+    tile.kind === 'monastery_up' || tile.kind === 'monastery_down' || tile.kind === 'foculus_up'
   );
 }
 
@@ -230,7 +233,9 @@ export function moveParty(
 
   // Torch consumption indoors
   const currentMap = next.floors[next.floor];
-  if (!currentMap.isOutdoors) {
+  if(next.floor===MONASTERY_FLOOR){
+    advanceMonastery(next.monastery,10); // local simulation, not Chronicon time
+  } else if (!currentMap.isOutdoors) {
     next.torchFuel = Math.max(0, next.torchFuel - 2);
     if (next.torchFuel === 0) {
       next.calm = Math.max(10, next.calm - 6);
@@ -291,6 +296,13 @@ export function getContextualInteractLabel(state: GameState): string | null {
   const frontPos = getFrontCoords(state);
   const front = getTileAt(state, state.floor, frontPos.x, frontPos.y);
 
+  if(state.floor===MONASTERY_FLOOR&&(here?.kind==='hatch_down'||front?.kind==='hatch_down'))return 'Sestoupit moravským poklopem do podzemí';
+  if(state.floor===1&&here?.kind==='foculus_up')return 'Vystoupat žebříkem do Foculu';
+  if(here?.kind==='monastery_up')return 'Vystoupat do Foculu a kuchyně';
+  if(here?.kind==='monastery_down')return 'Sestoupit do klášterního háje';
+  if(front?.kind==='monastery_up')return 'Vystoupat do Foculu a kuchyně';
+  if(front?.kind==='monastery_down')return 'Sestoupit do klášterního háje';
+  if(state.floor===MONASTERY_FLOOR&&front?.facility)return FACILITIES[front.facility].label;
   if (here?.kind === 'hatch_up') return 'Vylézt žebříkem nahoru do křovin (Chronicon)';
   if (here?.kind === 'hatch_down') return 'Sestoupit poklopem zpět do sklepení';
   if (here?.kind === 'stairs_down') return 'Sestoupit do 2. patra (Zatopená krypta)';
@@ -378,6 +390,38 @@ export function interactDungeon(
   const here = getTileAt(next, next.floor, next.x, next.y);
   const frontPos = getFrontCoords(next);
   const front = getTileAt(next, next.floor, frontPos.x, frontPos.y);
+
+  // The new hatch leads to the original expedition spawn, not the grove escape hatch.
+  // The same party, inventory, enemies, explored map, fuel and local home state travel with the player.
+  if(next.floor===MONASTERY_FLOOR&&(here?.kind==='hatch_down'||front?.kind==='hatch_down')){
+    const dest=HOME_POS.cellar;next.floor=1;next.x=dest.x;next.y=dest.y;next.dir=dest.dir;
+    next.activeInscription=null;revealAround(next,1,dest.x,dest.y);
+    appendLog(next,'narrative','Otevřel jsi moravský dubový poklop a sestoupil do starých sklepů. Před tebou se táhne Bertoldova chodba.');
+    return {state:next,sound:'stairs'};
+  }
+  if(next.floor===1&&here?.kind==='foculus_up'){
+    const dest=HOME_POS.hatch;next.floor=MONASTERY_FLOOR;next.x=dest.x;next.y=dest.y;next.dir=dest.dir;
+    next.activeInscription=null;revealAround(next,next.floor,dest.x,dest.y);
+    appendLog(next,'narrative','Vystoupal jsi žebříkem a zavřel za sebou moravský poklop ve Foculu.');
+    return {state:next,sound:'stairs'};
+  }
+
+  // Independent connection between the surface and the new upper monastery floor.
+  if(next.floor===0&&(here?.kind==='monastery_up'||front?.kind==='monastery_up')){
+    const dest=HOME_POS.entry;next.floor=MONASTERY_FLOOR;next.x=dest.x;next.y=dest.y;next.dir=dest.dir;
+    next.activeInscription=null;revealAround(next,next.floor,dest.x,dest.y);
+    appendLog(next,'narrative','Po kamenných schodech jsi vstoupil do kláštera. V Foculu žhne krb, vedle voní kuchyně.');
+    return {state:next,sound:'stairs'};
+  }
+  if(next.floor===MONASTERY_FLOOR&&(here?.kind==='monastery_down'||front?.kind==='monastery_down')){
+    const dest=HOME_POS.garden;next.floor=0;next.x=dest.x;next.y=dest.y;next.dir=dest.dir;
+    next.activeInscription=null;revealAround(next,0,dest.x,dest.y);
+    appendLog(next,'narrative','Vrátil ses do klášterního háje.');
+    return {state:next,sound:'stairs'};
+  }
+  if(next.floor===MONASTERY_FLOOR&&front?.facility&&front.note){
+    next.activeInscription=front.note;return {state:next,sound:'none'};
+  }
 
   // 1. Vertical transitions on current tile
   if (here?.kind === 'hatch_up' && next.floor === 1) {
@@ -536,7 +580,7 @@ export function interactDungeon(
 }
 
 export function relightTorch(state: GameState): GameState {
-  if (state.mode !== 'playing' || state.belt.torches <= 0) return state;
+  if (state.mode !== 'playing' || state.floor===MONASTERY_FLOOR || state.belt.torches <= 0) return state;
   const next = cloneState(state);
   next.belt.torches -= 1;
   next.torchFuel = 100;
@@ -910,5 +954,55 @@ export function finishExpeditionVictory(state: GameState): GameState {
   next.mode = 'gameover';
   next.outcome = 'victory';
   next.activeEnemyId = null;
+  return next;
+}
+
+/** Same game, same dungeon and enemies; a new-run entry point in the added monastery hall. */
+export function createMonasteryVisit(seed=1465):GameState {
+  const next=createInitialGameState(seed,true),p=HOME_POS.preview;
+  next.floor=MONASTERY_FLOOR;next.x=p.x;next.y=p.y;next.dir=p.dir;
+  next.logs=[];next.nextLogId=1;revealAround(next,next.floor,p.x,p.y);
+  appendLog(next,'narrative','Foculus. Krb hřeje, z kuchyně se ozývá práce. Schodiště vede zpět do háje a podzemí.');
+  return next;
+}
+/** Only available at the currently inspected real fixture. No remote state or resource transfer. */
+export function performHomeAction(state:GameState,action:HomeAction):GameState {
+  if(state.floor!==MONASTERY_FLOOR||state.mode!=='playing'||state.activeEnemyId)return state;
+  const front=getFrontCoords(state),fixture=getTileAt(state,state.floor,front.x,front.y)?.facility;
+  if(!fixture||fixture!==state.activeInscription?.facility)return state;
+  const current=state.monastery,next=cloneState(state),h=next.monastery;
+  let message='';
+  switch(action.kind){
+    case 'fuel':{
+      if(fixture!=='hearth'||current.stock[action.fuel]<1||current.fuel>=HOME_FUEL_MAX)return state;
+      h.stock[action.fuel]--;h.fuel=Math.min(HOME_FUEL_MAX,h.fuel+FUEL_SECONDS[action.fuel]);message='Přiloženo: '+FUEL_LABEL[action.fuel]+'.';break;
+    }
+    case 'sweep':
+      if(fixture!=='hearth'||(current.lastSweep!==null&&current.time-current.lastSweep<86400)||current.fuel===0&&current.lastSweep===null)return state;
+      h.lastSweep=h.time;h.stock.ash+=4;h.stock.carbonBlack+=4;message='Vymetl jsi 4 dávky popela a 4 sazí.';break;
+    case 'window':
+      if(fixture!=='window')return state;
+      h.windowOpen=!h.windowOpen;message=h.windowOpen?'Otevřel jsi okenici.':'Zavřel jsi okenici.';break;
+    case 'candle':
+      if(fixture!=='hearth')return state;h.candleLit=!h.candleLit;message=h.candleLit?'Svíce na římse hoří.':'Svíce na římse zhasla.';break;
+    case 'incense':
+      if(fixture!=='incense'||h.stock.incense<1||h.incenseUntil>h.time)return state;
+      h.stock.incense--;h.incenseUntil=h.time+600;message='Rozžhavil jsi kadidelnici.';break;
+    case 'wait':
+      if(fixture==='window'||fixture==='gossip')return state;
+      advanceMonastery(h,action.seconds);message='Čas v klášteře pokročil o '+(action.seconds/60)+' min.';break;
+    case 'start':{
+      const d=JOB_DEFS[action.job];
+      if(d.facility!==fixture||!canStartJob(h,action.job))return state;
+      for(const [k,n] of Object.entries(d.inputs))h.stock[k as keyof HomeStock]-=n!;
+      h.jobs.push({id:action.job,readyAt:h.time+d.duration,collected:false});message='Připravil jsi dávku: '+d.label+'.';break;
+    }
+    case 'collect':{
+      const d=JOB_DEFS[action.job],j=h.jobs.find(j=>j.id===action.job&&!j.collected);
+      if(d.facility!==fixture||!j||j.readyAt>h.time)return state;
+      j.collected=true;h.stock[d.output]++;message='Hotovo: '+d.label+'.';break;
+    }
+  }
+  appendLog(next,'narrative',message);
   return next;
 }

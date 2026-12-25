@@ -3,15 +3,15 @@
  * No generated reward tones, synthetic drone, fake heartbeat or automatic music. */
 import type { GameState } from './types';
 import { AudioSettings, AudioBus, MusicScene, MusicScore, MusicStem, SOUND_CATALOG, SoundId, normalizeSettings } from './audio/catalog';
-import type { SoundCue } from './audio/events';
+import type { SoundCue,SoundPosition } from './audio/events';
 import { SampleBank } from './audio/bank';
 import { AudioMixer, Voice } from './audio/mixer';
 
-type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'>;
-type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;fade:number;loopStart?:number;loopEnd?:number};
+type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>;
+type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
-const bedIds:Record<Scene['floor'],SoundId>={0:'groveBed',1:'cellarBed',2:'cryptBed'};
-const scoreScenes:Record<Scene['floor'],MusicScene>={0:'grove',1:'cellar',2:'crypt'};
+const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed'};
+const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt'};
 
 export class DungeonAudio {
   private ctx:AudioContext|null=null;
@@ -76,7 +76,7 @@ export class DungeonAudio {
     }
   }
   syncScene(state:Scene):void{
-    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed};this.updateGate();
+    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     if(changed){this.generation++;this.mixer?.stopShots(.045);}
     this.writeScene();
@@ -138,8 +138,19 @@ export class DungeonAudio {
       const def=SOUND_CATALOG[id],file=def.files[0];
       desired.set(key,{signature:file,bus:def.bus,gain:def.gain*gain,pan,fade:key==='torch'?.30:1.0,load:()=>bank.load(file)});
     };
-    ambient('environment',bedIds[scene.floor],1);
-    if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
+    if(scene.floor===-1){
+      ambient('environment','groveBed',scene.monastery.windowOpen?.23:.07);
+      if(scene.monastery.fuel>0){
+        const def=SOUND_CATALOG.torchBed,file=def.files[0];
+        desired.set('hearth',{signature:file,bus:def.bus,gain:def.gain*.90,position:{x:3,y:1,z:.65},fade:.6,load:()=>bank.load(file)});
+      }
+      // A separate physical cooking fire; no dungeon drip loop and no personal torch.
+      const def=SOUND_CATALOG.torchBed,file=def.files[0];
+      desired.set('cookfire',{signature:file,bus:def.bus,gain:def.gain*.58,position:{x:9,y:1,z:.55},fade:.6,load:()=>bank.load(file)});
+    }else{
+      ambient('environment',bedIds[scene.floor],1);
+      if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
+    }
     const stems=(scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[];
     for(const stem of stems.slice(0,4)){
       if(!stem?.id||!stem.url)continue;
@@ -167,7 +178,7 @@ export class DungeonAudio {
     const mixer=this.mixer!;
     void req.load().then(buffer=>{
       if(!buffer||this.slots.get(key)?.token!==slot.token||!this.running||this.ctx?.state!=='running')return;
-      slot.voice=mixer.play(buffer,{bus:req.bus,gain:slot.gain,pan:req.pan,loop:true,rate:1,fadeIn:req.fade,loopStart:req.loopStart,loopEnd:req.loopEnd});
+      slot.voice=mixer.play(buffer,{bus:req.bus,gain:slot.gain,pan:req.pan,position:req.position,loop:true,rate:1,fadeIn:req.fade,loopStart:req.loopStart,loopEnd:req.loopEnd});
     }).catch(()=>{/* optional loop unavailable */});
   }
   diagnostics(){

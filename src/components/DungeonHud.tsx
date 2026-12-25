@@ -87,7 +87,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNe
   return (
     <aside className="ap03-dock" data-combat={combat?'true':'false'} data-testid="dungeon-hud">
       <div className="ap03-dock-inner">
-        <div className="ap03-vitals"><Vital label="Pochodeň" value={game.torchFuel} variant="torch"/><Vital label="Klid / Bázeň" value={game.calm} variant="calm"/></div>
+        <div className="ap03-vitals"><Vital label={game.floor===-1?"Žár krbu":"Pochodeň"} value={game.floor===-1?game.monastery.fuel/864:game.torchFuel} variant="torch"/><Vital label="Klid / Bázeň" value={game.calm} variant="calm"/></div>
         <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)}/>)}</div>
         <section className={detail('party')} id="ap03-party-panel" aria-label="Družina a výbava">
           <div className="ap03-panel-heading"><h2>Družina</h2>{close('Družina')}</div>
@@ -111,7 +111,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNe
             {moveButtons.map(({label,key,Icon,action})=><button key={label} type="button" title={`${label}${key?' ['+key+']':''}`} aria-label={label} disabled={combat} onClick={action} data-primary={key==='W'?'true':undefined}><Icon strokeWidth={1.7} size={19}/>{key&&<small>{key}</small>}</button>)}
           </div>
           <div className="ap03-tools">
-            <button type="button" disabled={game.belt.torches<=0} onClick={onTorch} title="Rozsvítit louč [T]"><ItemIcon name="torch"/> Louč ({game.belt.torches})</button>
+            <button type="button" disabled={game.floor===-1||game.belt.torches<=0} onClick={onTorch} title="Rozsvítit louč [T]"><ItemIcon name="torch"/> Louč ({game.belt.torches})</button>
             <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
             <button type="button" onClick={onNewRun}>Nová žíla</button>
           </div>

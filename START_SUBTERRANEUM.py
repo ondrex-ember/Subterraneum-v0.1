@@ -6,8 +6,8 @@ import argparse
 import webbrowser
 
 def main():
-    parser = argparse.ArgumentParser(description="Scriptorium: Subterraneum v0.7")
-    parser.add_argument("--port", type=int, default=8070)
+    parser = argparse.ArgumentParser(description="Scriptorium: Subterraneum v0.8.1")
+    parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     dist = Path(__file__).resolve().parent / "dist"
@@ -25,8 +25,8 @@ def main():
     except OSError:
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     with server:
-        url = f"http://127.0.0.1:{server.server_port}/?build=0.7"
-        print(f"Scriptorium: Subterraneum v0.7\n{url}\nStop: Ctrl+C", flush=True)
+        url = f"http://127.0.0.1:{server.server_port}/?build=0.8.1"
+        print(f"Scriptorium: Subterraneum v0.8.1\n{url}\nStop: Ctrl+C", flush=True)
         if not args.no_browser:
             webbrowser.open(url)
         try:

@@ -55,6 +55,8 @@ import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextu
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
 import { ViewportAnimState } from './renderer25d';
 import { DungeonEnemy, EnemySpriteId, FloorMap, GameState } from './types';
+import { loadMonasteryArt,MonasteryArt } from './monasteryArt';
+import { buildMonasteryLevel,HomeVisual } from './monasteryGeometry';
 
 interface WorldLightAnchor {
   x: number;
@@ -130,6 +132,10 @@ export class Dungeon3DRenderer {
   public readonly domElement: HTMLCanvasElement;
   public readonly isSoftwareGl: boolean;
 
+  private monasteryArt:MonasteryArt|null=null;
+  private monasteryVisual:HomeVisual|null=null;
+  private foculusHatch:THREE.Group|null=null;
+  private hatchRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -223,7 +229,7 @@ export class Dungeon3DRenderer {
     angle: DIR_TO_RAD[0],
     bobPhase: 0,
     bobAmp: 0,
-    floorId: -1,
+    floorId: -99,
   };
   private _isCameraMoving = false;
   private viewportW = 640;
@@ -534,12 +540,13 @@ export class Dungeon3DRenderer {
     // Enemy container
     this.enemyGroup = new THREE.Group();
     this.scene.add(this.enemyGroup);
-    this.artReady=Promise.allSettled([materialPass,this.authoredProps.loading,this.applyAuthoredEnemyPass(),this.applyEnvironmentArtPass(aniso)]).then(results=>{
+    this.artReady=Promise.allSettled([materialPass,this.authoredProps.loading,this.applyAuthoredEnemyPass(),this.applyEnvironmentArtPass(aniso),this.applyMonasteryArtPass(aniso)]).then(results=>{
       if(!this.authoredProps.ready)this.artFailures.add('Pochodeň a výzbroj');
       if(!this.cryptArtReady)this.artFailures.add('Krypta');
       if(!this.groveArtReady)this.artFailures.add('Venkovní terén');
       if(!this.foliageArt)this.artFailures.add('Vegetace');
       if(!this.skyArt)this.artFailures.add('Obloha');
+      if(!this.monasteryArt)this.artFailures.add('Foculus');
       if(results.some(r=>r.status==='rejected'))this.artFailures.add('Načítání grafiky');
       this.lastLevelSignature='';
       return {missing:[...this.artFailures]};
@@ -617,6 +624,15 @@ export class Dungeon3DRenderer {
       this.artFailures.add('Materiály sklepů');
       console.warn('Subterraneum authored material pass unavailable.', error);
     }
+  }
+
+  private async applyMonasteryArtPass(aniso:number):Promise<void>{
+    try{
+      const art=await loadMonasteryArt(aniso);
+      if(this.disposed){art.materials.forEach(m=>m.dispose());art.textures.forEach(t=>t.dispose());return;}
+      this.monasteryArt=art;this.ownedMaterials.push(...art.materials);this.ownedTextures.push(...art.textures);
+      this.lastLevelSignature='';
+    }catch(error){console.warn('Foculus art unavailable; fallback geometry retained',error);}
   }
 
   /** Apply independent location palettes; either location retains its old art on missing files. */
@@ -699,9 +715,21 @@ export class Dungeon3DRenderer {
   }
 
   /** Center interaction zone so clicking on chests, lecterns, grates or stairs triggers interact */
-  public isPointInHotspot(x: number, y: number): boolean {
+  public isPointInHotspot(x: number, y: number, state?: GameState): boolean {
     const nx = x / Math.max(1, this.viewportW);
     const ny = y / Math.max(1, this.viewportH);
+    if(state?.floor===-1&&this.foculusHatch){
+      const map=state.floors[-1];
+      const delta=[[0,-1],[1,0],[0,1],[-1,0]][state.dir];
+      const here=map.tiles[state.y]?.[state.x];
+      const front=map.tiles[state.y+delta[1]]?.[state.x+delta[0]];
+      if(here?.kind==='hatch_down'||front?.kind==='hatch_down'){
+        // Raycast the actual existing hatch mesh. F and context button remain available when standing over it.
+        if(this.cam.floorId!==-1||this.isCameraMoving||state.mode!=='playing'||state.activeEnemyId)return false;
+        this.hatchRaycaster.setFromCamera(new THREE.Vector2(nx*2-1,1-ny*2),this.camera);
+        return this.hatchRaycaster.intersectObject(this.foculusHatch,true).length>0;
+      }
+    }
     return nx >= 0.2 && nx <= 0.8 && ny >= 0.14 && ny <= 0.88;
   }
 
@@ -802,8 +830,18 @@ export class Dungeon3DRenderer {
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
     const tBobX = Math.cos(this.cam.bobPhase * 0.5) * 0.02 * this.cam.bobAmp + Math.sin(timeSec * 1.9) * 0.005;
     const tBobY = Math.abs(Math.sin(this.cam.bobPhase * 0.5)) * 0.022 * this.cam.bobAmp + Math.cos(timeSec * 2.4) * 0.005;
-    this.authoredProps.update(floorMap.isOutdoors, fuel, timeSec, tBobX, tBobY, anim, Boolean(state.activeEnemyId),appearance.gas);
-    if (floorMap.isOutdoors) {
+    this.authoredProps.update(floorMap.isOutdoors||state.floor===-1, fuel, timeSec, tBobX, tBobY, anim, Boolean(state.activeEnemyId),appearance.gas);
+    if(state.floor===-1){
+      this.torchRig.visible=false;
+      this.torchLight.intensity=0;
+      this.hemiLight.color.setHex(0xa6b6c8);
+      this.hemiLight.groundColor.setHex(0x655a4d);
+      this.hemiLight.intensity=1.21;
+      this.moonDirLight.intensity=0;
+      this.scene.environmentIntensity=.21;
+      this.emberPoints.visible=false;
+      this.monasteryVisual?.update(state.monastery,timeSec);
+    }else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchRig.visible = false;
       this.torchLight.intensity = this.groveArtReady ? 0.44 : 0.65;
@@ -931,6 +969,7 @@ export class Dungeon3DRenderer {
     _vLightSort.length = 0;
     for (let i = 0; i < this.worldLights.length; i++) {
       const a = this.worldLights[i];
+      if(a.baseIntensity<=0)continue;
       const dx = a.x - playerX;
       const dz = a.z - playerZ;
       _vLightSort.push({ anchor: a, distSq: dx * dx + dz * dz });
@@ -1206,6 +1245,7 @@ export class Dungeon3DRenderer {
 
   /** Rebuilds the complete 3D Gothic Vaulted level or Chronicon 3D outdoor twilight grove */
   private rebuildLevelGeometry(floorId: number, map: FloorMap): void {
+    this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
@@ -1220,7 +1260,18 @@ export class Dungeon3DRenderer {
     const group = new THREE.Group();
     this.levelGroup = group;
 
-    if (map.isOutdoors) {
+    if(floorId===-1){
+      this.scene.background=new THREE.Color(0x211810);
+      this.scene.fog=new THREE.FogExp2(0x221b18,.032);
+      this.monasteryVisual=buildMonasteryLevel(group,map,this.monasteryArt,()=>this.authoredProps.createWorldFlame());
+      this.worldLights=this.monasteryVisual.lights;
+      // Exact authored oak/iron hatch used in the original Moravian grove.
+      for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++)if(map.tiles[y][x].kind==='hatch_down'){
+        const hatch=createOutdoorHatch(this.monasteryArt?{...this.propMats,stoneDark:this.monasteryArt.surfaces.floor}:this.propMats);
+        hatch.name='foculus-moravian-hatch';hatch.position.set((x+.5)*CELL_SIZE,0,(y+.5)*CELL_SIZE);
+        group.add(hatch);this.foculusHatch=hatch;
+      }
+    }else if (map.isOutdoors) {
       this.scene.background = this.skyArt??new THREE.Color(0x0f182c);
       this.scene.backgroundIntensity=1;
       this.scene.fog = new THREE.FogExp2(0x263344, this.groveArtReady?0.035:0.044);
@@ -1530,6 +1581,11 @@ export class Dungeon3DRenderer {
             phase: tx + ty,
             kind: 'sconce',
           });
+        } else if (tile.kind === 'foculus_up') {
+          const ladder=createHatchLadderGroup(this.propMats);
+          ladder.position.set(cx,0,cz+1.02);
+          ladder.rotation.y=Math.PI;
+          root.add(ladder);
         } else if (tile.kind === 'hatch_up') {
           const ladder = createHatchLadderGroup(this.propMats);
           ladder.position.set(cx, 0, cz);
@@ -1640,6 +1696,10 @@ export class Dungeon3DRenderer {
           const tangential=(hashTile(tx,ty,82+j)-.5)*1.7;
           plants.push({kind:j%2===0?'fern':'meadow',x:cx+dx*1.26+dz*tangential,z:cz+dz*1.26+dx*tangential,height:.28+h*.30,seed:h*30+j});
         }
+      }
+      if(tile.kind==='monastery_up'){
+        const stair=createStoneStairsGroup(false,this.propMats);stair.position.set(cx,0,cz);root.add(stair);
+        const arch=createGothicGateGroup(true,this.propMats);arch.position.set(cx,0,cz-.80);root.add(arch);
       }
       if(tile.kind==='hatch_down'){
         const hatch=createOutdoorHatch(this.propMats);
@@ -1780,6 +1840,10 @@ export class Dungeon3DRenderer {
           floor.position.set(cx, 0.0, cz);
           root.add(floor);
 
+          if(tile.kind==='monastery_up'){
+            const stair=createStoneStairsGroup(false,this.propMats);stair.position.set(cx,0,cz);root.add(stair);
+            const arch=createGothicGateGroup(true,this.propMats);arch.position.set(cx,0,cz-.80);root.add(arch);
+          }
           if (tile.kind === 'shrine') {
             const shrine = createBoziMukaShrineGroup(this.propMats);
             shrine.position.set(cx, 0, cz);
@@ -1965,6 +2029,7 @@ export class Dungeon3DRenderer {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.monasteryVisual?.dispose();this.monasteryVisual=null;
 
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);

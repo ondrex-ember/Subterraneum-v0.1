@@ -447,3 +447,27 @@
 .ap07-audio-actions{display:flex;justify-content:space-between;gap:.5rem}
 .ap07-audio-actions button{border:1px solid #9a7a4c65;background:#241a14;color:#e6d4b8;padding:.35rem .65rem;cursor:pointer}
 .ap07-audio-settings :focus-visible{outline:2px solid #e6bd77;outline-offset:3px}
+
+/* Foculus — existing Nocturna surface, not a second application. */
+.fc08-title-monastery{background:linear-gradient(180deg,#564029,#2c2017);border-color:#b89a67!important}
+.fc08-title-monastery:hover{background:#755538}
+.fc08-panel{position:absolute;z-index:24;left:50%;bottom:.8rem;transform:translateX(-50%);width:min(94%,420px);max-height:88%;overflow:auto;background:linear-gradient(135deg,#352518f5,#201610f7);color:#e8d8ba;border:1px solid #b79662;box-shadow:0 6px 30px #000b,inset 0 0 0 3px #8f6e4933;padding:.85rem;font-size:.78rem}
+.fc08-panel-head{display:flex;justify-content:space-between;align-items:start;border-bottom:1px solid #b99a6250;padding-bottom:.6rem;gap:.7rem}
+.fc08-panel-head small{display:block;color:#bea16d;font-size:.64rem;letter-spacing:.08em}
+.fc08-panel-head strong{font-family:var(--font-display);font-size:1.02rem;display:block}
+.fc08-panel p{margin:.65rem 0;color:#d4c3a6;line-height:1.35}
+.fc08-close{width:30px;height:30px;background:#1a110e;border:1px solid #84623a;font-size:1.3rem;cursor:pointer}
+.fc08-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem;margin:.5rem 0}
+.fc08-action{background:#573d24;color:#f2dfb6;border:1px solid #9a7946;padding:.5rem .3rem;cursor:pointer;font-size:.71rem;min-height:34px}
+.fc08-action:hover:not(:disabled){background:#785334}
+.fc08-action:disabled{opacity:.42;cursor:not-allowed}
+.fc08-meter,.fc08-job{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.fc08-meter b{color:#d7b87d;font-variant-numeric:tabular-nums}
+.fc08-progress{height:.38rem;background:#140e0b;border:1px solid #84623a;margin:.35rem 0}
+.fc08-progress i{height:100%;display:block;background:linear-gradient(90deg,#b65b29,#e3b368)}
+.fc08-panel small{color:#c3ab80;display:block;font-size:.67rem}
+.fc08-job{padding:.45rem 0;border-top:1px solid #b99a6238}
+.fc08-job .fc08-action{min-width:80px}
+.fc08-wait{margin-top:.6rem;padding-top:.45rem;border-top:1px solid #b99a6238}
+@media(max-height:500px){.fc08-panel{bottom:.25rem;padding:.5rem}.fc08-panel p{margin:.35rem 0}.fc08-action{min-height:28px;padding:.3rem}}
+@media(max-width:600px) and (max-height:720px){.fc08-title-monastery{min-height:37px!important}.fc08-title-monastery .ap05-icon{width:22px;height:22px}.ap05-title-actions{gap:5px}}

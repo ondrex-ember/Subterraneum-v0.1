@@ -1,0 +1,1 @@
+Automatizovaný browser test check080-http.cjs je doplňkový, vyžaduje Node, playwright a @sparticuz/chromium, server na 127.0.0.1:8780, v tomto prostředí byl spuštěný na přenosném buildu. Výsledky testů jsou v logu. Pro běžné hraní nejsou tyto nástroje nutné.

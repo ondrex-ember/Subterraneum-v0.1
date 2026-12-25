@@ -1,0 +1,270 @@
+/** Upper floor: original grid/camera, true 3D Gothic nave bays, source-derived furniture. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CELL_SIZE,createGothicGroinVaultGeometry,createSoftMistTexture,createContactShadowTexture } from './gothicVaultGeo';
+import type { FloorMap } from './types';
+import type { MonasteryState } from './monasteryData';
+import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
+export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine'}
+export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number)=>void;dispose:()=>void}
+const H=3.12,R=2.15;
+const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
+const elevation=(u:number,w:number)=>{
+ const a=Math.max(0,1-Math.abs(u))**.62,b=Math.max(0,1-Math.abs(w))**.62;
+ return H+R*Math.min(1.06,Math.min(a,b)*.55+Math.max(a,b)*.45+.32*Math.max(a,b)*Math.abs(a-b)+Math.max(0,1-Math.hypot(u,w)*.82)*.18);
+};
+export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryArt|null,createFlame:()=>THREE.Sprite|null):HomeVisual{
+ const stat=new THREE.Group(),dyn=new THREE.Group();root.add(stat,dyn);
+ const extra:THREE.Material[]=[];const textures:THREE.Texture[]=[];
+ const color=(hex:number,metalness=0,emit=0)=>{const m=new THREE.MeshStandardMaterial({color:hex,metalness,roughness:.87,emissive:emit,emissiveIntensity:emit?1:0});extra.push(m);return m;};
+ const fallback:Record<Surface,number>={wall:0x50443a,floor:0x5d5148,vault:0x403730,carved:0x9c7951,trim:0x765a39,oak:0x65432b,iron:0x343032,copper:0x9b622f,linen:0xbca47c};
+ const m=(n:Surface)=>art?.surfaces[n]??color(fallback[n]);
+ const wall=m('wall'),floor=m('floor'),vault=m('vault'),carved=m('carved'),trim=m('trim'),oak=m('oak'),iron=m('iron'),copper=m('copper'),linen=m('linen');
+ const black=color(0x0b0a0c),soot=color(0x1d1b19),glass=color(0x587488,.15,0x293d54),coal=color(0x39211b),ember=color(0xd05d21,0,0xd54712),wax=color(0xcdba88),pot=color(0x6a4830,.04),darkWood=color(0x35231b),leaf=color(0x535e35);
+ const lights:HomeLight[]=[];
+ const shadowTex=createContactShadowTexture();if(shadowTex)textures.push(shadowTex);
+ const shadowMat=new THREE.MeshBasicMaterial({map:shadowTex,color:0x160e0a,transparent:true,opacity:.65,depthWrite:false});extra.push(shadowMat);
+ const sootedWall=wall.clone();sootedWall.color.setHex(0x4a403a);extra.push(sootedWall);
+ const coalBark=oak.clone();coalBark.color.setHex(0x44332b);extra.push(coalBark);
+ const relief=carved.clone();relief.color.setHex(0xc5b39a);extra.push(relief);
+ const group=(parent:THREE.Object3D,x=0,y=0,z=0,yaw=0)=>{const q=new THREE.Group();q.position.set(x,y,z);q.rotation.y=yaw;parent.add(q);return q;};
+ const mesh=(p:THREE.Object3D,g:THREE.BufferGeometry,mat:THREE.Material,x=0,y=0,z=0)=>{const o=new THREE.Mesh(g,mat);o.position.set(x,y,z);p.add(o);return o;};
+ const box=(p:THREE.Object3D,mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,z:number)=>mesh(p,new THREE.BoxGeometry(w,h,d),mat,x,y,z);
+ const cyl=(p:THREE.Object3D,mat:THREE.Material,rt:number,rb:number,h:number,x:number,y:number,z:number,n=10)=>mesh(p,new THREE.CylinderGeometry(rt,rb,h,n),mat,x,y,z);
+ const line=(p:THREE.Object3D,mat:THREE.Material,a:THREE.Vector3,b:THREE.Vector3,r=.035,n=6)=>{const d=b.clone().sub(a);const o=cyl(p,mat,r,r,d.length(),(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,n);o.quaternion.setFromUnitVectors(v(0,1,0),d.normalize());return o;};
+ const plane=(p:THREE.Object3D,mat:THREE.Material,w:number,h:number,x:number,y:number,z:number,rx=0,ry=0)=>{const o=mesh(p,new THREE.PlaneGeometry(w,h),mat,x,y,z);o.rotation.set(rx,ry,0);return o;};
+ const light=(x:number,y:number,z:number,colorHex:number,baseIntensity:number,distance:number,kind:HomeLight['kind']='sconce')=>{const a:HomeLight={x,y,z,color:colorHex,baseIntensity,distance,phase:x*.7+z*.5,kind};lights.push(a);return a;};
+ const sprite=(p:THREE.Object3D,kind:ObjectArt,x:number,y:number,z:number,h:number)=>{
+  const o=art?.objects[kind];if(!o){cyl(p,pot,h*.22,h*.3,h,x,y+h*.5,z,8);return;}
+  const sp=new THREE.Sprite(o.material);sp.center.set(.5,0);sp.position.set(x,y,z);sp.scale.set(h*o.aspect,h,1);p.add(sp);
+ };
+ const flame=(p:THREE.Object3D,x:number,y:number,z:number,w:number,h:number)=>{
+  const s=createFlame();if(s){s.position.set(x,y,z);s.scale.set(w,h,1);p.add(s);}else{const o=mesh(p,new THREE.ConeGeometry(w*.28,h*.7,6),ember,x,y+h*.32,z);o.rotation.z=.12;}
+ };
+ const ring=(p:THREE.Object3D,mat:THREE.Material,r:number,t:number,x:number,y:number,z:number)=>mesh(p,new THREE.TorusGeometry(r,t,5,12),mat,x,y,z);
+ const path=(p:THREE.Object3D,mat:THREE.Material,pts:THREE.Vector3[],r:number)=>{for(let i=1;i<pts.length;i++)line(p,mat,pts[i-1],pts[i],r);};
+ // Bay wall surfaces and masonry are tied to the real walkable tile map.
+ const open=(x:number,y:number)=>map.tiles[y]?.[x]?.kind!==undefined&&map.tiles[y][x].kind!=='wall';
+ for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++)if(open(x,y)){
+  const cx=x*CELL_SIZE+1.5,cz=y*CELL_SIZE+1.5;
+  plane(stat,floor,3,3,cx,0,cz,-Math.PI/2);
+  for(const [dx,dz,rot] of [[0,-1,0],[1,0,-Math.PI/2],[0,1,Math.PI],[-1,0,Math.PI/2]]){
+   if(!open(x+dx,y+dz)){
+    const a=group(stat,cx+dx*1.5,0,cz+dz*1.5,rot);
+    const q=plane(a,wall,3,5.55,0,2.775,0);
+    const uv=q.geometry.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*1.22,uv.getY(i)*2.1);
+    box(a,trim,3,.18,.16,0,.12,.08);
+    box(a,trim,3,.065,.09,0,2.98,.045);
+   }
+  }
+  if(map.tiles[y][x].chalkMark){box(stat,linen,.40,.012,.08,cx,.013,cz);}
+ }
+ // Masonry segmented ribs follow the original renderer's vault height function.
+ const archSegments=(pts:THREE.Vector3[],width=.19,depth=.24)=>{
+  for(let i=1;i<pts.length;i++){
+   const a=pts[i-1],b=pts[i],d=b.clone().sub(a),center=a.clone().add(b).multiplyScalar(.5);
+   const q=box(stat,carved,width,d.length()*.975,depth,center.x,center.y,center.z);
+   q.quaternion.setFromUnitVectors(v(0,1,0),d.normalize());
+   const spine=box(stat,trim,width*.51,d.length()*1.012,depth*1.14,center.x,center.y-.095,center.z);
+   spine.quaternion.copy(q.quaternion);
+   const groove=box(stat,trim,width*.17,d.length()*.97,depth*1.25,center.x,center.y-.13,center.z);
+   groove.quaternion.copy(q.quaternion);
+  }
+ };
+ const pillar=(x:number,z:number)=>{
+  const p=group(stat,x,0,z);
+  plane(p,shadowMat,1.52,1.52,0,.009,0,-Math.PI/2);
+  box(p,trim,.91,.16,.91,0,.08,0);cyl(p,carved,.48,.56,.18,0,.25,0,8);
+  cyl(p,trim,.36,.48,.24,0,.44,0,8);cyl(p,carved,.32,.36,2.24,0,1.66,0,12);
+  for(let n=0;n<6;n++){
+   const a=n*Math.PI/3,px=Math.cos(a)*.32,pz=Math.sin(a)*.32;
+   cyl(p,carved,.103,.12,2.22,px,1.66,pz,8);cyl(p,trim,.15,.13,.14,px,.57,pz,8);cyl(p,trim,.16,.11,.21,px,2.80,pz,8);
+  }
+  cyl(p,trim,.44,.32,.18,0,2.87,0,8);cyl(p,carved,.52,.39,.19,0,3.015,0,8);box(p,carved,.99,.12,.99,0,3.15,0);
+  for(let n=0;n<8;n++){const a=n*Math.PI/4;const o=mesh(p,new THREE.OctahedronGeometry(.15),trim,.42*Math.cos(a),2.98,.42*Math.sin(a));o.scale.set(1,1.2,1);}
+ };
+ const seen=new Set<string>();
+ const addPillar=(x:number,z:number)=>{const k=x+':'+z;if(!seen.has(k)){seen.add(k);pillar(x,z);}};
+ const bay=(x1:number,x2:number,z1:number,z2:number)=>{
+  const cx=(x1+x2)/2,cz=(z1+z2)/2,w=x2-x1,d=z2-z1;
+  const g=createGothicGroinVaultGeometry(1,H,R,22);g.scale(w,1,d);
+  const pos=g.getAttribute('position');for(let i=0;i<pos.count;i++)pos.setY(i,elevation(pos.getX(i)*2/w,pos.getZ(i)*2/d));g.computeVertexNormals();
+  const uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/2.5,uv.getY(i)*d/2.5);
+  mesh(stat,g,vault,cx,0,cz);
+  for(let s of [-1,1]){
+   const pts=Array.from({length:25},(_,i)=>{const u=i/12-1;return v(cx+u*w*.5,elevation(u,u*s)-.12,cz+u*s*d*.5);});
+   archSegments(pts,.22,.24);
+  }
+  // Transverse profiles separate adjacent nave bays.
+  for(const axis of ['x','z'])for(const sign of [-1,1]){
+   const key=axis==='x'?'x'+cx+':'+(cz+sign*d/2):'z'+(cx+sign*w/2)+':'+cz;
+   if(seen.has(key))continue;seen.add(key);
+   const pts=Array.from({length:19},(_,i)=>{const u=i/9-1;return axis==='x'?v(cx+u*w/2,elevation(u,sign)-.12,cz+sign*d/2):v(cx+sign*w/2,elevation(sign,u)-.12,cz+u*d/2);});
+   archSegments(pts,.27,.25);
+  }
+  const boss=group(stat,cx,H+R*1.06-.22,cz);cyl(boss,carved,.32,.24,.23,0,0,0,10);
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;const o=mesh(boss,new THREE.OctahedronGeometry(.12),trim,Math.cos(a)*.19,-.12,Math.sin(a)*.19);o.scale.y=.7;}
+  cyl(boss,carved,.10,.13,.15,0,-.18,0,8);
+ };
+ for(const start of [3,21]){
+  const xs=[start,start+3,start+12,start+15],zs=[3,9,15,18];
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)bay(xs[i],xs[i+1],zs[j],zs[j+1]);
+  for(const x of xs)for(const z of zs){
+   if((x===18||x===21)&&z===9)continue; // clear shared doorway
+   addPillar(x,z);
+  }
+ }
+ bay(18,21,9,12);bay(9,12,18,21);
+ // Pointed relief and door frame (profile face forward).
+ const pointed=(p:THREE.Object3D,mat:THREE.Material,x:number,base:number,z:number,w:number,h:number,r:number)=>{
+  const pts=Array.from({length:21},(_,i)=>{const u=i/10-1;return v(x+u*w*.5,base+h*(1-Math.abs(u))**.64,z);});path(p,mat,pts,r);
+  line(p,mat,v(x-w/2,.22,z),pts[0],r);line(p,mat,v(x+w/2,.22,z),pts[20],r);
+ };
+ for(const xx of [18.03,20.97]){
+  const p=group(stat,xx,0,10.5,xx<19?-Math.PI/2:Math.PI/2);
+  pointed(p,carved,0,2.6,.02,2.62,1.18,.13);
+  for(const k of [-1,1]){box(p,trim,.40,.24,.36,k*1.27,.12,.02);cyl(p,carved,.13,.16,2.52,k*1.31,1.5,.04,8);}
+ }
+ const door=group(stat,10.5,0,20.98,Math.PI);box(door,darkWood,2.7,3.4,.15,0,1.7,.06);for(let i=0;i<7;i++)box(door,oak,.365,3.25,.13,(i-3)*.37,1.69,.13);
+ for(const yy of [.65,2.35])box(door,iron,2.55,.105,.10,0,yy,.22);ring(door,iron,.135,.035,.92,1.32,.26);pointed(door,carved,0,2.65,.24,2.8,1.1,.13);
+ const station=(x:number,z:number,yaw=0)=>group(stat,x,0,z,yaw);
+ // Fixed wall sconces, real world point lights and separate ember sprites.
+ const sconce=(p:THREE.Group,px:number,py:number,pz:number)=>{
+  box(p,iron,.22,.51,.10,px,py-.25,pz);line(p,iron,v(px,py-.36,pz),v(px,py-.11,pz+.30),.05);
+  cyl(p,copper,.21,.10,.16,px,py,pz+.30);flame(p,px,py+.08,pz+.30,.34,.55);
+  const world=p.localToWorld(v(px,py+.22,pz+.40));light(world.x,world.y,world.z,0xffc28c,7,10);
+ };
+ const shelf=(p:THREE.Object3D,x:number,y:number,z:number,w:number)=>{
+  box(p,oak,w,.14,.53,x,y,z+.25);for(const n of [-1,1]){box(p,trim,.12,.35,.32,x+n*w*.37,y-.20,z+.14);line(p,oak,v(x+n*w*.37,y-.34,z),v(x+n*w*.37,y-.07,z+.43),.055);}
+ };
+ const table=(p:THREE.Object3D,w=2,d=.7,h=.94)=>{
+  plane(p,shadowMat,w+1,d+1,0,.008,0,-Math.PI/2);box(p,oak,w,.15,d,0,h,0);for(const x of [-w*.40,w*.40])for(const z of [-d*.37,d*.37])box(p,oak,.14,h,.14,x,h*.45,z);
+  box(p,trim,w*.8,.10,.10,0,.35,0);
+ };
+ const barrel=(p:THREE.Object3D,x:number,z:number,sz=.65)=>{
+  cyl(p,oak,sz*.39,sz*.35,sz,x,sz/2,z,12);for(const y of [.12,.78])cyl(p,iron,sz*.405,sz*.403,.055,x,sz*y,z,12);
+ };
+ // FOCULUS — broad stone fireplace, oak mantle and blind Gothic tracery.
+ const hearth=station(10.5,3.04);plane(hearth,shadowMat,4.2,2.7,0,.011,.94,-Math.PI/2);
+ box(hearth,sootedWall,3.13,3.20,.45,0,1.6,.21);box(hearth,sootedWall,2.19,1.39,.06,0,.93,.46);
+ box(hearth,wall,3.25,.31,1.29,0,.16,.66);
+ for(const n of [-1,1]){box(hearth,wall,.62,1.55,1.08,n*1.38,1.00,.64);box(hearth,carved,.72,.24,1.19,n*1.37,.44,.67);box(hearth,trim,.74,.18,1.20,n*1.37,1.65,.66);}
+ for(let i=0;i<7;i++)box(hearth,wall,.468,.48,1.05,(i-3)*.482,1.97,.59);
+ for(const n of [-1,1])for(let i=0;i<4;i++)box(hearth,wall,.645,.35,1.10,n*1.38,.59+i*.36,.65);box(hearth,oak,3.78,.23,1.34,0,2.30,.60);box(hearth,trim,3.47,.10,1.15,0,2.14,.59);
+ const tracery=group(hearth,0,2.46,.52);box(tracery,sootedWall,3.22,1.74,.22,0,.87,-.12);
+ for(const n of [-1,0,1])pointed(tracery,relief,n*.91,.72,.08,.85,.66,.047);
+ for(let i=0;i<4;i++){const a=i*Math.PI/2;ring(tracery,carved,.237,.036,Math.cos(a)*.19,1.39+Math.sin(a)*.19,.13);}
+ // Coal bed, logs,irons and animated hearth flame are distinct from the architecture.
+ for(let i=0;i<7;i++){
+  const o=cyl(hearth,coalBark,.079,.095,.8+(i%3)*.12,(i-3)*.25,.40,.76+(i%2)*.20,7);o.rotation.z=Math.PI/2+(i%3-1)*.20;o.rotation.y=i%2?.2:-.23;
+  const c=mesh(hearth,new THREE.DodecahedronGeometry(.10+(i%3)*.019),coal,(i-3)*.27,.41,1.09);c.scale.y=.57;
+ }
+ for(let i=0;i<10;i++)box(hearth,ember,.13,.055,.10,(i-4.5)*.19,.37,.87+(i%3)*.09);
+ const fire=group(dyn,10.5,0,3.04);
+ for(let i=0;i<5;i++)flame(fire,(i-2)*.29,.40+(i%2)*.03,.86+(i%2)*.16,.71+(i%3)*.15,.66+(2-Math.abs(i-2))*.29);
+ const hearthLight=light(10.5,1.10,4.35,0xffbf7c,17,14);
+ sprite(hearth,'pitcher',.98,2.42,.70,.43);box(hearth,darkWood,.51,.10,.31,-.23,2.48,.78);box(hearth,linen,.47,.045,.30,-.23,2.55,.78);
+ cyl(hearth,wax,.057,.061,.34,-1.16,2.58,.73);cyl(hearth,copper,.13,.07,.07,-1.16,2.43,.73);
+ const candle=group(dyn,9.34,2.77,3.77);flame(candle,0,0,0,.12,.21);const candleLight=light(9.34,2.91,3.77,0xffc28a,2.1,5);
+ for(let i=0;i<3;i++){line(hearth,iron,v(1.98+i*.13,.26,.88),v(1.98+i*.13,1.43,.88),.027);ring(hearth,iron,.064,.022,1.98+i*.13,1.44,.88);}
+ // Window with two lancets and leaded lozenges. Shutters genuinely move.
+ const win=station(7.5,3.06);
+ box(win,trim,2.03,2.59,.18,0,2.05,.05);
+ for(const k of [-1,1]){
+  const x=k*.46;const shape=new THREE.Shape();shape.moveTo(x-.40,.93);shape.lineTo(x+.40,.93);shape.lineTo(x+.40,2.58);shape.quadraticCurveTo(x+.31,2.97,x,3.20);shape.quadraticCurveTo(x-.31,2.97,x-.40,2.58);shape.closePath();
+  mesh(win,new THREE.ShapeGeometry(shape),glass,0,0,.18);
+  pointed(win,carved,x,2.60,.23,.90,.70,.07);
+  for(let j=0;j<6;j++){const yy=1.12+j*.29;line(win,iron,v(x-.36,yy,.213),v(x+.36,yy+.40,.213),.014);line(win,iron,v(x+.36,yy,.214),v(x-.36,yy+.40,.214),.014);}
+ }
+ box(win,carved,.12,2.33,.23,0,2.1,.22);box(win,carved,2.15,.18,.55,0,.85,.22);
+ const shutters=[group(dyn,6.53,0,3.41),group(dyn,8.47,0,3.41)];
+ shutters.forEach((s,i)=>{const sign=i? -1:1;box(s,oak,.94,2.20,.075,sign*.47,2.03,0);for(const yy of [1.22,2.74])box(s,iron,.88,.072,.10,sign*.47,yy,.06);});
+ const winLight=light(7.5,2.35,4.1,0x86add6,4.8,10,'moon');
+ // Drying beams, pottery, baskets, reading bench, tea and incense.
+ const dry=station(4.5,3.07);box(dry,oak,2.42,.12,.21,0,2.55,.52);
+ for(let i=0;i<4;i++)sprite(dry,i===2?'garlic':'herbs',(i-1.5)*.55,1.48+(i%2)*.13,.53,.90);
+ const dt=group(dry,0,0,.58);table(dt,2.15,.60,.83);sprite(dt,'jug',-.60,.91,.02,.56);sprite(dt,'herbs',.43,.89,.05,.35);
+ const tea=station(13.5,3.66);table(tea,2.07,.83,.95);box(tea,linen,.89,.025,.66,.32,1.04,.02);
+ sprite(tea,'kettle',-.37,1.04,.03,.69);sprite(tea,'pitcher',.55,1.04,-.09,.49);cyl(tea,pot,.12,.093,.18,.06,1.14,.27);ring(tea,copper,.055,.022,.18,1.15,.27);
+ const shelves=station(16.5,3.05);shelf(shelves,0,2.43,0,2.36);shelf(shelves,0,1.48,0,2.36);
+ sprite(shelves,'jug',-.72,2.50,.34,.73);sprite(shelves,'pitcher',.29,2.50,.35,.62);sprite(shelves,'bread',-.45,1.55,.36,.66);sprite(shelves,'jug',.72,1.55,.36,.53);sprite(shelves,'logs',-.38,.01,.58,.90);barrel(shelves,.70,.66,.70);
+ const bench=station(3.43,13.50,Math.PI/2);box(bench,oak,2.55,.14,.65,0,.55,.31);box(bench,oak,2.55,.77,.13,0,1.04,.03);for(let i=0;i<5;i++)pointed(bench,trim,-.96+i*.48,.98,.12,.36,.28,.033);
+ for(const n of [-1,1])box(bench,oak,.28,.52,.63,n*1.0,.26,.30);box(bench,linen,.66,.06,.65,.65,.65,.31);box(bench,linen,.64,.31,.05,.65,.49,.64);sprite(bench,'logs',-.96,0,.91,.68);
+ const incense=station(17.65,13.5,-Math.PI/2);const incTable=group(incense,0,0,.52);table(incTable,1.35,.67,1);
+ box(incTable,linen,1.12,.04,.57,0,1.10,0);sprite(incTable,'censer',0,1.12,.10,.82);sprite(incTable,'jug',-.44,1.12,.00,.35);
+ const incenseMist=group(dyn,17.00,1.95,13.5);const mistTex=createSoftMistTexture();if(mistTex)textures.push(mistTex);
+ const smokeMat=new THREE.SpriteMaterial({map:mistTex,color:0xb6b8bf,transparent:true,opacity:.22,depthWrite:false});extra.push(smokeMat);
+ for(let i=0;i<4;i++){const s=new THREE.Sprite(smokeMat);s.position.set(0,i*.16,0);s.scale.set(.36+i*.1,.38+i*.12,1);incenseMist.add(s);}
+ const gossip=station(3.72,16.5,Math.PI/2);table(gossip,1.55,.77,.83);box(gossip,linen,.63,.03,.42,-.19,.92,0);for(let i=0;i<4;i++)box(gossip,darkWood,.39,.007,.012,-.19,.941,-.15+i*.08);sprite(gossip,'pitcher',.54,.92,.01,.38);
+ // COQUINA: separate source-derived stations, no geometry over walking cells.
+ const oven=station(22.5,3.08);
+ box(oven,wall,2.46,2.12,1.52,0,1.06,.78);box(oven,soot,1.48,1.16,.06,0,.96,1.55);pointed(oven,carved,0,1.22,1.61,1.68,.64,.13);
+ const hood=mesh(oven,new THREE.CylinderGeometry(.63,1.58,1.10,4,1,false,Math.PI/4),wall,0,2.65,.66);hood.scale.z=.66;
+ box(oven,wall,.74,1.39,.86,0,3.7,.39);box(oven,carved,2.67,.17,1.73,0,2.16,.78);box(oven,trim,2.59,.23,1.71,0,.17,.81);
+ for(let i=0;i<4;i++)flame(oven,(i-1.5)*.35,.44,1.60,.54,.67+(i%2)*.17);
+ light(22.5,1.17,4.88,0xffbb7a,12,12);
+ // Cauldron over stone-lined hearth; broad smoke hood behind.
+ const kitchenWall=station(28.5,3.08);
+ box(kitchenWall,oak,3.97,.11,.14,0,2.48,.13);
+ for(let i=0;i<3;i++){sprite(kitchenWall,i===1?'garlic':'herbs',(i-1)*.53-1.10,1.54,.18,.81);}
+ for(let i=0;i<3;i++){let x=.78+i*.49;line(kitchenWall,iron,v(x,1.75,.22),v(x,2.46,.22),.022);mesh(kitchenWall,new THREE.SphereGeometry(.15+i*.02,10,7),copper,x,1.62,.24).scale.set(1,1,.25);}
+ const cook=station(28.5,3.56);plane(cook,shadowMat,3.0,2.70,0,.01,.65,-Math.PI/2);cyl(cook,soot,.93,1.02,.16,0,.08,.65,12);
+ for(let i=0;i<12;i++){const a=i*Math.PI/6;const o=box(cook,wall,.43,.22,.36,Math.cos(a)*.80,.24,.65+Math.sin(a)*.80);o.rotation.y=-a;}
+ for(let i=0;i<4;i++){const o=cyl(cook,coal,.07,.09,1.07,0,.24,.65,6);o.rotation.set(0,i*Math.PI/3,Math.PI/2);}
+ for(let i=0;i<4;i++)flame(cook,(i-1.5)*.24,.25,.68,.44,.66);
+ for(let i=0;i<3;i++){const a=i*2*Math.PI/3+.40;line(cook,iron,v(Math.cos(a)*.91,.16,.65+Math.sin(a)*.91),v(0,2.65,.65),.064);}
+ const bowlPts=[[0,0],[.32,.02],[.49,.18],[.57,.44],[.55,.66],[.59,.71],[.52,.71],[.48,.58],[.40,.23],[0,.15]].map(([x,y])=>new THREE.Vector2(x,y));
+ mesh(cook,new THREE.LatheGeometry(bowlPts,16),iron,0,.70,.65);cyl(cook,soot,.46,.46,.025,0,1.29,.65,16);
+ line(cook,iron,v(0,2.65,.65),v(0,1.78,.65),.032);const handle=ring(cook,iron,.52,.045,0,1.40,.65);handle.scale.y=.72;
+ light(28.5,1.0,4.34,0xffbd80,12,12);
+ // Wood smoke chamber. Side shelves display cheesemaking and provisions.
+ const smoker=station(34.5,3.14);
+ box(smoker,wall,2.25,2.73,1.42,0,1.37,.72);box(smoker,oak,1.74,2.11,.16,0,1.43,1.53);
+ for(let i=0;i<7;i++)box(smoker,iron,1.42,.092,.10,0,1.06+i*.22,1.65);for(const n of [-1,1])box(smoker,trim,.13,2.23,.13,n*.89,1.44,1.66);
+ ring(smoker,iron,.10,.031,.61,1.52,1.74);box(smoker,wall,.78,1.49,.72,0,3.45,.50);box(smoker,carved,2.44,.18,1.59,0,2.78,.76);
+ const cheese=station(21.05,13.5,Math.PI/2);for(let j=0;j<3;j++){const y=.70+j*.74;shelf(cheese,0,y,0,2.36);for(let i=0;i<3;i++)sprite(cheese,'cheese',(i-1)*.76,y+.08,.40,.50);}
+ const pantry=station(35.30,13.5,-Math.PI/2);table(pantry,2.46,1.02,.94);box(pantry,linen,1.03,.03,.79,.38,1.035,.04);
+ sprite(pantry,'bread',-.67,1.04,.03,.73);sprite(pantry,'garlic',.45,1.04,.16,.50);sprite(pantry,'jug',.94,1.04,-.08,.57);barrel(pantry,.65,.81,.56);
+ const lord=station(31.5,17.16,Math.PI);table(lord,2.3,.96,.96);cyl(lord,carved,.35,.24,.31,-.55,1.20,.03);const pestle=cyl(lord,oak,.085,.115,.56,-.44,1.59,.03);pestle.rotation.z=-.42;
+ sprite(lord,'pitcher',.58,1.05,.12,.52);box(lord,darkWood,.60,.065,.37,.12,1.05,-.10);
+ for(const n of [-1,1]){line(lord,iron,v(n*.91,1.00,-.30),v(n*.91,1.66,-.30),.033);line(lord,iron,v(n*.91,1.66,-.30),v(n*.91,1.58,.30),.03);}
+ line(lord,iron,v(-1.1,1.66,-.12),v(1.05,1.66,-.12),.04);
+ // Additional kitchen workbench with copper cookware and Foculus perimeter book/wood details.
+ const pots=station(25.5,3.1);shelf(pots,0,2.14,0,2.1);
+ sprite(pots,'kettle',-.56,2.22,.35,.58);sprite(pots,'jug',.47,2.22,.35,.56);
+ for(let i=0;i<3;i++){const x=(i-1)*.58;mesh(pots,new THREE.SphereGeometry(.20+.035*i,10,7),copper,x,1.48,.38).scale.set(1,1,.28);line(pots,iron,v(x,1.65,.38),v(x,1.99,.38),.025);}
+ const bk=station(33.18,3.12);sprite(bk,'logs',0,.01,.59,.65);
+ // Wall lights have actual world positions; warm at masonry, cool window backfill.
+ for(const a of [[3.09,7.5,Math.PI/2],[17.91,7.5,-Math.PI/2],[3.09,11.3,Math.PI/2],[17.91,15.9,-Math.PI/2],[21.09,7.5,Math.PI/2],[35.91,7.5,-Math.PI/2],[21.09,16.3,Math.PI/2],[35.91,16.3,-Math.PI/2],[7.15,17.89,Math.PI],[13.88,17.89,Math.PI],[24,17.89,Math.PI]]){
+   const p=station(a[0],a[1],a[2]);sconce(p,0,2.18,.10);
+ }
+ // Suspended iron candle coronae — the raised nave can be lit without a carried torch.
+ for(const x of [10.5,28.5]){
+   const chandelier=group(stat,x,3.54,10.5);
+   const overhead=ring(chandelier,iron,.77,.038,0,0,0);overhead.rotation.x=Math.PI/2;
+   const lower=ring(chandelier,trim,.62,.045,0,-.12,0);lower.rotation.x=Math.PI/2;
+   for(let i=0;i<6;i++){
+     const a=i*Math.PI/3,px=.68*Math.cos(a),pz=.68*Math.sin(a);
+     cyl(chandelier,copper,.12,.08,.105,px,.08,pz,8);cyl(chandelier,wax,.055,.06,.22,px,.23,pz,8);
+     flame(chandelier,px,.34,pz,.14,.24);
+     if(i%2===0)line(chandelier,iron,v(px,-.04,pz),v(0,1.08,0),.019);
+   }
+   line(chandelier,iron,v(0,1.08,0),v(0,1.78,0),.022);
+   light(x,3.65,10.5,0xffd0a0,18,14,'shrine');
+ }
+ // Batch architectural meshes by material; preserve all sprites and animated meshes.
+ // Keeping stat group unmerged for sprites is intentional: they face the live camera.
+ stat.updateMatrixWorld(true);
+ const inverse=stat.matrixWorld.clone().invert();const batches=new Map<THREE.Material,THREE.BufferGeometry[]>();const collected:THREE.Mesh[]=[];
+ stat.traverse(obj=>{if(!(obj instanceof THREE.Mesh)||Array.isArray(obj.material))return;const g=obj.geometry.index?obj.geometry.toNonIndexed():obj.geometry.clone();g.applyMatrix4(inverse.clone().multiply(obj.matrixWorld));
+  for(const k of Object.keys(g.attributes))if(!['position','normal','uv'].includes(k))g.deleteAttribute(k);
+  if(!batches.has(obj.material))batches.set(obj.material,[]);batches.get(obj.material)!.push(g);collected.push(obj);
+ });
+ collected.forEach(o=>{o.removeFromParent();o.geometry.dispose();});
+ for(const [mat,geos] of batches){const g=mergeGeometries(geos);geos.forEach(o=>o.dispose());if(g)stat.add(new THREE.Mesh(g,mat));}
+ return {lights,update:(s,time)=>{
+  fire.visible=s.fuel>0;hearthLight.baseIntensity=s.fuel>0?17:0;candle.visible=s.candleLit;candleLight.baseIntensity=s.candleLit?2.1:0;
+  shutters[0].rotation.y=s.windowOpen?-1.28:-.44;shutters[1].rotation.y=s.windowOpen?1.28:.44;winLight.baseIntensity=s.windowOpen?7.2:3.1;
+  incenseMist.visible=s.incenseUntil>s.time;incenseMist.children.forEach((o,i)=>{const phase=(time*.32+i*.24)%1;o.position.set(Math.sin(phase*5+i)*.15,phase*1.1,0);o.scale.set(.35+phase*.28,.40+phase*.36,1);});
+ },dispose:()=>{textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+}

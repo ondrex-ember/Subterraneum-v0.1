@@ -139,7 +139,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const rect = container.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    if (renderer.isPointInHotspot(x, y)) {
+    if (renderer.isPointInHotspot(x, y, stateRef.current)) {
       interactRef.current();
     }
   };

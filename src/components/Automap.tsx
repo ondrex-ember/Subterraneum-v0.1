@@ -42,14 +42,14 @@ export const Automap: React.FC<AutomapProps> = ({
           </div>
         </div>
         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
-          {floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : 'Patro II'}
+          {floor.id === -1 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : 'Patro II'}
         </span>
       </div>
 
       <div className="flex justify-center">
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="h-auto w-full max-w-[230px]"
+          className={"h-auto w-full "+(floor.id===-1?"max-w-[310px]":"max-w-[230px]")}
           role="img"
           aria-label={`Pergamenová mapa: ${floor.name}`}
         >
@@ -74,10 +74,11 @@ export const Automap: React.FC<AutomapProps> = ({
               const isWall =
                 tile.kind === 'wall' ||
                 tile.kind === 'bush_wall' ||
-                tile.kind === 'secret_wall';
+                tile.kind === 'secret_wall' || tile.kind==='fixture';
 
               let fill = floor.isOutdoors ? '#d2d4be' : '#f1e5cc';
-              if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
+              if(tile.kind==='fixture')fill='#a87b47';
+              else if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
               else if (tile.kind === 'water') fill = '#9ab9bd';
               else if (tile.kind === 'gas') fill = '#a7c6ab';
               else if (tile.kind === 'sealed_deep') fill = '#6e241b';
@@ -114,7 +115,9 @@ export const Automap: React.FC<AutomapProps> = ({
                   )}
 
                   {/* Stairs / Hatch */}
-                  {(tile.kind === 'hatch_up' || tile.kind === 'stairs_up') && (
+                  {tile.kind==='hatch_down'&&floor.id===-1&&<title>Moravský poklop · Staré sklepy</title>}
+                  {tile.kind==='foculus_up'&&<title>Žebřík · Foculus</title>}
+                  {(tile.kind === 'hatch_up' || tile.kind === 'stairs_up' || tile.kind==='monastery_up' || tile.kind==='foculus_up') && (
                     <text
                       x={px + cell / 2 - 0.5}
                       y={py + cell - 4}
@@ -126,7 +129,7 @@ export const Automap: React.FC<AutomapProps> = ({
                       ▲
                     </text>
                   )}
-                  {(tile.kind === 'hatch_down' || tile.kind === 'stairs_down') && (
+                  {(tile.kind === 'hatch_down' || tile.kind === 'stairs_down' || tile.kind==='monastery_down') && (
                     <text
                       x={px + cell / 2 - 0.5}
                       y={py + cell - 4}
@@ -156,6 +159,7 @@ export const Automap: React.FC<AutomapProps> = ({
                     </text>
                   )}
 
+                  {tile.facility&&<g><title>{tile.note?.title}</title><circle cx={px+cell/2} cy={py+cell/2} r={3.5} fill="#e1c494" stroke="#67482b" strokeWidth="1"/></g>}
                   {/* Chalk mark */}
                   {tile.chalkMark && (
                     <path
@@ -169,7 +173,8 @@ export const Automap: React.FC<AutomapProps> = ({
             })
           )}
 
-          {/* Visible enemies on explored tiles */}
+          {floor.id===-1&&<g fill="#4a3520" fontSize="9.5" fontWeight="bold" textAnchor="middle"><text x={pad+3.5*cell} y={pad+4.30*cell}>FOCULUS</text><text x={pad+9.5*cell} y={pad+4.30*cell}>COQUINA</text></g>}
+      {/* Visible enemies on explored tiles */}
           {enemies
             .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y]?.[e.x])
             .map((e) => (
@@ -195,7 +200,7 @@ export const Automap: React.FC<AutomapProps> = ({
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-[#5e4730]">
         <span>▲ Nahoru · ▼ Dolů</span>
-        <span>● Kořist · × Křída</span>
+        <span>{floor.id===-1?"● Stanice · × Křída":"● Kořist · × Křída"}</span>
       </div>
     </div>
   );

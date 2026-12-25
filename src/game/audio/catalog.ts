@@ -60,7 +60,7 @@ export const SOUND_CATALOG={
 } as const satisfies Record<string,SoundSpec>;
 export type SoundId=keyof typeof SOUND_CATALOG;
 export const CLIP_NAMES=Array.from(new Set(Object.values(SOUND_CATALOG).flatMap(s=>[...s.files])));
-export type MusicScene='grove'|'cellar'|'crypt'|'combat';
+export type MusicScene='monastery'|'grove'|'cellar'|'crypt'|'combat';
 export interface MusicStem {
   id:string; url:string; gain?:number; loopStart?:number; loopEnd?:number;
 }

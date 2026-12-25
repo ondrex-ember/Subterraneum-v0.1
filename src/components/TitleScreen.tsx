@@ -6,10 +6,11 @@ import titleBg from '../assets/subterraneum/interface/title-key-art.jpg';
 interface TitleScreenProps {
   seed: number;
   onStart: () => void;
+  onMonastery:()=>void;
   onRerollSeed: () => void;
 }
 
-export const TitleScreen: React.FC<TitleScreenProps> = ({ seed, onStart, onRerollSeed }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ seed, onStart, onMonastery, onRerollSeed }) => {
   return (
     <main className="ap05-title">
       <img className="ap05-title-art" src={titleBg} alt="" draggable={false}/>
@@ -29,6 +30,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ seed, onStart, onRerol
             <button type="button" className="ap05-title-start" data-start="true" onClick={onStart}>
               <ItemIcon name="torch"/><span>Vstoupit do podzemí</span><ArrowRight size={17} strokeWidth={1.6}/>
             </button>
+            <button type="button" className="ap05-title-start fc08-title-monastery" data-monastery="true" onClick={onMonastery}><ItemIcon name="chronicle"/><span>Navštívit Foculus a kuchyni</span><ArrowRight size={17} strokeWidth={1.6}/></button>
             <button type="button" className="ap05-title-seed" onClick={onRerollSeed} aria-label={'Vygenerovat novou žílu, aktuální '+seed}>
               <Dices size={17} strokeWidth={1.5}/><span>Nová žíla</span><b>#{seed}</b>
             </button>
@@ -36,7 +38,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ seed, onStart, onRerol
         </section>
         <footer className="ap05-title-footer">
           <div className="ap05-title-controls"><span><kbd>W</kbd> <kbd>S</kbd> Pohyb</span><span><kbd>Q</kbd> <kbd>E</kbd> Otočení</span><span><kbd>F</kbd> Interakce</span><span><kbd>T</kbd> Louč</span><span><kbd>Esc</kbd> Pauza</span></div>
-          <span className="ap05-title-version">Nocturna · v0.7</span>
+          <span className="ap05-title-version">Foculus · v0.8.1</span>
         </footer>
       </div>
     </main>

@@ -1,0 +1,28 @@
+import { FACILITIES,FUEL_LABEL,FUEL_SECONDS,HOME_FUEL_MAX,JOB_DEFS,canStartJob,type FacilityId,type HomeAction,type FuelId,type LocalJobId } from '../game/monasteryData';
+import type {GameState} from '../game/types';
+const time=(s:number)=>s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
+export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onClose:()=>void}){
+ const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
+ const btn=(label:string,action:HomeAction,disabled=false)=><button type="button" className="fc08-action" key={label} disabled={disabled} onClick={()=>onAction(action)}>{label}</button>;
+ return <div className="fc08-panel" role="dialog" aria-label={f.label} data-testid="facility-panel">
+   <div className="fc08-panel-head"><div><small>{f.latin}</small><strong>{f.label}</strong></div><button type="button" onClick={onClose} className="fc08-close" aria-label="Zavřít">×</button></div>
+   <p>{f.description}</p>
+   {id==='hearth'&&<>
+     <div className="fc08-meter"><span>{home.fuel>0?'Krb hoří':'Krb vyhasl'}</span><b>{time(home.fuel)} / 24 h</b></div>
+     <div className="fc08-progress" role="progressbar" aria-label="Palivo krbu" aria-valuenow={Math.round(home.fuel/HOME_FUEL_MAX*100)}><i style={{width:home.fuel/HOME_FUEL_MAX*100+'%'}}/></div>
+     <div className="fc08-actions">{(Object.keys(FUEL_SECONDS) as FuelId[]).map(k=>btn('+ '+FUEL_LABEL[k]+' ('+home.stock[k]+')',{kind:'fuel',fuel:k},!home.stock[k]||home.fuel>=HOME_FUEL_MAX))}
+       {btn('Vymést popelník',{kind:'sweep'},home.lastSweep!==null&&home.time-home.lastSweep<86400||home.lastSweep===null&&home.fuel===0)}
+       {btn(home.candleLit?'Zhasnout svíci':'Zapálit svíci',{kind:'candle'})}
+     </div><small>Popel: {home.stock.ash} · Saze: {home.stock.carbonBlack}</small>
+   </>}
+   {id==='window'&&<div className="fc08-actions">{btn(home.windowOpen?'Zavřít okenici':'Otevřít okenici',{kind:'window'})}</div>}
+   {id==='incense'&&<div className="fc08-actions">{btn(home.incenseUntil>home.time?'Kadidlo doutná':'Zapálit kadidlo ('+home.stock.incense+')',{kind:'incense'},home.incenseUntil>home.time||home.stock.incense===0)}</div>}
+   {id==='shelves'&&<small>Větve {home.stock.stick} · Kulatina {home.stock.log} · Uhel {home.stock.charcoal} · Dřevo {home.stock.wood}</small>}
+   {id==='pantry'&&<small>Oves {home.stock.oats} · Sůl {home.stock.salt} · Nasolené maso {home.stock.saltedPork} · Mandle {home.stock.almond}</small>}
+   {jobs.map(k=>{const d=JOB_DEFS[k],j=home.jobs.find(j=>j.id===k&&!j.collected);
+      return <div key={k} className="fc08-job"><div><b>{d.label}</b><small>{j?(j.readyAt>home.time?'Zbývá '+time(j.readyAt-home.time):'Připraveno'):'Délka '+time(d.duration)+' · hotovo '+home.stock[d.output]}</small></div>
+      {j?btn('Odebrat',{kind:'collect',job:k},j.readyAt>home.time):btn('Připravit',{kind:'start',job:k},!canStartJob(home,k))}</div>;
+   })}
+   {(id==='bench'||id==='hearth'||id==='incense'||jobs.length>0)&&<div className="fc08-wait"><small>Čas místnosti: {time(home.time)} · lokální výprava</small><div className="fc08-actions">{btn('Počkat 1 min',{kind:'wait',seconds:60})}{btn('Počkat 1 h',{kind:'wait',seconds:3600})}</div></div>}
+ </div>;
+}

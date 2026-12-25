@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
 import { DungeonViewport } from './components/DungeonViewport';
+import { MonasteryPanel } from './components/MonasteryPanel';
+import { currentMonasteryRoom, type HomeAction } from './game/monasteryData';
 import { TitleScreen } from './components/TitleScreen';
 import { ItemIcon } from './components/ItemIcon';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
@@ -13,6 +15,8 @@ import { NOCTURNA_SCORE } from './game/audio/score';
 import {
   CombatActionId,
   createInitialGameState,
+  createMonasteryVisit,
+  performHomeAction,
   DIR_VECTORS,
   finishExpeditionVictory,
   getContextualInteractLabel,
@@ -116,6 +120,16 @@ export default function App() {
     commit(before,{...before,mode:'playing'});
   },[commit]);
 
+  const startMonastery=useCallback(()=>{
+    (document.activeElement as HTMLElement|null)?.blur();
+    void audioRef.current?.unlock();
+    const next=createMonasteryVisit(stateRef.current.seed);
+    audioRef.current?.resetScene(next);stateRef.current=next;setGame(next);
+  },[]);
+  const handleHomeAction=useCallback((action:HomeAction)=>{
+    void audioRef.current?.unlock();
+    const before=stateRef.current;commit(before,performHomeAction(before,action),{kind:'home',action});
+  },[commit]);
   const restartRun = useCallback((nextSeed?: number) => {
     (document.activeElement as HTMLElement | null)?.blur();
     const s = nextSeed ?? seed;
@@ -305,6 +319,7 @@ export default function App() {
       <TitleScreen
         seed={seed}
         onStart={startGame}
+        onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
       />
     );
@@ -348,7 +363,7 @@ export default function App() {
           <div className="ap03-location pointer-events-none absolute top-3 left-4 right-24 flex flex-col">
             <div className="flex items-baseline gap-2.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
               <span className="font-display text-sm font-semibold tracking-wider text-[#f3e4c6] sm:text-base">
-                {currentFloor.name}
+                {currentMonasteryRoom(game)==='foculus'?'Foculus · Hřejivý krb':currentMonasteryRoom(game)==='coquina'?'Coquina · Klášterní kuchyně':currentFloor.name}
               </span>
               <span className="font-mono-num text-xs text-[#c5a059]">
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
@@ -421,7 +436,11 @@ export default function App() {
           )}
 
           {/* Reading Plaque / Shrine / Gate Overlay */}
-          {game.activeInscription && (
+          {game.activeInscription?.facility&&game.floor===-1&&(
+            <MonasteryPanel state={game} id={game.activeInscription.facility} onAction={handleHomeAction}
+              onClose={()=>commit(stateRef.current,{...stateRef.current,activeInscription:null})}/>
+          )}
+          {game.activeInscription && !game.activeInscription.facility && (
             <div className="ap05-inscription absolute inset-x-4 bottom-16 mx-auto max-w-lg border border-[#c5a059] bg-[#efe2c6] p-4 text-[#2a1f15] shadow-[0_12px_36px_rgba(0,0,0,0.85)]" role="dialog" aria-label={game.activeInscription.title}>
               <div className="flex items-start justify-between gap-3">
                 <div>

@@ -1,23 +1,25 @@
-SCRIPTORIUM · SUBTERRANEUM — v0.7 / kompletní build
-Všechny pixelartové a zvukové assety jsou vložené přímo do buildu.
+SCRIPTORIUM · SUBTERRANEUM — FOCULUS v0.8.1
+1. Rozbal celý ZIP do NOVÉ složky (nepřepisuj v0.7).
+2. Dvojklik na START_SUBTERRANEUM.bat (Windows).
+   Alternativně v kořenové složce spusť:
+        python START_SUBTERRANEUM.py
+   Otevře se http://127.0.0.1:8080/?build=0.8.1
+   Pokud je port obsazen, launcher vybere volný.
+3. Na titulní obrazovce zvol „Navštívit Foculus a kuchyni“.
+   Původní „Vstoupit do podzemí“ stále vede do sklepů.
+4. W/S pohyb, Q/E otočení, F interakce se stanovištěm před tebou.
+   Z úvodního pohledu 3× W a F = obsluha krbu.
+   Dveře doprava (východ) z prostředního průchodu vedou do Coquiny.
+   Schodiště na jih vede do původního klášterního háje.
+   Nový moravský poklop: západ Foculu (mapa x=1, y=3), F nebo klik na poklop.
+   Sestup na původní start sklepa; odtud F nahoru do Foculu.
+5. Esc pauza a zvuk; M ztlumit; v horním patře nepotřebuješ louč.
+   Zavření okna tlumí venkovní zvuk. Hudba není přiřazena.
+6. Zásoby/časy jsou lokální demonstrační stav. Nezapisují do Scriptoria
+   ani Chroniconu a nejsou jejich uloženou hrou.
 
-1. Ukonči starý Python server (Ctrl+C).
-2. Rozbal CELÝ ZIP do NOVÉ složky, nic nepřepisuj ve starém projektu.
-3. Ve Windows spusť START_SUBTERRANEUM.bat dvojklikem.
-   Otevře se standardní webový prohlížeč, výchozí adresa je
-   http://127.0.0.1:8070/?build=0.7
-   Pokud je port obsazený, skript automaticky použije jiný.
-4. Na titulní obrazovce je uvedena verze v0.7.
-5. Zvuk se aktivuje kliknutím na Spustit výpravu nebo prvním ovládacím vstupem.
-   Hlasitost: Esc → Zvuk. M přepíná úplné ztlumení. Hudba zatím není přiřazena.
-6. Po vstupu se počká na načtení kompletní grafiky. Když se nepodaří
-   načíst některou část, hra zobrazí výslovné upozornění.
-
-VS Code terminál (alternativa, z kořene nové složky):
-    python START_SUBTERRANEUM.py
-Ručně přes původní metodu (z kořene nové složky):
+Ručně z kořenové složky:
     cd dist
-    python -m http.server 8070 --bind 127.0.0.1
-    V prohlížeči: http://127.0.0.1:8070/
-Používej Chrome/Edge/Firefox, nikoli náhledový panel VS Code.
-Node.js/npm nejsou pro spuštění buildu potřeba.
+    python -m http.server 8080 --bind 127.0.0.1
+Pak v Chrome/Edge/Firefox: http://127.0.0.1:8080/
+Node/npm nejsou pro hotový build potřeba.

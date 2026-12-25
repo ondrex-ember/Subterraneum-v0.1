@@ -1,5 +1,6 @@
 import type { GameState, EnemySpriteId } from '../types';
 import type { CombatActionId } from '../engine';
+import type { HomeAction } from '../monasteryData';
 import type { SoundId } from './catalog';
 export interface SoundPosition {x:number;y:number;z?:number;}
 export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;}
@@ -9,7 +10,8 @@ export type AudioAction=
   | {kind:'interact';result:'none'|'door'|'secret'|'stairs'|'loot'|'fail'}
   | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
   | {kind:'torch'}
-  | {kind:'chalk'};
+  | {kind:'chalk'}
+  | {kind:'home';action:HomeAction};
 const cell=(s:GameState)=>s.floors[s.floor].tiles[s.y]?.[s.x];
 const front=(s:GameState)=>{
   const d=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}][s.dir];
@@ -44,7 +46,8 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       case 'door': add('gate',{position:target}); break;
       case 'secret': add('stoneSlide',{position:target}); break;
       case 'stairs':
-        if(before.floor===0||after.floor===0)add('hatch',{gain:.82});
+        if(before.floor===-1||after.floor===-1)add('gate',{gain:.5});
+        else if(before.floor===0||after.floor===0)add('hatch',{gain:.82});
         add(footstep(after),{delay:.12,pan:-.1,gain:.72});
         add(footstep(after),{delay:.36,pan:.1,gain:.67});
         break;
@@ -98,6 +101,16 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     }
     if(foeAfter?.defeated&&!foe.defeated)add('fall',{delay:.35,position,gain:.70});
     // No cue for XP, levels, coins, combo confirmation or magical reward.
+  }else if(action.kind==='home'){
+    const a=action.action,pos=front(before);
+    if(a.kind==='fuel'&&after.monastery.stock[a.fuel]<before.monastery.stock[a.fuel]){
+      add('rummage',{gain:.45,position:pos});
+      if(before.monastery.fuel===0)add('torchIgnition',{delay:.18,position:pos});
+    }else if(a.kind==='window'&&before.monastery.windowOpen!==after.monastery.windowOpen)add('gate',{gain:.35,position:pos});
+    else if(a.kind==='sweep'&&after.monastery.stock.ash>before.monastery.stock.ash)add('cloth',{gain:.7,position:pos});
+    else if(a.kind==='incense'&&after.monastery.stock.incense<before.monastery.stock.incense)add('torchIgnition',{gain:.44,position:pos});
+    else if(a.kind==='start'||a.kind==='collect')add('rummage',{gain:.38,position:pos});
+    else if(a.kind==='candle')add(after.monastery.candleLit?'torchIgnition':'extinguish',{gain:.45,position:pos});
   }else if(action.kind==='torch'){
     if(after.belt.torches<before.belt.torches)add('torchIgnition',{pan:.42});
   }else if(action.kind==='chalk'){
