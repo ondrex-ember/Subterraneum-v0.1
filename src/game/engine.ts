@@ -1,4 +1,4 @@
-import { createInitialContainers, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
+import { createInitialContainers, createInitialEnemies, createInitialFloors } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
 import {
@@ -31,6 +31,9 @@ import {
   MONASTERY_FLOOR,
 } from './monasteryData';
 import { GAME_STATE_VERSION } from './saveState';
+import {newExpeditionId} from './expeditionResult';
+import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot} from './world/worldStore';
+import {BREACH,CAVE_ENTRY} from './world/caveData';
 import {
   ContainerIconKind,
   ContainerItem,
@@ -39,7 +42,7 @@ import {
   DungeonTile,
   EnemyCondition,
   EnemyDamageTrait,
-  FloorId,
+  LocationId,
   GameState,
   LogEntry,
   LootEntry,
@@ -91,18 +94,8 @@ function directionFromTo(ax: number, ay: number, bx: number, by: number, fallbac
   return fallback;
 }
 
-export function revealAround(state: GameState, floorId: FloorId, cx: number, cy: number): void {
-  const map = state.floors[floorId];
-  const radius = map.isOutdoors || floorId === MONASTERY_FLOOR ? 2 : 1;
-  for (let dy = -radius; dy <= radius; dy++) {
-    for (let dx = -radius; dx <= radius; dx++) {
-      const nx = cx + dx;
-      const ny = cy + dy;
-      if (nx >= 0 && ny >= 0 && nx < map.width && ny < map.height) {
-        map.explored[ny][nx] = true;
-      }
-    }
-  }
+export function revealAround(state:GameState,floorId:LocationId,cx:number,cy:number):void{
+  revealAt(state,floorId,cx,cy,getLocationInfo(state,floorId).isOutdoors||floorId===MONASTERY_FLOOR?2:1);
 }
 
 export function appendLog(
@@ -130,16 +123,18 @@ function pushFx(state: GameState, fx: NonNullable<GameState['lastFx']>): void {
 export function createInitialGameState(seed = 1465, autoStart = false): GameState {
   const floors = createInitialFloors(seed);
   const enemies = createInitialEnemies();
-  scatterAntimony(seed, floors, enemies);
 
   const state: GameState = {
     stateVersion: GAME_STATE_VERSION,
-    expeditionId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-    startedWith: { items: {}, grose: 0 },
+    expeditionId:newExpeditionId(),
     mode: autoStart ? 'playing' : 'title',
     outcome: null,
     seed,
     rngState: (seed * 2654435761) >>> 0 || 1465,
+    world:createWorld(seed),
+    breachAttempts:0,
+    objectiveReached:false,
+    expeditionStarted:true,
     floor: 1,
     x: 3,
     y: 8,
@@ -203,7 +198,8 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
     recentFx: [],
   };
 
-  state.startedWith = { items: carriedItems(state), grose: state.grose };
+  state.startedWith={items:carriedItems(state),grose:state.grose};
+  installBreachWall(state);
   refreshMember(state.party.player);
   refreshMember(state.party.havel);
   revealAround(state, 1, 3, 8);
@@ -215,19 +211,17 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
   return state;
 }
 
-export function getTileAt(state: GameState, floorId: FloorId, x: number, y: number): DungeonTile | null {
-  const map = state.floors[floorId];
-  if (!map || x < 0 || y < 0 || x >= map.width || y >= map.height) return null;
-  return map.tiles[y][x];
+export function getTileAt(state:GameState,floorId:LocationId,x:number,y:number):DungeonTile|null{
+  return tileAt(state,floorId,x,y)??null;
 }
 
-export function getEnemyAt(state: GameState, floorId: FloorId, x: number, y: number): DungeonEnemy | undefined {
+export function getEnemyAt(state: GameState, floorId: LocationId, x: number, y: number): DungeonEnemy | undefined {
   return state.enemies.find((e) => !e.defeated && e.floor === floorId && e.x === x && e.y === y);
 }
 
 export function getContainerAt(
   state: GameState,
-  floorId: FloorId,
+  floorId: LocationId,
   x: number,
   y: number
 ): WorldContainer | undefined {
@@ -272,7 +266,7 @@ export function isPassable(tile: DungeonTile | null): boolean {
     tile.kind === 'shrine' ||
     tile.kind === 'monastery_up' ||
     tile.kind === 'monastery_down' ||
-    tile.kind === 'foculus_up'
+    tile.kind === 'foculus_up' || tile.kind==='breach' || tile.kind==='breach_return'
   );
 }
 
@@ -346,7 +340,8 @@ export function turnParty(state: GameState, delta: -1 | 1): GameState {
 export function moveParty(
   state: GameState,
   moveKind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right',
-  customRoll?: RollFn
+  customRoll?: RollFn,
+  chunkReady?: (x:number,y:number)=>boolean
 ): { state: GameState; moved: boolean; bumpReason?: string; steppedWater?: boolean } {
   if (state.mode !== 'playing' || state.activeEnemyId) {
     return { state, moved: false };
@@ -359,6 +354,7 @@ export function moveParty(
   const tx = state.x + vec.dx;
   const ty = state.y + vec.dy;
 
+  if(state.floor===3&&chunkReady&&!chunkReady(tx,ty))return {state,moved:false,bumpReason:'chunk_loading'};
   const targetTile = getTileAt(state, state.floor, tx, ty);
   const next = cloneState(state);
   const roll = resolveRollFn(next, customRoll);
@@ -371,6 +367,8 @@ export function moveParty(
         ? 'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
         : targetTile?.kind === 'secret_wall'
         ? 'Zeď vypadá pevně, ale spára kolem kamene se lehce drolí… zkus ji prohledat [F].'
+        : targetTile?.kind === 'breachable_wall'
+        ? 'Rozpraskaný vápenec. Proraz stěnu [F].'
         : targetTile?.kind === 'sealed_deep'
         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
         : 'Cesta je zablokovaná.';
@@ -389,10 +387,23 @@ export function moveParty(
   next.y = ty;
   next.steps += 1;
   next.visionCloudedTurns = 0;
+  if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
+    next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=CAVE_ENTRY.dir;
+    syncWorldEnemies(next);revealAround(next,3,next.x,next.y);
+    appendLog(next,'narrative','Prošel jsi průlomem do obrovské přírodní jeskyně. Za třemi průchody pokračuje nekonečná Subterra.');
+    return {state:next,moved:true};
+  }
+  if(next.floor===3&&targetTile?.kind==='breach_return'){
+    next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=BREACH.returnDir;
+    syncWorldEnemies(next);revealAround(next,2,next.x,next.y);
+    appendLog(next,'narrative','Prolezl jsi zpět do Zatopené krypty.');
+    return {state:next,moved:true};
+  }
+  if(next.floor===3)syncWorldEnemies(next);
   revealAround(next, next.floor, tx, ty);
 
   // Torch consumption indoors (Foculus is safe and runs local room clock)
-  const currentMap = next.floors[next.floor];
+  const currentMap = getLocationInfo(next);
   if (next.floor === MONASTERY_FLOOR) {
     advanceMonastery(next.monastery, 10); // local simulation, not Chronicon time
   } else if (!currentMap.isOutdoors) {
@@ -497,6 +508,8 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
   if (front?.kind === 'alcove' && front.loot && !front.loot.collected) return 'Dosáhnout do výklenku';
   if (front?.kind === 'inscription') return 'Přečíst nápis na stěně';
+  if(front?.kind==='breachable_wall')return hasPickaxe(state)?'Prorazit krumpáčem':'Prorazit silou · SIL DC 14';
+  if(front?.kind==='breach'||front?.kind==='breach_return')return 'Projít průlomem (krok vpřed)';
   if (front?.kind === 'sealed_deep') return 'Prohlédnout zapečetěnou bránu (Patro III)';
   if (front?.kind === 'hatch_up') return 'Přistoupit k žebříku nahoru';
   if (front?.kind === 'stairs_down') return 'Přistoupit ke schodům dolů';
@@ -517,20 +530,17 @@ function gainItems(state: GameState, items: LootEntry[]): void {
 const BAG_FULL = 'Batoh je plný. Něco sněz, nasaď nebo odlož [I].';
 
 /** Returns false (and leaves the loot in place) when it would not fit in the bag. */
-function collectLoot(state: GameState, tile: DungeonTile): boolean {
+function collectLoot(state: GameState, tile: DungeonTile, x:number,y:number): boolean {
   if (!tile.loot || tile.loot.collected) return false;
+  if(!canCollectWorldLoot(state)){appendLog(state,'warning','Zásobní limit této výpravy již byl vyčerpán.');return false;}
   if (!fitsInBag(state, tile.loot.items)) {
     appendLog(state, 'warning', BAG_FULL);
     return false;
   }
-  tile.loot.collected = true;
+  patchTile(state,x,y,{loot:{...tile.loot,collected:true}});
   gainItems(state, tile.loot.items);
   grantXp(state, 25);
-  appendLog(
-    state,
-    'loot',
-    tile.loot.items.length > 0 ? `Získáno: ${tile.loot.label} (+25 XP).` : `${tile.loot.label}. Někdo tu byl dřív (+25 XP).`
-  );
+  appendLog(state, 'loot', `Získáno: ${tile.loot.label} (+25 XP).`);
   return true;
 }
 
@@ -721,7 +731,8 @@ export function containerItemLabel(item: ContainerItem): string {
 export function interactDungeon(
   state: GameState,
   mode: 'default' | 'force' = 'default',
-  customRoll?: RollFn
+  customRoll?: RollFn,
+  chunkReady?: (x:number,y:number)=>boolean
 ): { state: GameState; sound: 'none' | 'door' | 'secret' | 'stairs' | 'loot' | 'fail' } {
   if (state.mode !== 'playing' || state.activeEnemyId) {
     return { state, sound: 'none' };
@@ -741,11 +752,18 @@ export function interactDungeon(
     return { state: next, sound: 'none' };
   }
 
+  // Clicking the already opened breach is equivalent to taking a step.
+  if(front?.kind==='breach'||front?.kind==='breach_return'){
+    const r=moveParty(state,'forward',customRoll,chunkReady);
+    return {state:r.state,sound:r.moved?'stairs':'none'};
+  }
+
   // 0.5 Foculus & Monastery transitions and stations
   // The Moravian hatch at (1,3) leads to original cellar spawn (3,8), preserving entire party & expedition state.
   if (next.floor === MONASTERY_FLOOR && (here?.kind === 'hatch_down' || front?.kind === 'hatch_down')) {
     const dest = HOME_POS.cellar;
     next.floor = 1;
+    next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -820,6 +838,7 @@ export function interactDungeon(
   if (here?.kind === 'hatch_down' && next.floor === 0) {
     const dest = next.floors[1].entryFromAbove!;
     next.floor = 1;
+    next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -846,6 +865,7 @@ export function interactDungeon(
   if (here?.kind === 'stairs_up' && next.floor === 2) {
     const dest = next.floors[1].entryFromBelow!;
     next.floor = 1;
+    next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -856,7 +876,7 @@ export function interactDungeon(
 
   // 2. Current tile loot or shrine/inscription
   if (here?.loot && !here.loot.collected) {
-    if (!collectLoot(next, here)) return { state: next, sound: 'fail' };
+    if (!collectLoot(next, here,next.x,next.y)) return { state: next, sound: 'fail' };
     if (here.note) next.activeInscription = here.note;
     return { state: next, sound: 'loot' };
   }
@@ -873,7 +893,7 @@ export function interactDungeon(
   // 3. Front tile interactions
   if (front?.kind === 'door_locked') {
     if (bagCount(next, 'cellar_key') > 0) {
-      front.kind = 'door_open';
+      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open'});
       grantXp(next, 20);
       appendLog(next, 'loot', 'Zrezivělý klíč zapadl do zámku — kovaná mříž se se skřípěním otevřela.');
       return { state: next, sound: 'door' };
@@ -886,7 +906,7 @@ export function interactDungeon(
     if (!useSil) changeBag(next, 'lockpick', -1);
 
     if (total >= dc) {
-      front.kind = 'door_open';
+      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open'});
       grantXp(next, 30);
       appendLog(
         next,
@@ -899,7 +919,7 @@ export function interactDungeon(
       return { state: next, sound: 'door' };
     } else {
       // Failed lock attempt costs real time/torch/calm (and bruised shoulder on nat 1 force!)
-      if (!next.floors[next.floor].isOutdoors && next.floor !== MONASTERY_FLOOR) {
+      if (!getLocationInfo(next).isOutdoors && next.floor !== MONASTERY_FLOOR) {
         next.torchFuel = Math.max(0, next.torchFuel - 4);
       }
       next.calm = Math.max(0, next.calm - 2);
@@ -926,7 +946,7 @@ export function interactDungeon(
     const mod = next.party.player.stats.duv;
     const total = d20 + mod;
     if (total >= dc) {
-      front.kind = 'secret_open';
+      patchTile(next,frontPos.x,frontPos.y,{kind:'secret_open'});
       next.secretsFound += 1;
       grantXp(next, 40);
       appendLog(
@@ -938,7 +958,7 @@ export function interactDungeon(
       return { state: next, sound: 'secret' };
     } else {
       // Failed search burns torch & calm so retries are never free
-      if (!next.floors[next.floor].isOutdoors && next.floor !== MONASTERY_FLOOR) {
+      if (!getLocationInfo(next).isOutdoors && next.floor !== MONASTERY_FLOOR) {
         next.torchFuel = Math.max(0, next.torchFuel - 4);
       }
       next.calm = Math.max(0, next.calm - 2);
@@ -953,19 +973,37 @@ export function interactDungeon(
   }
 
   if (front?.loot && !front.loot.collected) {
-    return { state: next, sound: collectLoot(next, front) ? 'loot' : 'fail' };
+    return { state: next, sound: collectLoot(next, front,frontPos.x,frontPos.y) ? 'loot' : 'fail' };
   }
 
-  if (front?.kind === 'sealed_deep' && front.note) {
-    next.activeInscription = front.note;
-    if (bagCount(next, 'forbidden_folio') > 0 || bagCount(next, 'antimony') > 0) {
-      appendLog(
-        next,
-        'combo',
-        'Stanul jsi před zapečetěnou bránou 3. patra s cennými objevy z hlubin! Výpravu můžeš završit vítězným návratem nebo dál prozkoumávat.'
-      );
+  if(front?.kind==='breachable_wall'&&next.floor===2&&frontPos.x===BREACH.x&&frontPos.y===BREACH.y){
+    next.breachAttempts=Math.min(3,next.breachAttempts+1);
+    const pickaxe=hasPickaxe(next),mod=next.party.havel.stats.sil;
+    const d20=pickaxe||next.breachAttempts===3?0:roll(20);
+    const ok=pickaxe||next.breachAttempts===3||d20+mod>=14;
+    if(ok){
+      patchTile(next,frontPos.x,frontPos.y,{kind:'breach',note:{title:'Průlom do Subterry',body:'Vstup je volný; vejdi do průlomu.'}});
+      next.world.breached=true;
+      appendLog(next,'combo','Vápenec povolil! Za zdí se otevřel průlom do jeskyně.',pickaxe?'Krumpáč':next.breachAttempts===3?'Třetí pokus':`SIL d20: ${d20}+${mod} vs DC 14`);
+      return {state:next,sound:'secret'};
     }
-    return { state: next, sound: 'none' };
+    next.torchFuel=Math.max(0,next.torchFuel-4);
+    appendLog(next,'warning','Stěna drží. Úder se rozezněl kryptou (-4 % louč).',`SIL d20: ${d20}+${mod} vs DC 14`);
+    const noise=roll(20)+next.party.player.stats.duv;
+    if(noise<12){
+      const foe=findAdjacentEnemy(next);
+      if(foe)engageEnemy(next,foe,roll,'Hluk přilákal nepřítele!');
+      else{next.calm=Math.max(0,next.calm-3);appendLog(next,'warning','Ozvěna úderu zneklidnila družinu (-3 Klid).',`Hluk DUV ${noise} vs DC 12`);}
+    }else appendLog(next,'roll','Hluk se ztratil ve skále.',`Hluk DUV ${noise} vs DC 12`);
+    return {state:next,sound:'fail'};
+  }
+  if(front?.kind==='sealed_deep'&&front.note){
+    next.activeInscription=front.note;
+    if(objectiveCleared(next)){
+      next.objectiveReached=true;
+      appendLog(next,'combo','Cíl výpravy dosažen. Vrať se žebříkem do Foculu a výpravu tam uzavři.');
+    }else appendLog(next,'warning','Strážce cíle ještě nebyl překonán.');
+    return {state:next,sound:'none'};
   }
 
   if (front?.note) {
@@ -1017,11 +1055,12 @@ export function toggleChalkMark(state: GameState): GameState {
   const next = cloneState(state);
   const tile = getTileAt(next, next.floor, next.x, next.y);
   if (!tile) return state;
-  tile.chalkMark = !tile.chalkMark;
+  const marked=!tile.chalkMark;
+  patchTile(next,next.x,next.y,{chalkMark:marked});
   appendLog(
     next,
     'narrative',
-    tile.chalkMark
+    marked
       ? 'Křídou jsi na kamennou zeď nakreslil křížek pro orientaci.'
       : 'Setřel jsi křídovou značku ze zdi.'
   );
@@ -1146,6 +1185,7 @@ function grantEnemyResolutionRewards(
 ): void {
   if (enemy.defeated) return;
   enemy.defeated = true;
+  markDefeated(state,enemy);
   if (resolution === 'spared') enemy.spared = true;
   if (resolution === 'fled') enemy.fled = true;
   enemy.empoweredNextAttack = false;
@@ -1159,25 +1199,25 @@ function grantEnemyResolutionRewards(
   liftHavel(state);
 
   // Spawn interactable Deadbody Box / Dropped Pack / Ash Pile on the enemy's tile!
-  if (!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
+  if (enemy.floor!==3&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
     state.containers.push(buildEnemyContainer(enemy, resolution));
   }
 
-  const xp = resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
+  const xp = enemy.floor===3&&state.world.defeated.length>12?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
   grantXp(state, xp);
 
   if (resolution === 'killed') {
     appendLog(
       state,
       'loot',
-      `${enemy.name} byl poražen! (+${xp} XP) Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.`
+      `${enemy.name} byl poražen! (+${xp} XP) ${enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
     );
   } else if (resolution === 'spared') {
     state.calm = Math.min(100, state.calm + 8);
     appendLog(
       state,
       'loot',
-      `${enemy.name} složil zbraň a vykoupil si odchod! (+${xp} XP, +8 Klid) Na zemi zanechal vak — stiskni [F].`
+      `${enemy.name} složil zbraň a vykoupil si odchod! (+${xp} XP, +8 Klid) ${enemy.floor===3?'Odešel bez kořisti.':'Na zemi zanechal vak — stiskni [F].'}`
     );
   } else {
     const fleeLine =
@@ -1189,11 +1229,11 @@ function grantEnemyResolutionRewards(
     appendLog(
       state,
       'loot',
-      `${fleeLine} (+${xp} XP) Na dlažbě zůstaly stopy a kořist — stiskni [F].`
+      `${fleeLine} (+${xp} XP) ${enemy.floor===3?'Nic cenného nezůstalo.':'Na dlažbě zůstaly stopy a kořist — stiskni [F].'}`
     );
   }
 
-  if (enemy.id === 'wraith_censer') {
+  if (enemy.guardsObjective==='carbunculus'||enemy.guardian===true) {
     appendLog(
       state,
       'combo',
@@ -1300,7 +1340,7 @@ function checkMoraleAfterPlayerAttack(
 }
 
 /** Finds a passable, enemy-free retreat tile strictly away from the enemy (never walks through enemies!). */
-function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy): { x: number; y: number } | null {
+function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy,chunkReady?:(x:number,y:number)=>boolean): { x: number; y: number } | null {
   const dxAway = Math.sign(state.x - enemy.x);
   const dyAway = Math.sign(state.y - enemy.y);
   const candidates: { x: number; y: number }[] = [];
@@ -1321,6 +1361,7 @@ function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy): { x: number
 
   for (const pos of candidates) {
     if (pos.x === enemy.x && pos.y === enemy.y) continue;
+    if(state.floor===3&&chunkReady&&!chunkReady(pos.x,pos.y))continue;
     const tile = getTileAt(state, state.floor, pos.x, pos.y);
     if (!isPassable(tile)) continue;
     if (getEnemyAt(state, state.floor, pos.x, pos.y)) continue;
@@ -1332,7 +1373,8 @@ function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy): { x: number
 export function performCombatAction(
   state: GameState,
   action: CombatActionId,
-  customRoll?: RollFn
+  customRoll?: RollFn,
+  chunkReady?:(x:number,y:number)=>boolean
 ): { state: GameState; sound: 'hit' | 'crit' | 'miss' | 'combo' | 'heal' | 'retreat' } {
   if (state.mode !== 'playing' || !state.activeEnemyId) {
     return { state, sound: 'miss' };
@@ -1373,10 +1415,11 @@ export function performCombatAction(
     for (const cond of ['blinded', 'frightened', 'unbalanced'] as EnemyCondition[]) removeEnemyCondition(enemy, cond);
     liftHavel(next);
 
-    const retreatTile = findSafeRetreatTile(next, enemy);
+    const retreatTile = findSafeRetreatTile(next, enemy,chunkReady);
     if (retreatTile) {
       next.x = retreatTile.x;
       next.y = retreatTile.y;
+      if(next.floor===3){syncWorldEnemies(next);revealAround(next,3,next.x,next.y);}
     }
 
     appendLog(
@@ -1389,7 +1432,7 @@ export function performCombatAction(
     return { state: next, sound: 'retreat' };
   }
 
-  const darkPenalty = !next.floors[next.floor].isOutdoors && next.torchFuel <= 0;
+  const darkPenalty = !getLocationInfo(next).isOutdoors && next.torchFuel <= 0;
   const calmMod = getCalmModifiers(next.calm);
   const clouded = (next.visionCloudedTurns ?? 0) > 0;
   const partyDisadv = darkPenalty || calmMod.disadvantage || clouded;
@@ -1965,26 +2008,22 @@ function rollDeathSave(state: GameState, roll: RollFn): void {
   }
 }
 
-function endExpedition(state: GameState, outcome: 'victory' | 'retreat'): GameState {
-  const next = cloneState(state);
-  next.mode = 'gameover';
-  next.outcome = outcome;
-  next.activeEnemyId = null;
-  next.initiative = null;
-  return next;
+export const hasPickaxe=(s:GameState)=>['iron_pickaxe','stone_pickaxe','worn_iron_pickaxe'].some(id=>bagCount(s,id as ItemId)>0);
+export function objectiveCleared(state:GameState):boolean{
+ const guards=state.enemies.filter(e=>e.guardsObjective==='carbunculus'||e.guardian===true);
+ return guards.length>0&&guards.every(e=>e.defeated);
 }
-
-/** A map without a guardian never opens the gate, so a faulty map shows at once instead of giving a free win. */
-export function finishExpeditionVictory(state: GameState): GameState {
-  const guardians = state.enemies.filter((e) => e.guardian);
-  if (guardians.length === 0 || guardians.some((e) => !e.defeated)) return state;
-  return endExpedition(state, 'victory');
+export function finishExpeditionReturn(state:GameState):GameState{
+ if(state.mode!=='playing'||state.floor!==MONASTERY_FLOOR||!state.expeditionStarted||state.activeEnemyId||state.party.player.hp<=0)return state;
+ const next=cloneState(state);next.mode='gameover';
+ next.outcome=state.objectiveReached&&objectiveCleared(state)?'victory':'retreat';
+ next.activeEnemyId=null;next.initiative=null;
+ appendLog(next,'narrative','Vrátil ses živý do Foculu. Výprava byla zaznamenána.');
+ return next;
 }
-
-/** Leaving alive with whatever the party carries. Only from the safety of the Foculus. */
-export function finishExpeditionReturn(state: GameState): GameState {
-  if (state.mode !== 'playing' || state.activeEnemyId || state.floor !== MONASTERY_FLOOR) return state;
-  return endExpedition(state, 'retreat');
+export function finishExpeditionVictory(state:GameState):GameState{
+ if(!state.objectiveReached||!objectiveCleared(state))return state;
+ return finishExpeditionReturn(state);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1994,6 +2033,7 @@ export function finishExpeditionReturn(state: GameState): GameState {
 /** Same game, same dungeon and enemies; a new-run entry point in the added monastery hall. */
 export function createMonasteryVisit(seed = 1465): GameState {
   const next = createInitialGameState(seed, true);
+  next.expeditionStarted=false;
   const p = HOME_POS.preview;
   next.floor = MONASTERY_FLOOR;
   next.x = p.x;

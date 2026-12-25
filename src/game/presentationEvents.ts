@@ -1,3 +1,4 @@
+import {getLocationInfo,getTile} from './world/worldStore';
 /** Visual-only event projection. Never changes state, rolls dice, adds rewards or consumes turns. */
 import type { GameState } from './types';
 import type { ItemIconName } from '../components/ItemIcon';
@@ -28,7 +29,7 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
   if(before.mode!=='playing'||after.mode!=='playing'||before.seed!==after.seed||after.nextLogId<=before.nextLogId) return null;
   const logs=after.logs.filter(l=>l.id>=before.nextLogId);
   const event=(tone:PresentationTone,title:string,icon:ItemIconName,detail?:string,duration=2100):PresentationEvent=>({id:after.seed+':'+after.nextLogId,tone,title,icon,detail,duration});
-  if(before.floor!==after.floor) return event('travel',after.floors[after.floor].name,'chronicle',after.floors[after.floor].era,1900);
+  if(before.floor!==after.floor) return event('travel',getLocationInfo(after).name,'chronicle',getLocationInfo(after).era,1900);
   // Changing clothes moves things between the bag and the body; that is no loot
   const gearOf=(s:GameState)=>JSON.stringify([s.party.player.gear,s.party.havel.gear]);
   const loot=gearOf(before)===gearOf(after)?deltas(before,after):[];
@@ -43,19 +44,20 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
   }
   if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);
   if(loot.length) return event('discovery','Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
-  const beforeMap=before.floors[before.floor],afterMap=after.floors[after.floor];
-  if(afterMap.tiles.some((row,y)=>row.some((tile,x)=>tile.kind==='door_open'&&beforeMap.tiles[y]?.[x]?.kind==='door_locked'))) return event('discovery','Mříž odemčena','key',levelText||'Průchod je volný');
+  if(after.world.breached&&!before.world.breached)return event('discovery','Průlom otevřen','chronicle','Subterra čeká za stěnou.');
+  const beforeMap=before.floor===3?null:before.floors[before.floor],afterMap=after.floor===3?null:after.floors[after.floor];
+  if(afterMap&&beforeMap&&afterMap.tiles.some((row,y)=>row.some((tile,x)=>tile.kind==='door_open'&&beforeMap.tiles[y]?.[x]?.kind==='door_locked'))) return event('discovery','Mříž odemčena','key',levelText||'Průchod je volný');
   if(level) return event('discovery','Postup na další úroveň','chronicle',undefined,2700);
   // Current tile hazards only when a step occurred (not repeatedly on turns or attacks).
   if(after.steps>before.steps) {
-    const kind=afterMap.tiles[after.y]?.[after.x]?.kind;
+    const kind=getTile(after,after.x,after.y)?.kind;
     if(kind==='gas') return event('warning','Důlní zátuch','smoke',after.party.player.hp<before.party.player.hp?'Vzduch tě dusí':'Zadržel jsi dech');
     if(kind==='water') return event('travel','Ledová spodní voda','chronicle',undefined,1450);
   }
   if(after.torchFuel===0&&before.torchFuel>0) return event('warning','Pochodeň dohořela','torch','Rozsviť novou louč [T]',3600);
   if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin')&&after.torchFuel===100) return event('tool','Louč rozžehnuta','torch',undefined,1700);
   if(!before.activeEnemyId&&after.activeEnemyId) return event('combat','Nepřítel v chodbě','dagger',after.enemies.find(e=>e.id===after.activeEnemyId)?.name,1800);
-  if(before.x===after.x&&before.y===after.y&&beforeMap.tiles[before.y]?.[before.x]?.chalkMark!==afterMap.tiles[after.y]?.[after.x]?.chalkMark) return event('tool',afterMap.tiles[after.y]?.[after.x]?.chalkMark?'Značka křídou':'Značka setřena','chalk',undefined,1600);
+  if(before.x===after.x&&before.y===after.y&&getTile(before,before.x,before.y)?.chalkMark!==getTile(after,after.x,after.y)?.chalkMark) return event('tool',getTile(after,after.x,after.y)?.chalkMark?'Značka křídou':'Značka setřena','chalk',undefined,1600);
   // Use only the actual result log, without inventing success for failed interactions.
   const failed=logs.find(l=>l.kind==='warning'&&(l.text.includes('Paklíč')||l.text.includes('Mříž jen')));
   if(failed) return event('warning','Mříž zůstává uzamčena','key',failed.rollBadge,2400);

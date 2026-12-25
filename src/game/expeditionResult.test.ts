@@ -10,7 +10,7 @@ import {
 } from './engine';
 import { ANTIMONY_LIMIT, buildExpeditionResult } from './expeditionResult';
 import { equipItem } from './partyActions';
-import { clearPendingResult, loadExpeditionState, loadPendingResult, saveExpeditionState } from './saveState';
+import { listExpeditionResults, loadExpeditionState, saveExpeditionState } from './saveState';
 
 test('leaving alive ends the expedition only in the Foculus and outside a fight', () => {
   const s = createInitialGameState(7, true);
@@ -26,49 +26,21 @@ test('leaving alive ends the expedition only in the Foculus and outside a fight'
 test('the gate asks for a beaten guardian, not for one certain name', () => {
   const s = createInitialGameState(7, true);
   const boss = s.enemies.find((e) => e.guardian)!;
-  const withEnemies = (enemies: typeof s.enemies) => finishExpeditionVictory({ ...s, enemies }).outcome;
+  const withEnemies = (enemies: typeof s.enemies) => finishExpeditionVictory({ ...s, floor:-1, x:1,y:3,objectiveReached:true,enemies }).outcome;
   assert.equal(withEnemies([{ ...boss, id: 'gen_17' }]), null, 'alive under another ID');
   assert.equal(withEnemies([{ ...boss, id: 'gen_17', defeated: true }]), 'victory');
-  assert.equal(withEnemies(s.enemies.filter((e) => !e.guardian)), null, 'a map without a guardian gives no free win');
+  assert.equal(withEnemies(s.enemies.filter((e) => !e.guardian&&!e.guardsObjective)), null, 'a map without a guardian gives no free win');
 });
 
-test('the result holds only differences, worn gear included, antimony at most 2', () => {
-  let s = createMonasteryVisit(7);
-  assert.deepEqual(buildExpeditionResult(s).items, {}, 'nothing done, nothing reported');
+test('the result holds only differences, worn gear included, antimony at most 4', () => {
+  let s = createMonasteryVisit(7);s.expeditionStarted=true;
+  assert.deepEqual(buildExpeditionResult(finishExpeditionReturn(s))!.items, {}, 'nothing done, nothing reported');
   s.bag = { ...s.bag, torch_resin: 1, mail_shirt: 1, antimony: 9 };
   s.grose += 18;
   s = equipItem(s, 'havel', 'mail_shirt');
-  const r = buildExpeditionResult(finishExpeditionReturn(s));
+  const r = buildExpeditionResult(finishExpeditionReturn(s))!;
   assert.deepEqual(r.items, { torch_resin: -2, mail_shirt: 1, antimony: ANTIMONY_LIMIT });
   assert.deepEqual([r.outcome, r.grose, r.injuryDays, r.expeditionId], ['retreat', 18, 0, s.expeditionId]);
-});
-
-test('a defeat loses everything found, what was used up stays used up', () => {
-  const s = createInitialGameState(7, true);
-  s.bag = { ...s.bag, torch_resin: 1, pavise: 1, antimony: 2 };
-  s.grose += 30;
-  const r = buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'defeat', injuryDays: 1 });
-  assert.deepEqual(r.items, { torch_resin: -2 });
-  assert.equal(r.grose, 0);
-});
-
-test('an expedition holds 0, 1 or 2 antimony, never two in one place, and the seed repeats it', () => {
-  const seen = [0, 0, 0];
-  for (let seed = 1; seed <= 900; seed++) {
-    const s = createInitialGameState(seed, true);
-    const loot = [
-      ...Object.values(s.floors).flatMap((f) => f.tiles.flat().map((t) => t.loot?.items ?? [])),
-      ...s.enemies.map((e) => e.loot),
-      ...s.containers.map((c) => c.items),
-    ];
-    const pieces = loot.flat().filter((i) => i.item === 'antimony');
-    assert.ok(pieces.every((i) => i.amount === 1));
-    assert.ok(loot.every((items) => items.filter((i) => i.item === 'antimony').length <= 1));
-    seen[pieces.length]++;
-    const again = createInitialGameState(seed, true);
-    assert.deepEqual([again.floors, again.enemies], [s.floors, s.enemies]);
-  }
-  assert.ok(seen.every((n) => n > 250), `about a third each: ${seen}`);
 });
 
 test('every run has its own ID', () => {
@@ -106,19 +78,18 @@ test('the result waits for its own confirmation; a failed write keeps the expedi
     },
   };
   try {
-    const s = createMonasteryVisit(7);
+    const s = createMonasteryVisit(7);s.expeditionStarted=true;
     saveExpeditionState(s);
-    assert.equal(loadPendingResult(), null);
+    assert.equal(listExpeditionResults().length,0);
     full = true;
     saveExpeditionState(finishExpeditionReturn(s));
     assert.ok(loadExpeditionState(), 'still there to be finished again');
     full = false;
     saveExpeditionState(finishExpeditionReturn(s));
-    assert.equal(loadExpeditionState(), null);
-    clearPendingResult('someone-else');
-    assert.equal(loadPendingResult()?.expeditionId, s.expeditionId);
-    clearPendingResult(s.expeditionId);
-    assert.equal(loadPendingResult(), null);
+    assert.equal(loadExpeditionState()?.mode,'gameover');
+    assert.equal(listExpeditionResults()[0]?.expeditionId,s.expeditionId);
+    saveExpeditionState(finishExpeditionReturn(s));
+    assert.equal(listExpeditionResults().length,1);
   } finally {
     delete (globalThis as { window?: unknown }).window;
   }

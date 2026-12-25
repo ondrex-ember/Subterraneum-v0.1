@@ -1,0 +1,2841 @@
+diff --git a/docs/PR0-baseline.md b/docs/PR0-baseline.md
+new file mode 100644
+index 0000000..79fcee2
+--- /dev/null
++++ b/docs/PR0-baseline.md
+@@ -0,0 +1,14 @@
++# PR 0 — výchozí stav (25. 12. 2026)
++
++Testovaný commit: `38eccb667666fd9feedaf385693a4fde450889e7`.
++
++- `npm ci`: OK.
++- `npm run lint`: OK (TypeScript).
++- `npm run build`: OK (Vite); předem existovalo varování o velikosti velkého JS balíku a `__dirname`.
++- `node --import tsx --test src/game/*.test.ts`: 77/77.
++- Stávající `sealed_deep` na patře II, (7,7), je navázán na strážce a uzavření původního cíle. Nový průlom proto bude na sousední původní zdi (6,8), vstup z (6,7).
++- Aktivní renderer je `renderer3d.ts`; `renderer25d.ts` není cílem tohoto rozšíření.
++- v5 ukládal výpravu do localStorage; dokončená hra původní úložiště čistila. Vstup na výstupní žebřík neuzavíral výpravu. Závazek: zachovat v5 a umožnit návrat bez vítězství.
++- Statická kořist nepodléhala ekonomice Scriptoria; schválení ekonomiky i zásah do druhého repozitáře jsou mimo tento krok.
++
++Mezitím autor zveřejnil commit `709283407c11b1c46754a98cb4983d78f2a4edaa` (9 souborů). Dodávka je připravena proti tomuto commitu: zachovává `guardian`, výchozí snapshot `startedWith`, čisté změny inventáře včetně nošené výbavy, číslování výprav, zranění po prohře a dvojité potvrzení odchodu. Dříve existující save v6 bez world se migruje se zálohou `subterraneum_expedition_v6_pre_world_backup`. Starý pending result se nesmaže. Automatický wildcard postMessage je záměrně vypnut do schválení příjemce.
+diff --git a/docs/scriptorium-receiver.md b/docs/scriptorium-receiver.md
+new file mode 100644
+index 0000000..199908e
+--- /dev/null
++++ b/docs/scriptorium-receiver.md
+@@ -0,0 +1,24 @@
++# Scriptorium ↔ Subterra: bezpečná hranice a návrh příjemce
++
++Stav: pouze návrh příjemce, nikoli nasazená integrace. Subterra v6 umí archivovat a vyvézt `subterra-expedition-result/1`. Záznam obsahuje číslo výpravy (UUID v samostatné hře), seed, verzi generátoru, výsledek, počet kroků, průlom, stav cíle, inventář a vybavení, životy a dny zranění; čisté změny `items` a `grose` proti výchozímu snapshotu (u starého v5 bez snapshotu null); případně metadata hostem zahájené výpravy. `trust: "unverified-local"` je záměrné. Lokální JSON, localStorage ani postMessage samy o sobě neprokazují pravost; hash JSONu by nezabránil podvržení. Při ztrátě exportu jej lze znovu stáhnout z archivu. Každý skutečný příjemce MUSÍ rozhodovat nezávisle na tom, co klient o sobě tvrdí.
++
++## Stavový automat příjemce (budoucí změna Scriptoria)
++
++1. Před startem založit záznam `expeditionId: UUID` (unikátní), stav `issued`, ID uložené hry Scriptoria, skutečné ID pronajatého žoldnéře (nikoli laického bratra Havla), skutečný seed/verzi, výchozí výbavu a zavazadlo, snímek povolených odměn a technologie. Zamknout/reservovat zapůjčené předměty, případné náklady a dostupnost postavy. Náklady a povolené částky schválit zvlášť. Pro rozhraní host → Subterra je připravený `applyLinkedLaunch`: přijímá ID lístku, ID společníka, informaci o metalurgii a krumpáč. Není zapojen do žádné neověřené URL. Budoucí transport zvolit po ověření skutečné integrace (stejný origin nebo striktní origin + nonce při postMessage).
++2. V příjemci ověřit schéma, velikost payloadu, typy, seznam povolených item ID, celé nezáporné počty, seed/verzi, stav výpravy, shodu lístku se správnou uloženou hrou a společníkem. Nevytvářet lístek zpětně z výsledku. Neznámé nebo již použité ID odmítnout; identický opakovaný import smí zobrazit původní potvrzení, nikdy znovu připsat.
++3. Připsat pouze povolenou **čistou změnu**, nikoli celý vyexportovaný batoh ani počáteční vybavení. V samostatné hře (launch=null) nikdy neprovádět automatický připsatelný import. Rozlišit návrat, vítězství, smrt, ústup; politika ztrát/vrácení rezervace a odměn k odsouhlasení. Pro antimonit požadovat `tech_metallurgia_rara` v autoritativním Scriptoriu a případný samostatný povolený nárok, jedinečné kusy vydávat jen přes trvalý ledger; nikdy z náhodného chunku. Použít strop celé výpravy ze snímku lístku.
++4. Výsledek, rezervace, kredit/debet zdrojů, ledger unikátů a zranění společníka (uložit pod skutečným ID; zraněný není k dispozici do zotavení) potvrdit v jedné transakci. V lokální implementaci pouze jeden autoritativní snapshot nebo transakce IndexedDB, ne nezávislé klíče, mezi nimiž může hra skončit. Při více záložkách zamykat a znovu načíst stav před potvrzením. Po potvrzení stav `settled` již neměnit.
++5. Odpovědět potvrzením `expeditionId` + výsledná transakce. Subterra může výsledek nadále uchovávat pro audit. Při pádu mezi exportem a potvrzením se smí požadavek opakovat (idempotence).
++
++## Hranice důvěry
++
++Pokud bude Scriptorium zcela klientská hra, nelze zabránit úmyslnému ručnímu přepsání lokálních dat. Je možné chránit se před neúmyslným opakováním a ekonomickými chybami; pro skutečně ověřený výsledek je nutná autoritativní simulace nebo validace deterministického protokolu akcí mimo modifikovatelný klient. Lístek či podpis vydaný na serveru autentizuje autorizaci výpravy, nikoli samotné vítězství. Do schválení pravidel bezpečně zobrazovat/exportovat bez automatického kreditu.
++
++## Návrh akceptačních testů příjemce
++
++- Import dvakrát, paralelně ve dvou záložkách, po obnovení prohlížeče: právě jedna transakce.
++- Cizí, neexistující nebo upravený lístek a lokální standalone export: žádné zdroje ani změna zranění.
++- Nulový / záporný / obrovský počet, neznámé ID předmětu, nesoulad seedu a verze: odmítnout.
++- Antimonit bez výzkumu, opakovaný unikát, nadlimitní součet i s dřívějšími částečnými nároky: odmítnout.
++- Pád před a po potvrzení: buď žádné změny, nebo kompletní transakce; identické opakování pouze vrátí potvrzení.
++- Zranění skutečného žoldnéře nezasáhne Havla vozku; nová výprava respektuje jeho dostupnost.
+diff --git a/docs/subterra-world.md b/docs/subterra-world.md
+new file mode 100644
+index 0000000..f1c27d5
+--- /dev/null
++++ b/docs/subterra-world.md
+@@ -0,0 +1,38 @@
++# Subterra — průlom / v6
++
++## Použití
++
++- Původní brána v patře II zůstává na (7,7), nová stěna k průlomu je (6,8), přístup z (6,7). Rozpraskaná stěna má akci F/klik. Krumpáč ze Scriptoria (až po zapojení hosta) uspěje okamžitě; jinak SIL DC14, hluk/světlo, třetí pokus uspěje. Po otevření stačí krok nebo F. Návrat: pevná značka za vstupem.
++- Ručně navržené 32×32 podzemí: pět orientačních míst, velká vysoká síň s dekorativní nechozenou galerií, jezírko, důlní dílo, kaple. Tři pevné východy: sever severozápadního chunku, východ severovýchodního a jih jihovýchodního.
++- `npm run dev` → `?worldPreview=1` (vývojářská mapa, seed a přepínání souřadnic); `?caveDev=1` (vývojářské zkratkové zahájení před průlomem s krumpáčem, bez autosave). Běžný build zkratky neaktivuje.
++- Ze sklepa žebříkem do Foculu, akce „Ukončit výpravu · návrat živý“ a potvrzení. Cíl u brány je označen zvlášť (strážce má roli `guardsObjective`, ne pevné runtime ID). Výsledek zůstane uložený a export lze stáhnout i z titulku. Žádné automatické připsání do Scriptoria. Viz [návrh příjemce](scriptorium-receiver.md).
++
++## Architektura / pořadí kontrol
++
++| PR etapa | Dodaná část |
++|---|---|
++| 0 | výchozí [audit](PR0-baseline.md) |
++| 1 | LocationId = FloorId \| 3, mapový přístup a LRU, 256bit průzkum |
++| 2 | v6 sparse changes, záloha v5 i mezitím nasazeného v6 bez world, ochrana poškozených dat, archiv výsledků |
++| 3 | průlom, pevná venkovní hranice jeskyně, cesta zpět |
++| 4 | deterministická geometrie, náhled, test 10 000 chunků |
++| 5 | Three.js okno 3×3, priorita, dispose, streaming, mlha, světla, automapa |
++| 6 | dva typy protivníků, omezené zásoby, pět ručních míst |
++
++Etapy 1–6 jsou úzce typově provázány v integračním návrhu, nikoli samostatně nasazované dílčí změny. `renderer25d.ts` zůstává beze změny; jeho mrtvý legacy modul byl vyloučen z aktivního TypeScript buildu, sdílené animační typy jsou v `viewportAnimState.ts`.
++
++Globální tile/chunk souřadnice, verze 1, 16×16, 3 m, záporné souřadnice. Geometrie, kořist a nepřátelé mají vlastní hashované RNG proudy nezávislé na bojových kostkách. Všechny průchody i ostatní průchozí dlaždice vygenerovaného chunku jsou propojené. Cachované chunky jsou immutable. Ukládají se původní patra a změny, nikoli generované dlaždice. Živý nepřítel po opuštění okna resetuje životy; poražení jsou trvale evidováni. Nenáhodné původní statické mapy se nemění kromě průlomu a označení cíle.
++
++Prozatímní **interní** pojistka nového podzemí: nejvýše 8 vybraných zásob (jednotlivá louč, obvaz nebo chléb) za výpravu a XP za prvních 12 překonaných hlubinných nepřátel. Žádné generované groše, antimonit nebo unikátní výbava. Původní ekonomika ani náklady/dostupnost nových výprav se nemění; nepřipsatelný export není ekonomický nárok. Hodnoty jsou konfigurovatelné k samostatnému schválení.
++
++## Testy a otevřená akceptace
++
++```sh
++npm run lint
++npm run build
++node --import tsx --test src/game/*.test.ts src/game/world/*.test.ts
++```
++
++10 000 vygenerovaných chunků (10 seedů, kladné i záporné souřadnice): skutečné návaznosti hran, plná konektivita, hustota (40–60 % mimo ruční mapu), pevné východy. Integrační testy cache, save, migrace, průlom a návrat, identita strážce, jednorázový archiv, přidělení krumpáče hostem, omezení meshů a uvolnění geometrie.
++
++Závazná zbývající akceptace před merge: deset minut chůze na skutečném mobilu (FPS, WebGL paměť bez trvalého růstu, dostupnost ovládání). Herní vzhled jeskyně je první iterace; stávající patra ani renderer25d nebyly graficky přepracovány.
+diff --git a/qa/check-subterra-world.cjs b/qa/check-subterra-world.cjs
+new file mode 100644
+index 0000000..577a103
+--- /dev/null
++++ b/qa/check-subterra-world.cjs
+@@ -0,0 +1,37 @@
++const {chromium}=require('playwright');
++const assert=require('node:assert/strict');
++(async()=>{
++ const bin=(await import(process.env.CHROMIUM_MODULE||'@sparticuz/chromium')).default;
++ const browser=await chromium.launch({executablePath:await bin.executablePath(),headless:true,args:[...bin.args,'--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader']});
++ try{
++  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
++  const errors=[];
++  page.on('pageerror',e=>errors.push(String(e)));
++  page.on('console',m=>{if(/WebGLProgram|GL_INVALID|THREE.*shader/i.test(m.text()))errors.push(m.text());});
++  const base=process.env.QA_URL||'http://127.0.0.1:8786';
++  await page.goto(base+'/?worldPreview=1',{waitUntil:'domcontentloaded'});
++  await page.getByRole('heading',{name:/náhled generátoru/}).waitFor({state:'attached'});
++  await page.goto(base+'/?caveDev=1',{waitUntil:'domcontentloaded'});
++  await page.waitForFunction(()=>window.__subterraDev&&window.__subterraRender,{},{timeout:45000});
++  const act=async k=>{await page.keyboard.press(k);await page.waitForTimeout(300)};
++  const state=()=>page.evaluate(()=>{const s=window.__subterraDev.getState();return {floor:s.floor,x:s.x,y:s.y,opened:s.world.breached}});
++  assert.equal((await state()).floor,2);
++  await act('f');assert.equal((await state()).opened,true);
++  await act('w');assert.equal((await state()).floor,3);
++  await page.waitForFunction(()=>window.__subterraRender().chunks===9,{},{timeout:45000});
++  const first=await page.evaluate(()=>window.__subterraRender());
++  if(process.env.QA_SHOT)await page.screenshot({path:process.env.QA_SHOT});
++  await act('s');assert.equal((await state()).floor,2);
++  await act('w');assert.equal((await state()).floor,3);
++  await page.waitForFunction(()=>window.__subterraRender().chunks===9,{},{timeout:45000});
++  const counts=[];
++  for(const [x,y] of [[-96,-96],[160,160],[-32,128],[320,-64],[7,26]]){
++   await page.evaluate(([x,y])=>window.__subterraDev.stage(x,y,0),[x,y]);
++   await page.waitForFunction(([x,y])=>{const d=window.__subterraRender(),cx=Math.floor(x/16),cy=Math.floor(y/16);return d.chunks===9&&d.keys.every(k=>{const [kx,ky]=k.split(',').map(Number);return Math.abs(kx-cx)<=1&&Math.abs(ky-cy)<=1})},[x,y],{timeout:45000});
++   counts.push(await page.evaluate(()=>window.__subterraRender()));
++  }
++  assert.ok(counts.every(c=>c.chunks===9));
++  assert.deepEqual(errors,[]);
++  console.log('390×844 mobile viewport: dev preview, wall F, step into cave, return, reentry and five streamed windows OK.',{first,counts});
++ }finally{await browser.close();}
++})().catch(err=>{console.error(err);process.exit(1)});
+diff --git a/src/App.tsx b/src/App.tsx
+index e014bd6..f33057e 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,3 +1,4 @@
++import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
+ import React, { useCallback, useEffect, useRef, useState } from 'react';
+ import { DungeonHud } from './components/DungeonHud';
+ import { CombatPanel } from './components/CombatPanel';
+@@ -21,7 +22,6 @@ import {
+   createMonasteryVisit,
+   DIR_VECTORS,
+   finishExpeditionReturn,
+-  finishExpeditionVictory,
+   getContextualInteractLabel,
+   interactDungeon,
+   moveParty,
+@@ -37,14 +37,15 @@ import {
+ import { bagCount } from './game/inventory';
+ import { itemDef, MemberId } from './game/itemCatalog';
+ import { dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
+-import { clearExpeditionState, loadExpeditionState, saveExpeditionState } from './game/saveState';
+-import { startResultHandover } from './game/scriptoriumLink';
+-import { ViewportAnimState } from './game/renderer25d';
++import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
++import {buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
++import { ViewportAnimState } from './game/viewportAnimState';
+ import { GameState } from './game/types';
+ 
+-function readStartMode(): 'monastery' | 'autostart' | 'title' {
++function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
+   if (typeof window === 'undefined') return 'title';
+   const params = new URLSearchParams(window.location.search);
++  if(import.meta.env.DEV&&params.get('caveDev')==='1')return 'cave-dev';
+   if (params.get('monastery') === '1') return 'monastery';
+   if (params.get('autostart') === '1') return 'autostart';
+   return 'title';
+@@ -54,16 +55,20 @@ export default function App() {
+   const [seed, setSeed] = useState<number>(1465);
+   const [game, setGame] = useState<GameState>(() => {
+     const startMode = readStartMode();
+-    if (startMode === 'monastery') return createMonasteryVisit(1465);
+-    return createInitialGameState(1465, startMode === 'autostart');
++    if(startMode==='cave-dev'){
++      const s=createInitialGameState(1465,true);s.floor=2;s.x=6;s.y=7;s.dir=2;s.bag.iron_pickaxe=1;s.enemies.filter(e=>e.guardsObjective).forEach(e=>e.defeated=true);
++      return s;
++    }
++    if(startMode==='monastery')return {...createMonasteryVisit(1465),expeditionId:newExpeditionId()};
++    return {...createInitialGameState(1465,startMode==='autostart'),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
+   });
+   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
+   const muted = audioSettings.muted;
+   const settingsRef=useRef(audioSettings);
++  const [saveWarning,setSaveWarning]=useState<string|null>(null);
++  const [leavingAt,setLeavingAt]=useState<number|null>(null);
+   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
+   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
+-  // Leaving is final, so it takes a second press; any step cancels it
+-  const [leavingAt, setLeavingAt] = useState<number | null>(null);
+   const previousVisualState = useRef(game);
+   useEffect(() => {
+     const before = previousVisualState.current;
+@@ -81,6 +86,7 @@ export default function App() {
+     return ()=>window.clearTimeout(timeout);
+   },[presentation]);
+ 
++  const chunkReadyRef=useRef<(x:number,y:number)=>boolean>(()=>false);
+   const stateRef = useRef<GameState>(game);
+   stateRef.current = game;
+ 
+@@ -93,6 +99,15 @@ export default function App() {
+     floatingText: null,
+   });
+ 
++  useEffect(()=>{
++    if(readStartMode()!=='cave-dev')return;
++    const w=window as Window & {__subterraDev?:unknown};
++    w.__subterraDev={getState:()=>structuredClone(stateRef.current),stage:(x:number,y:number,dir:0|1|2|3)=>{
++      const s=structuredClone(stateRef.current);s.floor=3;s.world.breached=true;s.x=x;s.y=y;s.dir=dir;s.activeEnemyId=null;s.mode='playing';s.torchFuel=100;
++      s.enemies=s.enemies.filter(e=>e.floor!==3);syncWorldEnemies(s);reveal(s,x,y,1);stateRef.current=s;setGame(s);
++    }};
++    return ()=>{delete w.__subterraDev;};
++  },[]);
+   const audioRef = useRef<DungeonAudio | null>(null);
+   if (!audioRef.current) {
+     audioRef.current = new DungeonAudio(audioSettings);
+@@ -102,11 +117,9 @@ export default function App() {
+   // Sync game state machine to document.body.dataset.state & auto-save active expeditions
+   useEffect(() => {
+     document.body.dataset.state = game.mode;
+-    saveExpeditionState(game);
++    if(readStartMode()!=='cave-dev'&&!saveExpeditionState(game))setSaveWarning(getSaveIssue());
+   }, [game]);
+ 
+-  useEffect(startResultHandover, []);
+-
+   // The committed state is the sole source of physical audio events.
+   useEffect(()=>audioRef.current?.syncScene(game),[game]);
+   useEffect(()=>{audioRef.current?.setSettings(audioSettings);saveAudioSettings(audioSettings);},[audioSettings]);
+@@ -127,6 +140,8 @@ export default function App() {
+ 
+   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
+     if(next===before)return;
++    // Persist the terminal receipt before displaying a result (not only in a React effect).
++    if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
+     stateRef.current=next;
+     audioRef.current?.syncScene(next);
+     if(action)audioRef.current?.emit(deriveAudioCues(before,next,action),next.mode==='gameover');
+@@ -142,7 +157,7 @@ export default function App() {
+     (document.activeElement as HTMLElement | null)?.blur();
+     void audioRef.current?.unlock();
+     const before=stateRef.current;
+-    commit(before,{...before,mode:'playing'});
++    commit(before,{...before,mode:'playing',expeditionId:before.expeditionId??newExpeditionId()});
+   },[commit]);
+ 
+   const continueRun = useCallback(() => {
+@@ -151,6 +166,7 @@ export default function App() {
+     (document.activeElement as HTMLElement | null)?.blur();
+     void audioRef.current?.unlock();
+     audioRef.current?.resetScene(saved);
++    saved.expeditionId??=newExpeditionId();
+     stateRef.current = saved;
+     setSeed(saved.seed);
+     setGame(saved);
+@@ -159,7 +175,7 @@ export default function App() {
+ 
+   const startMonastery = useCallback(() => {
+     (document.activeElement as HTMLElement | null)?.blur();
+-    const fresh = createMonasteryVisit(seed);
++    const fresh = {...createMonasteryVisit(seed),expeditionId:newExpeditionId()};
+     void audioRef.current?.unlock();
+     audioRef.current?.resetScene(fresh);
+     stateRef.current = fresh;
+@@ -171,8 +187,7 @@ export default function App() {
+     (document.activeElement as HTMLElement | null)?.blur();
+     const s = nextSeed ?? seed;
+     setSeed(s);
+-    clearExpeditionState();
+-    const fresh = createInitialGameState(s, true);
++    const fresh = {...createInitialGameState(s, true),expeditionId:newExpeditionId()};
+     void audioRef.current?.unlock();
+     audioRef.current?.resetScene(fresh);
+     stateRef.current = fresh;
+@@ -222,7 +237,7 @@ export default function App() {
+   const handleMove = useCallback((kind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => {
+     void audioRef.current?.unlock();
+     const prev=stateRef.current;
+-    const res = moveParty(prev, kind);
++    const res = moveParty(prev,kind,undefined,chunkReadyRef.current);
+     if (res.moved) {
+       animRef.current.stepPulse = 1;
+       animRef.current.floatingText=null;
+@@ -239,7 +254,7 @@ export default function App() {
+   const handleInteract = useCallback((mode: 'default' | 'force' = 'default') => {
+     void audioRef.current?.unlock();
+     const prev=stateRef.current;
+-    const res = interactDungeon(prev, mode);
++    const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current);
+     if (res.sound === 'stairs') {
+       animRef.current.stepPulse = 1;
+       animRef.current.floatingText=null;
+@@ -253,7 +268,7 @@ export default function App() {
+   const handleCombat = useCallback((action: CombatActionId) => {
+     void audioRef.current?.unlock();
+     const prev=stateRef.current;
+-    const res = performCombatAction(prev, action);
++    const res = performCombatAction(prev,action,undefined,chunkReadyRef.current);
+     if (res.state === prev) return;
+     const weapon = prev.party.havel.gear.weapon;
+     if (action === 'havel_strike') animRef.current.weaponSwing = { kind: (weapon && itemDef(weapon).swing) || 'dagger', life: 1.0 };
+@@ -454,19 +469,25 @@ export default function App() {
+   ]);
+ 
+   if (game.mode === 'title') {
++    const saved=loadExpeditionState();
++    const results=listExpeditionResults();
+     return (
++      <>
+       <TitleScreen
+         seed={seed}
+-        canContinue={loadExpeditionState() !== null}
++        canContinue={saved!==null}
+         onContinue={continueRun}
+         onStart={startGame}
+         onMonastery={startMonastery}
+         onRerollSeed={rerollSeedOnTitle}
+       />
++      {(getSaveIssue()||saveWarning)&&<div role="alert" className="fixed bottom-2 left-2 right-2 z-50 bg-[#391f16] p-3 text-[#f4e6ca] text-xs">{getSaveIssue()??saveWarning}</div>}
++      {results.length>0&&<details className="fixed bottom-4 right-3 z-40 max-h-[45vh] overflow-auto max-w-[90vw] bg-[#211910] border border-[#c5a059] p-3 text-[#f4e6ca] text-xs"><summary>Archiv výprav ({results.length})</summary>{[...results].reverse().map(r=><button key={r.expeditionId} type="button" className="block p-2 underline" onClick={()=>downloadResult(r)}>{r.expeditionId.slice(0,8)} · {r.outcome} · {r.steps??'—'} kroků · JSON</button>)}</details>}
++      </>
+     );
+   }
+ 
+-  const currentFloor = game.floors[game.floor];
++  const currentFloor = getLocationInfo(game);
+   const activeEnemy = game.activeEnemyId
+     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
+     : null;
+@@ -475,18 +496,20 @@ export default function App() {
+     : null;
+   const interactLabel = getContextualInteractLabel(game);
+   const frontVec = DIR_VECTORS[game.dir];
+-  const frontTile = currentFloor.tiles[game.y + frontVec.dy]?.[game.x + frontVec.dx];
+-  const atFoculus = game.mode === 'playing' && game.floor === -1;
+-  const leaving = leavingAt === game.steps;
++  const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
++  const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
++  const leaving=leavingAt===game.steps;
+   const canForceLockedDoor = frontTile?.kind === 'door_locked' && bagCount(game, 'cellar_key') === 0;
+ 
+   return (
+     <div className="ap03-shell">
++      {saveWarning&&<div role="alert" className="absolute top-0 inset-x-0 z-50 bg-[#391f16] p-2 text-xs text-[#f4e6ca]">{saveWarning}</div>}
+       {/* ── MAIN STAGE: 2.5D Dungeon Master Viewport ──────────────────────── */}
+       <div className="ap03-stage">
+         <div className="relative min-h-0 flex-1 overflow-hidden">
+           <DungeonViewport
+             stateRef={stateRef}
++            chunkReadyRef={chunkReadyRef}
+             animRef={animRef}
+             hasHotspotAction={Boolean(interactLabel)}
+             onCanvasInteract={() => handleInteract('default')}
+@@ -560,30 +583,16 @@ export default function App() {
+           </div>
+ 
+           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
+-          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel || atFoculus) && (
++          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus) && (
+             <div className="ap03-context absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3">
+-              {interactLabel && (
+-                <button
+-                  type="button"
+-                  onClick={() => handleInteract('default')}
+-                  className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
+-                >
+-                  [F] {interactLabel}
+-                </button>
+-              )}
+-              {atFoculus && (
+-                <button
+-                  type="button"
+-                  data-testid="end-expedition"
+-                  onClick={() => {
+-                    if (leaving) setGame((p) => finishExpeditionReturn(p));
+-                    setLeavingAt(leaving ? null : game.steps);
+-                  }}
+-                  className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2] shadow-[0_4px_18px_rgba(0,0,0,0.85)] hover:bg-[#3d241b] whitespace-nowrap"
+-                >
+-                  {leaving ? 'Opravdu ukončit výpravu?' : 'Ukončit výpravu'}
+-                </button>
+-              )}
++              {interactLabel&&<button
++                type="button"
++                onClick={() => handleInteract('default')}
++                className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
++              >
++                [F] {interactLabel}
++              </button>}
++              {atFoculus&&<button type="button" data-testid="end-expedition" className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2]" onClick={()=>{if(leaving)commit(stateRef.current,finishExpeditionReturn(stateRef.current));setLeavingAt(leaving?null:game.steps);}}>{leaving?'Opravdu ukončit výpravu?':'Ukončit výpravu · návrat živý'}</button>}
+               {canForceLockedDoor && (
+                 <button
+                   type="button"
+@@ -632,17 +641,7 @@ export default function App() {
+               <p className="mt-2 text-xs leading-relaxed text-[#3a2c1e]">
+                 {game.activeInscription.body}
+               </p>
+-              {frontTile?.kind === 'sealed_deep' && (
+-                <div className="mt-3 flex justify-end">
+-                  <button
+-                    type="button"
+-                    onClick={() => setGame((p) => finishExpeditionVictory(p))}
+-                    className="font-display cursor-pointer border border-[#6e241b] bg-[#6e241b] px-3 py-1.5 text-xs font-semibold tracking-wider text-[#f7ecd7] hover:bg-[#822c21]"
+-                  >
+-                    Završit výpravu a vrátit se nahoru
+-                  </button>
+-                </div>
+-              )}
++              {frontTile?.kind==='sealed_deep'&&game.objectiveReached&&<p className="mt-2 text-xs font-semibold">Cíl dosažen. Výpravu ukonči až po návratu do Foculu.</p>}
+             </div>
+           )}
+         </div>
+@@ -740,16 +739,17 @@ export default function App() {
+       {game.mode === 'gameover' && (
+         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+           <div className="ap05-dialog w-full max-w-md border border-[#c5a059] bg-[#1a1410] p-7 text-center shadow-2xl" role="dialog" aria-modal="true" aria-label="Výsledek výpravy">
+-            <ItemIcon className="ap05-result-icon" name={game.outcome==='victory'?'chronicle':game.outcome==='retreat'?'bag':'bandage'}/>
++            <ItemIcon className="ap05-result-icon" name={game.outcome==='victory'||(game.outcome==='returned'||game.outcome==='retreat')?'chronicle':'bandage'}/>
+             <h2 className="font-display text-2xl font-semibold tracking-wider text-[#f4e6ca] uppercase">
+-              {game.outcome === 'victory' ? 'Výprava završena' : game.outcome === 'retreat' ? 'Návrat z podzemí' : 'Návrat do Infirmaria'}
++              {game.outcome === 'victory' ? 'Výprava završena' : (game.outcome==='returned'||game.outcome==='retreat')?'Vrátil ses živý':'Návrat do Infirmaria'}
+             </h2>
+             <p className="mt-2 text-sm text-[#cfc1a8]">
+               {game.outcome === 'victory'
+                 ? 'Prozkoumal jsi podzemí až k zapečetěné bráně 3. patra a vracíš se do Scriptoria se vzácnými nálezy.'
+-                : game.outcome === 'retreat'
+-                  ? 'Vyšel jsi živý. V teple Foculu sčítáš, co jste z podzemí vynesli.'
+-                  : `Dostali jste se nahoru, ale jste na konci sil. Jsi vyčerpaný a vyhladovělý, Havel zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}.`}
++                : (game.outcome==='returned'||game.outcome==='retreat') ? 'Bezpečně jsi dorazil do Foculu. Výsledek a nalezené věci zůstávají zaznamenány.'
++                : game.injuryDays > 0
++                  ? `Havel je těžce raněn a zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}. Vyvlekl jsi ho nahoru, ale výprava tím končí.`
++                  : 'Bratři tě odnesli do klášterní ošetřovny. Zranění se zahojí a výpravu můžeš zkusit znovu.'}
+             </p>
+             <div className="mt-5 grid grid-cols-3 gap-2 border-y border-[#c5a059]/25 py-3 font-mono-num text-xs">
+               <div>
+@@ -769,6 +769,8 @@ export default function App() {
+                 </div>
+               </div>
+             </div>
++            <p className="mt-4 text-xs text-[#a5957d]">Výprava: {game.expeditionId??'bez identifikátoru'} · lokální záznam, nikoli připsaná odměna.</p>
++            {buildExpeditionResult(game)&&<button type="button" className="mt-3 border border-[#c5a059] px-4 py-2 text-xs text-[#f4e6ca]" onClick={()=>{const r=buildExpeditionResult(game);if(r)downloadResult(r);}}>Exportovat výsledek JSON</button>}
+             <div className="mt-6 flex flex-wrap justify-center gap-3">
+               <button
+                 type="button"
+diff --git a/src/components/Automap.tsx b/src/components/Automap.tsx
+index 464ab84..eb4616e 100644
+--- a/src/components/Automap.tsx
++++ b/src/components/Automap.tsx
+@@ -1,8 +1,9 @@
+ import React from 'react';
+-import { Direction, DungeonEnemy, FloorMap, WorldContainer } from '../game/types';
++import type {MapView} from '../game/world/worldStore';
++import { Direction, DungeonEnemy, WorldContainer } from '../game/types';
+ 
+ interface AutomapProps {
+-  floor: FloorMap;
++  floor: MapView;
+   playerX: number;
+   playerY: number;
+   dir: Direction;
+@@ -27,6 +28,7 @@ export const Automap: React.FC<AutomapProps> = ({
+   containers = [],
+   seed,
+ }) => {
++  const ox=floor.originX??0,oy=floor.originY??0;
+   const cell = 18;
+   const pad = 8;
+   const svgW = floor.width * cell + pad * 2;
+@@ -44,14 +46,14 @@ export const Automap: React.FC<AutomapProps> = ({
+           </div>
+         </div>
+         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
+-          {floor.id === -1 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : 'Patro II'}
++          {floor.id === -1 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id===3?'Subterra':'Patro II'}
+         </span>
+       </div>
+ 
+       <div className="flex justify-center">
+         <svg
+           viewBox={`0 0 ${svgW} ${svgH}`}
+-          className={'h-auto w-full ' + (floor.id === -1 ? 'max-w-[310px]' : 'max-w-[230px]')}
++          className={'h-auto w-full ' + (floor.id === -1 ? 'max-w-[310px]' : floor.id===3?'max-w-[310px]':'max-w-[230px]')}
+           role="img"
+           aria-label={`Pergamenová mapa: ${floor.name}`}
+         >
+@@ -84,6 +86,7 @@ export const Automap: React.FC<AutomapProps> = ({
+               else if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
+               else if (tile.kind === 'water') fill = '#9ab9bd';
+               else if (tile.kind === 'gas') fill = '#a7c6ab';
++              else if (tile.kind==='breach'||tile.kind==='breach_return')fill='#668a6b';
+               else if (tile.kind === 'sealed_deep') fill = '#6e241b';
+               else if (tile.procedural) fill = '#e5d4b2';
+ 
+@@ -197,10 +200,10 @@ export const Automap: React.FC<AutomapProps> = ({
+ 
+           {/* Unlooted Deadbody Boxes / Dropped Packs on explored tiles */}
+           {containers
+-            .filter((c) => !c.looted && c.floor === floor.id && floor.explored[c.y]?.[c.x])
++            .filter((c) => !c.looted && c.floor === floor.id && floor.explored[c.y-oy]?.[c.x-ox])
+             .map((c) => {
+-              const cx = pad + c.x * cell + cell / 2 - 0.5;
+-              const cy = pad + c.y * cell + cell / 2 - 0.5;
++              const cx = pad + (c.x-ox) * cell + cell / 2 - 0.5;
++              const cy = pad + (c.y-oy) * cell + cell / 2 - 0.5;
+               return (
+                 <g key={c.id}>
+                   <title>{c.label}</title>
+@@ -216,12 +219,12 @@ export const Automap: React.FC<AutomapProps> = ({
+ 
+           {/* Visible enemies on explored tiles */}
+           {enemies
+-            .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y]?.[e.x])
++            .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y-oy]?.[e.x-ox])
+             .map((e) => (
+               <circle
+                 key={e.id}
+-                cx={pad + e.x * cell + cell / 2 - 0.5}
+-                cy={pad + e.y * cell + cell / 2 - 0.5}
++                cx={pad + (e.x-ox) * cell + cell / 2 - 0.5}
++                cy={pad + (e.y-oy) * cell + cell / 2 - 0.5}
+                 r="4"
+                 fill="#8c2d25"
+                 stroke="#f5e6cc"
+@@ -231,7 +234,7 @@ export const Automap: React.FC<AutomapProps> = ({
+ 
+           {/* Directional Player Arrow */}
+           <g
+-            transform={`translate(${pad + playerX * cell + cell / 2 - 0.5}, ${pad + playerY * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]})`}
++            transform={`translate(${pad + (playerX-ox) * cell + cell / 2 - 0.5}, ${pad + (playerY-oy) * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]})`}
+           >
+             <polygon points="0,-6 4.8,5 0,2.5 -4.8,5" fill="#1e150e" stroke="#f7ebd2" strokeWidth="0.9" />
+           </g>
+@@ -239,7 +242,7 @@ export const Automap: React.FC<AutomapProps> = ({
+       </div>
+ 
+       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-[#5e4730]">
+-        <span>▲ Nahoru · ▼ Dolů</span>
++        <span>{floor.id===3?`Souřadnice ${playerX}, ${playerY}`:'▲ Nahoru · ▼ Dolů'}</span>
+         <span>{floor.id === -1 ? '● Stanice · × Křída' : '◆ Kořist · × Křída'}</span>
+       </div>
+     </div>
+diff --git a/src/components/DungeonHud.tsx b/src/components/DungeonHud.tsx
+index 5893521..4c753aa 100644
+--- a/src/components/DungeonHud.tsx
++++ b/src/components/DungeonHud.tsx
+@@ -1,3 +1,4 @@
++import {getMapView} from '../game/world/worldStore';
+ import React, { useEffect, useState } from 'react';
+ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, X } from 'lucide-react';
+ import { Automap } from './Automap';
+@@ -89,7 +90,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBa
+   const [panel,setPanel] = useState<Panel|null>(null);
+   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
+   const members = [game.party.player,game.party.havel];
+-  const floor = game.floors[game.floor];
++  const floor = getMapView(game);
+   const calmMod = getCalmModifiers(game.calm);
+   const canBandageOob =
+     !combat &&
+@@ -144,7 +145,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBa
+         </section>
+         <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
+           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
+-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} containers={game.containers} seed={game.seed}/>
++          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} containers={game.containers} seed={game.floor===3?game.world.seed:game.seed}/>
+         </section>
+         <div className="ap03-navigation">
+           <div className="ap03-moves" role="group" aria-label="Pohyb v podzemí">
+diff --git a/src/components/DungeonViewport.tsx b/src/components/DungeonViewport.tsx
+index 0f86057..6be86f6 100644
+--- a/src/components/DungeonViewport.tsx
++++ b/src/components/DungeonViewport.tsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useRef, useState } from 'react';
+-import { ViewportAnimState } from '../game/renderer25d';
++import { ViewportAnimState } from '../game/viewportAnimState';
+ import { Dungeon3DRenderer } from '../game/renderer3d';
+ import { GameState } from '../game/types';
+ 
+@@ -7,6 +7,7 @@ interface DungeonViewportProps {
+   stateRef: React.MutableRefObject<GameState>;
+   animRef: React.MutableRefObject<ViewportAnimState>;
+   hasHotspotAction: boolean;
++  chunkReadyRef:React.MutableRefObject<(x:number,y:number)=>boolean>;
+   onCanvasInteract: () => void;
+ }
+ 
+@@ -23,6 +24,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
+   stateRef,
+   animRef,
+   hasHotspotAction,
++  chunkReadyRef,
+   onCanvasInteract,
+ }) => {
+   const [artStatus,setArtStatus]=useState<'loading'|'ready'|'degraded'>('loading');
+@@ -42,6 +44,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
+ 
+     const renderer = new Dungeon3DRenderer();
+     rendererRef.current = renderer;
++    chunkReadyRef.current=(x,y)=>renderer.isChunkReady(stateRef.current,x,y);
++    const debugWindow=window as Window & {__subterraRender?:()=>unknown};
++    if(import.meta.env.DEV&&new URLSearchParams(location.search).get('caveDev')==='1')debugWindow.__subterraRender=()=>renderer.caveDiagnostics();
+     setArtStatus('loading');
+     setMissing([]);
+     let artworkActive=true;
+@@ -129,8 +134,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
+       }
+       renderer.dispose();
+       rendererRef.current = null;
++      chunkReadyRef.current=()=>false;delete debugWindow.__subterraRender;
+     };
+-  }, [stateRef, animRef]);
++  }, [stateRef, animRef,chunkReadyRef]);
+ 
+   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+     const container = containerRef.current;
+diff --git a/src/components/ItemIcon.tsx b/src/components/ItemIcon.tsx
+index 2e3c23d..1e07c8d 100644
+--- a/src/components/ItemIcon.tsx
++++ b/src/components/ItemIcon.tsx
+@@ -1,5 +1,5 @@
+ import React from 'react';
+-import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package } from 'lucide-react';
++import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package, Pickaxe } from 'lucide-react';
+ 
+ const assets = {
+   torch: new URL('../assets/subterraneum/interface/torch.png', import.meta.url).href,
+@@ -24,6 +24,7 @@ const assets = {
+   ring: new URL('../assets/subterraneum/interface/ring.png', import.meta.url).href,
+   lockpick: new URL('../assets/subterraneum/interface/lockpick.png', import.meta.url).href,
+   bread: new URL('../assets/subterraneum/interface/bread.png', import.meta.url).href,
++  pickaxe: '',
+   bag: new URL('../assets/subterraneum/interface/bag.png', import.meta.url).href,
+ } as const;
+ 
+@@ -32,8 +33,8 @@ const fallbacks: Partial<Record<ItemIconName, typeof Flame>> = {torch:Flame,chal
+ 
+ export function ItemIcon({name,className=''}:{name:ItemIconName;className?:string}) {
+   const [failed,setFailed]=React.useState(false);
+-  const Fallback=fallbacks[name]??Package;
++  const Fallback=name==='pickaxe'?Pickaxe:fallbacks[name]??Package;
+   return <span aria-hidden="true" className={'ap05-icon '+className}>
+-    {failed ? <Fallback/> : <img alt="" src={assets[name]} draggable={false} onError={()=>setFailed(true)}/>}
++    {failed||name==='pickaxe' ? <Fallback/> : <img alt="" src={assets[name]} draggable={false} onError={()=>setFailed(true)}/>}
+   </span>;
+ }
+diff --git a/src/components/WorldPreview.tsx b/src/components/WorldPreview.tsx
+new file mode 100644
+index 0000000..f283ff8
+--- /dev/null
++++ b/src/components/WorldPreview.tsx
+@@ -0,0 +1,26 @@
++import React,{useMemo,useState} from 'react';
++import {generateChunk} from '../game/world/generateChunk';
++import {CHUNK} from '../game/world/coords';
++export function WorldPreview(){
++ const [seed,setSeed]=useState(1465),[cx,setCx]=useState(0),[cy,setCy]=useState(0);
++ const radius=2,side=2*radius+1,unit=7;
++ const chunks=useMemo(()=>Array.from({length:side*side},(_,i)=>generateChunk(seed,1,cx-radius+i%side,cy-radius+Math.floor(i/side))),[seed,cx,cy]);
++ const palette:Record<string,string>={wall:'#302b26',floor:'#a89a7d',water:'#466e78',inscription:'#c6aa67',alcove:'#c08246',breach_return:'#76af85'};
++ const passable=chunks.reduce((n,c)=>n+c.tiles.filter(t=>t.kind!=='wall').length,0);
++ return <main style={{display:"flex",minHeight:"100vh",padding:20,flexDirection:"column",gap:16}} className="min-h-screen bg-[#1a1713] text-[#eee3ce] p-5 flex flex-col gap-4">
++  <header><h1 className="font-display text-xl">Subterra · náhled generátoru</h1><p className="text-sm text-[#ab9a80]">Vývojářský náhled v1 · 16 × 16 dlaždic na chunk · pevná jeskyně 32 × 32</p></header>
++  <div className="flex items-center flex-wrap gap-3 text-xs">
++   {([['Seed',seed,setSeed],['Chunk X',cx,setCx],['Chunk Y',cy,setCy]] as const).map(([label,value,setter])=><label key={label} className="flex gap-2 items-center">{label}<input className="w-24 rounded-sm bg-[#393127] border border-[#806647] p-1" type="number" step={1} value={value} onChange={e=>{const n=Number(e.target.value);if(Number.isSafeInteger(n))setter(n);}}/></label>)}
++   <button className="border border-[#806647] px-3 py-1" onClick={()=>{setCx(0);setCy(0);}}>Jeskyně</button>
++   <span>{(passable/chunks.length/256*100).toFixed(1)} % průchozí plochy</span>
++  </div>
++  <svg className="w-full max-w-[780px] min-h-0 border border-[#806647]" viewBox={`0 0 ${CHUNK*side*unit} ${CHUNK*side*unit}`} role="img" aria-label="Pět krát pět chunků">
++   {chunks.map((chunk,i)=><g key={`${chunk.cx},${chunk.cy}`} transform={`translate(${i%side*CHUNK*unit},${Math.floor(i/side)*CHUNK*unit})`}>
++    {chunk.tiles.map((t,j)=><rect key={j} x={j%CHUNK*unit} y={Math.floor(j/CHUNK)*unit} width={unit} height={unit} fill={palette[t.kind]??'#a89a7d'}/>)}
++    <rect width={CHUNK*unit} height={CHUNK*unit} fill="none" stroke="#d8c29a" strokeOpacity=".64" strokeWidth="1.2"/>
++    <text x="4" y="12" fontSize="10" fill="#fff5df" stroke="#22170c" strokeWidth="2" paintOrder="stroke">{chunk.cx},{chunk.cy}</text>
++   </g>)}
++  </svg>
++  <div className="flex gap-3 text-xs">{Object.entries(palette).map(([kind,color])=><span key={kind}><i style={{display:'inline-block',background:color,width:10,height:10,marginRight:4}}/>{({wall:'Skála',floor:'Dutina',water:'Voda',inscription:'Orientační bod',alcove:'Zásoby',breach_return:'Návrat'} as Record<string,string>)[kind]}</span>)}</div>
++ </main>;
++}
+diff --git a/src/game/audio.ts b/src/game/audio.ts
+index ed39499..f29706d 100644
+--- a/src/game/audio.ts
++++ b/src/game/audio.ts
+@@ -10,8 +10,8 @@ import { AudioMixer, Voice } from './audio/mixer';
+ type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>;
+ type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
+ type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
+-const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed'};
+-const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt'};
++const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed'};
++const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt'};
+ 
+ export class DungeonAudio {
+   private ctx:AudioContext|null=null;
+diff --git a/src/game/audio/events.ts b/src/game/audio/events.ts
+index a2b623d..ce3db27 100644
+--- a/src/game/audio/events.ts
++++ b/src/game/audio/events.ts
+@@ -1,3 +1,4 @@
++import {getTile,getLocationInfo} from '../world/worldStore';
+ import type { GameState, EnemySpriteId } from '../types';
+ import type { CombatActionId } from '../engine';
+ import type { HomeAction } from '../monasteryData';
+@@ -16,13 +17,13 @@ export type AudioAction=
+   | {kind:'gear'}
+   | {kind:'container_take';tookLoot:boolean}
+   | {kind:'home';action:HomeAction};
+-const cell=(s:GameState)=>s.floors[s.floor].tiles[s.y]?.[s.x];
++const cell=(s:GameState)=>getTile(s,s.x,s.y);
+ const front=(s:GameState)=>{
+   const d=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}][s.dir];
+   return {x:s.x+d.x,y:s.y+d.y};
+ };
+ export function footstep(s:GameState):SoundId {
+-  return cell(s)?.kind==='water'?'stepWater':s.floors[s.floor].isOutdoors?'stepSoil':'stepStone';
++  return cell(s)?.kind==='water'?'stepWater':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
+ }
+ function creature(kind:EnemySpriteId):SoundId{
+   // Revenant: cloth and breath, not a mystical chord. Smuggler: clothing / breath.
+@@ -37,7 +38,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
+     if(action.moved){
+       add(footstep(after),{pan:after.steps%2?.13:-.13});
+       if(cell(after)?.kind==='gas')add('cough',{delay:.18,gain:.62,pan:-.08});
+-    }else if(action.bumpReason && action.bumpReason!=='combat_start'){
++    }else if(action.bumpReason && action.bumpReason!=='combat_start'&&action.bumpReason!=='chunk_loading'){
+       add('bump',{pan:0,gain:.75});
+     }
+     const foe=after.enemies.find(e=>e.id===after.activeEnemyId);
+@@ -45,7 +46,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
+   }else if(action.kind==='turn'){
+     if(before.dir!==after.dir)add(cell(after)?.kind==='water'?'stepWater':after.floor===0?'stepSoil':'pivot',{gain:.42,pan:.08});
+   }else if(action.kind==='interact'){
+-    const target=front(before),ft=before.floors[before.floor].tiles[target.y]?.[target.x];
++    const target=front(before),ft=getTile(before,target.x,target.y);
+     switch(action.result){
+       case 'door': add('gate',{position:target}); break;
+       case 'secret': add('stoneSlide',{position:target}); break;
+@@ -56,7 +57,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
+         add(footstep(after),{delay:.36,pan:.1,gain:.67});
+         break;
+       case 'loot':add('rummage',{gain:.72});break;
+-      case 'fail': if(ft?.kind==='door_locked')add('locked',{position:target});else if(ft?.kind==='secret_wall')add('cloth',{gain:.55,position:target});break;
++      case 'fail': if(ft?.kind==='door_locked')add('locked',{position:target});else if(ft?.kind==='breachable_wall')add('bump',{position:target,gain:.8});else if(ft?.kind==='secret_wall')add('cloth',{gain:.55,position:target});break;
+       default:break;
+     }
+   }else if(action.kind==='combat'){
+diff --git a/src/game/audio/mixer.ts b/src/game/audio/mixer.ts
+index 5477a0a..93fa7c1 100644
+--- a/src/game/audio/mixer.ts
++++ b/src/game/audio/mixer.ts
+@@ -1,6 +1,6 @@
+ import { AudioBus, AudioSettings, normalizeSettings } from './catalog';
+ import type { SoundPosition } from './events';
+-import type { Direction, FloorId } from '../types';
++import type { Direction, LocationId } from '../types';
+ 
+ export interface VoiceOptions {
+   bus:AudioBus; gain:number; delay?:number; rate?:number; pan?:number;
+@@ -22,6 +22,7 @@ export const ROOM_PROFILES={
+   0:{cellar:0,crypt:0,lowpass:19000},
+   1:{cellar:.19,crypt:0,lowpass:16500},
+   2:{cellar:0,crypt:.26,lowpass:14000},
++  3:{cellar:.1,crypt:.32,lowpass:12800},
+ } as const;
+ 
+ /** Original synthetic impulse response models early wall reflections + diffuse decaying air.
+@@ -95,7 +96,7 @@ export class AudioMixer {
+   setAudible(active:boolean):void {
+     const t=this.ctx.currentTime;this.audibleGate.gain.setTargetAtTime(active?1:0,t,.018);
+   }
+-  setRoom(floor:FloorId):void {
++  setRoom(floor:LocationId):void {
+     const p=ROOM_PROFILES[floor],t=this.ctx.currentTime;
+     this.roomSend.cellar.gain.setTargetAtTime(p.cellar,t,.14);
+     this.roomSend.crypt.gain.setTargetAtTime(p.crypt,t,.14);
+diff --git a/src/game/authoredProps.ts b/src/game/authoredProps.ts
+index e559da4..88deae6 100644
+--- a/src/game/authoredProps.ts
++++ b/src/game/authoredProps.ts
+@@ -2,7 +2,7 @@
+  * Only rendering. The original 3D models remain available as a failed-load fallback.
+  */
+ import * as THREE from 'three';
+-import type { ViewportAnimState } from './renderer25d';
++import type { ViewportAnimState } from './viewportAnimState';
+ import { loadMaterialPixels } from './authoredMaterials';
+ import { loadLocalTexture } from './localArtLoader';
+ 
+diff --git a/src/game/dndRules.ts b/src/game/dndRules.ts
+index 4fb8926..5c0bafd 100644
+--- a/src/game/dndRules.ts
++++ b/src/game/dndRules.ts
+@@ -1,3 +1,4 @@
++import {getLocationInfo} from './world/worldStore';
+ import { bagCount } from './inventory';
+ import type {
+   DungeonEnemy,
+@@ -383,8 +384,8 @@ export function chooseNextEnemyIntentIndex(enemy: DungeonEnemy, state: GameState
+ 
+   const findKind = (kind: EnemyIntent['kind']) => enemy.intents.findIndex((i) => i.kind === kind);
+   const currentKind = enemy.intents[enemy.intentIndex % count]?.kind;
+-  const isDarkOrDim = state.floors[state.floor].isOutdoors || state.torchFuel < 45;
+-  const brightTorch = !state.floors[state.floor].isOutdoors && state.torchFuel > 60;
++  const isDarkOrDim = getLocationInfo(state).isOutdoors || state.torchFuel < 45;
++  const brightTorch = !getLocationInfo(state).isOutdoors && state.torchFuel > 60;
+   const intScore = enemy.dnd.abilities.int;
+ 
+   // INT 1-3: Animal instinct (Moravian Wolf)
+@@ -483,8 +484,8 @@ export function getEnemyAttackRollMode(enemy: DungeonEnemy, state: GameState): D
+     state.torchFuel >= 55;
+ 
+   const darkAmbush =
+-    (!state.floors[state.floor].isOutdoors && state.torchFuel <= 0) ||
+-    (enemy.dnd.archetype === 'beast' && state.floors[state.floor].isOutdoors && state.torchFuel < 30);
++    (!getLocationInfo(state).isOutdoors && state.torchFuel <= 0) ||
++    (enemy.dnd.archetype === 'beast' && getLocationInfo(state).isOutdoors && state.torchFuel < 30);
+ 
+   const empowered = Boolean(enemy.empoweredNextAttack);
+ 
+diff --git a/src/game/dungeonData.ts b/src/game/dungeonData.ts
+index 0c0e827..5184d11 100644
+--- a/src/game/dungeonData.ts
++++ b/src/game/dungeonData.ts
+@@ -435,7 +435,8 @@ export function createInitialEnemies(): DungeonEnemy[] {
+     },
+     {
+       id: 'wraith_censer',
+-      guardian: true,
++      guardsObjective:'carbunculus',
++      guardian:true,
+       name: 'Strážce kadidelnice',
+       subtitle: 'Přízrak v mlze krypty · Carbunculus',
+       sprite: 'wraith',
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index 0613649..c020535 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -31,6 +31,9 @@ import {
+   MONASTERY_FLOOR,
+ } from './monasteryData';
+ import { GAME_STATE_VERSION } from './saveState';
++import {newExpeditionId} from './expeditionResult';
++import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot} from './world/worldStore';
++import {BREACH,CAVE_ENTRY} from './world/caveData';
+ import {
+   ContainerIconKind,
+   ContainerItem,
+@@ -39,7 +42,7 @@ import {
+   DungeonTile,
+   EnemyCondition,
+   EnemyDamageTrait,
+-  FloorId,
++  LocationId,
+   GameState,
+   LogEntry,
+   LootEntry,
+@@ -91,18 +94,8 @@ function directionFromTo(ax: number, ay: number, bx: number, by: number, fallbac
+   return fallback;
+ }
+ 
+-export function revealAround(state: GameState, floorId: FloorId, cx: number, cy: number): void {
+-  const map = state.floors[floorId];
+-  const radius = map.isOutdoors || floorId === MONASTERY_FLOOR ? 2 : 1;
+-  for (let dy = -radius; dy <= radius; dy++) {
+-    for (let dx = -radius; dx <= radius; dx++) {
+-      const nx = cx + dx;
+-      const ny = cy + dy;
+-      if (nx >= 0 && ny >= 0 && nx < map.width && ny < map.height) {
+-        map.explored[ny][nx] = true;
+-      }
+-    }
+-  }
++export function revealAround(state:GameState,floorId:LocationId,cx:number,cy:number):void{
++  revealAt(state,floorId,cx,cy,getLocationInfo(state,floorId).isOutdoors||floorId===MONASTERY_FLOOR?2:1);
+ }
+ 
+ export function appendLog(
+@@ -133,12 +126,15 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
+ 
+   const state: GameState = {
+     stateVersion: GAME_STATE_VERSION,
+-    expeditionId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+-    startedWith: { items: {}, grose: 0 },
++    expeditionId:newExpeditionId(),
+     mode: autoStart ? 'playing' : 'title',
+     outcome: null,
+     seed,
+     rngState: (seed * 2654435761) >>> 0 || 1465,
++    world:createWorld(seed),
++    breachAttempts:0,
++    objectiveReached:false,
++    expeditionStarted:true,
+     floor: 1,
+     x: 3,
+     y: 8,
+@@ -202,7 +198,8 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
+     recentFx: [],
+   };
+ 
+-  state.startedWith = { items: carriedItems(state), grose: state.grose };
++  state.startedWith={items:carriedItems(state),grose:state.grose};
++  installBreachWall(state);
+   refreshMember(state.party.player);
+   refreshMember(state.party.havel);
+   revealAround(state, 1, 3, 8);
+@@ -214,19 +211,17 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
+   return state;
+ }
+ 
+-export function getTileAt(state: GameState, floorId: FloorId, x: number, y: number): DungeonTile | null {
+-  const map = state.floors[floorId];
+-  if (!map || x < 0 || y < 0 || x >= map.width || y >= map.height) return null;
+-  return map.tiles[y][x];
++export function getTileAt(state:GameState,floorId:LocationId,x:number,y:number):DungeonTile|null{
++  return tileAt(state,floorId,x,y)??null;
+ }
+ 
+-export function getEnemyAt(state: GameState, floorId: FloorId, x: number, y: number): DungeonEnemy | undefined {
++export function getEnemyAt(state: GameState, floorId: LocationId, x: number, y: number): DungeonEnemy | undefined {
+   return state.enemies.find((e) => !e.defeated && e.floor === floorId && e.x === x && e.y === y);
+ }
+ 
+ export function getContainerAt(
+   state: GameState,
+-  floorId: FloorId,
++  floorId: LocationId,
+   x: number,
+   y: number
+ ): WorldContainer | undefined {
+@@ -271,7 +266,7 @@ export function isPassable(tile: DungeonTile | null): boolean {
+     tile.kind === 'shrine' ||
+     tile.kind === 'monastery_up' ||
+     tile.kind === 'monastery_down' ||
+-    tile.kind === 'foculus_up'
++    tile.kind === 'foculus_up' || tile.kind==='breach' || tile.kind==='breach_return'
+   );
+ }
+ 
+@@ -345,7 +340,8 @@ export function turnParty(state: GameState, delta: -1 | 1): GameState {
+ export function moveParty(
+   state: GameState,
+   moveKind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right',
+-  customRoll?: RollFn
++  customRoll?: RollFn,
++  chunkReady?: (x:number,y:number)=>boolean
+ ): { state: GameState; moved: boolean; bumpReason?: string; steppedWater?: boolean } {
+   if (state.mode !== 'playing' || state.activeEnemyId) {
+     return { state, moved: false };
+@@ -358,6 +354,7 @@ export function moveParty(
+   const tx = state.x + vec.dx;
+   const ty = state.y + vec.dy;
+ 
++  if(state.floor===3&&chunkReady&&!chunkReady(tx,ty))return {state,moved:false,bumpReason:'chunk_loading'};
+   const targetTile = getTileAt(state, state.floor, tx, ty);
+   const next = cloneState(state);
+   const roll = resolveRollFn(next, customRoll);
+@@ -370,6 +367,8 @@ export function moveParty(
+         ? 'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
+         : targetTile?.kind === 'secret_wall'
+         ? 'Zeď vypadá pevně, ale spára kolem kamene se lehce drolí… zkus ji prohledat [F].'
++        : targetTile?.kind === 'breachable_wall'
++        ? 'Rozpraskaný vápenec. Proraz stěnu [F].'
+         : targetTile?.kind === 'sealed_deep'
+         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
+         : 'Cesta je zablokovaná.';
+@@ -388,10 +387,23 @@ export function moveParty(
+   next.y = ty;
+   next.steps += 1;
+   next.visionCloudedTurns = 0;
++  if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
++    next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=CAVE_ENTRY.dir;
++    syncWorldEnemies(next);revealAround(next,3,next.x,next.y);
++    appendLog(next,'narrative','Prošel jsi průlomem do obrovské přírodní jeskyně. Za třemi průchody pokračuje nekonečná Subterra.');
++    return {state:next,moved:true};
++  }
++  if(next.floor===3&&targetTile?.kind==='breach_return'){
++    next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=BREACH.returnDir;
++    syncWorldEnemies(next);revealAround(next,2,next.x,next.y);
++    appendLog(next,'narrative','Prolezl jsi zpět do Zatopené krypty.');
++    return {state:next,moved:true};
++  }
++  if(next.floor===3)syncWorldEnemies(next);
+   revealAround(next, next.floor, tx, ty);
+ 
+   // Torch consumption indoors (Foculus is safe and runs local room clock)
+-  const currentMap = next.floors[next.floor];
++  const currentMap = getLocationInfo(next);
+   if (next.floor === MONASTERY_FLOOR) {
+     advanceMonastery(next.monastery, 10); // local simulation, not Chronicon time
+   } else if (!currentMap.isOutdoors) {
+@@ -496,6 +508,8 @@ export function getContextualInteractLabel(state: GameState): string | null {
+   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
+   if (front?.kind === 'alcove' && front.loot && !front.loot.collected) return 'Dosáhnout do výklenku';
+   if (front?.kind === 'inscription') return 'Přečíst nápis na stěně';
++  if(front?.kind==='breachable_wall')return hasPickaxe(state)?'Prorazit krumpáčem':'Prorazit silou · SIL DC 14';
++  if(front?.kind==='breach'||front?.kind==='breach_return')return 'Projít průlomem (krok vpřed)';
+   if (front?.kind === 'sealed_deep') return 'Prohlédnout zapečetěnou bránu (Patro III)';
+   if (front?.kind === 'hatch_up') return 'Přistoupit k žebříku nahoru';
+   if (front?.kind === 'stairs_down') return 'Přistoupit ke schodům dolů';
+@@ -516,13 +530,14 @@ function gainItems(state: GameState, items: LootEntry[]): void {
+ const BAG_FULL = 'Batoh je plný. Něco sněz, nasaď nebo odlož [I].';
+ 
+ /** Returns false (and leaves the loot in place) when it would not fit in the bag. */
+-function collectLoot(state: GameState, tile: DungeonTile): boolean {
++function collectLoot(state: GameState, tile: DungeonTile, x:number,y:number): boolean {
+   if (!tile.loot || tile.loot.collected) return false;
++  if(!canCollectWorldLoot(state)){appendLog(state,'warning','Zásobní limit této výpravy již byl vyčerpán.');return false;}
+   if (!fitsInBag(state, tile.loot.items)) {
+     appendLog(state, 'warning', BAG_FULL);
+     return false;
+   }
+-  tile.loot.collected = true;
++  patchTile(state,x,y,{loot:{...tile.loot,collected:true}});
+   gainItems(state, tile.loot.items);
+   grantXp(state, 25);
+   appendLog(state, 'loot', `Získáno: ${tile.loot.label} (+25 XP).`);
+@@ -716,7 +731,8 @@ export function containerItemLabel(item: ContainerItem): string {
+ export function interactDungeon(
+   state: GameState,
+   mode: 'default' | 'force' = 'default',
+-  customRoll?: RollFn
++  customRoll?: RollFn,
++  chunkReady?: (x:number,y:number)=>boolean
+ ): { state: GameState; sound: 'none' | 'door' | 'secret' | 'stairs' | 'loot' | 'fail' } {
+   if (state.mode !== 'playing' || state.activeEnemyId) {
+     return { state, sound: 'none' };
+@@ -736,11 +752,18 @@ export function interactDungeon(
+     return { state: next, sound: 'none' };
+   }
+ 
++  // Clicking the already opened breach is equivalent to taking a step.
++  if(front?.kind==='breach'||front?.kind==='breach_return'){
++    const r=moveParty(state,'forward',customRoll,chunkReady);
++    return {state:r.state,sound:r.moved?'stairs':'none'};
++  }
++
+   // 0.5 Foculus & Monastery transitions and stations
+   // The Moravian hatch at (1,3) leads to original cellar spawn (3,8), preserving entire party & expedition state.
+   if (next.floor === MONASTERY_FLOOR && (here?.kind === 'hatch_down' || front?.kind === 'hatch_down')) {
+     const dest = HOME_POS.cellar;
+     next.floor = 1;
++    next.expeditionStarted=true;
+     next.x = dest.x;
+     next.y = dest.y;
+     next.dir = dest.dir;
+@@ -815,6 +838,7 @@ export function interactDungeon(
+   if (here?.kind === 'hatch_down' && next.floor === 0) {
+     const dest = next.floors[1].entryFromAbove!;
+     next.floor = 1;
++    next.expeditionStarted=true;
+     next.x = dest.x;
+     next.y = dest.y;
+     next.dir = dest.dir;
+@@ -841,6 +865,7 @@ export function interactDungeon(
+   if (here?.kind === 'stairs_up' && next.floor === 2) {
+     const dest = next.floors[1].entryFromBelow!;
+     next.floor = 1;
++    next.expeditionStarted=true;
+     next.x = dest.x;
+     next.y = dest.y;
+     next.dir = dest.dir;
+@@ -851,7 +876,7 @@ export function interactDungeon(
+ 
+   // 2. Current tile loot or shrine/inscription
+   if (here?.loot && !here.loot.collected) {
+-    if (!collectLoot(next, here)) return { state: next, sound: 'fail' };
++    if (!collectLoot(next, here,next.x,next.y)) return { state: next, sound: 'fail' };
+     if (here.note) next.activeInscription = here.note;
+     return { state: next, sound: 'loot' };
+   }
+@@ -868,7 +893,7 @@ export function interactDungeon(
+   // 3. Front tile interactions
+   if (front?.kind === 'door_locked') {
+     if (bagCount(next, 'cellar_key') > 0) {
+-      front.kind = 'door_open';
++      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open'});
+       grantXp(next, 20);
+       appendLog(next, 'loot', 'Zrezivělý klíč zapadl do zámku — kovaná mříž se se skřípěním otevřela.');
+       return { state: next, sound: 'door' };
+@@ -881,7 +906,7 @@ export function interactDungeon(
+     if (!useSil) changeBag(next, 'lockpick', -1);
+ 
+     if (total >= dc) {
+-      front.kind = 'door_open';
++      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open'});
+       grantXp(next, 30);
+       appendLog(
+         next,
+@@ -894,7 +919,7 @@ export function interactDungeon(
+       return { state: next, sound: 'door' };
+     } else {
+       // Failed lock attempt costs real time/torch/calm (and bruised shoulder on nat 1 force!)
+-      if (!next.floors[next.floor].isOutdoors && next.floor !== MONASTERY_FLOOR) {
++      if (!getLocationInfo(next).isOutdoors && next.floor !== MONASTERY_FLOOR) {
+         next.torchFuel = Math.max(0, next.torchFuel - 4);
+       }
+       next.calm = Math.max(0, next.calm - 2);
+@@ -921,7 +946,7 @@ export function interactDungeon(
+     const mod = next.party.player.stats.duv;
+     const total = d20 + mod;
+     if (total >= dc) {
+-      front.kind = 'secret_open';
++      patchTile(next,frontPos.x,frontPos.y,{kind:'secret_open'});
+       next.secretsFound += 1;
+       grantXp(next, 40);
+       appendLog(
+@@ -933,7 +958,7 @@ export function interactDungeon(
+       return { state: next, sound: 'secret' };
+     } else {
+       // Failed search burns torch & calm so retries are never free
+-      if (!next.floors[next.floor].isOutdoors && next.floor !== MONASTERY_FLOOR) {
++      if (!getLocationInfo(next).isOutdoors && next.floor !== MONASTERY_FLOOR) {
+         next.torchFuel = Math.max(0, next.torchFuel - 4);
+       }
+       next.calm = Math.max(0, next.calm - 2);
+@@ -948,19 +973,37 @@ export function interactDungeon(
+   }
+ 
+   if (front?.loot && !front.loot.collected) {
+-    return { state: next, sound: collectLoot(next, front) ? 'loot' : 'fail' };
+-  }
+-
+-  if (front?.kind === 'sealed_deep' && front.note) {
+-    next.activeInscription = front.note;
+-    if (bagCount(next, 'forbidden_folio') > 0 || bagCount(next, 'antimony') > 0) {
+-      appendLog(
+-        next,
+-        'combo',
+-        'Stanul jsi před zapečetěnou bránou 3. patra s cennými objevy z hlubin! Výpravu můžeš završit vítězným návratem nebo dál prozkoumávat.'
+-      );
++    return { state: next, sound: collectLoot(next, front,frontPos.x,frontPos.y) ? 'loot' : 'fail' };
++  }
++
++  if(front?.kind==='breachable_wall'&&next.floor===2&&frontPos.x===BREACH.x&&frontPos.y===BREACH.y){
++    next.breachAttempts=Math.min(3,next.breachAttempts+1);
++    const pickaxe=hasPickaxe(next),mod=next.party.havel.stats.sil;
++    const d20=pickaxe||next.breachAttempts===3?0:roll(20);
++    const ok=pickaxe||next.breachAttempts===3||d20+mod>=14;
++    if(ok){
++      patchTile(next,frontPos.x,frontPos.y,{kind:'breach',note:{title:'Průlom do Subterry',body:'Vstup je volný; vejdi do průlomu.'}});
++      next.world.breached=true;
++      appendLog(next,'combo','Vápenec povolil! Za zdí se otevřel průlom do jeskyně.',pickaxe?'Krumpáč':next.breachAttempts===3?'Třetí pokus':`SIL d20: ${d20}+${mod} vs DC 14`);
++      return {state:next,sound:'secret'};
+     }
+-    return { state: next, sound: 'none' };
++    next.torchFuel=Math.max(0,next.torchFuel-4);
++    appendLog(next,'warning','Stěna drží. Úder se rozezněl kryptou (-4 % louč).',`SIL d20: ${d20}+${mod} vs DC 14`);
++    const noise=roll(20)+next.party.player.stats.duv;
++    if(noise<12){
++      const foe=findAdjacentEnemy(next);
++      if(foe)engageEnemy(next,foe,roll,'Hluk přilákal nepřítele!');
++      else{next.calm=Math.max(0,next.calm-3);appendLog(next,'warning','Ozvěna úderu zneklidnila družinu (-3 Klid).',`Hluk DUV ${noise} vs DC 12`);}
++    }else appendLog(next,'roll','Hluk se ztratil ve skále.',`Hluk DUV ${noise} vs DC 12`);
++    return {state:next,sound:'fail'};
++  }
++  if(front?.kind==='sealed_deep'&&front.note){
++    next.activeInscription=front.note;
++    if(objectiveCleared(next)){
++      next.objectiveReached=true;
++      appendLog(next,'combo','Cíl výpravy dosažen. Vrať se žebříkem do Foculu a výpravu tam uzavři.');
++    }else appendLog(next,'warning','Strážce cíle ještě nebyl překonán.');
++    return {state:next,sound:'none'};
+   }
+ 
+   if (front?.note) {
+@@ -1012,11 +1055,12 @@ export function toggleChalkMark(state: GameState): GameState {
+   const next = cloneState(state);
+   const tile = getTileAt(next, next.floor, next.x, next.y);
+   if (!tile) return state;
+-  tile.chalkMark = !tile.chalkMark;
++  const marked=!tile.chalkMark;
++  patchTile(next,next.x,next.y,{chalkMark:marked});
+   appendLog(
+     next,
+     'narrative',
+-    tile.chalkMark
++    marked
+       ? 'Křídou jsi na kamennou zeď nakreslil křížek pro orientaci.'
+       : 'Setřel jsi křídovou značku ze zdi.'
+   );
+@@ -1141,6 +1185,7 @@ function grantEnemyResolutionRewards(
+ ): void {
+   if (enemy.defeated) return;
+   enemy.defeated = true;
++  markDefeated(state,enemy);
+   if (resolution === 'spared') enemy.spared = true;
+   if (resolution === 'fled') enemy.fled = true;
+   enemy.empoweredNextAttack = false;
+@@ -1154,25 +1199,25 @@ function grantEnemyResolutionRewards(
+   liftHavel(state);
+ 
+   // Spawn interactable Deadbody Box / Dropped Pack / Ash Pile on the enemy's tile!
+-  if (!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
++  if (enemy.floor!==3&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
+     state.containers.push(buildEnemyContainer(enemy, resolution));
+   }
+ 
+-  const xp = resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
++  const xp = enemy.floor===3&&state.world.defeated.length>12?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
+   grantXp(state, xp);
+ 
+   if (resolution === 'killed') {
+     appendLog(
+       state,
+       'loot',
+-      `${enemy.name} byl poražen! (+${xp} XP) Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.`
++      `${enemy.name} byl poražen! (+${xp} XP) ${enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
+     );
+   } else if (resolution === 'spared') {
+     state.calm = Math.min(100, state.calm + 8);
+     appendLog(
+       state,
+       'loot',
+-      `${enemy.name} složil zbraň a vykoupil si odchod! (+${xp} XP, +8 Klid) Na zemi zanechal vak — stiskni [F].`
++      `${enemy.name} složil zbraň a vykoupil si odchod! (+${xp} XP, +8 Klid) ${enemy.floor===3?'Odešel bez kořisti.':'Na zemi zanechal vak — stiskni [F].'}`
+     );
+   } else {
+     const fleeLine =
+@@ -1184,11 +1229,11 @@ function grantEnemyResolutionRewards(
+     appendLog(
+       state,
+       'loot',
+-      `${fleeLine} (+${xp} XP) Na dlažbě zůstaly stopy a kořist — stiskni [F].`
++      `${fleeLine} (+${xp} XP) ${enemy.floor===3?'Nic cenného nezůstalo.':'Na dlažbě zůstaly stopy a kořist — stiskni [F].'}`
+     );
+   }
+ 
+-  if (enemy.id === 'wraith_censer') {
++  if (enemy.guardsObjective==='carbunculus'||enemy.guardian===true) {
+     appendLog(
+       state,
+       'combo',
+@@ -1295,7 +1340,7 @@ function checkMoraleAfterPlayerAttack(
+ }
+ 
+ /** Finds a passable, enemy-free retreat tile strictly away from the enemy (never walks through enemies!). */
+-function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy): { x: number; y: number } | null {
++function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy,chunkReady?:(x:number,y:number)=>boolean): { x: number; y: number } | null {
+   const dxAway = Math.sign(state.x - enemy.x);
+   const dyAway = Math.sign(state.y - enemy.y);
+   const candidates: { x: number; y: number }[] = [];
+@@ -1316,6 +1361,7 @@ function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy): { x: number
+ 
+   for (const pos of candidates) {
+     if (pos.x === enemy.x && pos.y === enemy.y) continue;
++    if(state.floor===3&&chunkReady&&!chunkReady(pos.x,pos.y))continue;
+     const tile = getTileAt(state, state.floor, pos.x, pos.y);
+     if (!isPassable(tile)) continue;
+     if (getEnemyAt(state, state.floor, pos.x, pos.y)) continue;
+@@ -1327,7 +1373,8 @@ function findSafeRetreatTile(state: GameState, enemy: DungeonEnemy): { x: number
+ export function performCombatAction(
+   state: GameState,
+   action: CombatActionId,
+-  customRoll?: RollFn
++  customRoll?: RollFn,
++  chunkReady?:(x:number,y:number)=>boolean
+ ): { state: GameState; sound: 'hit' | 'crit' | 'miss' | 'combo' | 'heal' | 'retreat' } {
+   if (state.mode !== 'playing' || !state.activeEnemyId) {
+     return { state, sound: 'miss' };
+@@ -1368,10 +1415,11 @@ export function performCombatAction(
+     for (const cond of ['blinded', 'frightened', 'unbalanced'] as EnemyCondition[]) removeEnemyCondition(enemy, cond);
+     liftHavel(next);
+ 
+-    const retreatTile = findSafeRetreatTile(next, enemy);
++    const retreatTile = findSafeRetreatTile(next, enemy,chunkReady);
+     if (retreatTile) {
+       next.x = retreatTile.x;
+       next.y = retreatTile.y;
++      if(next.floor===3){syncWorldEnemies(next);revealAround(next,3,next.x,next.y);}
+     }
+ 
+     appendLog(
+@@ -1384,7 +1432,7 @@ export function performCombatAction(
+     return { state: next, sound: 'retreat' };
+   }
+ 
+-  const darkPenalty = !next.floors[next.floor].isOutdoors && next.torchFuel <= 0;
++  const darkPenalty = !getLocationInfo(next).isOutdoors && next.torchFuel <= 0;
+   const calmMod = getCalmModifiers(next.calm);
+   const clouded = (next.visionCloudedTurns ?? 0) > 0;
+   const partyDisadv = darkPenalty || calmMod.disadvantage || clouded;
+@@ -1960,26 +2008,22 @@ function rollDeathSave(state: GameState, roll: RollFn): void {
+   }
+ }
+ 
+-function endExpedition(state: GameState, outcome: 'victory' | 'retreat'): GameState {
+-  const next = cloneState(state);
+-  next.mode = 'gameover';
+-  next.outcome = outcome;
+-  next.activeEnemyId = null;
+-  next.initiative = null;
+-  return next;
++export const hasPickaxe=(s:GameState)=>['iron_pickaxe','stone_pickaxe','worn_iron_pickaxe'].some(id=>bagCount(s,id as ItemId)>0);
++export function objectiveCleared(state:GameState):boolean{
++ const guards=state.enemies.filter(e=>e.guardsObjective==='carbunculus'||e.guardian===true);
++ return guards.length>0&&guards.every(e=>e.defeated);
+ }
+-
+-/** A map without a guardian never opens the gate, so a faulty map shows at once instead of giving a free win. */
+-export function finishExpeditionVictory(state: GameState): GameState {
+-  const guardians = state.enemies.filter((e) => e.guardian);
+-  if (guardians.length === 0 || guardians.some((e) => !e.defeated)) return state;
+-  return endExpedition(state, 'victory');
++export function finishExpeditionReturn(state:GameState):GameState{
++ if(state.mode!=='playing'||state.floor!==MONASTERY_FLOOR||!state.expeditionStarted||state.activeEnemyId||state.party.player.hp<=0)return state;
++ const next=cloneState(state);next.mode='gameover';
++ next.outcome=state.objectiveReached&&objectiveCleared(state)?'victory':'retreat';
++ next.activeEnemyId=null;next.initiative=null;
++ appendLog(next,'narrative','Vrátil ses živý do Foculu. Výprava byla zaznamenána.');
++ return next;
+ }
+-
+-/** Leaving alive with whatever the party carries. Only from the safety of the Foculus. */
+-export function finishExpeditionReturn(state: GameState): GameState {
+-  if (state.mode !== 'playing' || state.activeEnemyId || state.floor !== MONASTERY_FLOOR) return state;
+-  return endExpedition(state, 'retreat');
++export function finishExpeditionVictory(state:GameState):GameState{
++ if(!state.objectiveReached||!objectiveCleared(state))return state;
++ return finishExpeditionReturn(state);
+ }
+ 
+ // ═════════════════════════════════════════════════════════════════════════════
+@@ -1989,6 +2033,7 @@ export function finishExpeditionReturn(state: GameState): GameState {
+ /** Same game, same dungeon and enemies; a new-run entry point in the added monastery hall. */
+ export function createMonasteryVisit(seed = 1465): GameState {
+   const next = createInitialGameState(seed, true);
++  next.expeditionStarted=false;
+   const p = HOME_POS.preview;
+   next.floor = MONASTERY_FLOOR;
+   next.x = p.x;
+diff --git a/src/game/expeditionResult.test.ts b/src/game/expeditionResult.test.ts
+index b048c8d..a10990b 100644
+--- a/src/game/expeditionResult.test.ts
++++ b/src/game/expeditionResult.test.ts
+@@ -10,7 +10,7 @@ import {
+ } from './engine';
+ import { ANTIMONY_LIMIT, buildExpeditionResult } from './expeditionResult';
+ import { equipItem } from './partyActions';
+-import { clearPendingResult, loadExpeditionState, loadPendingResult, saveExpeditionState } from './saveState';
++import { listExpeditionResults, loadExpeditionState, saveExpeditionState } from './saveState';
+ 
+ test('leaving alive ends the expedition only in the Foculus and outside a fight', () => {
+   const s = createInitialGameState(7, true);
+@@ -26,19 +26,19 @@ test('leaving alive ends the expedition only in the Foculus and outside a fight'
+ test('the gate asks for a beaten guardian, not for one certain name', () => {
+   const s = createInitialGameState(7, true);
+   const boss = s.enemies.find((e) => e.guardian)!;
+-  const withEnemies = (enemies: typeof s.enemies) => finishExpeditionVictory({ ...s, enemies }).outcome;
++  const withEnemies = (enemies: typeof s.enemies) => finishExpeditionVictory({ ...s, floor:-1, x:1,y:3,objectiveReached:true,enemies }).outcome;
+   assert.equal(withEnemies([{ ...boss, id: 'gen_17' }]), null, 'alive under another ID');
+   assert.equal(withEnemies([{ ...boss, id: 'gen_17', defeated: true }]), 'victory');
+-  assert.equal(withEnemies(s.enemies.filter((e) => !e.guardian)), null, 'a map without a guardian gives no free win');
++  assert.equal(withEnemies(s.enemies.filter((e) => !e.guardian&&!e.guardsObjective)), null, 'a map without a guardian gives no free win');
+ });
+ 
+ test('the result holds only differences, worn gear included, antimony at most 4', () => {
+-  let s = createMonasteryVisit(7);
+-  assert.deepEqual(buildExpeditionResult(s).items, {}, 'nothing done, nothing reported');
++  let s = createMonasteryVisit(7);s.expeditionStarted=true;
++  assert.deepEqual(buildExpeditionResult(finishExpeditionReturn(s))!.items, {}, 'nothing done, nothing reported');
+   s.bag = { ...s.bag, torch_resin: 1, mail_shirt: 1, antimony: 9 };
+   s.grose += 18;
+   s = equipItem(s, 'havel', 'mail_shirt');
+-  const r = buildExpeditionResult(finishExpeditionReturn(s));
++  const r = buildExpeditionResult(finishExpeditionReturn(s))!;
+   assert.deepEqual(r.items, { torch_resin: -2, mail_shirt: 1, antimony: ANTIMONY_LIMIT });
+   assert.deepEqual([r.outcome, r.grose, r.injuryDays, r.expeditionId], ['retreat', 18, 0, s.expeditionId]);
+ });
+@@ -78,19 +78,18 @@ test('the result waits for its own confirmation; a failed write keeps the expedi
+     },
+   };
+   try {
+-    const s = createMonasteryVisit(7);
++    const s = createMonasteryVisit(7);s.expeditionStarted=true;
+     saveExpeditionState(s);
+-    assert.equal(loadPendingResult(), null);
++    assert.equal(listExpeditionResults().length,0);
+     full = true;
+     saveExpeditionState(finishExpeditionReturn(s));
+     assert.ok(loadExpeditionState(), 'still there to be finished again');
+     full = false;
+     saveExpeditionState(finishExpeditionReturn(s));
+-    assert.equal(loadExpeditionState(), null);
+-    clearPendingResult('someone-else');
+-    assert.equal(loadPendingResult()?.expeditionId, s.expeditionId);
+-    clearPendingResult(s.expeditionId);
+-    assert.equal(loadPendingResult(), null);
++    assert.equal(loadExpeditionState()?.mode,'gameover');
++    assert.equal(listExpeditionResults()[0]?.expeditionId,s.expeditionId);
++    saveExpeditionState(finishExpeditionReturn(s));
++    assert.equal(listExpeditionResults().length,1);
+   } finally {
+     delete (globalThis as { window?: unknown }).window;
+   }
+diff --git a/src/game/expeditionResult.ts b/src/game/expeditionResult.ts
+index d2d2266..7064647 100644
+--- a/src/game/expeditionResult.ts
++++ b/src/game/expeditionResult.ts
+@@ -1,38 +1,55 @@
+-import { carriedItems } from './inventory';
+-import { ITEM_IDS, ItemId } from './itemCatalog';
+-import type { EndOutcome, GameState } from './types';
+-
+-/** The most antimony one expedition may bring out, whatever the map holds. */
+-export const ANTIMONY_LIMIT = 4;
+-
+-export interface ExpeditionResult {
+-  v: 1;
+-  expeditionId: string;
+-  seed: number;
+-  outcome: EndOutcome;
+-  /** Difference against the start: + found, - used up. */
+-  items: Partial<Record<ItemId, number>>;
+-  grose: number;
+-  /** Days the mercenary spends in the Infirmarium. 0 = unhurt. */
+-  injuryDays: number;
++import type { GameState } from './types';
++import {ITEM_IDS,type ItemId} from './itemCatalog';
++import {carriedItems} from './inventory';
++export const ANTIMONY_LIMIT=4; // preserve the existing 7092834 export ceiling, not a reward authorization
++export const RESULT_SCHEMA='subterra-expedition-result/1' as const;
++/** A local receipt, NEVER an authorization to add inventory or money in Scriptorium. */
++export interface ExpeditionResult{
++ schema:typeof RESULT_SCHEMA;
++ v:1;
++ items:Partial<Record<ItemId,number>>|null; // delta; null when a pre-world save lacks start snapshot
++ grose:number|null;
++ injuryDays:number;
++ expeditionId:string;
++ seed:number; generatorVersion:number;
++ outcome:'returned'|'victory'|'defeat'|'retreat';
++ steps:number; breached:boolean; resolvedGuardians:number;
++ launch:GameState['launch']|null;
++ carried:{grose:number; bag:Partial<Record<ItemId,number>>; gear:GameState['party']['player']['gear'][]};
++ condition:{playerHp:number; companionHp:number; injuryDays:number};
++ trust:'unverified-local';
+ }
+-
+-/** Facts only. What a defeat costs the Scribe is decided by Scriptorium from `outcome`. */
+-export function buildExpeditionResult(state: GameState): ExpeditionResult {
+-  const now = carriedItems(state);
+-  const items: ExpeditionResult['items'] = {};
+-  for (const id of ITEM_IDS) {
+-    let delta = (now[id] ?? 0) - (state.startedWith.items[id] ?? 0);
+-    if (id === 'antimony') delta = Math.min(delta, ANTIMONY_LIMIT);
+-    if (delta !== 0) items[id] = delta;
+-  }
+-  return {
+-    v: 1,
+-    expeditionId: state.expeditionId,
+-    seed: state.seed,
+-    outcome: state.outcome,
+-    items,
+-    grose: state.grose - state.startedWith.grose,
+-    injuryDays: state.injuryDays,
+-  };
++export function newExpeditionId():string{
++ // Not part of either simulation RNG. One identity per actual expedition, not per map seed.
++ return globalThis.crypto.randomUUID?.()??Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
++}
++export function buildExpeditionResult(state:GameState):ExpeditionResult|null{
++ if(state.mode!=='gameover'||!state.outcome||!state.expeditionId)return null;
++ const bag:Partial<Record<ItemId,number>>={};
++ for(const id of ITEM_IDS){const n=state.bag[id];if(n&&Number.isSafeInteger(n)&&n>0)bag[id]=n;}
++ const items:Partial<Record<ItemId,number>>|null=state.startedWith?{}:null;
++ if(items&&state.startedWith){const now=carriedItems(state);for(const id of ITEM_IDS){let n=(now[id]??0)-(state.startedWith.items[id]??0);if(id==='antimony')n=Math.min(n,ANTIMONY_LIMIT);if(n)items[id]=n;}}
++ return {schema:RESULT_SCHEMA,v:1,items,grose:state.startedWith?state.grose-state.startedWith.grose:null,injuryDays:state.injuryDays,expeditionId:state.expeditionId,seed:state.seed,generatorVersion:state.world.generatorVersion,
++  outcome:state.outcome,steps:state.steps,breached:state.world.breached,
++  resolvedGuardians:state.enemies.filter(e=>(e.guardsObjective==='carbunculus'||e.guardian===true)&&e.defeated).length,
++  launch:state.launch??null,carried:{grose:state.grose,bag,gear:[{...state.party.player.gear},{...state.party.havel.gear}]},
++  condition:{playerHp:state.party.player.hp,companionHp:state.party.havel.hp,injuryDays:state.injuryDays},trust:'unverified-local'};
++}
++export interface LinkedLaunch{
++ ticketId:string; companionId:string; metallurgiaRara:boolean;
++ tools:Partial<Record<'iron_pickaxe'|'stone_pickaxe'|'worn_iron_pickaxe',number>>;
++}
++/** Connector hook only. A future host must authenticate ticket and reserve supplies first.
++ * No URL query or result document calls this; do not treat a client ticket as signed. */
++export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState{
++ if(!launch.ticketId||!launch.companionId||state.steps!==0||state.mode==='gameover'||state.launch)throw new Error('Invalid expedition launch');
++ const next=structuredClone(state);next.expeditionId=launch.ticketId;
++ next.launch={ticketId:launch.ticketId,companionId:launch.companionId,metallurgiaRara:launch.metallurgiaRara===true};
++ for(const id of ['iron_pickaxe','stone_pickaxe','worn_iron_pickaxe'] as const)if((launch.tools[id]??0)>0)next.bag[id]=1;
++ next.startedWith={items:carriedItems(next),grose:next.grose};
++ return next;
++}
++export function downloadResult(result:{expeditionId:string}):void{
++ const blob=new Blob([JSON.stringify(result,null,2)],{type:'application/json'});
++ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='subterra-expedition-'+result.expeditionId+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ }
+diff --git a/src/game/itemCatalog.ts b/src/game/itemCatalog.ts
+index e4644de..a3dbd54 100644
+--- a/src/game/itemCatalog.ts
++++ b/src/game/itemCatalog.ts
+@@ -38,6 +38,10 @@ export const ITEM_CATALOG = {
+   forbidden_folio: { category: 'quest', icon: 'folio', stack: 0, name: { en: 'Forbidden Folio', cs: 'Zakázané folium' }, desc: { en: 'A leaf for the Scrinium Abbatis.', cs: 'List pro Scrinium Abbatis.' } },
+   antimony: { category: 'quest', icon: 'antimony', stack: 0, scriptorium: true, name: { en: 'Antimony', cs: 'Antimonit' }, desc: { en: 'A heavy, lustrous grey-black ore.', cs: 'Těžká, lesklá šedočerná ruda.' } },
+ 
++  // Scriptorium tool IDs; provided by expedition launch, never procedurally awarded.
++  iron_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Iron Pickaxe',cs:'Železný krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
++  stone_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Stone Pickaxe',cs:'Kamenný krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
++  worn_iron_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Worn Pickaxe',cs:'Opotřebený krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
+   // Consumables
+   torch_resin: { category: 'consumable', icon: 'torch', stack: 5, scriptorium: true, quick: 'player_torch', usable: true, name: { en: 'Torch (resin)', cs: 'Louč (smolná)' }, desc: { en: 'Full light and +10 Calm.', cs: 'Plné světlo a +10 Klidu.' } },
+   bandage: { category: 'consumable', icon: 'bandage', stack: 5, quick: 'player_bandage', usable: true, name: { en: 'Herbal Bandage', cs: 'Bylinný obvaz' }, desc: { en: 'Heals the more wounded one; in a fight it gets the fallen Havel back on his feet.', cs: 'Ošetří zraněnějšího; v boji postaví padlého Havla na nohy.' } },
+diff --git a/src/game/partyGear.test.ts b/src/game/partyGear.test.ts
+index fc67246..71a76a9 100644
+--- a/src/game/partyGear.test.ts
++++ b/src/game/partyGear.test.ts
+@@ -294,8 +294,8 @@ test('saved expedition loads back exactly as it was', () => {
+     const s = equipItem({ ...fresh(), bag: { dagger: 1 } }, 'havel', 'dagger');
+     saveExpeditionState(s);
+     assert.deepEqual(loadExpeditionState(), JSON.parse(JSON.stringify(s)));
+-    saveExpeditionState({ ...s, mode: 'gameover' });
+-    assert.equal(loadExpeditionState(), null);
++    saveExpeditionState({ ...s, mode: 'gameover',outcome:'defeat' });
++    assert.equal(loadExpeditionState()?.mode, 'gameover');
+   } finally {
+     delete (globalThis as { window?: unknown }).window;
+   }
+diff --git a/src/game/presentationEvents.ts b/src/game/presentationEvents.ts
+index 196c84a..aa611ff 100644
+--- a/src/game/presentationEvents.ts
++++ b/src/game/presentationEvents.ts
+@@ -1,3 +1,4 @@
++import {getLocationInfo,getTile} from './world/worldStore';
+ /** Visual-only event projection. Never changes state, rolls dice, adds rewards or consumes turns. */
+ import type { GameState } from './types';
+ import type { ItemIconName } from '../components/ItemIcon';
+@@ -28,7 +29,7 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
+   if(before.mode!=='playing'||after.mode!=='playing'||before.seed!==after.seed||after.nextLogId<=before.nextLogId) return null;
+   const logs=after.logs.filter(l=>l.id>=before.nextLogId);
+   const event=(tone:PresentationTone,title:string,icon:ItemIconName,detail?:string,duration=2100):PresentationEvent=>({id:after.seed+':'+after.nextLogId,tone,title,icon,detail,duration});
+-  if(before.floor!==after.floor) return event('travel',after.floors[after.floor].name,'chronicle',after.floors[after.floor].era,1900);
++  if(before.floor!==after.floor) return event('travel',getLocationInfo(after).name,'chronicle',getLocationInfo(after).era,1900);
+   // Changing clothes moves things between the bag and the body; that is no loot
+   const gearOf=(s:GameState)=>JSON.stringify([s.party.player.gear,s.party.havel.gear]);
+   const loot=gearOf(before)===gearOf(after)?deltas(before,after):[];
+@@ -43,19 +44,20 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
+   }
+   if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);
+   if(loot.length) return event('discovery','Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
+-  const beforeMap=before.floors[before.floor],afterMap=after.floors[after.floor];
+-  if(afterMap.tiles.some((row,y)=>row.some((tile,x)=>tile.kind==='door_open'&&beforeMap.tiles[y]?.[x]?.kind==='door_locked'))) return event('discovery','Mříž odemčena','key',levelText||'Průchod je volný');
++  if(after.world.breached&&!before.world.breached)return event('discovery','Průlom otevřen','chronicle','Subterra čeká za stěnou.');
++  const beforeMap=before.floor===3?null:before.floors[before.floor],afterMap=after.floor===3?null:after.floors[after.floor];
++  if(afterMap&&beforeMap&&afterMap.tiles.some((row,y)=>row.some((tile,x)=>tile.kind==='door_open'&&beforeMap.tiles[y]?.[x]?.kind==='door_locked'))) return event('discovery','Mříž odemčena','key',levelText||'Průchod je volný');
+   if(level) return event('discovery','Postup na další úroveň','chronicle',undefined,2700);
+   // Current tile hazards only when a step occurred (not repeatedly on turns or attacks).
+   if(after.steps>before.steps) {
+-    const kind=afterMap.tiles[after.y]?.[after.x]?.kind;
++    const kind=getTile(after,after.x,after.y)?.kind;
+     if(kind==='gas') return event('warning','Důlní zátuch','smoke',after.party.player.hp<before.party.player.hp?'Vzduch tě dusí':'Zadržel jsi dech');
+     if(kind==='water') return event('travel','Ledová spodní voda','chronicle',undefined,1450);
+   }
+   if(after.torchFuel===0&&before.torchFuel>0) return event('warning','Pochodeň dohořela','torch','Rozsviť novou louč [T]',3600);
+   if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin')&&after.torchFuel===100) return event('tool','Louč rozžehnuta','torch',undefined,1700);
+   if(!before.activeEnemyId&&after.activeEnemyId) return event('combat','Nepřítel v chodbě','dagger',after.enemies.find(e=>e.id===after.activeEnemyId)?.name,1800);
+-  if(before.x===after.x&&before.y===after.y&&beforeMap.tiles[before.y]?.[before.x]?.chalkMark!==afterMap.tiles[after.y]?.[after.x]?.chalkMark) return event('tool',afterMap.tiles[after.y]?.[after.x]?.chalkMark?'Značka křídou':'Značka setřena','chalk',undefined,1600);
++  if(before.x===after.x&&before.y===after.y&&getTile(before,before.x,before.y)?.chalkMark!==getTile(after,after.x,after.y)?.chalkMark) return event('tool',getTile(after,after.x,after.y)?.chalkMark?'Značka křídou':'Značka setřena','chalk',undefined,1600);
+   // Use only the actual result log, without inventing success for failed interactions.
+   const failed=logs.find(l=>l.kind==='warning'&&(l.text.includes('Paklíč')||l.text.includes('Mříž jen')));
+   if(failed) return event('warning','Mříž zůstává uzamčena','key',failed.rollBadge,2400);
+diff --git a/src/game/raycasterMath.ts b/src/game/raycasterMath.ts
+index f9c8183..0f08d4a 100644
+--- a/src/game/raycasterMath.ts
++++ b/src/game/raycasterMath.ts
+@@ -43,7 +43,7 @@ export function isSolidRayWall(tile: DungeonTile | null): boolean {
+     tile.kind === 'wall' ||
+     tile.kind === 'bush_wall' ||
+     tile.kind === 'secret_wall' ||
+-    tile.kind === 'sealed_deep'
++    tile.kind === 'sealed_deep' || tile.kind === 'breachable_wall'
+   );
+ }
+ 
+diff --git a/src/game/renderer3d.ts b/src/game/renderer3d.ts
+index cbcfb01..3da4627 100644
+--- a/src/game/renderer3d.ts
++++ b/src/game/renderer3d.ts
+@@ -1,3 +1,5 @@
++import {CaveChunkRenderer} from './world/caveChunkRenderer';
++import {getTile,getLocationInfo} from './world/worldStore';
+ /**
+  * WebGL 3D Gothic Vaulted Pixel-Art Dungeon Renderer ("Sanctus Carbunculus 3D")
+  * Pure Three.js engine (zero React dependencies):
+@@ -53,7 +55,7 @@ import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, cr
+ import { AUTHORED_ENEMY_IDS, EnemyFrameSet, enemyAttackMotion, loadAuthoredEnemySet } from './authoredEnemies';
+ import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextures';
+ import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
+-import { ViewportAnimState } from './renderer25d';
++import { ViewportAnimState } from './viewportAnimState';
+ import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer } from './types';
+ import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
+ import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
+@@ -216,6 +218,7 @@ export class Dungeon3DRenderer {
+ 
+   // Dynamic level scene containers
+   private levelGroup: THREE.Group | null = null;
++  private caveRenderer:CaveChunkRenderer|null=null;
+   private enemyGroup: THREE.Group;
+   private enemyNodes = new Map<string, EnemyBillboardNode>();
+   private containerGroup: THREE.Group;
+@@ -797,18 +800,29 @@ export class Dungeon3DRenderer {
+     };
+   }
+ 
++  public isChunkReady(state:GameState,x:number,y:number):boolean{return state.floor!==3||!!this.caveRenderer?.ready(state,x,y);}
++  public caveDiagnostics(){return {...(this.caveRenderer?.diagnostics??{chunks:0,meshBuilds:0}),geometries:this.renderer.info.memory.geometries};}
++
+   /** Main per-frame 3D update + WebGL render pass */
+   public render(state: GameState, timeSec: number, dt: number, anim: ViewportAnimState): void {
+     if (this.disposed || state.mode === 'title') return;
+ 
+-    const floorMap = state.floors[state.floor];
+-    if (!floorMap) return;
+-
+-    // 1. Rebuild level 3D geometry only when floor changes or a tile state changes (door/secret/loot/chalk)
+-    const sig = this.computeLevelSignature(state.floor, floorMap);
+-    if (sig !== this.lastLevelSignature) {
+-      this.rebuildLevelGeometry(state.floor, floorMap);
+-      this.lastLevelSignature = sig;
++    const floorMap=getLocationInfo(state);
++    if(state.floor===3){
++      if(!this.caveRenderer){
++        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;
++        if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
++        this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
++        this.caveRenderer=new CaveChunkRenderer();this.scene.add(this.caveRenderer.root);
++        this.scene.background=new THREE.Color(0x080c10);this.scene.fog=new THREE.Fog(0x080c10,9,45);
++        this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
++      }
++      this.caveRenderer.update(state);this.worldLights=this.caveRenderer.lights;
++    }else{
++      if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;this.camera.far=85;this.camera.updateProjectionMatrix();this.lastLevelSignature='';}
++      const map=state.floors[state.floor];
++      const sig=this.computeLevelSignature(state.floor,map);
++      if(sig!==this.lastLevelSignature){this.rebuildLevelGeometry(state.floor,map);this.lastLevelSignature=sig;}
+     }
+ 
+     // 2. Smooth 3D grid camera glide
+@@ -831,7 +845,7 @@ export class Dungeon3DRenderer {
+     this.camera.lookAt(_vLook);
+ 
+     // 3. Atmospheric lighting, fog & first-person torch flicker
+-    const appearance=torchAppearance(state.torchFuel, floorMap.tiles[state.y]?.[state.x]?.kind==='gas', state.floor===2);
++    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2);
+     const fuel=appearance.fuel;
+     const flicker =
+       0.92 +
+@@ -868,7 +882,7 @@ export class Dungeon3DRenderer {
+     } else {
+       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
+       this.torchRig.visible = !this.authoredProps.ready;
+-      const isCrypt = state.floor === 2;
++      const isCrypt = state.floor === 2 || state.floor===3;
+       const hitBoost = anim.hitFlash > 0 ? 1 + anim.hitFlash * 0.45 : 1;
+       this.torchLight.color.setHex(appearance.gas ? appearance.color : 0xff9b45);
+       this.torchLight.intensity = appearance.light * (isCrypt ? 1.15 : 0.95) * flicker * hitBoost;
+@@ -876,7 +890,7 @@ export class Dungeon3DRenderer {
+ 
+       this.hemiLight.color.setHex(isCrypt ? 0x88afc6 : 0x879bd8);
+       this.hemiLight.groundColor.setHex(isCrypt ? 0x314751 : 0x28334d);
+-      this.hemiLight.intensity = isCrypt ? 0.72 : 0.50;
++      this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.72 : 0.50;
+       this.moonDirLight.intensity = 0;
+       this.scene.environmentIntensity = 0.07;
+       this.emberPoints.visible = fuel > 0.12 && !appearance.gas;
+@@ -1045,7 +1059,7 @@ export class Dungeon3DRenderer {
+     const camPos = this.camera.position;
+ 
+     for (const enemy of state.enemies) {
+-      if (enemy.defeated || enemy.floor !== state.floor) continue;
++      if (enemy.defeated || enemy.floor !== state.floor || state.floor===3&&!this.caveRenderer?.ready(state,enemy.x,enemy.y)) continue;
+       aliveIds.add(enemy.id);
+       let node = this.enemyNodes.get(enemy.id);
+       if (!node) {
+@@ -1091,7 +1105,7 @@ export class Dungeon3DRenderer {
+         // Grounded gentle breathing. The origin remains exactly on the feet.
+         node.bodyMesh.scale.set(1+breathing*0.005,1+breathing*0.009+(isActive?motion.lean:0),1);
+       }
+-      const frameIdx=set.authored ? (isActive&&motion.attacking?1:0) : Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length;
++      const frameIdx=set.authored ? (isActive&&motion.attacking?1:0) : ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
+       const nextColor=set.colorFrames[frameIdx];
+       const nextEmissive=set.emissiveFrames[frameIdx];
+       if(node.bodyMat.map!==nextColor) {
+@@ -1250,7 +1264,7 @@ export class Dungeon3DRenderer {
+     for (let y = 0; y < map.height; y++) {
+       for (let x = 0; x < map.width; x++) {
+         const t = map.tiles[y][x];
+-        s += t.kind[0] + (t.kind[5] || '') + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '');
++        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '');
+       }
+     }
+     return s;
+@@ -1315,7 +1329,7 @@ export class Dungeon3DRenderer {
+ 
+   /** Sync grounded 3D Deadbody Box / Dropped Pack / Ash Pile props on the active floor */
+   private updateContainers(state: GameState, timeSec: number): void {
+-    const visible = (state.containers ?? []).filter((c) => c.floor === state.floor);
++    const visible = (state.containers ?? []).filter((c) => c.floor === state.floor&&(state.floor!==3||this.caveRenderer?.ready(state,c.x,c.y)));
+     const activeIds = new Set(visible.map((c) => c.id));
+ 
+     for (const [id, node] of this.containerNodes) {
+@@ -1528,7 +1542,7 @@ export class Dungeon3DRenderer {
+           if (!isSolidRayWall(nTile)) continue;
+ 
+           let wMat = wallMats[Math.floor(hashTile(side.nx, side.ny, 97 + si * 13) * wallMats.length) % wallMats.length];
+-          if (nTile?.kind === 'secret_wall') wMat = this.secretWallMat;
++          if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = this.secretWallMat;
+           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
+ 
+           const wallMesh = new THREE.Mesh(this.wallPlaneGeo, wMat);
+@@ -1537,6 +1551,12 @@ export class Dungeon3DRenderer {
+           wallMesh.receiveShadow = !this.isSoftwareGl;
+           root.add(wallMesh);
+ 
++          if(nTile?.kind==='breachable_wall'){
++            const crackPts=[[-.62,2.38],[-.38,1.91],[-.67,1.56],[-.15,1.18],[-.27,.55],[.13,.14]];
++            const pts=crackPts.map(([u,v])=>new THREE.Vector3(side.px+Math.cos(side.rotY)*u+Math.sin(side.rotY)*.03,v,side.pz-Math.sin(side.rotY)*u+Math.cos(side.rotY)*.03));
++            const crackGeo=new THREE.BufferGeometry().setFromPoints(pts);
++            root.add(new THREE.Line(crackGeo,new THREE.LineBasicMaterial({color:0x261710})));
++          }
+           // Airtight masonry lunette spandrel sealing wall cornice up to the Gothic vault arch!
+           const spandrel = new THREE.Mesh(this.spandrelPlaneGeo, spandrelMat);
+           spandrel.position.set(side.px, WALL_HEIGHT + VAULT_RISE * 0.5 + 0.05, side.pz);
+@@ -2132,7 +2152,7 @@ export class Dungeon3DRenderer {
+     const sharedMats = new Set<THREE.Material>([...this.ownedMaterials,...this.authoredProps.sharedMaterials]);
+ 
+     group.traverse((obj) => {
+-      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Sprite).isSprite || (obj as THREE.Points).isPoints) {
++      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Sprite).isSprite || (obj as THREE.Points).isPoints || (obj as THREE.Line).isLine) {
+         const mesh = obj as THREE.Mesh;
+         if ((obj as THREE.InstancedMesh).isInstancedMesh) (obj as THREE.InstancedMesh).dispose();
+         if (mesh.geometry && !sharedGeos.has(mesh.geometry)) {
+@@ -2153,6 +2173,7 @@ export class Dungeon3DRenderer {
+   public dispose(): void {
+     if (this.disposed) return;
+     this.disposed = true;
++    if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;}
+     this.monasteryVisual?.dispose();
+     this.monasteryVisual = null;
+ 
+diff --git a/src/game/saveState.ts b/src/game/saveState.ts
+index 9dcb1b7..4816bc8 100644
+--- a/src/game/saveState.ts
++++ b/src/game/saveState.ts
+@@ -1,76 +1,115 @@
+-import { buildExpeditionResult, type ExpeditionResult } from './expeditionResult';
+-import type { GameState } from './types';
+-
+-export const GAME_STATE_VERSION = 6;
+-const STORAGE_KEY = 'subterraneum_expedition_v6';
+-const RESULT_KEY = 'subterraneum_result_v1';
+-
+-export function saveExpeditionState(state: GameState): void {
+-  if (typeof window === 'undefined') return;
+-  try {
+-    if (state.mode === 'gameover') {
+-      // The result first: if it cannot be written, the expedition itself stays saved
+-      window.localStorage.setItem(RESULT_KEY, JSON.stringify(buildExpeditionResult(state)));
+-      window.localStorage.removeItem(STORAGE_KEY);
+-      return;
+-    }
+-    if (state.mode === 'playing' || state.mode === 'paused') {
+-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+-    }
+-  } catch {
+-    // Ignore private-mode or quota storage errors gracefully.
+-  }
++import type { GameState,WorldState } from './types';
++import {createWorld,installBreachWall,syncWorldEnemies,getTile} from './world/worldStore';
++import {ITEM_IDS} from './itemCatalog';
++import {GENERATOR_VERSION} from './world/generateChunk';
++import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './expeditionResult';
++export const GAME_STATE_VERSION=6;
++export const STORAGE_KEY='subterraneum_expedition_v6';
++export const PREVIOUS_KEY='subterraneum_expedition_v5';
++export const BACKUP_KEY='subterraneum_expedition_v5_backup';
++export const PRE_WORLD_BACKUP_KEY='subterraneum_expedition_v6_pre_world_backup';
++export const LEGACY_RESULT_KEY='subterraneum_result_v1';
++export const RESULTS_KEY='subterraneum_expedition_results_v1';
++let issue:string|null=null;
++export const getSaveIssue=()=>issue;
++const record=(x:unknown):x is Record<string,any>=>typeof x==='object'&&x!==null&&!Array.isArray(x);
++const int=(x:unknown):x is number=>Number.isSafeInteger(x);
++const coordKey=/^-?\d+,-?\d+$/;
++const tileKinds=new Set(['floor','wall','bush_wall','door_locked','door_open','secret_wall','secret_open','hatch_up','hatch_down','stairs_down','stairs_up','alcove','inscription','water','gas','shrine','sealed_deep','breachable_wall','breach','breach_return','fixture','monastery_up','monastery_down','foculus_up']);
++const knownItems=new Set<string>([...ITEM_IDS,'grose']);
++function validTile(t:unknown,partial=false):boolean{
++ if(!record(t)||Object.hasOwn(t,'__proto__')||(!partial||'kind' in t)&&!tileKinds.has(t.kind))return false;
++ if(t.loot!==undefined){const l=t.loot;if(!record(l)||typeof l.id!=='string'||typeof l.label!=='string'||typeof l.collected!=='boolean'||!Array.isArray(l.items)||!l.items.every((i:unknown)=>record(i)&&knownItems.has(i.item)&&int(i.amount)&&i.amount>0))return false;}
++ if(t.note!==undefined&&(!record(t.note)||typeof t.note.title!=='string'||typeof t.note.body!=='string'))return false;
++ if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
++ return true;
+ }
+-
+-export function loadExpeditionState(): GameState | null {
+-  if (typeof window === 'undefined') return null;
+-  try {
+-    const raw = window.localStorage.getItem(STORAGE_KEY);
+-    if (!raw) return null;
+-    const parsed = JSON.parse(raw) as Partial<GameState> | null;
+-    if (
+-      !parsed ||
+-      parsed.stateVersion !== GAME_STATE_VERSION ||
+-      !parsed.floors ||
+-      !parsed.floors[-1] ||
+-      !parsed.monastery ||
+-      !parsed.party?.player ||
+-      !parsed.party?.havel ||
+-      !parsed.bag ||
+-      !Array.isArray(parsed.enemies) ||
+-      !Array.isArray(parsed.containers)
+-    ) {
+-      return null;
+-    }
+-    return {
+-      ...(parsed as GameState),
+-      mode: parsed.mode === 'paused' ? 'playing' : (parsed.mode ?? 'playing'),
+-      activeContainerId: null,
+-    };
+-  } catch {
+-    return null;
+-  }
++function validWorld(w:unknown):w is WorldState{
++ if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||w.generatorVersion!==GENERATOR_VERSION||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
++ if(!Object.entries(w.explored).every(([k,v])=>coordKey.test(k)&&typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)))return false;
++ if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^w:-?\d+,-?\d+:\d+$/.test(id)))return false;
++ return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
+ }
+-
+-export function clearExpeditionState(): void {
+-  if (typeof window === 'undefined') return;
+-  try {
+-    window.localStorage.removeItem(STORAGE_KEY);
+-  } catch {
+-    // Ignore storage errors.
+-  }
++function validBase(s:unknown,version:number,preWorld=false):s is GameState{
++ if(!record(s)||s.stateVersion!==version||!['playing','paused','gameover'].includes(s.mode)||!int(s.seed)||!int(s.rngState)||!int(s.x)||!int(s.y)||![0,1,2,3].includes(s.dir)||![-1,0,1,2,...(version===6?[3]:[])].includes(s.floor)||!record(s.floors)||Object.hasOwn(s.floors,'3'))return false;
++ for(const id of [-1,0,1,2]){
++  const m=s.floors[id];
++  if(!record(m)||!int(m.width)||!int(m.height)||m.width<1||m.height<1||!Array.isArray(m.tiles)||m.tiles.length!==m.height||!Array.isArray(m.explored)||m.explored.length!==m.height)return false;
++  if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return false;
++ }
++ if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
++ for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
++ if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)))return false;
++ if(!s.containers.every((c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items)))return false;
++ if(version===6&&!preWorld&&(!validWorld(s.world)||!int(s.breachAttempts)||s.breachAttempts<0||s.breachAttempts>3||typeof s.objectiveReached!=='boolean'||typeof s.expeditionStarted!=='boolean'))return false;
++ if(s.floor!==3){const m=s.floors[s.floor];if(s.x<0||s.y<0||s.x>=m.width||s.y>=m.height)return false;}
++ else if(preWorld||!s.world?.breached)return false;
++ return true;
++}
++function upgradeWorld(parsed:unknown,version:5|6):GameState{
++ if(!validBase(parsed,version,true))throw new Error('Neplatná uložená výprava před generovaným světem.');
++ const s=structuredClone(parsed);
++ s.stateVersion=6;s.world=createWorld(s.seed);s.breachAttempts=0;s.objectiveReached=false;
++ s.expeditionStarted=s.floor!==-1||s.steps>0;
++ // The old only guardian is tagged during migration; future runtime never inspects its ID.
++ const guard=s.enemies.find(e=>e.floor===2&&e.id==='wraith_censer')??s.enemies.find(e=>e.floor===2&&e.x===5&&e.y===7&&e.dnd.archetype==='undead');
++ if(guard){guard.guardsObjective='carbunculus';guard.guardian=true;}
++ for(const e of s.enemies)if(e.guardian)e.guardsObjective='carbunculus';
++ s.expeditionId??=newExpeditionId();
++ installBreachWall(s);return s;
++}
++export function migrateV5(parsed:unknown):GameState{return upgradeWorld(parsed,5);}
++const isPreWorldV6=(s:unknown)=>record(s)&&s.stateVersion===6&&!Object.hasOwn(s,'world')&&typeof s.expeditionId==='string'&&record(s.startedWith)&&validBase(s,6,true);
++export function serializeExpedition(state:GameState):string{
++ // Generated tiles never enter the serialized graph. Pristine generated foes are reconstructible;
++ // keep active combat or wounded foes in the current window as the only enemy deltas.
++ const enemies=state.enemies.filter(e=>e.floor!==3||!e.defeated&&(e.id===state.activeEnemyId||e.hp!==e.maxHp||e.intentIndex!==0||e.conditions.length>0||e.moraleState!=='steady'));
++ return JSON.stringify({...state,enemies});
++}
++function saveResult(state:GameState,storage:Storage){
++ const result=buildExpeditionResult(state);if(!result)return;
++ const raw=storage.getItem(RESULTS_KEY),pending:ExpeditionResult[]=raw?JSON.parse(raw):[];
++ if(!Array.isArray(pending))throw new Error('Poškozený archiv výsledků.');
++ if(!pending.some(r=>r.expeditionId===result.expeditionId)){pending.push(result);storage.setItem(RESULTS_KEY,JSON.stringify(pending));}
++}
++export type ArchivedResult=ExpeditionResult|{v:1;expeditionId:string;seed:number;outcome:string;items:unknown;grose:number;injuryDays:number;steps?:undefined;trust:'unverified-local'};
++export function listExpeditionResults():ArchivedResult[]{
++ if(typeof window==='undefined')return [];
++ try{const storage=window.localStorage,raw=storage.getItem(RESULTS_KEY),p=raw?JSON.parse(raw):[];const out:ArchivedResult[]=Array.isArray(p)?p.filter(r=>r?.schema==='subterra-expedition-result/1'&&typeof r.expeditionId==='string'):[];const prior=JSON.parse(storage.getItem(LEGACY_RESULT_KEY)??'null');if(prior?.v===1&&typeof prior.expeditionId==='string'&&!out.some(r=>r.expeditionId===prior.expeditionId))out.push({...prior,trust:'unverified-local'});return out;}catch{return [];}
++}
++export function saveExpeditionState(state:GameState):boolean{
++ if(typeof window==='undefined'||state.mode==='title')return true;
++ try{
++  const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY),legacy=storage.getItem(PREVIOUS_KEY);
++  if(raw&&!validBase(JSON.parse(raw),6)&&!isPreWorldV6(JSON.parse(raw))||!raw&&legacy&&!validBase(JSON.parse(legacy),5))throw new Error('Poškozený save nebude přepsán.');
++  // Preserve v5 even if the player starts a new expedition before selecting Continue.
++  if(legacy&&!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
++  if(raw){const parsed=JSON.parse(raw);const previous=isPreWorldV6(parsed)?upgradeWorld(parsed,6):parsed as GameState;if(isPreWorldV6(parsed)&&!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);if(previous.expeditionId!==state.expeditionId)saveResult(previous,storage);}
++  saveResult(state,storage);
++  storage.setItem(STORAGE_KEY,serializeExpedition(state));
++  issue=null;return true;
++ }catch(e){issue='Uložení se nezdařilo. Původní save nebyl smazán. '+(e instanceof Error?e.message:'');return false;}
+ }
+-
+-/** The last finished expedition, kept until Scriptorium confirms it. */
+-export function loadPendingResult(): ExpeditionResult | null {
+-  if (typeof window === 'undefined') return null;
+-  try {
+-    return JSON.parse(window.localStorage.getItem(RESULT_KEY) ?? 'null');
+-  } catch {
+-    return null;
++export function loadExpeditionState():GameState|null{
++ if(typeof window==='undefined')return null;
++ try{
++  const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY);
++  let s:GameState;
++  if(raw){const parsed=JSON.parse(raw);if(isPreWorldV6(parsed)){s=upgradeWorld(parsed,6);if(!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);storage.setItem(STORAGE_KEY,serializeExpedition(s));}else{if(!validBase(parsed,6))throw new Error('Neplatná nebo nepodporovaná verze uložené výpravy.');s=parsed;}}
++  else{
++   const legacy=storage.getItem(PREVIOUS_KEY);if(!legacy){issue=null;return null;}
++   s=migrateV5(JSON.parse(legacy));
++   if(!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
++   storage.setItem(STORAGE_KEY,serializeExpedition(s));
+   }
++  if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
++  s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;issue=null;return s;
++ }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}
+ }
+-
+-export function clearPendingResult(expeditionId: string): void {
+-  if (loadPendingResult()?.expeditionId === expeditionId) window.localStorage.removeItem(RESULT_KEY);
++/** Explicit request to clear valid active save only; archived or corrupt results are not removed. */
++export function clearExpeditionState():void{
++ if(typeof window==='undefined')return;
++ try{const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY);if(!raw)return;
++ const s=JSON.parse(raw);if(validBase(s,6)&&s.mode!=='gameover'&&!storage.getItem(PREVIOUS_KEY))storage.removeItem(STORAGE_KEY);
++ }catch{/* never destroy an unreadable save */}
+ }
+diff --git a/src/game/scriptoriumLink.ts b/src/game/scriptoriumLink.ts
+index 2f70a86..3cd0729 100644
+--- a/src/game/scriptoriumLink.ts
++++ b/src/game/scriptoriumLink.ts
+@@ -1,25 +1,5 @@
+-import { clearPendingResult, loadPendingResult } from './saveState';
+-
+-const REPEAT_MS = 2000;
+-const SCRIPTORIUM_ORIGIN = /^(https:\/\/(www\.)?myscriptorium\.cz|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+-
+-/** Offers the last result to the page around the frame until Scriptorium confirms it.
+- * On its own page the dungeon sends nothing.
+- * -> { type: 'subterraneum:result', result }   <- { type: 'subterraneum:ack', expeditionId } */
+-export function startResultHandover(): () => void {
+-  if (window.parent === window) return () => {};
+-  const offer = () => {
+-    const result = loadPendingResult();
+-    if (result) window.parent.postMessage({ type: 'subterraneum:result', result }, '*');
+-  };
+-  const onMessage = (e: MessageEvent) => {
+-    if (e.source !== window.parent || !SCRIPTORIUM_ORIGIN.test(e.origin)) return;
+-    if (e.data?.type === 'subterraneum:ack') clearPendingResult(e.data.expeditionId);
+-  };
+-  window.addEventListener('message', onMessage);
+-  const timer = window.setInterval(offer, REPEAT_MS);
+-  return () => {
+-    window.removeEventListener('message', onMessage);
+-    window.clearInterval(timer);
+-  };
+-}
++/** Host transfer is intentionally inactive until the Scriptorium receiver is approved.
++ * Use the durable local archive and explicit JSON export instead.
++ * See docs/scriptorium-receiver.md for a ticket-based, origin-bound handshake.
++ */
++export function startResultHandover(): () => void {return ()=>{};}
+diff --git a/src/game/types.ts b/src/game/types.ts
+index f577639..de536e9 100644
+--- a/src/game/types.ts
++++ b/src/game/types.ts
+@@ -5,6 +5,15 @@ export type Direction = 0 | 1 | 2 | 3; // 0 = N, 1 = E, 2 = S, 3 = W
+ 
+ export type FloorId = -1 | 0 | 1 | 2; // -1 = Foculus/Coquina, 0 = Chronicon Surface, 1 = Cellar 1241, 2 = Flooded Crypt 1419
+ 
++export type LocationId = FloorId | 3;
++
++export interface WorldState {
++  seed:number; generatorVersion:number; breached:boolean;
++  changes:Record<string,Record<number,Partial<DungeonTile>>>;
++  explored:Record<string,string>;
++  defeated:string[];
++}
++
+ export type TileKind =
+   | 'floor'
+   | 'wall'
+@@ -23,6 +32,9 @@ export type TileKind =
+   | 'gas'
+   | 'shrine'
+   | 'sealed_deep'
++  | 'breachable_wall'
++  | 'breach'
++  | 'breach_return'
+   | 'fixture'
+   | 'monastery_up'
+   | 'monastery_down'
+@@ -91,7 +103,7 @@ export interface DungeonEnemy {
+   name: string;
+   subtitle: string;
+   sprite: EnemySpriteId;
+-  floor: FloorId;
++  floor: LocationId;
+   x: number;
+   y: number;
+   hp: number;
+@@ -99,6 +111,8 @@ export interface DungeonEnemy {
+   ac: number;
+   atkBonus: number;
+   xpReward: number;
++  guardian?: true; // compatible with the 7092834 objective marker
++  guardsObjective?: 'carbunculus';
+   loot: LootEntry[];
+   conditions: EnemyCondition[];
+   conditionDurations?: Partial<Record<EnemyCondition, number>>;
+@@ -112,8 +126,6 @@ export interface DungeonEnemy {
+   spared?: boolean;
+   aiTurns?: number;
+   lastActionWasAttack?: boolean;
+-  /** Stands between the party and the sealed gate. Victory needs every guardian beaten. */
+-  guardian?: true;
+   overrideIntent?: EnemyIntent | null;
+ }
+ 
+@@ -137,7 +149,7 @@ export interface WorldContainer {
+   kind: ContainerIconKind;
+   label: string;
+   subtitle: string;
+-  floor: FloorId;
++  floor: LocationId;
+   x: number;
+   y: number;
+   items: ContainerItem[];
+@@ -243,19 +255,22 @@ export interface CombatEventFX {
+ 
+ export type GameMode = 'title' | 'playing' | 'paused' | 'gameover';
+ 
+-export type EndOutcome = 'victory' | 'defeat' | 'retreat' | null;
++export type EndOutcome = 'victory' | 'defeat' | 'retreat' | 'returned' | null;
+ 
+ export interface GameState {
+   stateVersion: number;
+-  /** One run = one ID. A result is handed over under it, so it cannot count twice. */
+-  expeditionId: string;
+-  /** Carried at the start (bag + gear). The result reports only the difference. */
+-  startedWith: { items: Partial<Record<ItemId, number>>; grose: number };
+   mode: GameMode;
+   outcome: EndOutcome;
+   seed: number;
+   rngState: number;
+-  floor: FloorId;
++  world: WorldState;
++  breachAttempts:number;
++  objectiveReached:boolean;
++  expeditionStarted:boolean;
++  expeditionId?:string;
++  startedWith?: {items:Partial<Record<ItemId,number>>;grose:number};
++  launch?: {ticketId:string; companionId:string; metallurgiaRara:boolean};
++  floor: LocationId;
+   x: number;
+   y: number;
+   dir: Direction;
+@@ -272,7 +287,7 @@ export interface GameState {
+   /** What the Scribe has at hand in a fight. */
+   quick: (ItemId | null)[];
+   deathSaves: DeathSaves | null;
+-  /** Set by every defeat: days Havel spends in the Infirmarium. */
++  /** Set by defeat: days the mercenary spends in the Infirmarium. */
+   injuryDays: number;
+   party: {
+     player: PartyMember;
+diff --git a/src/game/viewportAnimState.ts b/src/game/viewportAnimState.ts
+new file mode 100644
+index 0000000..16441ff
+--- /dev/null
++++ b/src/game/viewportAnimState.ts
+@@ -0,0 +1,8 @@
++export interface ViewportAnimState {
++  stepPulse: number;
++  turnPulse: number;
++  shake: number;
++  hitFlash: number;
++  weaponSwing: { kind: 'flail' | 'dagger' | 'staff' | 'guard'; life: number } | null;
++  floatingText: { text: string; tone: 'hit' | 'crit' | 'combo' | 'miss' | 'heal' | 'fear'; life: number } | null;
++}
+diff --git a/src/game/world/caveChunkRenderer.ts b/src/game/world/caveChunkRenderer.ts
+new file mode 100644
+index 0000000..7008ece
+--- /dev/null
++++ b/src/game/world/caveChunkRenderer.ts
+@@ -0,0 +1,188 @@
++import * as THREE from 'three';
++import type {GameState} from '../types';
++import {CHUNK,TILE_METERS,chunkOf,chunkKey,hash32,caveChunk,VECTORS} from './coords';
++import {getTile,getChunk,neighborhood} from './worldStore';
++import {LANDMARKS,CAVE_RETURN} from './caveData';
++
++export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
++interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[]}
++type Point=[number,number,number];
++const S=TILE_METERS;
++const NOISE=0x9ca7;
++const unit=(x:number,y:number,z:number)=>hash32(NOISE,Math.round(x*8),Math.round(y*8),Math.round(z*8))/4294967296;
++const smooth=(t:number)=>{const a=Math.max(0,Math.min(1,t));return a*a*(3-2*a);};
++/** Continuous global rock profile: all adjoining chunk vertices agree exactly. */
++function roof(x:number,z:number){
++ const tx=x/S,tz=z/S;
++ const hall=smooth(Math.min(tx-1,15-tx,tz-1,15-tz)/4);
++ return 3.65+hall*4.8+.42*Math.sin(x*.31)*Math.cos(z*.27)+.22*Math.sin((x+z)*.72);
++}
++const isOpen=(state:GameState,x:number,y:number)=>{const t=getTile(state,x,y);return t!==undefined&&t.kind!=='wall'&&t.kind!=='fixture';};
++function signature(state:GameState,cx:number,cy:number):string{
++ const changes=state.world.changes;
++ let s=JSON.stringify(changes[chunkKey(cx,cy)]??{});
++ for(let d=0;d<4;d++){
++  const [dx,dy]=VECTORS[d],other=changes[chunkKey(cx+dx,cy+dy)];
++  if(other)s+=JSON.stringify(Object.entries(other).filter(([i])=>d===0?+i>=240:d===1?+i%16===0:d===2?+i<16:+i%16===15));
++ }
++ return s;
++}
++/** One repeatable limestone surface; coordinates map globally, including chunk boundaries. */
++function makeRockTexture():THREE.DataTexture{
++ const n=128,bytes=new Uint8Array(n*n*4);
++ const octave=(x:number,y:number,scale:number)=>{
++  const size=n/scale,u=x/scale,v=y/scale,ix=Math.floor(u),iy=Math.floor(v),fx=smooth(u-ix),fy=smooth(v-iy);
++  const h=(a:number,b:number)=>hash32(NOISE,(a+size)%size,(b+size)%size,scale)/4294967296;
++  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(h(ix,iy),h(ix+1,iy),fx),THREE.MathUtils.lerp(h(ix,iy+1),h(ix+1,iy+1),fx),fy);
++ };
++ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
++  const broad=octave(x,y,32),med=octave(x,y,8),fine=octave(x,y,2),vein=Math.abs(Math.sin((y/n*8+broad*.34)*Math.PI));
++  const lum=Math.max(65,Math.min(255,154+broad*70+med*35+fine*25-(vein<.11?30:0)));
++  const i=(y*n+x)*4;bytes[i]=lum;bytes[i+1]=lum*.97;bytes[i+2]=lum*.92;bytes[i+3]=255;
++ }
++ const tex=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
++ tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
++}
++export class CaveChunkRenderer{
++ readonly root=new THREE.Group();
++ private readonly nodes=new Map<string,Node>();
++ private readonly rockTex=makeRockTexture();
++ private readonly rockMat=new THREE.MeshStandardMaterial({vertexColors:true,map:this.rockTex,bumpMap:this.rockTex,bumpScale:.12,roughness:.96,metalness:0,side:THREE.DoubleSide});
++ private readonly stalagmiteGeo=new THREE.ConeGeometry(.52,1,6,2);
++ private readonly rubbleGeo=new THREE.DodecahedronGeometry(.42,0);
++ private readonly markerGeo=new THREE.BoxGeometry(.8,.55,.55);
++ private readonly brassGeo=new THREE.OctahedronGeometry(.13);
++ private readonly rockPropMat=new THREE.MeshStandardMaterial({color:0x756b59,roughness:1,flatShading:true});
++ private readonly markerMat=new THREE.MeshStandardMaterial({color:0x59412c,roughness:.91,flatShading:true});
++ private readonly chalkMat=new THREE.MeshStandardMaterial({color:0xe1d6b3,roughness:.9,emissive:0x291e0a});
++ private readonly markerLightMat=new THREE.MeshStandardMaterial({color:0xf2bb6e,emissive:0xf19937,emissiveIntensity:2});
++ private worldId='';
++ private disposed=false;
++ private lastBuilt=0;
++ get count(){return this.nodes.size;}
++ get lights(){return Array.from(this.nodes.values()).flatMap(n=>n.lights);}
++ get diagnostics(){return {chunks:this.count,meshBuilds:this.lastBuilt,keys:[...this.nodes.keys()]};}
++ constructor(){this.root.name='Subterra/chunks';}
++ ready(state:GameState,x:number,y:number):boolean{
++  return this.worldId===`${state.world.seed}:${state.world.generatorVersion}`&&this.nodes.has(chunkKey(chunkOf(x),chunkOf(y)));
++ }
++ private free(key:string){const n=this.nodes.get(key);if(!n)return;
++  this.root.remove(n.group);n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
++ }
++ clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';}
++ /** One chunk build (one merged rock mesh, sparse instancing) per invocation/frame. */
++ update(state:GameState):void{
++  if(this.disposed)return;
++  const id=`${state.world.seed}:${state.world.generatorVersion}`;
++  if(this.worldId!==id){this.clear();this.worldId=id;}
++  const desired=neighborhood(state.x,state.y),cx=chunkOf(state.x),cy=chunkOf(state.y);
++  const foe=state.enemies.find(e=>e.id===state.activeEnemyId&&e.floor===3);
++  const wanted=new Set(desired.map(d=>d.key));if(foe)wanted.add(chunkKey(chunkOf(foe.x),chunkOf(foe.y)));
++  for(const key of [...this.nodes.keys()])if(!wanted.has(key))this.free(key);
++  const [dx,dy]=VECTORS[state.dir];
++  const priority=(x:number,y:number)=>x===cx&&y===cy?-100:(Math.abs(x-cx)+Math.abs(y-cy))*10-((x-cx)*dx+(y-cy)*dy)*3;
++  desired.sort((a,b)=>priority(a.cx,a.cy)-priority(b.cx,b.cy)||a.cy-b.cy||a.cx-b.cx);
++  for(const c of desired){
++   const sig=signature(state,c.cx,c.cy);
++   if(this.nodes.get(c.key)?.signature===sig)continue;
++   const node=this.build(state,c.cx,c.cy,sig);this.free(c.key);this.nodes.set(c.key,node);this.root.add(node.group);this.lastBuilt++;break;
++  }
++ }
++ private build(state:GameState,cx:number,cy:number,sig:string):Node{
++  const group=new THREE.Group();group.name='Cave '+chunkKey(cx,cy);group.position.set(cx*CHUNK*S,0,cy*CHUNK*S);
++  const positions:number[]=[],colors:number[]=[],uv:number[]=[];
++  const ox=cx*CHUNK*S,oz=cy*CHUNK*S,color=new THREE.Color();
++  const face=(p:Point,q:Point,r:Point,s:Point,kind:'floor'|'roof'|'wall'|'water'|'ledge')=>{
++   const base=kind==='water'?0x365966:kind==='floor'?0x695f51:kind==='roof'?0x665e52:kind==='ledge'?0x827361:0x807567;
++   for(const v of [p,q,r,p,r,s]){
++    positions.push(v[0]-ox,v[1],v[2]-oz);
++    if(kind==='wall')uv.push((v[0]+v[2])*.34,v[1]*.34);else uv.push(v[0]*.34,v[2]*.34);
++    const n=unit(...v),band=.84+.16*Math.sin(v[1]*9+v[0]*.45+v[2]*.63);
++    color.setHex(base).multiplyScalar((.76+n*.52)*band);colors.push(color.r,color.g,color.b);
++   }
++  };
++  const top=(x:number,z:number):Point=>[x,roof(x,z),z];
++  const props:THREE.InstancedMesh[]=[];
++  const rockMatrix:THREE.Matrix4[]=[],rubbleMatrix:THREE.Matrix4[]=[],markerMatrix:THREE.Matrix4[]=[],chalkMatrix:THREE.Matrix4[]=[],lampMatrix:THREE.Matrix4[]=[];
++  const dummy=new THREE.Object3D();
++  const place=(arr:THREE.Matrix4[],x:number,y:number,z:number,ax:number,ay:number,az:number,rot=0)=>{
++   dummy.position.set(x-ox,y,z-oz);dummy.rotation.set(0,rot,0);dummy.scale.set(ax,ay,az);dummy.updateMatrix();arr.push(dummy.matrix.clone());
++  };
++  const lights:CaveLight[]=[];
++  // Prime chunk cache once, then use overlay reads for changed tiles and neighboring borders.
++  getChunk(state.world,cx,cy);
++  for(let ly=0;ly<CHUNK;ly++)for(let lx=0;lx<CHUNK;lx++){
++   const tx=cx*CHUNK+lx,ty=cy*CHUNK+ly,tile=getTile(state,tx,ty);
++   if(!tile||tile.kind==='wall'||tile.kind==='fixture')continue;
++   const x0=tx*S,z0=ty*S,x1=x0+S,z1=z0+S,mx=x0+S/2,mz=z0+S/2;
++   // Flat collision plane; subdivision gives visible surface facets without any floor height change.
++   for(let j=0;j<2;j++)for(let i=0;i<2;i++){
++    const a=x0+i*S/2,b=z0+j*S/2,c=a+S/2,d=b+S/2;
++    face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
++    face(top(a,b),top(a,d),top(c,d),top(c,b),'roof');
++   }
++   for(let d=0;d<4;d++){
++    const [dx,dy]=VECTORS[d];if(isOpen(state,tx+dx,ty+dy))continue;
++    const a=d===0?[x0,z0]:d===1?[x1,z0]:d===2?[x1,z1]:[x0,z1];
++    const b=d===0?[x1,z0]:d===1?[x1,z1]:d===2?[x0,z1]:[x0,z0];
++    const wallPoint=(k:number,h:number):Point=>{
++     const x=a[0]+(b[0]-a[0])*k,z=a[1]+(b[1]-a[1])*k,height=roof(x,z);
++     // At terminal vertices zero displacement = watertight side and roof joints.
++     const push=Math.sin(k*Math.PI)*Math.sin(h*Math.PI)*(.16+.27*unit(x,h*8,z));
++     return [x-dx*push,height*h,z-dy*push];
++    };
++    for(let i=0;i<2;i++)for(let j=0;j<5;j++)face(wallPoint(i/2,j/5),wallPoint((i+1)/2,j/5),wallPoint((i+1)/2,(j+1)/5),wallPoint(i/2,(j+1)/5),'wall');
++    const jitter=unit(tx,d,ty);
++    if(jitter>.76){
++     const x=mx+dx*1.04,z=mz+dy*1.04,h=.4+jitter*1.1;
++     place(rockMatrix,x,h/2,z,.42,h,.45,jitter*6);
++     place(rubbleMatrix,x-dx*.18,.12,z-dy*.18,.7,.42,.65,jitter*6);
++    }
++    // A projecting upper ledge within the grand hall, never a walkable level.
++    if(tx>=2&&tx<=13&&ty>=2&&ty<=13&&roof(mx,mz)>5.9){
++     const y=4.2,project=.38;
++     face([a[0],y,a[1]],[b[0],y,b[1]],[b[0]-dx*project,y,b[1]-dy*project],[a[0]-dx*project,y,a[1]-dy*project],'ledge');
++     face([a[0]-dx*project,y-.22,a[1]-dy*project],[b[0]-dx*project,y-.22,b[1]-dy*project],[b[0]-dx*project,y,b[1]-dy*project],[a[0]-dx*project,y,a[1]-dy*project],'ledge');
++    }
++   }
++   if(tile.loot&&!tile.loot.collected)place(markerMatrix,mx,.28,mz,.8,.85,.85,.3);
++   if(tile.chalkMark){place(chalkMatrix,mx,.018,mz,1.1,.035,.15,Math.PI/4);place(chalkMatrix,mx,.018,mz,1.1,.035,.15,-Math.PI/4);}
++   // Recognizable landmarks rather than identical lamps. Props remain instanced, collision floor flat.
++   if(tile.kind==='breach_return'){
++    for(const sign of [-1,1])place(markerMatrix,mx+sign*1.1,1.35,mz,.48,4.7,.58,0);
++    place(markerMatrix,mx,2.77,mz,3.55,.65,.7,0);
++    place(chalkMatrix,mx,2.86,mz-.22,1.3,.52,.13,0);
++   }
++   if(tx===5&&ty===18){ // Rock chapel: free-standing cross off-center.
++    place(chalkMatrix,mx-.95,1.02,mz-.7,.21,3.3,.18);
++    place(chalkMatrix,mx-.95,1.58,mz-.7,1.15,.29,.18);
++   }
++   if(tx===24&&ty===24){ // Timber mine frame.
++    for(const sign of [-1,1])place(markerMatrix,mx+sign*1.12,1.42,mz,.55,5.1,.65,0);
++    place(markerMatrix,mx,2.92,mz,3.5,.75,.66,0);
++   }
++   if(tx===24&&ty===8){ // Limestone beside the pool.
++    for(let i=0;i<5;i++)place(rubbleMatrix,mx+.97*Math.cos(i*1.26),.23,mz+.97*Math.sin(i*1.26),.7,.95,.8,i*.7);
++   }
++   if(tx===8&&ty===7){ // High hall: clustered speleothems.
++    for(let i=0;i<3;i++)place(rockMatrix,mx+.96*Math.cos(i*2.1),.7,mz+.96*Math.sin(i*2.1),.54,1.4,.51,i);
++   }
++   if(tile.kind==='breach_return'||LANDMARKS.some(p=>p.x===tx&&p.y===ty)){
++    place(markerMatrix,mx,.32,mz,.42,1.2,.42,0);place(lampMatrix,mx,.91,mz,1.4,1.8,1.4,0);
++    lights.push({x:mx,y:1.04,z:mz,color:0xffae5b,baseIntensity:2.1,distance:11,phase:tx+ty,kind:'sconce'});
++   }
++  }
++  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();
++  const mesh=new THREE.Mesh(geo,this.rockMat);mesh.name='merged cave rock';group.add(mesh);
++  const batch=(matrices:THREE.Matrix4[],geometry:THREE.BufferGeometry,material:THREE.Material)=>{
++   if(!matrices.length)return;const m=new THREE.InstancedMesh(geometry,material,matrices.length);
++   for(let i=0;i<matrices.length;i++)m.setMatrixAt(i,matrices[i]);m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);props.push(m);
++  };
++  batch(rockMatrix,this.stalagmiteGeo,this.rockPropMat);batch(rubbleMatrix,this.rubbleGeo,this.rockPropMat);batch(markerMatrix,this.markerGeo,this.markerMat);batch(chalkMatrix,this.markerGeo,this.chalkMat);batch(lampMatrix,this.brassGeo,this.markerLightMat);
++  return {group,signature:sig,cx,cy,geometry:geo,props,lights};
++ }
++ dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.rockTex.dispose();
++  for(const g of [this.stalagmiteGeo,this.rubbleGeo,this.markerGeo,this.brassGeo])g.dispose();
++  for(const m of [this.rockMat,this.rockPropMat,this.markerMat,this.chalkMat,this.markerLightMat])m.dispose();
++ }
++}
+diff --git a/src/game/world/caveData.ts b/src/game/world/caveData.ts
+new file mode 100644
+index 0000000..c41e11f
+--- /dev/null
++++ b/src/game/world/caveData.ts
+@@ -0,0 +1,45 @@
++import type { DungeonTile } from '../types';
++import { caveChunk, CHUNK, DIRS, edgeKey, edgeTile } from './coords';
++/** These are authored boundary contracts. Only these three external edges are open. */
++export const CAVE_EDGES:Readonly<Record<string,number>>=Object.freeze({
++ 'H:0,-1':8, 'V:1,0':8, 'H:1,1':8,
++ 'V:0,0':8, 'V:0,1':8, 'H:0,0':8, 'H:1,0':8,
++});
++export const CAVE_ENTRY={x:7,y:26,dir:0 as const};
++export const CAVE_RETURN={x:7,y:27};
++export const BREACH={x:6,y:8,returnX:6,returnY:7,returnDir:2 as const};
++export const LANDMARKS=[
++ {x:8,y:24,title:'Průlom · Útočiště',body:'Pevná skála se zde lomí v ručně vysekaný vstup. Značka ukazuje cestu zpět.'},
++ {x:8,y:7,title:'Síň ozvěn',body:'Dva pásy skalních říms vysoko nad podlahou naznačují někdejší vyšší galerii.'},
++ {x:24,y:8,title:'Jezírko',body:'Chladná voda ukrývá drobné minerální žíly. Východní tunel mizí v dálce.'},
++ {x:24,y:24,title:'Opuštěné důlní dílo',body:'Pozůstatek dřevěné výztuže; na jihu pokračuje neznámé podzemí.'},
++ {x:5,y:18,title:'Kaple v kameni',body:'Jednoduchý kříž ve skalním výklenku připomíná první průzkumníky.'},
++] as const;
++export function caveCeiling(x:number,y:number):number{
++ // High vaulted hall and an elevated decorative ledge, but no second walkable floor.
++ return x>=2&&x<=13&&y>=2&&y<=13?8.3:4.2;
++}
++export function caveTile(x:number,y:number):DungeonTile{
++ const cx=Math.floor(x/CHUNK),cy=Math.floor(y/CHUNK);
++ if(!caveChunk(cx,cy))throw new Error('Outside authored cave');
++ const lx=x%CHUNK,ly=y%CHUNK;
++ const border=lx===0||ly===0||lx===15||ly===15;
++ // Four large irregular chambers and a fifth alcove, linked on exact boundary coordinates.
++ let open=(!border&&(
++ ((lx-7.5)/6.7)**2+((ly-7.5)/6.0)**2<1 ||
++ (cx===0&&cy===1&&lx>=3&&lx<=7&&ly>=1&&ly<=6) ||
++ (cx===0&&cy===1&&lx>=5&&lx<=9&&ly>=9&&ly<=13)
++ ));
++ for(const d of DIRS){
++  const pos=CAVE_EDGES[edgeKey(cx,cy,d)];if(pos===undefined)continue;
++  for(let p=pos-1;p<=pos+1;p++)for(let inset=0;inset<=4;inset++){
++   const [px,py]=edgeTile(d,p,inset);if(px===lx&&py===ly)open=true;
++  }
++ }
++ if(!open)return {kind:'wall'};
++ if(x===CAVE_RETURN.x&&y===CAVE_RETURN.y)return {kind:'breach_return',note:{title:'Průlom do krypty',body:'Tudy se vrátíš do druhého patra.'}};
++ const mark=LANDMARKS.find(m=>m.x===x&&m.y===y);
++ if(mark)return {kind:'inscription',note:{title:mark.title,body:mark.body}};
++ if(cx===1&&cy===0&&((lx-8)/4.3)**2+((ly-9)/3.2)**2<1)return {kind:'water'};
++ return {kind:'floor'};
++}
+diff --git a/src/game/world/coords.ts b/src/game/world/coords.ts
+new file mode 100644
+index 0000000..2cd3c80
+--- /dev/null
++++ b/src/game/world/coords.ts
+@@ -0,0 +1,28 @@
++/** World-grid contract, independent of the renderer. North=0, East=1, South=2, West=3. */
++export const CHUNK=16;
++export const TILE_METERS=3;
++export const chunkOf=(v:number)=>Math.floor(v/CHUNK);
++export const localOf=(v:number)=>((v%CHUNK)+CHUNK)%CHUNK;
++export const tileIndex=(lx:number,ly:number)=>ly*CHUNK+lx;
++export const chunkKey=(cx:number,cy:number)=>`${cx},${cy}`;
++export type Dir=0|1|2|3;
++export const DIRS:readonly Dir[]=[0,1,2,3];
++export const VECTORS=[[0,-1],[1,0],[0,1],[-1,0]] as const;
++export const opposite=(d:Dir):Dir=>((d+2)%4) as Dir;
++export const caveChunk=(cx:number,cy:number)=>cx>=0&&cx<=1&&cy>=0&&cy<=1;
++export const address=(x:number,y:number)=>({cx:chunkOf(x),cy:chunkOf(y),index:tileIndex(localOf(x),localOf(y)),key:chunkKey(chunkOf(x),chunkOf(y))});
++export function edgeKey(cx:number,cy:number,d:Dir):string{
++ return d===0?`H:${cx},${cy-1}`:d===2?`H:${cx},${cy}`:d===1?`V:${cx},${cy}`:`V:${cx-1},${cy}`;
++}
++export function edgeTile(d:Dir,p:number,inset=0):[number,number]{
++ return d===0?[p,inset]:d===1?[CHUNK-1-inset,p]:d===2?[p,CHUNK-1-inset]:[inset,p];
++}
++export function hash32(seed:number,...values:number[]):number{
++ let h=(seed^0x9e3779b9)>>>0;
++ for(const v of values){h=Math.imul(h^(v>>>0),0x85ebca6b)>>>0;h^=h>>>13;}
++ h=Math.imul(h^(h>>>16),0xc2b2ae35);return (h^(h>>>16))>>>0;
++}
++export function rng32(seed:number):()=>number{
++ let n=seed>>>0;
++ return ()=>{n=(n+0x6d2b79f5)>>>0;let t=Math.imul(n^(n>>>15),1|n);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)/4294967296;};
++}
+diff --git a/src/game/world/generateChunk.test.ts b/src/game/world/generateChunk.test.ts
+new file mode 100644
+index 0000000..a919101
+--- /dev/null
++++ b/src/game/world/generateChunk.test.ts
+@@ -0,0 +1,61 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {generateChunk,getPortal,isEdgeOpen} from './generateChunk';
++import {CHUNK,chunkOf,localOf,tileIndex,DIRS,edgeTile,opposite,VECTORS,caveChunk} from './coords';
++import {CAVE_EDGES,CAVE_ENTRY,CAVE_RETURN} from './caveData';
++const N=CHUNK;
++const open=(chunk:ReturnType<typeof generateChunk>,x:number,y:number)=>chunk.tiles[tileIndex(x,y)].kind!=='wall';
++function checkChunk(c:ReturnType<typeof generateChunk>,seed:number){
++ const cells=c.tiles.map((t,i)=>t.kind!=='wall'?i:-1).filter(i=>i>=0);
++ assert.ok(cells.length>0);
++ const q=[cells[0]],seen=new Set(q);
++ for(let i=0;i<q.length;i++){const j=q[i];for(const [dx,dy] of VECTORS){const x=j%N+dx,y=(j/N|0)+dy,k=tileIndex(x,y);if(x>=0&&y>=0&&x<N&&y<N&&!seen.has(k)&&open(c,x,y)){seen.add(k);q.push(k);}}}
++ assert.equal(seen.size,cells.length,`disconnected ${c.cx},${c.cy}`);
++ for(const d of DIRS){
++  const center=getPortal(seed,1,c.cx,c.cy,d);
++  assert.equal(center,getPortal(seed,1,c.cx+VECTORS[d][0],c.cy+VECTORS[d][1],opposite(d)));
++  for(let p=0;p<N;p++){const [x,y]=edgeTile(d,p);assert.equal(open(c,x,y),center>=0&&Math.abs(center-p)<=1,`portal ${c.cx},${c.cy} ${d} ${p}`);}
++ }
++ if(!caveChunk(c.cx,c.cy))assert.ok(cells.length>=103&&cells.length<=153,`density ${c.cx},${c.cy}: ${cells.length}`);
++ return cells.length;
++}
++test('negative tile address and shared edges',()=>{
++ for(const [x,c,l] of [[-1,-1,15],[-16,-1,0],[-17,-2,15],[0,0,0],[16,1,0]]){assert.equal(chunkOf(x),c);assert.equal(localOf(x),l);}
++ assert.equal(tileIndex(15,15),255);
++});
++test('order independence, version pin and distinct seeds',()=>{
++ const first=generateChunk(386,1,-7,8);
++ generateChunk(35,1,1,0);generateChunk(386,1,1,-4);generateChunk(386,1,-30,90);
++ assert.deepEqual(generateChunk(386,1,-7,8),first);
++ assert.notDeepEqual(generateChunk(987,1,-7,8).tiles,first.tiles);
++ assert.throws(()=>generateChunk(386,2,-7,8),/Unsupported/);
++ assert.ok(Object.isFrozen(first.tiles[0]));
++});
++test('10,000 chunks: seams, complete connectivity, target density and authored boundary contracts',()=>{
++ let count=0,total=0;
++ // 10 seeds x 1000 distinct signed coordinates, adjacent seam checks on real generated tiles.
++ for(let k=0;k<10;k++){
++  const seed=1465+k*991,rows:ReturnType<typeof generateChunk>[][]=[];
++  for(let y=-10;y<10;y++){
++   const row:ReturnType<typeof generateChunk>[]=[];
++   for(let x=-25;x<25;x++){
++    const c=generateChunk(seed,1,x,y);total+=checkChunk(c,seed);count++;
++    for(const [neighbor,d] of [[row.at(-1),3],[rows.at(-1)?.[x+25],0]] as const)if(neighbor){
++     for(let p=0;p<N;p++){const a=edgeTile(d,p),b=edgeTile(opposite(d),p);assert.equal(open(c,...a),open(neighbor,...b),`seam ${x},${y} ${d}`);}
++    }row.push(c);
++   }
++   rows.push(row);
++  }
++ }
++ assert.equal(count,10000);console.log(`Validated ${count} chunks, average passable ratio ${(total/count/256*100).toFixed(2)}%`);
++});
++test('authored cave has exactly three external open edges; entry and return are open',()=>{
++ let external=0;
++ for(let cy=0;cy<2;cy++)for(let cx=0;cx<2;cx++){
++  const c=generateChunk(1,1,cx,cy);checkChunk(c,1);
++  assert.deepEqual(c,generateChunk(999,1,cx,cy));
++  for(const d of DIRS){const [dx,dy]=VECTORS[d];if(!caveChunk(cx+dx,cy+dy)&&isEdgeOpen(cx,cy,d))external++;}
++ }
++ assert.equal(external,3);assert.equal(Object.keys(CAVE_EDGES).length,7);
++ for(const p of [CAVE_ENTRY,CAVE_RETURN])assert.notEqual(generateChunk(1,1,chunkOf(p.x),chunkOf(p.y)).tiles[tileIndex(localOf(p.x),localOf(p.y))].kind,'wall');
++});
+diff --git a/src/game/world/generateChunk.ts b/src/game/world/generateChunk.ts
+new file mode 100644
+index 0000000..cb7fe74
+--- /dev/null
++++ b/src/game/world/generateChunk.ts
+@@ -0,0 +1,93 @@
++import type { DungeonTile } from '../types';
++import {CHUNK,DIRS,VECTORS,Dir,caveChunk,edgeKey,edgeTile,hash32,rng32,tileIndex} from './coords';
++import {CAVE_EDGES,caveTile} from './caveData';
++import {populateChunk} from './populate';
++export const GENERATOR_VERSION=1;
++export interface GeneratedChunk{readonly cx:number;readonly cy:number;readonly tiles:readonly DungeonTile[];readonly portals:Readonly<Partial<Record<Dir,number>>>;}
++const N=CHUNK, TOTAL=N*N;
++export function isEdgeOpen(cx:number,cy:number,dir:Dir):boolean{
++ const [dx,dy]=VECTORS[dir];return caveChunk(cx,cy)||caveChunk(cx+dx,cy+dy)?Object.hasOwn(CAVE_EDGES,edgeKey(cx,cy,dir)):true;
++}
++export function getPortal(seed:number,version:number,cx:number,cy:number,dir:Dir):number{
++ if(version!==1)throw new Error(`Unsupported generatorVersion ${version}`);
++ const key=edgeKey(cx,cy,dir); if(!isEdgeOpen(cx,cy,dir))return -1;
++ if(Object.hasOwn(CAVE_EDGES,key))return CAVE_EDGES[key];
++ const [a,b]=key.slice(2).split(',').map(Number);
++ return 2+hash32(seed,version,key.charCodeAt(0),a,b)%12;
++}
++const interior=(x:number,y:number)=>x>0&&x<N-1&&y>0&&y<N-1;
++function flood(a:Uint8Array,start:number,seen=new Uint8Array(TOTAL)):number[]{
++ if(!a[start]||seen[start])return [];
++ const q=[start];seen[start]=1;
++ for(let i=0;i<q.length;i++){const j=q[i],x=j%N,y=j/N|0;for(const [dx,dy] of VECTORS){
++  const nx=x+dx,ny=y+dy;if(nx<0||nx>=N||ny<0||ny>=N)continue;
++  const k=tileIndex(nx,ny);if(a[k]&&!seen[k]){seen[k]=1;q.push(k);}
++ }}
++ return q;
++}
++function freezeTile(tile:DungeonTile):DungeonTile{if(tile.loot){tile.loot.items.forEach(Object.freeze);Object.freeze(tile.loot.items);Object.freeze(tile.loot);}if(tile.note)Object.freeze(tile.note);return Object.freeze(tile);}
++function generateV1(seed:number,cx:number,cy:number):GeneratedChunk{
++ const portals:Partial<Record<Dir,number>>={};
++ for(const d of DIRS){const p=getPortal(seed,1,cx,cy,d);if(p>=0)portals[d]=p;}
++ if(caveChunk(cx,cy)){
++  const tiles=Array.from({length:TOTAL},(_,i)=>freezeTile(caveTile(cx*N+i%N,cy*N+(i/N|0))));
++  return Object.freeze({cx,cy,tiles:Object.freeze(tiles),portals:Object.freeze(portals)});
++ }
++ const random=rng32(hash32(seed,1,cx,cy,0x67656f));
++ let a=new Uint8Array(TOTAL);
++ for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)a[tileIndex(x,y)]=random()<.45?0:1;
++ for(let pass=0;pass<4;pass++){
++  const b=new Uint8Array(TOTAL);
++  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
++   let rocks=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(dx||dy)rocks+=1-a[tileIndex(x+dx,y+dy)];
++   b[tileIndex(x,y)]=rocks>=5?0:rocks<=3?1:a[tileIndex(x,y)];
++  }a=b;
++ }
++ const protect=new Uint8Array(TOTAL);
++ const dig=(x:number,y:number,keep=false)=>{if(interior(x,y)){const i=tileIndex(x,y);a[i]=1;if(keep)protect[i]=1;}};
++ const brush=(x:number,y:number,keep=false)=>{dig(x,y,keep);dig(x+1,y,keep);dig(x,y+1,keep);};
++ const center=tileIndex(7,7);
++ const path=(sx:number,sy:number,tx:number,ty:number,keep=false)=>{
++  let x=sx,y=sy;brush(x,y,keep);
++  while(x!==tx||y!==ty){
++   if(x!==tx&&(y===ty||random()<.5))x+=Math.sign(tx-x);else y+=Math.sign(ty-y);
++   brush(x,y,keep);
++  }
++ };
++ brush(7,7,true);
++ for(const d of DIRS){
++  const p=portals[d];if(p===undefined)continue;
++  for(let i=p-1;i<=p+1;i++){const [x,y]=edgeTile(d,i);a[tileIndex(x,y)]=protect[tileIndex(x,y)]=1;
++   const [ix,iy]=edgeTile(d,i,1);dig(ix,iy,true);}
++  const [x,y]=edgeTile(d,p,2);path(x,y,7,7,true);
++ }
++ // Connect large pockets to the main component, bury smaller pockets.
++ let seen=new Uint8Array(TOTAL);flood(a,center,seen);
++ for(let i=0;i<TOTAL;i++)if(a[i]&&!seen[i]){
++  const pocket=flood(a,i);
++  if(pocket.length<12){for(const k of pocket)a[k]=0;}
++  else{path(i%N,i/N|0,7,7);seen=new Uint8Array(TOTAL);flood(a,center,seen);}
++ }
++ // Deterministic density balancing without breaking connectivity or portals.
++ const order=Array.from({length:TOTAL},(_,i)=>i).sort((i,j)=>hash32(seed,cx,cy,i)-hash32(seed,cx,cy,j)||i-j);
++ let count=a.reduce((s,v)=>s+v,0);
++ const adjacent=(i:number)=>VECTORS.some(([dx,dy])=>a[tileIndex(i%N+dx,(i/N|0)+dy)]===1);
++ while(count<103){let changed=false;for(const i of order){
++  if(!a[i]&&interior(i%N,i/N|0)&&adjacent(i)){a[i]=1;count++;changed=true;if(count>=103)break;}
++ }if(!changed)break;}
++ while(count>153){let changed=false;
++  for(const i of order){
++   if(!a[i]||protect[i]||!interior(i%N,i/N|0))continue;
++   if(VECTORS.every(([dx,dy])=>a[tileIndex(i%N+dx,(i/N|0)+dy)]))continue;
++   a[i]=0;if(flood(a,center).length===count-1){count--;changed=true;if(count<=153)break;}else a[i]=1;
++  }if(!changed)break;
++ }
++ // Content has a completely separate seed stream and cannot change geometry.
++ const tiles:DungeonTile[]=Array.from(a,v=>({kind:v?'floor':'wall',procedural:true}));
++ populateChunk(seed,1,cx,cy,tiles,protect);
++ return Object.freeze({cx,cy,tiles:Object.freeze(tiles.map(freezeTile)),portals:Object.freeze(portals)});
++}
++export function generateChunk(seed:number,version:number,cx:number,cy:number):GeneratedChunk{
++ if(!Number.isSafeInteger(cx)||!Number.isSafeInteger(cy))throw new RangeError('Invalid chunk coordinates');
++ switch(version){case 1:return generateV1(seed,cx,cy);default:throw new Error(`Unsupported generatorVersion ${version}`);}
++}
+diff --git a/src/game/world/populate.ts b/src/game/world/populate.ts
+new file mode 100644
+index 0000000..99338b0
+--- /dev/null
++++ b/src/game/world/populate.ts
+@@ -0,0 +1,36 @@
++import type { DungeonTile,DungeonEnemy } from '../types';
++import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
++const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
++/** Fixed reward pool: generated rooms cannot contain antimony or unique equipment. */
++export const WORLD_LOOT_CAP=8;
++export function populateChunk(seed:number,version:number,cx:number,cy:number,tiles:DungeonTile[],protectedTiles:Uint8Array):void{
++ const rng=rng32(hash32(seed,version,cx,cy,0x6c6f6f74));
++ const candidates=tiles.flatMap((t,i)=>t.kind==='floor'&&!protectedTiles[i]&&i%CHUNK>1&&i%CHUNK<14&&(i/CHUNK|0)>1&&(i/CHUNK|0)<14?[i]:[]);
++ if(candidates.length&&rng()<.66){
++  const i=candidates[Math.floor(rng()*candidates.length)];
++  const supplies=['torch_resin','bandage','bread'] as const;
++  const item=supplies[Math.floor(rng()*supplies.length)];
++  tiles[i]={...tiles[i],kind:'alcove',loot:{id:`w:${cx},${cy}:${i}:loot`,label:item==='torch_resin'?'Suchá louč':item==='bandage'?'Plátěný obvaz':'Suchý chléb',items:[{item,amount:1}],collected:false}};
++ }
++}
++export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tiles:readonly DungeonTile[]):DungeonEnemy[]{
++ if(caveChunk(cx,cy))return [];
++ const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
++ if(rng()<.24)return [];
++ const depth=distance(cx,cy);
++ const candidates=tiles.flatMap((t,i)=>{
++  const x=i%CHUNK,y=i/CHUNK|0;
++  if(t.kind!=='floor'||x<3||x>12||y<3||y>12)return [];
++  // Off corridor, a broad chamber has alternative routes around the guard.
++  return VECTORS.every(([dx,dy])=>tiles[tileIndex(x+dx,y+dy)].kind==='floor')?[i]:[];
++ });
++ const results:DungeonEnemy[]=[];
++ const count=Math.min(candidates.length,depth>=4&&rng()<.45?2:1);
++ for(let j=0;j<count;j++){
++  const i=candidates.splice(Math.floor(rng()*candidates.length),1)[0];
++  const wraith=depth>=2&&rng()<.55, sprite=wraith?'wraith':'smuggler';
++  const hp=12+Math.min(18,depth*2);
++  results.push({id:`w:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name:wraith?'Přízrak horníka':'Zbloudilý kopáč',subtitle:'Hlubinný protivník',sprite,hp,maxHp:hp,ac:10+Math.min(4,depth),atkBonus:1+Math.min(3,depth),xpReward:10,loot:[],moraleState:'steady',dnd:{archetype:wraith?'undead':'humanoid',abilities:{sil:12,obr:12,odo:12,int:9,mou:10,cha:8},moraleDc:11,fleeHpRatio:.25,resistances:wraith?['steel']:[],vulnerabilities:wraith?['sacred']:[]},conditions:[],intentIndex:0,intents:[{kind:'quick',label:'Výpad',damageRange:[2,4],detail:'Rychlý útok'},{kind:wraith?'drain_light':'heavy',label:wraith?'Pohlcení světla':'Těžký úder',damageRange:[3,5],detail:'Kryj družinu'}],defeated:false});
++ }
++ return results;
++}
+diff --git a/src/game/world/worldIntegration.test.ts b/src/game/world/worldIntegration.test.ts
+new file mode 100644
+index 0000000..8e7cf24
+--- /dev/null
++++ b/src/game/world/worldIntegration.test.ts
+@@ -0,0 +1,128 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {createInitialGameState,interactDungeon,moveParty,finishExpeditionReturn,finishExpeditionVictory,objectiveCleared,toggleChalkMark,performCombatAction} from '../engine';
++import {BREACH,CAVE_ENTRY} from './caveData';
++import {address,CHUNK,chunkOf} from './coords';
++import {createWorld,clearChunkCache,chunkCacheSize,getChunk,getTile,patchTile,reveal,isExplored,syncWorldEnemies,markDefeated,getMapView} from './worldStore';
++import {migrateV5,saveExpeditionState,loadExpeditionState,serializeExpedition,STORAGE_KEY,PREVIOUS_KEY,BACKUP_KEY,RESULTS_KEY,getSaveIssue} from '../saveState';
++import {applyLinkedLaunch,buildExpeditionResult} from '../expeditionResult';
++import {CaveChunkRenderer} from './caveChunkRenderer';
++import type {GameState} from '../types';
++const readyBreach=()=>{
++ const s=createInitialGameState(1465,true);s.floor=2;s.x=BREACH.returnX;s.y=BREACH.returnY;s.dir=BREACH.returnDir;
++ s.enemies.find(e=>e.guardsObjective)!.defeated=true;return s;
++};
++const cave=()=>{
++ let s=readyBreach();s.bag.iron_pickaxe=1;s=interactDungeon(s).state;return moveParty(s,'forward').state;
++};
++function fakeStorage(fn:(store:Map<string,string>)=>void){
++ const store=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)}};
++ try{fn(store);}finally{delete (globalThis as any).window;}
++}
++test('three attempts, deterministic noise penalties, wall separate from sealed gate and walking round trip',()=>{
++ let s=readyBreach();const fuel=s.torchFuel;
++ assert.equal(s.floors[2].tiles[7][7].kind,'sealed_deep');
++ for(let i=0;i<2;i++){s=interactDungeon(s,'default',()=>1).state;assert.equal(s.breachAttempts,i+1);assert.equal(s.world.breached,false);}
++ assert.equal(s.torchFuel,fuel-8);s=interactDungeon(s,'default',()=>1).state;
++ assert.equal(s.breachAttempts,3);assert.equal(s.world.breached,true);assert.equal(getTile(s,BREACH.x,BREACH.y)?.kind,'breach');
++ s=moveParty(s,'forward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[3,CAVE_ENTRY.x,CAVE_ENTRY.y,CAVE_ENTRY.dir]);
++ s=moveParty(s,'backward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[2,BREACH.returnX,BREACH.returnY,BREACH.returnDir]);
++});
++test('imported Scriptorium tool opens immediately, no simulation RNG consumed',()=>{
++ const s=applyLinkedLaunch(readyBreach(),{ticketId:'ticket-1',companionId:'hire-7',metallurgiaRara:false,tools:{stone_pickaxe:1}});
++ const before=s.rngState,r=interactDungeon(s).state;
++ assert.equal(r.world.breached,true);assert.equal(r.breachAttempts,1);assert.equal(r.rngState,before);assert.equal(r.bag.stone_pickaxe,1);
++});
++test('sparse patch, negative coordinates, 256-bit explored mask, cache size and save/reload',()=>{
++ fakeStorage(()=>{
++  const s=cave();s.x=-17;s.y=-1;const a=address(s.x,s.y);
++  patchTile(s,s.x,s.y,{chalkMark:true});reveal(s,s.x,s.y,1);
++  const base=getChunk(s.world,a.cx,a.cy).tiles[a.index];assert.notEqual(base.chalkMark,true);
++  for(let i=0;i<90;i++)getChunk(s.world,100+i,100);
++  assert.equal(chunkCacheSize(),64);clearChunkCache();
++  assert.equal(getTile(s,s.x,s.y)?.chalkMark,true);assert.equal(s.world.explored[a.key].length,64);assert.ok(isExplored(s,3,-17,-1));
++  assert.equal(Object.keys(s.floors).length,4);assert.equal(Object.hasOwn(s.floors,'3'),false);assert.equal(getMapView(s).width,21);
++  // Move to a known passable tile before saving.
++  const tile=getChunk(s.world,a.cx,a.cy).tiles.findIndex(t=>t.kind==='floor');
++  s.x=a.cx*16+tile%16;s.y=a.cy*16+(tile/16|0);syncWorldEnemies(s);
++  assert.equal(saveExpeditionState(s),true);const raw=serializeExpedition(s);assert.ok(!raw.includes('"floors":{"3"'));
++  clearChunkCache();const restored=loadExpeditionState()!;assert.equal(restored.floor,3);assert.equal(getTile(restored,-17,-1)?.chalkMark,true);
++ });
++});
++test('generated enemy stays defeated and living enemies reset after unloading',()=>{
++ let s=cave();s.x=-96;s.y=-96;syncWorldEnemies(s);
++ const enemy=s.enemies.find(e=>e.floor===3)!;assert.ok(enemy);
++ const alive=s.enemies.find(e=>e.floor===3&&e.id!==enemy.id)!;assert.ok(alive);
++ enemy.defeated=true;markDefeated(s,enemy);alive.hp=1;const livingId=alive.id,defeatedId=enemy.id;
++ s.x=160;s.y=160;syncWorldEnemies(s);assert.ok(!s.enemies.some(e=>e.id===livingId));
++ s.x=-96;s.y=-96;syncWorldEnemies(s);assert.ok(!s.enemies.some(e=>e.id===defeatedId));assert.ok(s.enemies.find(e=>e.id===livingId)!.hp>1);
++});
++test('unready chunk gate stops input without consuming a roll or turn',()=>{
++ const s=cave(),r=moveParty(s,'forward',undefined,()=>false);
++ assert.equal(r.state,s);assert.equal(r.bumpReason,'chunk_loading');
++});
++test('unchanged cave geometry can be generated without consuming combat RNG',()=>{
++ const a=cave(),b=cave();b.expeditionId=a.expeditionId;for(let i=0;i<20;i++)getChunk(a.world,i,50);
++ assert.equal(a.rngState,b.rngState);assert.deepEqual(moveParty(a,'forward').state,moveParty(b,'forward').state);
++});
++test('migration preserves v5 data and backup, refuses corrupt saves without overwriting',()=>{
++ fakeStorage(store=>{
++  const original=createInitialGameState(1777,true);original.grose=40;original.bag.bandage=9;original.party.havel.hp=17;
++  const old:any=structuredClone(original);old.stateVersion=5;delete old.expeditionId;delete old.startedWith;delete old.world;delete old.breachAttempts;delete old.objectiveReached;delete old.expeditionStarted;
++  old.floors[2].tiles[BREACH.y][BREACH.x]={kind:'wall'};delete old.enemies.find((e:any)=>e.guardsObjective).guardsObjective;
++  const raw=JSON.stringify(old);store.set(PREVIOUS_KEY,raw);
++  const next=loadExpeditionState()!;assert.equal(next.stateVersion,6);assert.equal(store.get(BACKUP_KEY),raw);assert.equal(store.get(PREVIOUS_KEY),raw);
++  assert.deepEqual(next.party,old.party);assert.deepEqual(next.bag,old.bag);assert.deepEqual(next.floors[-1],old.floors[-1]);assert.deepEqual(next.floors[1],old.floors[1]);assert.equal(next.grose,40);
++  store.set(STORAGE_KEY,'{broken');assert.equal(loadExpeditionState(),null);assert.ok(getSaveIssue());assert.equal(saveExpeditionState(next),false);assert.equal(store.get(STORAGE_KEY),'{broken');
++ });
++});
++test('guardian role works with arbitrary ID; completion only by physical living return, terminal receipt persists',()=>{
++ fakeStorage(store=>{
++  let s=readyBreach();const guard=s.enemies.find(e=>e.guardsObjective)!;guard.id='new-guardian';guard.defeated=false;
++  s.objectiveReached=true;assert.equal(objectiveCleared(s),false);assert.equal(finishExpeditionVictory(s),s);
++  s.floor=-1;s.x=1;s.y=3;s.expeditionId='test-exp-123';const r=finishExpeditionReturn(s);assert.equal(r.outcome,'retreat');
++  assert.equal(saveExpeditionState(r),true);assert.equal(loadExpeditionState()?.mode,'gameover');assert.equal(saveExpeditionState(r),true);
++  assert.equal(JSON.parse(store.get(RESULTS_KEY)!).length,1);assert.equal(buildExpeditionResult(r)?.trust,'unverified-local');
++  const another={...createInitialGameState(1465,true),expeditionId:'next-exp'};saveExpeditionState(another);
++  assert.equal(JSON.parse(store.get(RESULTS_KEY)!).length,1);
++ });
++});
++test('chunk renderer builds at most one chunk/frame; neighbor eviction disposes geometry',()=>{
++ const s=cave(),renderer=new CaveChunkRenderer();
++ for(let i=1;i<=9;i++){renderer.update(s);assert.equal(renderer.count,i);}
++ const built=renderer.root.children[0] as any;const geo=built.children.find((n:any)=>n.name==='merged cave rock').geometry;let disposed=false;geo.addEventListener('dispose',()=>disposed=true);
++ s.x=160;s.y=160;syncWorldEnemies(s);renderer.update(s);assert.equal(renderer.count,1);assert.equal(disposed,true);
++ for(let i=0;i<8;i++)renderer.update(s);assert.equal(renderer.count,9);
++ renderer.dispose();assert.equal(renderer.count,0);
++});
++test('a tile change on a boundary invalidates both rendered chunks',()=>{
++ const s=cave(),r=new CaveChunkRenderer();s.x=15;s.y=8;
++ for(let i=0;i<9;i++)r.update(s);
++ const a=r.root.children.find(n=>n.name==='Cave 0,0')!,b=r.root.children.find(n=>n.name==='Cave 1,0')!;
++ patchTile(s,15,8,{kind:'wall'});
++ for(let i=0;i<9;i++)r.update(s);
++ assert.notEqual(r.root.children.find(n=>n.name==='Cave 0,0'),a);
++ assert.notEqual(r.root.children.find(n=>n.name==='Cave 1,0'),b);r.dispose();
++});
++test('world supplies cap counts collected patches across distant chunks',()=>{
++ const s=cave();
++ for(let i=0;i<8;i++){
++  const x=16*(i+4)+2,y=2;patchTile(s,x,y,{loot:{id:'supply'+i,label:'Zásoby',items:[{item:'bread',amount:1}],collected:true}});
++ }
++ s.x=160;s.y=2;s.dir=1;patchTile(s,161,2,{kind:'alcove',loot:{id:'extra',label:'Zásoby',items:[{item:'bread',amount:1}],collected:false}});
++ const before=s.bag.bread??0,r=interactDungeon(s).state;
++ assert.equal(r.bag.bread??0,before);assert.equal(getTile(r,161,2)?.loot?.collected,false);
++});
++test('the intervening 7092834 v6 save and pending result are migrated without loss',()=>{
++ fakeStorage(store=>{
++  const original=createInitialGameState(1777,true);original.grose+=3;
++  const old:any=structuredClone(original);delete old.world;delete old.breachAttempts;delete old.objectiveReached;delete old.expeditionStarted;
++  old.floors[2].tiles[BREACH.y][BREACH.x]={kind:'wall'};delete old.enemies.find((e:any)=>e.guardian).guardsObjective;
++  const legacy=JSON.stringify(old);store.set(STORAGE_KEY,legacy);
++  store.set('subterraneum_result_v1',JSON.stringify({v:1,expeditionId:'old-result',seed:42,outcome:'retreat',items:{bread:1},grose:3,injuryDays:0}));
++  const next=loadExpeditionState()!;assert.equal(next.expeditionId,old.expeditionId);assert.deepEqual(next.startedWith,old.startedWith);assert.equal(next.grose,old.grose);
++  assert.equal(store.get('subterraneum_expedition_v6_pre_world_backup'),legacy);
++  assert.ok(next.world);assert.ok(next.enemies.some(e=>e.guardsObjective==='carbunculus'));
++  assert.ok(store.get('subterraneum_result_v1'));
++ });
++});
+diff --git a/src/game/world/worldStore.ts b/src/game/world/worldStore.ts
+new file mode 100644
+index 0000000..8430ced
+--- /dev/null
++++ b/src/game/world/worldStore.ts
+@@ -0,0 +1,99 @@
++import type { DungeonEnemy,DungeonTile,FloorMap,GameState,LocationId,WorldState } from '../types';
++import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
++import {address,chunkOf,chunkKey,CHUNK} from './coords';
++import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
++import {BREACH} from './caveData';
++
++export const WORLD_LOCATION=3 as const;
++export const CACHE_LIMIT=64;
++export const createWorld=(seed:number):WorldState=>({seed:seed>>>0,generatorVersion:GENERATOR_VERSION,breached:false,changes:{},explored:{},defeated:[]});
++const cache=new Map<string,GeneratedChunk>();
++export function getChunk(world:WorldState,cx:number,cy:number):GeneratedChunk{
++ const id=`${world.seed}:${world.generatorVersion}:${chunkKey(cx,cy)}`;
++ const found=cache.get(id);if(found){cache.delete(id);cache.set(id,found);return found;}
++ const result=generateChunk(world.seed,world.generatorVersion,cx,cy);
++ cache.set(id,result);if(cache.size>CACHE_LIMIT)cache.delete(cache.keys().next().value!);
++ return result;
++}
++export function clearChunkCache(){cache.clear();}
++export const chunkCacheSize=()=>cache.size;
++export const WORLD_INFO={id:3 as const,name:'Subterra · Za průlomem',subtitle:'Přirozené vápencové podzemí',era:'Hlubiny pod Olomoucí',isOutdoors:false};
++export function getLocationInfo(state:GameState,location=state.floor){return location===3?WORLD_INFO:state.floors[location];}
++export function tileAt(state:GameState,location:LocationId,x:number,y:number):DungeonTile|undefined{
++ if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return;
++ if(location!==3)return state.floors[location]?.tiles[y]?.[x];
++ const {cx,cy,key,index}=address(x,y);
++ const base=getChunk(state.world,cx,cy).tiles[index];
++ const patch=state.world.changes[key]?.[index];
++ // Callers can never mutate cached data. A patch is a replacement of whole fields (incl. loot).
++ return patch?{...base,...structuredClone(patch)}:base;
++}
++export const getTile=(state:GameState,x:number,y:number)=>tileAt(state,state.floor,x,y);
++export function patchTile(state:GameState,x:number,y:number,patch:Partial<DungeonTile>):void{
++ if(state.floor!==3){const tile=getTile(state,x,y);if(tile)Object.assign(tile,structuredClone(patch));return;}
++ const {key,index}=address(x,y);
++ const chunk=state.world.changes[key]??(state.world.changes[key]={});
++ chunk[index]={...chunk[index],...structuredClone(patch)};
++}
++const EMPTY='0'.repeat(64);
++export function isExplored(state:GameState,location:LocationId,x:number,y:number):boolean{
++ if(location!==3)return Boolean(state.floors[location]?.explored[y]?.[x]);
++ const {key,index}=address(x,y), bits=state.world.explored[key]??EMPTY;
++ return !!(parseInt(bits[index>>2],16)&(1<<(index&3)));
++}
++export function revealAt(state:GameState,location:LocationId,x:number,y:number,radius:number):void{
++ for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
++  const nx=x+dx,ny=y+dy;
++  if(location!==3){const row=state.floors[location]?.explored[ny];if(row&&nx>=0&&nx<row.length)row[nx]=true;continue;}
++  const {key,index}=address(nx,ny), bits=state.world.explored[key]??EMPTY,n=index>>2;
++  const next=(parseInt(bits[n],16)|(1<<(index&3))).toString(16);
++  if(next!==bits[n])state.world.explored[key]=bits.slice(0,n)+next+bits.slice(n+1);
++ }
++}
++export const reveal=(state:GameState,x:number,y:number,radius:number)=>revealAt(state,state.floor,x,y,radius);
++export function neighborhood(x:number,y:number):{cx:number;cy:number;key:string}[]{
++ const cx=chunkOf(x),cy=chunkOf(y),result=[];
++ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)result.push({cx:cx+dx,cy:cy+dy,key:chunkKey(cx+dx,cy+dy)});
++ return result;
++}
++/** Active simulated foes are exactly 3x3 around the party. Combat locks movement. */
++export function syncWorldEnemies(state:GameState):void{
++ const fixed=state.enemies.filter(e=>e.floor!==3);
++ if(state.floor!==3){state.enemies=fixed;return;}
++ const active=new Map(state.enemies.filter(e=>e.floor===3).map(e=>[e.id,e]));
++ const defeated=new Set(state.world.defeated);
++ const current:DungeonEnemy[]=[];
++ for(const {cx,cy} of neighborhood(state.x,state.y)){
++  for(const enemy of chunkEnemies(state.world.seed,state.world.generatorVersion,cx,cy,getChunk(state.world,cx,cy).tiles)){
++   const existing=active.get(enemy.id);
++   if(defeated.has(enemy.id)){if(existing?.defeated)current.push(existing);continue;}
++   current.push(existing??enemy);
++  }
++ }
++ // Keep the combatant if a restored combat state sits just beyond the normal window.
++ const fighting=state.activeEnemyId&&active.get(state.activeEnemyId);
++ if(fighting&&!current.some(e=>e.id===fighting.id))current.push(fighting);
++ state.enemies=[...fixed,...current];
++}
++export function markDefeated(state:GameState,enemy:DungeonEnemy){
++ if(enemy.floor===3&&!state.world.defeated.includes(enemy.id))state.world.defeated.push(enemy.id);
++}
++export function worldLootClaims(state:GameState):number{
++ let n=0;for(const chunk of Object.values(state.world.changes))for(const patch of Object.values(chunk))if(patch.loot?.collected)n++;
++ return n;
++}
++export const canCollectWorldLoot=(state:GameState)=>state.floor!==3||worldLootClaims(state)<WORLD_LOOT_CAP;
++/** No full generated map is persisted; this is a transient 21x21 view for the HUD. */
++export type MapView=Omit<FloorMap,'id'>&{id:LocationId;originX?:number;originY?:number};
++export function getMapView(state:GameState):MapView{
++ if(state.floor!==3)return state.floors[state.floor];
++ const ox=state.x-10,oy=state.y-10;
++ const explored=Array.from({length:21},(_,y)=>Array.from({length:21},(_,x)=>isExplored(state,3,ox+x,oy+y)));
++ const tiles=explored.map((r,y)=>r.map((visible,x)=>visible?getTile(state,ox+x,oy+y)!:{kind:'wall'} as DungeonTile));
++ return {...WORLD_INFO,width:21,height:21,tiles,explored,originX:ox,originY:oy};
++}
++/** v5 maps do not yet have the separate breakable wall; preserve every other tile. */
++export function installBreachWall(state:GameState){
++ const tile=state.floors[2]?.tiles[BREACH.y]?.[BREACH.x];
++ if(tile?.kind==='wall')state.floors[2].tiles[BREACH.y][BREACH.x]={kind:'breachable_wall',note:{title:'Rozpraskaná vápencová stěna',body:'Za kamenem se ozývá vzduch z hluboké jeskyně. Krumpáč nebo tři pokusy silou otevřou průlom.'}};
++}
+diff --git a/src/main.tsx b/src/main.tsx
+index c1d9f92..3360d8e 100644
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -1,5 +1,6 @@
+ import {createRoot} from 'react-dom/client';
+ import App from './App.tsx';
++import {WorldPreview} from './components/WorldPreview';
+ import './index.css';
+ 
+-createRoot(document.getElementById('root')!).render(<App />);
++createRoot(document.getElementById('root')!).render(import.meta.env.DEV&&new URLSearchParams(location.search).get('worldPreview')==='1'?<WorldPreview/>:<App />);
+diff --git a/tsconfig.json b/tsconfig.json
+index fca2349..57a606b 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -24,5 +24,5 @@
+     "allowImportingTsExtensions": true,
+     "noEmit": true
+   },
+-  "exclude": ["dist"]
++  "exclude": ["dist", "src/game/renderer25d.ts"]
+ }

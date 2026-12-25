@@ -1,8 +1,9 @@
 import React from 'react';
-import { Direction, DungeonEnemy, FloorMap, WorldContainer } from '../game/types';
+import type {MapView} from '../game/world/worldStore';
+import { Direction, DungeonEnemy, WorldContainer } from '../game/types';
 
 interface AutomapProps {
-  floor: FloorMap;
+  floor: MapView;
   playerX: number;
   playerY: number;
   dir: Direction;
@@ -27,6 +28,7 @@ export const Automap: React.FC<AutomapProps> = ({
   containers = [],
   seed,
 }) => {
+  const ox=floor.originX??0,oy=floor.originY??0;
   const cell = 18;
   const pad = 8;
   const svgW = floor.width * cell + pad * 2;
@@ -44,14 +46,14 @@ export const Automap: React.FC<AutomapProps> = ({
           </div>
         </div>
         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
-          {floor.id === -1 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : 'Patro II'}
+          {floor.id === -1 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id===3?'Subterra':'Patro II'}
         </span>
       </div>
 
       <div className="flex justify-center">
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className={'h-auto w-full ' + (floor.id === -1 ? 'max-w-[310px]' : 'max-w-[230px]')}
+          className={'h-auto w-full ' + (floor.id === -1 ? 'max-w-[310px]' : floor.id===3?'max-w-[310px]':'max-w-[230px]')}
           role="img"
           aria-label={`Pergamenová mapa: ${floor.name}`}
         >
@@ -84,6 +86,7 @@ export const Automap: React.FC<AutomapProps> = ({
               else if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
               else if (tile.kind === 'water') fill = '#9ab9bd';
               else if (tile.kind === 'gas') fill = '#a7c6ab';
+              else if (tile.kind==='breach'||tile.kind==='breach_return')fill='#668a6b';
               else if (tile.kind === 'sealed_deep') fill = '#6e241b';
               else if (tile.procedural) fill = '#e5d4b2';
 
@@ -197,10 +200,10 @@ export const Automap: React.FC<AutomapProps> = ({
 
           {/* Unlooted Deadbody Boxes / Dropped Packs on explored tiles */}
           {containers
-            .filter((c) => !c.looted && c.floor === floor.id && floor.explored[c.y]?.[c.x])
+            .filter((c) => !c.looted && c.floor === floor.id && floor.explored[c.y-oy]?.[c.x-ox])
             .map((c) => {
-              const cx = pad + c.x * cell + cell / 2 - 0.5;
-              const cy = pad + c.y * cell + cell / 2 - 0.5;
+              const cx = pad + (c.x-ox) * cell + cell / 2 - 0.5;
+              const cy = pad + (c.y-oy) * cell + cell / 2 - 0.5;
               return (
                 <g key={c.id}>
                   <title>{c.label}</title>
@@ -216,12 +219,12 @@ export const Automap: React.FC<AutomapProps> = ({
 
           {/* Visible enemies on explored tiles */}
           {enemies
-            .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y]?.[e.x])
+            .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y-oy]?.[e.x-ox])
             .map((e) => (
               <circle
                 key={e.id}
-                cx={pad + e.x * cell + cell / 2 - 0.5}
-                cy={pad + e.y * cell + cell / 2 - 0.5}
+                cx={pad + (e.x-ox) * cell + cell / 2 - 0.5}
+                cy={pad + (e.y-oy) * cell + cell / 2 - 0.5}
                 r="4"
                 fill="#8c2d25"
                 stroke="#f5e6cc"
@@ -231,7 +234,7 @@ export const Automap: React.FC<AutomapProps> = ({
 
           {/* Directional Player Arrow */}
           <g
-            transform={`translate(${pad + playerX * cell + cell / 2 - 0.5}, ${pad + playerY * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]})`}
+            transform={`translate(${pad + (playerX-ox) * cell + cell / 2 - 0.5}, ${pad + (playerY-oy) * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]})`}
           >
             <polygon points="0,-6 4.8,5 0,2.5 -4.8,5" fill="#1e150e" stroke="#f7ebd2" strokeWidth="0.9" />
           </g>
@@ -239,7 +242,7 @@ export const Automap: React.FC<AutomapProps> = ({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-[#5e4730]">
-        <span>▲ Nahoru · ▼ Dolů</span>
+        <span>{floor.id===3?`Souřadnice ${playerX}, ${playerY}`:'▲ Nahoru · ▼ Dolů'}</span>
         <span>{floor.id === -1 ? '● Stanice · × Křída' : '◆ Kořist · × Křída'}</span>
       </div>
     </div>

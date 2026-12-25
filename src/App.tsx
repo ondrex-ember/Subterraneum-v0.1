@@ -1,3 +1,4 @@
+import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
@@ -21,7 +22,6 @@ import {
   createMonasteryVisit,
   DIR_VECTORS,
   finishExpeditionReturn,
-  finishExpeditionVictory,
   getContextualInteractLabel,
   interactDungeon,
   moveParty,
@@ -34,18 +34,18 @@ import {
   turnParty,
   useBandageOutOfCombat,
 } from './game/engine';
-import { buildExpeditionResult } from './game/expeditionResult';
 import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
-import { clearExpeditionState, loadExpeditionState, saveExpeditionState } from './game/saveState';
-import { startResultHandover } from './game/scriptoriumLink';
-import { ViewportAnimState } from './game/renderer25d';
+import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
+import {buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
+import { ViewportAnimState } from './game/viewportAnimState';
 import { GameState } from './game/types';
 
-function readStartMode(): 'monastery' | 'autostart' | 'title' {
+function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   if (typeof window === 'undefined') return 'title';
   const params = new URLSearchParams(window.location.search);
+  if(import.meta.env.DEV&&params.get('caveDev')==='1')return 'cave-dev';
   if (params.get('monastery') === '1') return 'monastery';
   if (params.get('autostart') === '1') return 'autostart';
   return 'title';
@@ -55,16 +55,20 @@ export default function App() {
   const [seed, setSeed] = useState<number>(1465);
   const [game, setGame] = useState<GameState>(() => {
     const startMode = readStartMode();
-    if (startMode === 'monastery') return createMonasteryVisit(1465);
-    return createInitialGameState(1465, startMode === 'autostart');
+    if(startMode==='cave-dev'){
+      const s=createInitialGameState(1465,true);s.floor=2;s.x=6;s.y=7;s.dir=2;s.bag.iron_pickaxe=1;s.enemies.filter(e=>e.guardsObjective).forEach(e=>e.defeated=true);
+      return s;
+    }
+    if(startMode==='monastery')return {...createMonasteryVisit(1465),expeditionId:newExpeditionId()};
+    return {...createInitialGameState(1465,startMode==='autostart'),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
   });
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
   const muted = audioSettings.muted;
   const settingsRef=useRef(audioSettings);
+  const [saveWarning,setSaveWarning]=useState<string|null>(null);
+  const [leavingAt,setLeavingAt]=useState<number|null>(null);
   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
-  // Leaving is final, so it takes a second press; any step cancels it
-  const [leavingAt, setLeavingAt] = useState<number | null>(null);
   const previousVisualState = useRef(game);
   useEffect(() => {
     const before = previousVisualState.current;
@@ -82,6 +86,7 @@ export default function App() {
     return ()=>window.clearTimeout(timeout);
   },[presentation]);
 
+  const chunkReadyRef=useRef<(x:number,y:number)=>boolean>(()=>false);
   const stateRef = useRef<GameState>(game);
   stateRef.current = game;
 
@@ -94,6 +99,15 @@ export default function App() {
     floatingText: null,
   });
 
+  useEffect(()=>{
+    if(readStartMode()!=='cave-dev')return;
+    const w=window as Window & {__subterraDev?:unknown};
+    w.__subterraDev={getState:()=>structuredClone(stateRef.current),stage:(x:number,y:number,dir:0|1|2|3)=>{
+      const s=structuredClone(stateRef.current);s.floor=3;s.world.breached=true;s.x=x;s.y=y;s.dir=dir;s.activeEnemyId=null;s.mode='playing';s.torchFuel=100;
+      s.enemies=s.enemies.filter(e=>e.floor!==3);syncWorldEnemies(s);reveal(s,x,y,1);stateRef.current=s;setGame(s);
+    }};
+    return ()=>{delete w.__subterraDev;};
+  },[]);
   const audioRef = useRef<DungeonAudio | null>(null);
   if (!audioRef.current) {
     audioRef.current = new DungeonAudio(audioSettings);
@@ -103,10 +117,8 @@ export default function App() {
   // Sync game state machine to document.body.dataset.state & auto-save active expeditions
   useEffect(() => {
     document.body.dataset.state = game.mode;
-    saveExpeditionState(game);
+    if(readStartMode()!=='cave-dev'&&!saveExpeditionState(game))setSaveWarning(getSaveIssue());
   }, [game]);
-
-  useEffect(startResultHandover, []);
 
   // The committed state is the sole source of physical audio events.
   useEffect(()=>audioRef.current?.syncScene(game),[game]);
@@ -128,6 +140,8 @@ export default function App() {
 
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
+    // Persist the terminal receipt before displaying a result (not only in a React effect).
+    if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
     stateRef.current=next;
     audioRef.current?.syncScene(next);
     if(action)audioRef.current?.emit(deriveAudioCues(before,next,action),next.mode==='gameover');
@@ -143,7 +157,7 @@ export default function App() {
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
     const before=stateRef.current;
-    commit(before,{...before,mode:'playing'});
+    commit(before,{...before,mode:'playing',expeditionId:before.expeditionId??newExpeditionId()});
   },[commit]);
 
   const continueRun = useCallback(() => {
@@ -152,6 +166,7 @@ export default function App() {
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(saved);
+    saved.expeditionId??=newExpeditionId();
     stateRef.current = saved;
     setSeed(saved.seed);
     setGame(saved);
@@ -160,7 +175,7 @@ export default function App() {
 
   const startMonastery = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur();
-    const fresh = createMonasteryVisit(seed);
+    const fresh = {...createMonasteryVisit(seed),expeditionId:newExpeditionId()};
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(fresh);
     stateRef.current = fresh;
@@ -172,8 +187,7 @@ export default function App() {
     (document.activeElement as HTMLElement | null)?.blur();
     const s = nextSeed ?? seed;
     setSeed(s);
-    clearExpeditionState();
-    const fresh = createInitialGameState(s, true);
+    const fresh = {...createInitialGameState(s, true),expeditionId:newExpeditionId()};
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(fresh);
     stateRef.current = fresh;
@@ -223,7 +237,7 @@ export default function App() {
   const handleMove = useCallback((kind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
-    const res = moveParty(prev, kind);
+    const res = moveParty(prev,kind,undefined,chunkReadyRef.current);
     if (res.moved) {
       animRef.current.stepPulse = 1;
       animRef.current.floatingText=null;
@@ -240,7 +254,7 @@ export default function App() {
   const handleInteract = useCallback((mode: 'default' | 'force' = 'default') => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
-    const res = interactDungeon(prev, mode);
+    const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current);
     if (res.sound === 'stairs') {
       animRef.current.stepPulse = 1;
       animRef.current.floatingText=null;
@@ -254,7 +268,7 @@ export default function App() {
   const handleCombat = useCallback((action: CombatActionId) => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
-    const res = performCombatAction(prev, action);
+    const res = performCombatAction(prev,action,undefined,chunkReadyRef.current);
     if (res.state === prev) return;
     const weapon = prev.party.havel.gear.weapon;
     if (action === 'havel_strike') animRef.current.weaponSwing = { kind: (weapon && itemDef(weapon).swing) || 'dagger', life: 1.0 };
@@ -455,19 +469,25 @@ export default function App() {
   ]);
 
   if (game.mode === 'title') {
+    const saved=loadExpeditionState();
+    const results=listExpeditionResults();
     return (
+      <>
       <TitleScreen
         seed={seed}
-        canContinue={loadExpeditionState() !== null}
+        canContinue={saved!==null}
         onContinue={continueRun}
         onStart={startGame}
         onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
       />
+      {(getSaveIssue()||saveWarning)&&<div role="alert" className="fixed bottom-2 left-2 right-2 z-50 bg-[#391f16] p-3 text-[#f4e6ca] text-xs">{getSaveIssue()??saveWarning}</div>}
+      {results.length>0&&<details className="fixed bottom-4 right-3 z-40 max-h-[45vh] overflow-auto max-w-[90vw] bg-[#211910] border border-[#c5a059] p-3 text-[#f4e6ca] text-xs"><summary>Archiv výprav ({results.length})</summary>{[...results].reverse().map(r=><button key={r.expeditionId} type="button" className="block p-2 underline" onClick={()=>downloadResult(r)}>{r.expeditionId.slice(0,8)} · {r.outcome} · {r.steps??'—'} kroků · JSON</button>)}</details>}
+      </>
     );
   }
 
-  const currentFloor = game.floors[game.floor];
+  const currentFloor = getLocationInfo(game);
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
     : null;
@@ -476,18 +496,20 @@ export default function App() {
     : null;
   const interactLabel = getContextualInteractLabel(game);
   const frontVec = DIR_VECTORS[game.dir];
-  const frontTile = currentFloor.tiles[game.y + frontVec.dy]?.[game.x + frontVec.dx];
-  const atFoculus = game.mode === 'playing' && game.floor === -1;
-  const leaving = leavingAt === game.steps;
+  const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
+  const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
+  const leaving=leavingAt===game.steps;
   const canForceLockedDoor = frontTile?.kind === 'door_locked' && bagCount(game, 'cellar_key') === 0;
 
   return (
     <div className="ap03-shell">
+      {saveWarning&&<div role="alert" className="absolute top-0 inset-x-0 z-50 bg-[#391f16] p-2 text-xs text-[#f4e6ca]">{saveWarning}</div>}
       {/* ── MAIN STAGE: 2.5D Dungeon Master Viewport ──────────────────────── */}
       <div className="ap03-stage">
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <DungeonViewport
             stateRef={stateRef}
+            chunkReadyRef={chunkReadyRef}
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             onCanvasInteract={() => handleInteract('default')}
@@ -561,30 +583,16 @@ export default function App() {
           </div>
 
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
-          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel || atFoculus) && (
+          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus) && (
             <div className="ap03-context absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3">
-              {interactLabel && (
-                <button
-                  type="button"
-                  onClick={() => handleInteract('default')}
-                  className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
-                >
-                  [F] {interactLabel}
-                </button>
-              )}
-              {atFoculus && (
-                <button
-                  type="button"
-                  data-testid="end-expedition"
-                  onClick={() => {
-                    if (leaving) setGame((p) => finishExpeditionReturn(p));
-                    setLeavingAt(leaving ? null : game.steps);
-                  }}
-                  className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2] shadow-[0_4px_18px_rgba(0,0,0,0.85)] hover:bg-[#3d241b] whitespace-nowrap"
-                >
-                  {leaving ? 'Opravdu ukončit výpravu?' : 'Ukončit výpravu'}
-                </button>
-              )}
+              {interactLabel&&<button
+                type="button"
+                onClick={() => handleInteract('default')}
+                className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
+              >
+                [F] {interactLabel}
+              </button>}
+              {atFoculus&&<button type="button" data-testid="end-expedition" className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2]" onClick={()=>{if(leaving)commit(stateRef.current,finishExpeditionReturn(stateRef.current));setLeavingAt(leaving?null:game.steps);}}>{leaving?'Opravdu ukončit výpravu?':'Ukončit výpravu · návrat živý'}</button>}
               {canForceLockedDoor && (
                 <button
                   type="button"
@@ -633,17 +641,7 @@ export default function App() {
               <p className="mt-2 text-xs leading-relaxed text-[#3a2c1e]">
                 {game.activeInscription.body}
               </p>
-              {frontTile?.kind === 'sealed_deep' && (
-                <div className="mt-3 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setGame((p) => finishExpeditionVictory(p))}
-                    className="font-display cursor-pointer border border-[#6e241b] bg-[#6e241b] px-3 py-1.5 text-xs font-semibold tracking-wider text-[#f7ecd7] hover:bg-[#822c21]"
-                  >
-                    Završit výpravu a vrátit se nahoru
-                  </button>
-                </div>
-              )}
+              {frontTile?.kind==='sealed_deep'&&game.objectiveReached&&<p className="mt-2 text-xs font-semibold">Cíl dosažen. Výpravu ukonči až po návratu do Foculu.</p>}
             </div>
           )}
         </div>
@@ -741,16 +739,17 @@ export default function App() {
       {game.mode === 'gameover' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
           <div className="ap05-dialog w-full max-w-md border border-[#c5a059] bg-[#1a1410] p-7 text-center shadow-2xl" role="dialog" aria-modal="true" aria-label="Výsledek výpravy">
-            <ItemIcon className="ap05-result-icon" name={game.outcome==='victory'?'chronicle':game.outcome==='retreat'?'bag':'bandage'}/>
+            <ItemIcon className="ap05-result-icon" name={game.outcome==='victory'||(game.outcome==='returned'||game.outcome==='retreat')?'chronicle':'bandage'}/>
             <h2 className="font-display text-2xl font-semibold tracking-wider text-[#f4e6ca] uppercase">
-              {game.outcome === 'victory' ? 'Výprava završena' : game.outcome === 'retreat' ? 'Návrat z podzemí' : 'Návrat do Infirmaria'}
+              {game.outcome === 'victory' ? 'Výprava završena' : (game.outcome==='returned'||game.outcome==='retreat')?'Vrátil ses živý':'Návrat do Infirmaria'}
             </h2>
             <p className="mt-2 text-sm text-[#cfc1a8]">
               {game.outcome === 'victory'
                 ? 'Prozkoumal jsi podzemí až k zapečetěné bráně 3. patra a vracíš se do Scriptoria se vzácnými nálezy.'
-                : game.outcome === 'retreat'
-                  ? 'Vyšel jsi živý. V teple Foculu sčítáš, co jste z podzemí vynesli.'
-                  : `Dostali jste se nahoru, ale jste na konci sil. Nálezy zůstaly dole. Jsi vyčerpaný a vyhladovělý, Havel zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}.`}
+                : (game.outcome==='returned'||game.outcome==='retreat') ? 'Bezpečně jsi dorazil do Foculu. Výsledek a nalezené věci zůstávají zaznamenány.'
+                : game.injuryDays > 0
+                  ? `Havel je těžce raněn a zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}. Vyvlekl jsi ho nahoru, ale výprava tím končí.`
+                  : 'Bratři tě odnesli do klášterní ošetřovny. Zranění se zahojí a výpravu můžeš zkusit znovu.'}
             </p>
             <div className="mt-5 grid grid-cols-3 gap-2 border-y border-[#c5a059]/25 py-3 font-mono-num text-xs">
               <div>
@@ -760,7 +759,7 @@ export default function App() {
               <div>
                 <div className="text-[#a5957d]">Antimonit</div>
                 <div className="mt-0.5 text-base font-semibold text-[#f4e6ca]">
-                  {buildExpeditionResult(game).items.antimony ?? 0}
+                  {bagCount(game, 'antimony')}
                 </div>
               </div>
               <div>
@@ -770,6 +769,8 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <p className="mt-4 text-xs text-[#a5957d]">Výprava: {game.expeditionId??'bez identifikátoru'} · lokální záznam, nikoli připsaná odměna.</p>
+            {buildExpeditionResult(game)&&<button type="button" className="mt-3 border border-[#c5a059] px-4 py-2 text-xs text-[#f4e6ca]" onClick={()=>{const r=buildExpeditionResult(game);if(r)downloadResult(r);}}>Exportovat výsledek JSON</button>}
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
                 type="button"

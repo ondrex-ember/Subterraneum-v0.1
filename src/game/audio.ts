@@ -10,8 +10,8 @@ import { AudioMixer, Voice } from './audio/mixer';
 type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>;
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
-const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed'};
-const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt'};
+const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed'};
+const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt'};
 
 export class DungeonAudio {
   private ctx:AudioContext|null=null;

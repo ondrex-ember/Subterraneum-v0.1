@@ -1,3 +1,4 @@
+import {getLocationInfo} from './world/worldStore';
 import { bagCount } from './inventory';
 import type {
   DungeonEnemy,
@@ -383,8 +384,8 @@ export function chooseNextEnemyIntentIndex(enemy: DungeonEnemy, state: GameState
 
   const findKind = (kind: EnemyIntent['kind']) => enemy.intents.findIndex((i) => i.kind === kind);
   const currentKind = enemy.intents[enemy.intentIndex % count]?.kind;
-  const isDarkOrDim = state.floors[state.floor].isOutdoors || state.torchFuel < 45;
-  const brightTorch = !state.floors[state.floor].isOutdoors && state.torchFuel > 60;
+  const isDarkOrDim = getLocationInfo(state).isOutdoors || state.torchFuel < 45;
+  const brightTorch = !getLocationInfo(state).isOutdoors && state.torchFuel > 60;
   const intScore = enemy.dnd.abilities.int;
 
   // INT 1-3: Animal instinct (Moravian Wolf)
@@ -483,8 +484,8 @@ export function getEnemyAttackRollMode(enemy: DungeonEnemy, state: GameState): D
     state.torchFuel >= 55;
 
   const darkAmbush =
-    (!state.floors[state.floor].isOutdoors && state.torchFuel <= 0) ||
-    (enemy.dnd.archetype === 'beast' && state.floors[state.floor].isOutdoors && state.torchFuel < 30);
+    (!getLocationInfo(state).isOutdoors && state.torchFuel <= 0) ||
+    (enemy.dnd.archetype === 'beast' && getLocationInfo(state).isOutdoors && state.torchFuel < 30);
 
   const empowered = Boolean(enemy.empoweredNextAttack);
 

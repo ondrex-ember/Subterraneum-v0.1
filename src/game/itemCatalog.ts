@@ -38,6 +38,10 @@ export const ITEM_CATALOG = {
   forbidden_folio: { category: 'quest', icon: 'folio', stack: 0, name: { en: 'Forbidden Folio', cs: 'Zakázané folium' }, desc: { en: 'A leaf for the Scrinium Abbatis.', cs: 'List pro Scrinium Abbatis.' } },
   antimony: { category: 'quest', icon: 'antimony', stack: 0, scriptorium: true, name: { en: 'Antimony', cs: 'Antimonit' }, desc: { en: 'A heavy, lustrous grey-black ore.', cs: 'Těžká, lesklá šedočerná ruda.' } },
 
+  // Scriptorium tool IDs; provided by expedition launch, never procedurally awarded.
+  iron_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Iron Pickaxe',cs:'Železný krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
+  stone_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Stone Pickaxe',cs:'Kamenný krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
+  worn_iron_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Worn Pickaxe',cs:'Opotřebený krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
   // Consumables
   torch_resin: { category: 'consumable', icon: 'torch', stack: 5, scriptorium: true, quick: 'player_torch', usable: true, name: { en: 'Torch (resin)', cs: 'Louč (smolná)' }, desc: { en: 'Full light and +10 Calm.', cs: 'Plné světlo a +10 Klidu.' } },
   bandage: { category: 'consumable', icon: 'bandage', stack: 5, quick: 'player_bandage', usable: true, name: { en: 'Herbal Bandage', cs: 'Bylinný obvaz' }, desc: { en: 'Heals the more wounded one; in a fight it gets the fallen Havel back on his feet.', cs: 'Ošetří zraněnějšího; v boji postaví padlého Havla na nohy.' } },

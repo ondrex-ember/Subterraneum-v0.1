@@ -1,3 +1,5 @@
+import {CaveChunkRenderer} from './world/caveChunkRenderer';
+import {getTile,getLocationInfo} from './world/worldStore';
 /**
  * WebGL 3D Gothic Vaulted Pixel-Art Dungeon Renderer ("Sanctus Carbunculus 3D")
  * Pure Three.js engine (zero React dependencies):
@@ -53,7 +55,7 @@ import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, cr
 import { AUTHORED_ENEMY_IDS, EnemyFrameSet, enemyAttackMotion, loadAuthoredEnemySet } from './authoredEnemies';
 import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextures';
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
-import { ViewportAnimState } from './renderer25d';
+import { ViewportAnimState } from './viewportAnimState';
 import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer } from './types';
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
@@ -216,6 +218,7 @@ export class Dungeon3DRenderer {
 
   // Dynamic level scene containers
   private levelGroup: THREE.Group | null = null;
+  private caveRenderer:CaveChunkRenderer|null=null;
   private enemyGroup: THREE.Group;
   private enemyNodes = new Map<string, EnemyBillboardNode>();
   private containerGroup: THREE.Group;
@@ -797,18 +800,29 @@ export class Dungeon3DRenderer {
     };
   }
 
+  public isChunkReady(state:GameState,x:number,y:number):boolean{return state.floor!==3||!!this.caveRenderer?.ready(state,x,y);}
+  public caveDiagnostics(){return {...(this.caveRenderer?.diagnostics??{chunks:0,meshBuilds:0}),geometries:this.renderer.info.memory.geometries};}
+
   /** Main per-frame 3D update + WebGL render pass */
   public render(state: GameState, timeSec: number, dt: number, anim: ViewportAnimState): void {
     if (this.disposed || state.mode === 'title') return;
 
-    const floorMap = state.floors[state.floor];
-    if (!floorMap) return;
-
-    // 1. Rebuild level 3D geometry only when floor changes or a tile state changes (door/secret/loot/chalk)
-    const sig = this.computeLevelSignature(state.floor, floorMap);
-    if (sig !== this.lastLevelSignature) {
-      this.rebuildLevelGeometry(state.floor, floorMap);
-      this.lastLevelSignature = sig;
+    const floorMap=getLocationInfo(state);
+    if(state.floor===3){
+      if(!this.caveRenderer){
+        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;
+        if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
+        this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
+        this.caveRenderer=new CaveChunkRenderer();this.scene.add(this.caveRenderer.root);
+        this.scene.background=new THREE.Color(0x080c10);this.scene.fog=new THREE.Fog(0x080c10,9,45);
+        this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
+      }
+      this.caveRenderer.update(state);this.worldLights=this.caveRenderer.lights;
+    }else{
+      if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;this.camera.far=85;this.camera.updateProjectionMatrix();this.lastLevelSignature='';}
+      const map=state.floors[state.floor];
+      const sig=this.computeLevelSignature(state.floor,map);
+      if(sig!==this.lastLevelSignature){this.rebuildLevelGeometry(state.floor,map);this.lastLevelSignature=sig;}
     }
 
     // 2. Smooth 3D grid camera glide
@@ -831,7 +845,7 @@ export class Dungeon3DRenderer {
     this.camera.lookAt(_vLook);
 
     // 3. Atmospheric lighting, fog & first-person torch flicker
-    const appearance=torchAppearance(state.torchFuel, floorMap.tiles[state.y]?.[state.x]?.kind==='gas', state.floor===2);
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2);
     const fuel=appearance.fuel;
     const flicker =
       0.92 +
@@ -868,7 +882,7 @@ export class Dungeon3DRenderer {
     } else {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
       this.torchRig.visible = !this.authoredProps.ready;
-      const isCrypt = state.floor === 2;
+      const isCrypt = state.floor === 2 || state.floor===3;
       const hitBoost = anim.hitFlash > 0 ? 1 + anim.hitFlash * 0.45 : 1;
       this.torchLight.color.setHex(appearance.gas ? appearance.color : 0xff9b45);
       this.torchLight.intensity = appearance.light * (isCrypt ? 1.15 : 0.95) * flicker * hitBoost;
@@ -876,7 +890,7 @@ export class Dungeon3DRenderer {
 
       this.hemiLight.color.setHex(isCrypt ? 0x88afc6 : 0x879bd8);
       this.hemiLight.groundColor.setHex(isCrypt ? 0x314751 : 0x28334d);
-      this.hemiLight.intensity = isCrypt ? 0.72 : 0.50;
+      this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.72 : 0.50;
       this.moonDirLight.intensity = 0;
       this.scene.environmentIntensity = 0.07;
       this.emberPoints.visible = fuel > 0.12 && !appearance.gas;
@@ -1045,7 +1059,7 @@ export class Dungeon3DRenderer {
     const camPos = this.camera.position;
 
     for (const enemy of state.enemies) {
-      if (enemy.defeated || enemy.floor !== state.floor) continue;
+      if (enemy.defeated || enemy.floor !== state.floor || state.floor===3&&!this.caveRenderer?.ready(state,enemy.x,enemy.y)) continue;
       aliveIds.add(enemy.id);
       let node = this.enemyNodes.get(enemy.id);
       if (!node) {
@@ -1091,7 +1105,7 @@ export class Dungeon3DRenderer {
         // Grounded gentle breathing. The origin remains exactly on the feet.
         node.bodyMesh.scale.set(1+breathing*0.005,1+breathing*0.009+(isActive?motion.lean:0),1);
       }
-      const frameIdx=set.authored ? (isActive&&motion.attacking?1:0) : Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length;
+      const frameIdx=set.authored ? (isActive&&motion.attacking?1:0) : ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
       const nextColor=set.colorFrames[frameIdx];
       const nextEmissive=set.emissiveFrames[frameIdx];
       if(node.bodyMat.map!==nextColor) {
@@ -1250,7 +1264,7 @@ export class Dungeon3DRenderer {
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const t = map.tiles[y][x];
-        s += t.kind[0] + (t.kind[5] || '') + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '');
+        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '');
       }
     }
     return s;
@@ -1315,7 +1329,7 @@ export class Dungeon3DRenderer {
 
   /** Sync grounded 3D Deadbody Box / Dropped Pack / Ash Pile props on the active floor */
   private updateContainers(state: GameState, timeSec: number): void {
-    const visible = (state.containers ?? []).filter((c) => c.floor === state.floor);
+    const visible = (state.containers ?? []).filter((c) => c.floor === state.floor&&(state.floor!==3||this.caveRenderer?.ready(state,c.x,c.y)));
     const activeIds = new Set(visible.map((c) => c.id));
 
     for (const [id, node] of this.containerNodes) {
@@ -1528,7 +1542,7 @@ export class Dungeon3DRenderer {
           if (!isSolidRayWall(nTile)) continue;
 
           let wMat = wallMats[Math.floor(hashTile(side.nx, side.ny, 97 + si * 13) * wallMats.length) % wallMats.length];
-          if (nTile?.kind === 'secret_wall') wMat = this.secretWallMat;
+          if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = this.secretWallMat;
           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
 
           const wallMesh = new THREE.Mesh(this.wallPlaneGeo, wMat);
@@ -1537,6 +1551,12 @@ export class Dungeon3DRenderer {
           wallMesh.receiveShadow = !this.isSoftwareGl;
           root.add(wallMesh);
 
+          if(nTile?.kind==='breachable_wall'){
+            const crackPts=[[-.62,2.38],[-.38,1.91],[-.67,1.56],[-.15,1.18],[-.27,.55],[.13,.14]];
+            const pts=crackPts.map(([u,v])=>new THREE.Vector3(side.px+Math.cos(side.rotY)*u+Math.sin(side.rotY)*.03,v,side.pz-Math.sin(side.rotY)*u+Math.cos(side.rotY)*.03));
+            const crackGeo=new THREE.BufferGeometry().setFromPoints(pts);
+            root.add(new THREE.Line(crackGeo,new THREE.LineBasicMaterial({color:0x261710})));
+          }
           // Airtight masonry lunette spandrel sealing wall cornice up to the Gothic vault arch!
           const spandrel = new THREE.Mesh(this.spandrelPlaneGeo, spandrelMat);
           spandrel.position.set(side.px, WALL_HEIGHT + VAULT_RISE * 0.5 + 0.05, side.pz);
@@ -2132,7 +2152,7 @@ export class Dungeon3DRenderer {
     const sharedMats = new Set<THREE.Material>([...this.ownedMaterials,...this.authoredProps.sharedMaterials]);
 
     group.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Sprite).isSprite || (obj as THREE.Points).isPoints) {
+      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Sprite).isSprite || (obj as THREE.Points).isPoints || (obj as THREE.Line).isLine) {
         const mesh = obj as THREE.Mesh;
         if ((obj as THREE.InstancedMesh).isInstancedMesh) (obj as THREE.InstancedMesh).dispose();
         if (mesh.geometry && !sharedGeos.has(mesh.geometry)) {
@@ -2153,6 +2173,7 @@ export class Dungeon3DRenderer {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;}
     this.monasteryVisual?.dispose();
     this.monasteryVisual = null;
 

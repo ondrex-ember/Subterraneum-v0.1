@@ -1,3 +1,4 @@
+import {getTile,getLocationInfo} from '../world/worldStore';
 import type { GameState, EnemySpriteId } from '../types';
 import type { CombatActionId } from '../engine';
 import type { HomeAction } from '../monasteryData';
@@ -16,13 +17,13 @@ export type AudioAction=
   | {kind:'gear'}
   | {kind:'container_take';tookLoot:boolean}
   | {kind:'home';action:HomeAction};
-const cell=(s:GameState)=>s.floors[s.floor].tiles[s.y]?.[s.x];
+const cell=(s:GameState)=>getTile(s,s.x,s.y);
 const front=(s:GameState)=>{
   const d=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}][s.dir];
   return {x:s.x+d.x,y:s.y+d.y};
 };
 export function footstep(s:GameState):SoundId {
-  return cell(s)?.kind==='water'?'stepWater':s.floors[s.floor].isOutdoors?'stepSoil':'stepStone';
+  return cell(s)?.kind==='water'?'stepWater':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
 }
 function creature(kind:EnemySpriteId):SoundId{
   // Revenant: cloth and breath, not a mystical chord. Smuggler: clothing / breath.
@@ -37,7 +38,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if(action.moved){
       add(footstep(after),{pan:after.steps%2?.13:-.13});
       if(cell(after)?.kind==='gas')add('cough',{delay:.18,gain:.62,pan:-.08});
-    }else if(action.bumpReason && action.bumpReason!=='combat_start'){
+    }else if(action.bumpReason && action.bumpReason!=='combat_start'&&action.bumpReason!=='chunk_loading'){
       add('bump',{pan:0,gain:.75});
     }
     const foe=after.enemies.find(e=>e.id===after.activeEnemyId);
@@ -45,7 +46,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   }else if(action.kind==='turn'){
     if(before.dir!==after.dir)add(cell(after)?.kind==='water'?'stepWater':after.floor===0?'stepSoil':'pivot',{gain:.42,pan:.08});
   }else if(action.kind==='interact'){
-    const target=front(before),ft=before.floors[before.floor].tiles[target.y]?.[target.x];
+    const target=front(before),ft=getTile(before,target.x,target.y);
     switch(action.result){
       case 'door': add('gate',{position:target}); break;
       case 'secret': add('stoneSlide',{position:target}); break;
@@ -56,7 +57,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add(footstep(after),{delay:.36,pan:.1,gain:.67});
         break;
       case 'loot':add('rummage',{gain:.72});break;
-      case 'fail': if(ft?.kind==='door_locked')add('locked',{position:target});else if(ft?.kind==='secret_wall')add('cloth',{gain:.55,position:target});break;
+      case 'fail': if(ft?.kind==='door_locked')add('locked',{position:target});else if(ft?.kind==='breachable_wall')add('bump',{position:target,gain:.8});else if(ft?.kind==='secret_wall')add('cloth',{gain:.55,position:target});break;
       default:break;
     }
   }else if(action.kind==='combat'){

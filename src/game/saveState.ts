@@ -1,76 +1,115 @@
-import { buildExpeditionResult, type ExpeditionResult } from './expeditionResult';
-import type { GameState } from './types';
-
-export const GAME_STATE_VERSION = 6;
-const STORAGE_KEY = 'subterraneum_expedition_v6';
-const RESULT_KEY = 'subterraneum_result_v1';
-
-export function saveExpeditionState(state: GameState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (state.mode === 'gameover') {
-      // The result first: if it cannot be written, the expedition itself stays saved
-      window.localStorage.setItem(RESULT_KEY, JSON.stringify(buildExpeditionResult(state)));
-      window.localStorage.removeItem(STORAGE_KEY);
-      return;
-    }
-    if (state.mode === 'playing' || state.mode === 'paused') {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    }
-  } catch {
-    // Ignore private-mode or quota storage errors gracefully.
-  }
+import type { GameState,WorldState } from './types';
+import {createWorld,installBreachWall,syncWorldEnemies,getTile} from './world/worldStore';
+import {ITEM_IDS} from './itemCatalog';
+import {GENERATOR_VERSION} from './world/generateChunk';
+import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './expeditionResult';
+export const GAME_STATE_VERSION=6;
+export const STORAGE_KEY='subterraneum_expedition_v6';
+export const PREVIOUS_KEY='subterraneum_expedition_v5';
+export const BACKUP_KEY='subterraneum_expedition_v5_backup';
+export const PRE_WORLD_BACKUP_KEY='subterraneum_expedition_v6_pre_world_backup';
+export const LEGACY_RESULT_KEY='subterraneum_result_v1';
+export const RESULTS_KEY='subterraneum_expedition_results_v1';
+let issue:string|null=null;
+export const getSaveIssue=()=>issue;
+const record=(x:unknown):x is Record<string,any>=>typeof x==='object'&&x!==null&&!Array.isArray(x);
+const int=(x:unknown):x is number=>Number.isSafeInteger(x);
+const coordKey=/^-?\d+,-?\d+$/;
+const tileKinds=new Set(['floor','wall','bush_wall','door_locked','door_open','secret_wall','secret_open','hatch_up','hatch_down','stairs_down','stairs_up','alcove','inscription','water','gas','shrine','sealed_deep','breachable_wall','breach','breach_return','fixture','monastery_up','monastery_down','foculus_up']);
+const knownItems=new Set<string>([...ITEM_IDS,'grose']);
+function validTile(t:unknown,partial=false):boolean{
+ if(!record(t)||Object.hasOwn(t,'__proto__')||(!partial||'kind' in t)&&!tileKinds.has(t.kind))return false;
+ if(t.loot!==undefined){const l=t.loot;if(!record(l)||typeof l.id!=='string'||typeof l.label!=='string'||typeof l.collected!=='boolean'||!Array.isArray(l.items)||!l.items.every((i:unknown)=>record(i)&&knownItems.has(i.item)&&int(i.amount)&&i.amount>0))return false;}
+ if(t.note!==undefined&&(!record(t.note)||typeof t.note.title!=='string'||typeof t.note.body!=='string'))return false;
+ if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
+ return true;
 }
-
-export function loadExpeditionState(): GameState | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<GameState> | null;
-    if (
-      !parsed ||
-      parsed.stateVersion !== GAME_STATE_VERSION ||
-      !parsed.floors ||
-      !parsed.floors[-1] ||
-      !parsed.monastery ||
-      !parsed.party?.player ||
-      !parsed.party?.havel ||
-      !parsed.bag ||
-      !Array.isArray(parsed.enemies) ||
-      !Array.isArray(parsed.containers)
-    ) {
-      return null;
-    }
-    return {
-      ...(parsed as GameState),
-      mode: parsed.mode === 'paused' ? 'playing' : (parsed.mode ?? 'playing'),
-      activeContainerId: null,
-    };
-  } catch {
-    return null;
-  }
+function validWorld(w:unknown):w is WorldState{
+ if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||w.generatorVersion!==GENERATOR_VERSION||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
+ if(!Object.entries(w.explored).every(([k,v])=>coordKey.test(k)&&typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)))return false;
+ if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^w:-?\d+,-?\d+:\d+$/.test(id)))return false;
+ return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
-
-export function clearExpeditionState(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Ignore storage errors.
-  }
+function validBase(s:unknown,version:number,preWorld=false):s is GameState{
+ if(!record(s)||s.stateVersion!==version||!['playing','paused','gameover'].includes(s.mode)||!int(s.seed)||!int(s.rngState)||!int(s.x)||!int(s.y)||![0,1,2,3].includes(s.dir)||![-1,0,1,2,...(version===6?[3]:[])].includes(s.floor)||!record(s.floors)||Object.hasOwn(s.floors,'3'))return false;
+ for(const id of [-1,0,1,2]){
+  const m=s.floors[id];
+  if(!record(m)||!int(m.width)||!int(m.height)||m.width<1||m.height<1||!Array.isArray(m.tiles)||m.tiles.length!==m.height||!Array.isArray(m.explored)||m.explored.length!==m.height)return false;
+  if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return false;
+ }
+ if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
+ for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
+ if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)))return false;
+ if(!s.containers.every((c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items)))return false;
+ if(version===6&&!preWorld&&(!validWorld(s.world)||!int(s.breachAttempts)||s.breachAttempts<0||s.breachAttempts>3||typeof s.objectiveReached!=='boolean'||typeof s.expeditionStarted!=='boolean'))return false;
+ if(s.floor!==3){const m=s.floors[s.floor];if(s.x<0||s.y<0||s.x>=m.width||s.y>=m.height)return false;}
+ else if(preWorld||!s.world?.breached)return false;
+ return true;
 }
-
-/** The last finished expedition, kept until Scriptorium confirms it. */
-export function loadPendingResult(): ExpeditionResult | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return JSON.parse(window.localStorage.getItem(RESULT_KEY) ?? 'null');
-  } catch {
-    return null;
-  }
+function upgradeWorld(parsed:unknown,version:5|6):GameState{
+ if(!validBase(parsed,version,true))throw new Error('Neplatná uložená výprava před generovaným světem.');
+ const s=structuredClone(parsed);
+ s.stateVersion=6;s.world=createWorld(s.seed);s.breachAttempts=0;s.objectiveReached=false;
+ s.expeditionStarted=s.floor!==-1||s.steps>0;
+ // The old only guardian is tagged during migration; future runtime never inspects its ID.
+ const guard=s.enemies.find(e=>e.floor===2&&e.id==='wraith_censer')??s.enemies.find(e=>e.floor===2&&e.x===5&&e.y===7&&e.dnd.archetype==='undead');
+ if(guard){guard.guardsObjective='carbunculus';guard.guardian=true;}
+ for(const e of s.enemies)if(e.guardian)e.guardsObjective='carbunculus';
+ s.expeditionId??=newExpeditionId();
+ installBreachWall(s);return s;
 }
-
-export function clearPendingResult(expeditionId: string): void {
-  if (loadPendingResult()?.expeditionId === expeditionId) window.localStorage.removeItem(RESULT_KEY);
+export function migrateV5(parsed:unknown):GameState{return upgradeWorld(parsed,5);}
+const isPreWorldV6=(s:unknown)=>record(s)&&s.stateVersion===6&&!Object.hasOwn(s,'world')&&typeof s.expeditionId==='string'&&record(s.startedWith)&&validBase(s,6,true);
+export function serializeExpedition(state:GameState):string{
+ // Generated tiles never enter the serialized graph. Pristine generated foes are reconstructible;
+ // keep active combat or wounded foes in the current window as the only enemy deltas.
+ const enemies=state.enemies.filter(e=>e.floor!==3||!e.defeated&&(e.id===state.activeEnemyId||e.hp!==e.maxHp||e.intentIndex!==0||e.conditions.length>0||e.moraleState!=='steady'));
+ return JSON.stringify({...state,enemies});
+}
+function saveResult(state:GameState,storage:Storage){
+ const result=buildExpeditionResult(state);if(!result)return;
+ const raw=storage.getItem(RESULTS_KEY),pending:ExpeditionResult[]=raw?JSON.parse(raw):[];
+ if(!Array.isArray(pending))throw new Error('Poškozený archiv výsledků.');
+ if(!pending.some(r=>r.expeditionId===result.expeditionId)){pending.push(result);storage.setItem(RESULTS_KEY,JSON.stringify(pending));}
+}
+export type ArchivedResult=ExpeditionResult|{v:1;expeditionId:string;seed:number;outcome:string;items:unknown;grose:number;injuryDays:number;steps?:undefined;trust:'unverified-local'};
+export function listExpeditionResults():ArchivedResult[]{
+ if(typeof window==='undefined')return [];
+ try{const storage=window.localStorage,raw=storage.getItem(RESULTS_KEY),p=raw?JSON.parse(raw):[];const out:ArchivedResult[]=Array.isArray(p)?p.filter(r=>r?.schema==='subterra-expedition-result/1'&&typeof r.expeditionId==='string'):[];const prior=JSON.parse(storage.getItem(LEGACY_RESULT_KEY)??'null');if(prior?.v===1&&typeof prior.expeditionId==='string'&&!out.some(r=>r.expeditionId===prior.expeditionId))out.push({...prior,trust:'unverified-local'});return out;}catch{return [];}
+}
+export function saveExpeditionState(state:GameState):boolean{
+ if(typeof window==='undefined'||state.mode==='title')return true;
+ try{
+  const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY),legacy=storage.getItem(PREVIOUS_KEY);
+  if(raw&&!validBase(JSON.parse(raw),6)&&!isPreWorldV6(JSON.parse(raw))||!raw&&legacy&&!validBase(JSON.parse(legacy),5))throw new Error('Poškozený save nebude přepsán.');
+  // Preserve v5 even if the player starts a new expedition before selecting Continue.
+  if(legacy&&!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
+  if(raw){const parsed=JSON.parse(raw);const previous=isPreWorldV6(parsed)?upgradeWorld(parsed,6):parsed as GameState;if(isPreWorldV6(parsed)&&!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);if(previous.expeditionId!==state.expeditionId)saveResult(previous,storage);}
+  saveResult(state,storage);
+  storage.setItem(STORAGE_KEY,serializeExpedition(state));
+  issue=null;return true;
+ }catch(e){issue='Uložení se nezdařilo. Původní save nebyl smazán. '+(e instanceof Error?e.message:'');return false;}
+}
+export function loadExpeditionState():GameState|null{
+ if(typeof window==='undefined')return null;
+ try{
+  const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY);
+  let s:GameState;
+  if(raw){const parsed=JSON.parse(raw);if(isPreWorldV6(parsed)){s=upgradeWorld(parsed,6);if(!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);storage.setItem(STORAGE_KEY,serializeExpedition(s));}else{if(!validBase(parsed,6))throw new Error('Neplatná nebo nepodporovaná verze uložené výpravy.');s=parsed;}}
+  else{
+   const legacy=storage.getItem(PREVIOUS_KEY);if(!legacy){issue=null;return null;}
+   s=migrateV5(JSON.parse(legacy));
+   if(!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
+   storage.setItem(STORAGE_KEY,serializeExpedition(s));
+  }
+  if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
+  s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;issue=null;return s;
+ }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}
+}
+/** Explicit request to clear valid active save only; archived or corrupt results are not removed. */
+export function clearExpeditionState():void{
+ if(typeof window==='undefined')return;
+ try{const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY);if(!raw)return;
+ const s=JSON.parse(raw);if(validBase(s,6)&&s.mode!=='gameover'&&!storage.getItem(PREVIOUS_KEY))storage.removeItem(STORAGE_KEY);
+ }catch{/* never destroy an unreadable save */}
 }

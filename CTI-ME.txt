@@ -1,0 +1,36 @@
+SUBTERRA – PRŮLOM / v6 – aktualizace zdrojů
+Základ: GitHub ondrex-ember/Subterraneum-v0.1, commit 709283407c11b1c46754a98cb4983d78f2a4edaa (fixes).
+Bez commitování nebo pushování na GitHub.
+
+1) Zálohuj svou pracovní kopii a save. Tento ZIP rozbal do kořene repozitáře
+   (přepiš pouze soubory src/, docs/, qa/ a tsconfig.json).
+   Balíček obsahuje pouze změněné a nové soubory, nikoli public, node_modules nebo celý build.
+2) Spusť npm ci (pokud chybí node_modules), npm run lint, npm run build.
+3) npm run dev; v prohlížeči /?caveDev=1 otevře testovací pozici ve 2. patře.
+   F = prorazit, W = vejít do jeskyně. S = krok zpět do krypty.
+   Režim nezapisuje do normálních save. /?worldPreview=1 zobrazí 2D náhled.
+4) Normální hra: 2. patro, souřadnice (6,7), otočit se na jih.
+   Průlom (6,8) je odlišný od původní zapečetěné brány (7,7).
+5) Po návratu do Foculu stiskni Ukončit výpravu a potvrď. Export JSON
+   je v dialogu i v archivu na titulní stránce. Do Scriptoria se nic nepřipisuje.
+6) Testy:
+   node --import tsx --test src/game/*.test.ts src/game/world/*.test.ts
+
+Podrobný technický přehled – docs/subterra-world.md.
+Návrh příjemce – docs/scriptorium-receiver.md.
+Výchozí audit a informace o mezitím provedeném commitu – docs/PR0-baseline.md.
+
+Alternativa, pokud chceš nejprve zkontrolovat změny přes Git:
+   git apply --check subterra-7092834.patch
+   git apply subterra-7092834.patch
+Patch aplikuj MÍSTO ručního přepsání zdrojů, nikoli po něm.
+
+Poznámky:
+- Původní renderer25d.ts beze změny. Legacy 2.5D (nepoužívaný aktivním
+  3D režimem) je vyřazen z aktuální typové kontroly, sdílený typ vyčleněn.
+- Save v5 i v6 před generovaným světem se migrují se zálohou.
+- Původní ekonomika nezměněna; automatický postMessage je pozastaven
+  do schválení příjemce. Generované zásoby a XP mají prozatímní stropy.
+- Ručně navržená síň má vysoký strop a dekorativní římsu, nikoli druhé
+  chozené patro. Je to první 3D iterace.
+- Produkční akceptace vyžaduje 10 min na skutečném mobilu.

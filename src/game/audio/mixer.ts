@@ -1,6 +1,6 @@
 import { AudioBus, AudioSettings, normalizeSettings } from './catalog';
 import type { SoundPosition } from './events';
-import type { Direction, FloorId } from '../types';
+import type { Direction, LocationId } from '../types';
 
 export interface VoiceOptions {
   bus:AudioBus; gain:number; delay?:number; rate?:number; pan?:number;
@@ -22,6 +22,7 @@ export const ROOM_PROFILES={
   0:{cellar:0,crypt:0,lowpass:19000},
   1:{cellar:.19,crypt:0,lowpass:16500},
   2:{cellar:0,crypt:.26,lowpass:14000},
+  3:{cellar:.1,crypt:.32,lowpass:12800},
 } as const;
 
 /** Original synthetic impulse response models early wall reflections + diffuse decaying air.
@@ -95,7 +96,7 @@ export class AudioMixer {
   setAudible(active:boolean):void {
     const t=this.ctx.currentTime;this.audibleGate.gain.setTargetAtTime(active?1:0,t,.018);
   }
-  setRoom(floor:FloorId):void {
+  setRoom(floor:LocationId):void {
     const p=ROOM_PROFILES[floor],t=this.ctx.currentTime;
     this.roomSend.cellar.gain.setTargetAtTime(p.cellar,t,.14);
     this.roomSend.crypt.gain.setTargetAtTime(p.crypt,t,.14);

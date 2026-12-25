@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ViewportAnimState } from '../game/renderer25d';
+import { ViewportAnimState } from '../game/viewportAnimState';
 import { Dungeon3DRenderer } from '../game/renderer3d';
 import { GameState } from '../game/types';
 
@@ -7,6 +7,7 @@ interface DungeonViewportProps {
   stateRef: React.MutableRefObject<GameState>;
   animRef: React.MutableRefObject<ViewportAnimState>;
   hasHotspotAction: boolean;
+  chunkReadyRef:React.MutableRefObject<(x:number,y:number)=>boolean>;
   onCanvasInteract: () => void;
 }
 
@@ -23,6 +24,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   stateRef,
   animRef,
   hasHotspotAction,
+  chunkReadyRef,
   onCanvasInteract,
 }) => {
   const [artStatus,setArtStatus]=useState<'loading'|'ready'|'degraded'>('loading');
@@ -42,6 +44,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
     const renderer = new Dungeon3DRenderer();
     rendererRef.current = renderer;
+    chunkReadyRef.current=(x,y)=>renderer.isChunkReady(stateRef.current,x,y);
+    const debugWindow=window as Window & {__subterraRender?:()=>unknown};
+    if(import.meta.env.DEV&&new URLSearchParams(location.search).get('caveDev')==='1')debugWindow.__subterraRender=()=>renderer.caveDiagnostics();
     setArtStatus('loading');
     setMissing([]);
     let artworkActive=true;
@@ -129,8 +134,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       }
       renderer.dispose();
       rendererRef.current = null;
+      chunkReadyRef.current=()=>false;delete debugWindow.__subterraRender;
     };
-  }, [stateRef, animRef]);
+  }, [stateRef, animRef,chunkReadyRef]);
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const container = containerRef.current;

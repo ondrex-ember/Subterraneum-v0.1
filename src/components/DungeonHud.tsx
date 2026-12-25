@@ -1,3 +1,4 @@
+import {getMapView} from '../game/world/worldStore';
 import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, X } from 'lucide-react';
 import { Automap } from './Automap';
@@ -89,7 +90,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBa
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
-  const floor = game.floors[game.floor];
+  const floor = getMapView(game);
   const calmMod = getCalmModifiers(game.calm);
   const canBandageOob =
     !combat &&
@@ -144,7 +145,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBa
         </section>
         <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} containers={game.containers} seed={game.seed}/>
+          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} containers={game.containers} seed={game.floor===3?game.world.seed:game.seed}/>
         </section>
         <div className="ap03-navigation">
           <div className="ap03-moves" role="group" aria-label="Pohyb v podzemí">

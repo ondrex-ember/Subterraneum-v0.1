@@ -43,7 +43,7 @@ export function isSolidRayWall(tile: DungeonTile | null): boolean {
     tile.kind === 'wall' ||
     tile.kind === 'bush_wall' ||
     tile.kind === 'secret_wall' ||
-    tile.kind === 'sealed_deep'
+    tile.kind === 'sealed_deep' || tile.kind === 'breachable_wall'
   );
 }
 

@@ -294,8 +294,8 @@ test('saved expedition loads back exactly as it was', () => {
     const s = equipItem({ ...fresh(), bag: { dagger: 1 } }, 'havel', 'dagger');
     saveExpeditionState(s);
     assert.deepEqual(loadExpeditionState(), JSON.parse(JSON.stringify(s)));
-    saveExpeditionState({ ...s, mode: 'gameover' });
-    assert.equal(loadExpeditionState(), null);
+    saveExpeditionState({ ...s, mode: 'gameover',outcome:'defeat' });
+    assert.equal(loadExpeditionState()?.mode, 'gameover');
   } finally {
     delete (globalThis as { window?: unknown }).window;
   }

@@ -2,7 +2,7 @@
  * Only rendering. The original 3D models remain available as a failed-load fallback.
  */
 import * as THREE from 'three';
-import type { ViewportAnimState } from './renderer25d';
+import type { ViewportAnimState } from './viewportAnimState';
 import { loadMaterialPixels } from './authoredMaterials';
 import { loadLocalTexture } from './localArtLoader';
 

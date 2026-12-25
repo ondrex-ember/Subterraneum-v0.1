@@ -1,0 +1,99 @@
+import type { DungeonEnemy,DungeonTile,FloorMap,GameState,LocationId,WorldState } from '../types';
+import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
+import {address,chunkOf,chunkKey,CHUNK} from './coords';
+import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
+import {BREACH} from './caveData';
+
+export const WORLD_LOCATION=3 as const;
+export const CACHE_LIMIT=64;
+export const createWorld=(seed:number):WorldState=>({seed:seed>>>0,generatorVersion:GENERATOR_VERSION,breached:false,changes:{},explored:{},defeated:[]});
+const cache=new Map<string,GeneratedChunk>();
+export function getChunk(world:WorldState,cx:number,cy:number):GeneratedChunk{
+ const id=`${world.seed}:${world.generatorVersion}:${chunkKey(cx,cy)}`;
+ const found=cache.get(id);if(found){cache.delete(id);cache.set(id,found);return found;}
+ const result=generateChunk(world.seed,world.generatorVersion,cx,cy);
+ cache.set(id,result);if(cache.size>CACHE_LIMIT)cache.delete(cache.keys().next().value!);
+ return result;
+}
+export function clearChunkCache(){cache.clear();}
+export const chunkCacheSize=()=>cache.size;
+export const WORLD_INFO={id:3 as const,name:'Subterra · Za průlomem',subtitle:'Přirozené vápencové podzemí',era:'Hlubiny pod Olomoucí',isOutdoors:false};
+export function getLocationInfo(state:GameState,location=state.floor){return location===3?WORLD_INFO:state.floors[location];}
+export function tileAt(state:GameState,location:LocationId,x:number,y:number):DungeonTile|undefined{
+ if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return;
+ if(location!==3)return state.floors[location]?.tiles[y]?.[x];
+ const {cx,cy,key,index}=address(x,y);
+ const base=getChunk(state.world,cx,cy).tiles[index];
+ const patch=state.world.changes[key]?.[index];
+ // Callers can never mutate cached data. A patch is a replacement of whole fields (incl. loot).
+ return patch?{...base,...structuredClone(patch)}:base;
+}
+export const getTile=(state:GameState,x:number,y:number)=>tileAt(state,state.floor,x,y);
+export function patchTile(state:GameState,x:number,y:number,patch:Partial<DungeonTile>):void{
+ if(state.floor!==3){const tile=getTile(state,x,y);if(tile)Object.assign(tile,structuredClone(patch));return;}
+ const {key,index}=address(x,y);
+ const chunk=state.world.changes[key]??(state.world.changes[key]={});
+ chunk[index]={...chunk[index],...structuredClone(patch)};
+}
+const EMPTY='0'.repeat(64);
+export function isExplored(state:GameState,location:LocationId,x:number,y:number):boolean{
+ if(location!==3)return Boolean(state.floors[location]?.explored[y]?.[x]);
+ const {key,index}=address(x,y), bits=state.world.explored[key]??EMPTY;
+ return !!(parseInt(bits[index>>2],16)&(1<<(index&3)));
+}
+export function revealAt(state:GameState,location:LocationId,x:number,y:number,radius:number):void{
+ for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+  const nx=x+dx,ny=y+dy;
+  if(location!==3){const row=state.floors[location]?.explored[ny];if(row&&nx>=0&&nx<row.length)row[nx]=true;continue;}
+  const {key,index}=address(nx,ny), bits=state.world.explored[key]??EMPTY,n=index>>2;
+  const next=(parseInt(bits[n],16)|(1<<(index&3))).toString(16);
+  if(next!==bits[n])state.world.explored[key]=bits.slice(0,n)+next+bits.slice(n+1);
+ }
+}
+export const reveal=(state:GameState,x:number,y:number,radius:number)=>revealAt(state,state.floor,x,y,radius);
+export function neighborhood(x:number,y:number):{cx:number;cy:number;key:string}[]{
+ const cx=chunkOf(x),cy=chunkOf(y),result=[];
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)result.push({cx:cx+dx,cy:cy+dy,key:chunkKey(cx+dx,cy+dy)});
+ return result;
+}
+/** Active simulated foes are exactly 3x3 around the party. Combat locks movement. */
+export function syncWorldEnemies(state:GameState):void{
+ const fixed=state.enemies.filter(e=>e.floor!==3);
+ if(state.floor!==3){state.enemies=fixed;return;}
+ const active=new Map(state.enemies.filter(e=>e.floor===3).map(e=>[e.id,e]));
+ const defeated=new Set(state.world.defeated);
+ const current:DungeonEnemy[]=[];
+ for(const {cx,cy} of neighborhood(state.x,state.y)){
+  for(const enemy of chunkEnemies(state.world.seed,state.world.generatorVersion,cx,cy,getChunk(state.world,cx,cy).tiles)){
+   const existing=active.get(enemy.id);
+   if(defeated.has(enemy.id)){if(existing?.defeated)current.push(existing);continue;}
+   current.push(existing??enemy);
+  }
+ }
+ // Keep the combatant if a restored combat state sits just beyond the normal window.
+ const fighting=state.activeEnemyId&&active.get(state.activeEnemyId);
+ if(fighting&&!current.some(e=>e.id===fighting.id))current.push(fighting);
+ state.enemies=[...fixed,...current];
+}
+export function markDefeated(state:GameState,enemy:DungeonEnemy){
+ if(enemy.floor===3&&!state.world.defeated.includes(enemy.id))state.world.defeated.push(enemy.id);
+}
+export function worldLootClaims(state:GameState):number{
+ let n=0;for(const chunk of Object.values(state.world.changes))for(const patch of Object.values(chunk))if(patch.loot?.collected)n++;
+ return n;
+}
+export const canCollectWorldLoot=(state:GameState)=>state.floor!==3||worldLootClaims(state)<WORLD_LOOT_CAP;
+/** No full generated map is persisted; this is a transient 21x21 view for the HUD. */
+export type MapView=Omit<FloorMap,'id'>&{id:LocationId;originX?:number;originY?:number};
+export function getMapView(state:GameState):MapView{
+ if(state.floor!==3)return state.floors[state.floor];
+ const ox=state.x-10,oy=state.y-10;
+ const explored=Array.from({length:21},(_,y)=>Array.from({length:21},(_,x)=>isExplored(state,3,ox+x,oy+y)));
+ const tiles=explored.map((r,y)=>r.map((visible,x)=>visible?getTile(state,ox+x,oy+y)!:{kind:'wall'} as DungeonTile));
+ return {...WORLD_INFO,width:21,height:21,tiles,explored,originX:ox,originY:oy};
+}
+/** v5 maps do not yet have the separate breakable wall; preserve every other tile. */
+export function installBreachWall(state:GameState){
+ const tile=state.floors[2]?.tiles[BREACH.y]?.[BREACH.x];
+ if(tile?.kind==='wall')state.floors[2].tiles[BREACH.y][BREACH.x]={kind:'breachable_wall',note:{title:'Rozpraskaná vápencová stěna',body:'Za kamenem se ozývá vzduch z hluboké jeskyně. Krumpáč nebo tři pokusy silou otevřou průlom.'}};
+}

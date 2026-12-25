@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package } from 'lucide-react';
+import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package, Pickaxe } from 'lucide-react';
 
 const assets = {
   torch: new URL('../assets/subterraneum/interface/torch.png', import.meta.url).href,
@@ -24,6 +24,7 @@ const assets = {
   ring: new URL('../assets/subterraneum/interface/ring.png', import.meta.url).href,
   lockpick: new URL('../assets/subterraneum/interface/lockpick.png', import.meta.url).href,
   bread: new URL('../assets/subterraneum/interface/bread.png', import.meta.url).href,
+  pickaxe: '',
   bag: new URL('../assets/subterraneum/interface/bag.png', import.meta.url).href,
 } as const;
 
@@ -32,8 +33,8 @@ const fallbacks: Partial<Record<ItemIconName, typeof Flame>> = {torch:Flame,chal
 
 export function ItemIcon({name,className=''}:{name:ItemIconName;className?:string}) {
   const [failed,setFailed]=React.useState(false);
-  const Fallback=fallbacks[name]??Package;
+  const Fallback=name==='pickaxe'?Pickaxe:fallbacks[name]??Package;
   return <span aria-hidden="true" className={'ap05-icon '+className}>
-    {failed ? <Fallback/> : <img alt="" src={assets[name]} draggable={false} onError={()=>setFailed(true)}/>}
+    {failed||name==='pickaxe' ? <Fallback/> : <img alt="" src={assets[name]} draggable={false} onError={()=>setFailed(true)}/>}
   </span>;
 }

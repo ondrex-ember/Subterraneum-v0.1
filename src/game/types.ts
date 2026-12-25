@@ -5,6 +5,15 @@ export type Direction = 0 | 1 | 2 | 3; // 0 = N, 1 = E, 2 = S, 3 = W
 
 export type FloorId = -1 | 0 | 1 | 2; // -1 = Foculus/Coquina, 0 = Chronicon Surface, 1 = Cellar 1241, 2 = Flooded Crypt 1419
 
+export type LocationId = FloorId | 3;
+
+export interface WorldState {
+  seed:number; generatorVersion:number; breached:boolean;
+  changes:Record<string,Record<number,Partial<DungeonTile>>>;
+  explored:Record<string,string>;
+  defeated:string[];
+}
+
 export type TileKind =
   | 'floor'
   | 'wall'
@@ -23,6 +32,9 @@ export type TileKind =
   | 'gas'
   | 'shrine'
   | 'sealed_deep'
+  | 'breachable_wall'
+  | 'breach'
+  | 'breach_return'
   | 'fixture'
   | 'monastery_up'
   | 'monastery_down'
@@ -91,7 +103,7 @@ export interface DungeonEnemy {
   name: string;
   subtitle: string;
   sprite: EnemySpriteId;
-  floor: FloorId;
+  floor: LocationId;
   x: number;
   y: number;
   hp: number;
@@ -99,6 +111,8 @@ export interface DungeonEnemy {
   ac: number;
   atkBonus: number;
   xpReward: number;
+  guardian?: true; // compatible with the 7092834 objective marker
+  guardsObjective?: 'carbunculus';
   loot: LootEntry[];
   conditions: EnemyCondition[];
   conditionDurations?: Partial<Record<EnemyCondition, number>>;
@@ -112,8 +126,6 @@ export interface DungeonEnemy {
   spared?: boolean;
   aiTurns?: number;
   lastActionWasAttack?: boolean;
-  /** Stands between the party and the sealed gate. Victory needs every guardian beaten. */
-  guardian?: true;
   overrideIntent?: EnemyIntent | null;
 }
 
@@ -137,7 +149,7 @@ export interface WorldContainer {
   kind: ContainerIconKind;
   label: string;
   subtitle: string;
-  floor: FloorId;
+  floor: LocationId;
   x: number;
   y: number;
   items: ContainerItem[];
@@ -243,19 +255,22 @@ export interface CombatEventFX {
 
 export type GameMode = 'title' | 'playing' | 'paused' | 'gameover';
 
-export type EndOutcome = 'victory' | 'defeat' | 'retreat' | null;
+export type EndOutcome = 'victory' | 'defeat' | 'retreat' | 'returned' | null;
 
 export interface GameState {
   stateVersion: number;
-  /** One run = one ID. A result is handed over under it, so it cannot count twice. */
-  expeditionId: string;
-  /** Carried at the start (bag + gear). The result reports only the difference. */
-  startedWith: { items: Partial<Record<ItemId, number>>; grose: number };
   mode: GameMode;
   outcome: EndOutcome;
   seed: number;
   rngState: number;
-  floor: FloorId;
+  world: WorldState;
+  breachAttempts:number;
+  objectiveReached:boolean;
+  expeditionStarted:boolean;
+  expeditionId?:string;
+  startedWith?: {items:Partial<Record<ItemId,number>>;grose:number};
+  launch?: {ticketId:string; companionId:string; metallurgiaRara:boolean};
+  floor: LocationId;
   x: number;
   y: number;
   dir: Direction;
@@ -272,7 +287,7 @@ export interface GameState {
   /** What the Scribe has at hand in a fight. */
   quick: (ItemId | null)[];
   deathSaves: DeathSaves | null;
-  /** Set by every defeat: days Havel spends in the Infirmarium. */
+  /** Set by defeat: days the mercenary spends in the Infirmarium. */
   injuryDays: number;
   party: {
     player: PartyMember;
