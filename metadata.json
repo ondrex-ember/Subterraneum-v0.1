@@ -1,6 +1,6 @@
 {
-  "name": "Scriptorium: Subterraneum 2.5D",
-  "description": "2.5D Dungeon Master prototype for Scriptorium (Olomouc, 1465) with torchlight exploration, vertical transitions to the Chronicon overworld, and tactical d20 corridor combat.",
+  "name": "Scriptorium: Subterraneum \u00b7 Foculus v0.8.2",
+  "description": "True 3D Gothic grid RPG prototype for Scriptorium (Olomouc, 1465): Foculus and Coquina, grove, cellar and crypt, pixel-art materials and spatial Web Audio.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

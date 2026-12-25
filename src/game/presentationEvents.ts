@@ -33,12 +33,7 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
   const defeated=after.enemies.find(e=>e.defeated&&!before.enemies.find(b=>b.id===e.id)?.defeated);
   const level=after.party.player.level>before.party.player.level||after.party.havel.level>before.party.havel.level;
   const levelText=level?'Postup na další úroveň!':'';
-  if(defeated){
-    const suffix=defeated.spared?' se vzdal':defeated.fled?' uprchl':' poražen';
-    const spawned=after.containers.find(c=>c.sourceEnemyId===defeated.id&&!before.containers.some(b=>b.id===c.id));
-    const boxHint=spawned?(spawned.kind==='ash_pile'?'Prohledej popel [F]':spawned.kind==='dropped_pack'?'Prohledej vak [F]':'Prohledej tělo [F]'):'';
-    return event('discovery',defeated.name+suffix,loot[0]?.icon??(defeated.spared||defeated.fled?'chronicle':'flail'),[...loot.map(i=>i.title),boxHint,levelText].filter(Boolean).join(' · ')||'Zkušenosti získány',3000);
-  }
+  if(defeated) return event('discovery',defeated.name+' poražen',loot[0]?.icon??'flail',[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · ')||'Zkušenosti získány',3000);
   if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);
   if(loot.length) return event('discovery','Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
   const beforeMap=before.floors[before.floor],afterMap=after.floors[after.floor];

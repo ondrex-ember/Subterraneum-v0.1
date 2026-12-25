@@ -666,28 +666,49 @@ export function createWallSconceGroup(mats: SharedPropMaterials): THREE.Group {
 }
 
 /** 3D Escape Ladder Leading Up Through Open Hatch (`hatch_up`) */
-export function createHatchLadderGroup(mats: SharedPropMaterials): THREE.Group {
-  const g = new THREE.Group();
-  for (const sx of [-0.32, 0.32]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, WALL_HEIGHT + 0.5, 0.08), mats.oakWood);
-    rail.position.set(sx, (WALL_HEIGHT + 0.5) * 0.5, -0.2);
-    rail.rotation.x = 0.12;
-    g.add(rail);
-  }
-  for (let i = 0; i < 7; i++) {
-    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.06), mats.oakWood);
-    rung.position.set(0, 0.34 + i * 0.38, -0.2 + i * 0.045);
-    g.add(rung);
-  }
-  // Moonlight hatch opening glow overhead
-  const moonOpening = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.2, 1.2),
-    new THREE.MeshBasicMaterial({ color: 0x4b7496, side: THREE.DoubleSide })
-  );
-  moonOpening.rotation.x = Math.PI / 2;
-  moonOpening.position.set(0, WALL_HEIGHT + 0.55, 0);
-  g.add(moonOpening);
-  return g;
+export function createHatchLadderGroup(mats: SharedPropMaterials, destination:'grove'|'foculus'='grove',
+  upperStone?:THREE.MeshStandardMaterial, sky?:THREE.Texture|null, foliage?:THREE.Texture|null): THREE.Group {
+ const g=new THREE.Group();
+ const height=WALL_HEIGHT+.54, rim=height-.05;
+ const box=(mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,z:number)=>{
+   const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);o.position.set(x,y,z);g.add(o);return o;
+ };
+ // Matching rungs and inclined rails reach the real opening at the top.
+ for(const x of [-.32,.32]){
+   const rail=box(mats.oakWood,.085,height+.16,.085,x,(height+.16)*.5,-.06);
+   rail.rotation.x=.12;
+ }
+ for(let i=0;i<8;i++)box(mats.oakWood,.69,.067,.067,0,.32+i*.38,-.24+i*.045);
+ // Aperture surround and shaft. Four solids, not a full face placed over the opening.
+ for(const x of [-.70,.70])box(mats.stoneCarved,.22,.22,1.62,x,rim,0);
+ for(const z of [-.70,.70])box(mats.stoneCarved,1.18,.22,.22,0,rim,z);
+ const litStone=new THREE.MeshBasicMaterial({color:destination==='foculus'?0xc6a685:0x8292ae,map:(upperStone??mats.stoneDark).map,fog:false,toneMapped:false});
+ for(const x of [-.66,.66])box(litStone,.12,.58,1.39,x,rim+.36,0);
+ for(const z of [-.65,.65])box(litStone,1.25,.58,.12,0,rim+.36,z);
+ // The lid is lifted away from the aperture and visible behind the stone lip.
+ const lid=box(mats.oakWood,1.24,.105,1.26,0,rim+.74,-.80);lid.rotation.x=1.1;
+ for(const x of [-.43,.43]){
+   const strap=box(mats.forgedIron,.085,.12,1.13,x,rim+.74,-.80);strap.rotation.x=1.1;
+ }
+ if(destination==='foculus'){
+   // Warm room beyond the top. An offset patch of authentic room masonry and oak,
+   // partly occluded by the shaft; represents the destination, not a blue outdoors.
+   box(litStone,2.25,1.15,.16,0,rim+1.16,-.95);
+   const roomStone=new THREE.MeshBasicMaterial({color:0xb89c7e,map:(upperStone??mats.stoneCarved).map,toneMapped:false,fog:false});
+   box(roomStone,2.15,.12,1.7,0,rim+1.39,.14);
+   box(litStone,.15,.66,1.4,-.92,rim+.73,.02);
+ }else{
+   // Outside shaft: its own trimmed ceiling ring, then the real grove art.
+   for(const x of [-1.10,1.10])box(mats.stoneDark,.80,.24,3,x,rim-.08,0);
+   for(const z of [-1.10,1.10])box(mats.stoneDark,1.40,.24,.80,0,rim-.08,z);
+   const canopy=new THREE.Mesh(new THREE.PlaneGeometry(7,7),new THREE.MeshBasicMaterial({map:sky??null,color:sky?0xffffff:0x28394d,side:THREE.DoubleSide,fog:false,toneMapped:false}));
+   canopy.rotation.x=Math.PI/2;canopy.position.set(0,rim+2.3,0);g.add(canopy);
+   if(foliage){
+     const tree=new THREE.Mesh(new THREE.PlaneGeometry(3.0,2.6),new THREE.MeshBasicMaterial({map:foliage,color:0xa1adbb,alphaTest:.46,side:THREE.DoubleSide,fog:false,toneMapped:false}));
+     tree.position.set(-.7,rim+1.32,-1.23);g.add(tree);
+   }
+ }
+ return g;
 }
 
 /** 3D Carved Stone Stairs Leading Up or Down */

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Direction, DungeonEnemy, FloorMap, WorldContainer } from '../game/types';
+import { Direction, DungeonEnemy, FloorMap } from '../game/types';
 
 interface AutomapProps {
   floor: FloorMap;
@@ -7,7 +7,6 @@ interface AutomapProps {
   playerY: number;
   dir: Direction;
   enemies: DungeonEnemy[];
-  containers?: WorldContainer[];
   seed: number;
 }
 
@@ -24,7 +23,6 @@ export const Automap: React.FC<AutomapProps> = ({
   playerY,
   dir,
   enemies,
-  containers = [],
   seed,
 }) => {
   const cell = 18;
@@ -51,7 +49,7 @@ export const Automap: React.FC<AutomapProps> = ({
       <div className="flex justify-center">
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className={'h-auto w-full ' + (floor.id === -1 ? 'max-w-[310px]' : 'max-w-[230px]')}
+          className={"h-auto w-full "+(floor.id===-1?"max-w-[310px]":"max-w-[230px]")}
           role="img"
           aria-label={`Pergamenová mapa: ${floor.name}`}
         >
@@ -76,11 +74,10 @@ export const Automap: React.FC<AutomapProps> = ({
               const isWall =
                 tile.kind === 'wall' ||
                 tile.kind === 'bush_wall' ||
-                tile.kind === 'secret_wall' ||
-                tile.kind === 'fixture';
+                tile.kind === 'secret_wall' || tile.kind==='fixture';
 
               let fill = floor.isOutdoors ? '#d2d4be' : '#f1e5cc';
-              if (tile.kind === 'fixture') fill = '#a87b47';
+              if(tile.kind==='fixture')fill='#a87b47';
               else if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
               else if (tile.kind === 'water') fill = '#9ab9bd';
               else if (tile.kind === 'gas') fill = '#a7c6ab';
@@ -118,12 +115,9 @@ export const Automap: React.FC<AutomapProps> = ({
                   )}
 
                   {/* Stairs / Hatch */}
-                  {tile.kind === 'hatch_down' && floor.id === -1 && <title>Moravský poklop · Staré sklepy</title>}
-                  {tile.kind === 'foculus_up' && <title>Žebřík · Foculus</title>}
-                  {(tile.kind === 'hatch_up' ||
-                    tile.kind === 'stairs_up' ||
-                    tile.kind === 'monastery_up' ||
-                    tile.kind === 'foculus_up') && (
+                  {tile.kind==='hatch_down'&&floor.id===-1&&<title>Moravský poklop · Staré sklepy</title>}
+                  {tile.kind==='foculus_up'&&<title>Žebřík · Foculus</title>}
+                  {(tile.kind === 'hatch_up' || tile.kind === 'stairs_up' || tile.kind==='monastery_up' || tile.kind==='foculus_up') && (
                     <text
                       x={px + cell / 2 - 0.5}
                       y={py + cell - 4}
@@ -135,9 +129,7 @@ export const Automap: React.FC<AutomapProps> = ({
                       ▲
                     </text>
                   )}
-                  {(tile.kind === 'hatch_down' ||
-                    tile.kind === 'stairs_down' ||
-                    tile.kind === 'monastery_down') && (
+                  {(tile.kind === 'hatch_down' || tile.kind === 'stairs_down' || tile.kind==='monastery_down') && (
                     <text
                       x={px + cell / 2 - 0.5}
                       y={py + cell - 4}
@@ -167,13 +159,8 @@ export const Automap: React.FC<AutomapProps> = ({
                     </text>
                   )}
 
-                  {tile.facility && (
-                    <g>
-                      <title>{tile.note?.title}</title>
-                      <circle cx={px + cell / 2} cy={py + cell / 2} r={3.5} fill="#e1c494" stroke="#67482b" strokeWidth="1" />
-                    </g>
-                  )}
-
+                  {tile.wallFacility?.face===2&&<g><title>Okno do zahrady</title><line x1={px+2} y1={py+cell-1} x2={px+cell-3} y2={py+cell-1} stroke="#517b7c" strokeWidth="2.7"/></g>}
+                  {tile.facility&&<g><title>{tile.note?.title}</title><circle cx={px+cell/2} cy={py+cell/2} r={3.5} fill="#e1c494" stroke="#67482b" strokeWidth="1"/></g>}
                   {/* Chalk mark */}
                   {tile.chalkMark && (
                     <path
@@ -187,33 +174,8 @@ export const Automap: React.FC<AutomapProps> = ({
             })
           )}
 
-          {floor.id === -1 && (
-            <g fill="#4a3520" fontSize="9.5" fontWeight="bold" textAnchor="middle">
-              <text x={pad + 3.5 * cell} y={pad + 4.3 * cell}>FOCULUS</text>
-              <text x={pad + 9.5 * cell} y={pad + 4.3 * cell}>COQUINA</text>
-            </g>
-          )}
-
-          {/* Unlooted Deadbody Boxes / Dropped Packs on explored tiles */}
-          {containers
-            .filter((c) => !c.looted && c.floor === floor.id && floor.explored[c.y]?.[c.x])
-            .map((c) => {
-              const cx = pad + c.x * cell + cell / 2 - 0.5;
-              const cy = pad + c.y * cell + cell / 2 - 0.5;
-              return (
-                <g key={c.id}>
-                  <title>{c.label}</title>
-                  <polygon
-                    points={`${cx},${cy - 4.5} ${cx + 4.5},${cy} ${cx},${cy + 4.5} ${cx - 4.5},${cy}`}
-                    fill="#c58b28"
-                    stroke="#3b2415"
-                    strokeWidth="0.9"
-                  />
-                </g>
-              );
-            })}
-
-          {/* Visible enemies on explored tiles */}
+          {floor.id===-1&&<g fill="#4a3520" fontSize="9.5" fontWeight="bold" textAnchor="middle"><text x={pad+3.5*cell} y={pad+4.30*cell}>FOCULUS</text><text x={pad+9.5*cell} y={pad+4.30*cell}>COQUINA</text></g>}
+      {/* Visible enemies on explored tiles */}
           {enemies
             .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y]?.[e.x])
             .map((e) => (
@@ -239,7 +201,7 @@ export const Automap: React.FC<AutomapProps> = ({
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-[#5e4730]">
         <span>▲ Nahoru · ▼ Dolů</span>
-        <span>{floor.id === -1 ? '● Stanice · × Křída' : '◆ Kořist · × Křída'}</span>
+        <span>{floor.id===-1?"● Stanice · × Křída":"● Kořist · × Křída"}</span>
       </div>
     </div>
   );

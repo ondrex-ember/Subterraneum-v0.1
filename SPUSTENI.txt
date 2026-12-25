@@ -1,9 +1,9 @@
-SCRIPTORIUM · SUBTERRANEUM — FOCULUS v0.8.1
+SCRIPTORIUM · SUBTERRANEUM — FOCULUS v0.8.2
 1. Rozbal celý ZIP do NOVÉ složky (nepřepisuj v0.7).
 2. Dvojklik na START_SUBTERRANEUM.bat (Windows).
    Alternativně v kořenové složce spusť:
         python START_SUBTERRANEUM.py
-   Otevře se http://127.0.0.1:8080/?build=0.8.1
+   Otevře se http://127.0.0.1:8080/?build=0.8.2
    Pokud je port obsazen, launcher vybere volný.
 3. Na titulní obrazovce zvol „Navštívit Foculus a kuchyni“.
    Původní „Vstoupit do podzemí“ stále vede do sklepů.
@@ -14,7 +14,8 @@ SCRIPTORIUM · SUBTERRANEUM — FOCULUS v0.8.1
    Nový moravský poklop: západ Foculu (mapa x=1, y=3), F nebo klik na poklop.
    Sestup na původní start sklepa; odtud F nahoru do Foculu.
 5. Esc pauza a zvuk; M ztlumit; v horním patře nepotřebuješ louč.
-   Zavření okna tlumí venkovní zvuk. Hudba není přiřazena.
+   Nové jižní okno: od úvodní pozice E, W, W, E a F.
+   Otevři nebo zavři křídlo; obě zavřená okna tlumí venkovní zvuk. Hudba není přiřazena.
 6. Zásoby/časy jsou lokální demonstrační stav. Nezapisují do Scriptoria
    ani Chroniconu a nejsou jejich uloženou hrou.
 

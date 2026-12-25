@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createInitialGameState,createMonasteryVisit,interactDungeon,moveParty,performHomeAction,turnParty,relightTorch} from './engine';
+import {createInitialGameState,createMonasteryVisit,interactDungeon,moveParty,performHomeAction,turnParty,relightTorch,getContextualInteractLabel} from './engine';
 import {FACILITIES,HOME_FUEL_MAX,HOME_POS,JOB_DEFS} from './monasteryData';
 test('The new upper floor preserves the original underground start and all three existing floors',()=>{
  const s=createInitialGameState(1465,true);assert.equal(s.floor,1);assert.deepEqual([s.x,s.y],[3,8]);
@@ -18,7 +18,7 @@ test('Both rooms are connected, actual fixtures block steps, and the route spend
  assert.equal(s.x,9);s=turnParty(s,-1);s=moveParty(s,'forward').state;
  assert.equal(interactDungeon(s).state.activeInscription?.facility,'cookfire');
  assert.equal(s.torchFuel,fuel);assert.equal(s.party.player.xp,xp);
- const found=s.floors[-1].tiles.flat().map(t=>t.facility).filter(Boolean);
+ const found=s.floors[-1].tiles.flat().map(t=>t.facility??t.wallFacility?.facility).filter(Boolean);
  assert.deepEqual([...found].sort(),Object.keys(FACILITIES).sort());
 });
 test('The same player returns from upper hall to the original grove and re-enters',()=>{
@@ -69,4 +69,15 @@ test('Hatch is reachable from in front, does not teleport from distant or wrong-
  assert.deepEqual([s.floor,s.x,s.y],[1,1,1]);
  s=interactDungeon(s).state;
  assert.deepEqual([s.floor,s.x,s.y],[0,4,6]);
+});
+
+test('Garden casement is on the south wall of the requested walkable square; its state is independent',()=>{
+ let s=createMonasteryVisit();s.x=5;s.y=5;s.dir=2;
+ assert.equal(s.floors[-1].tiles[5][5].kind,'floor');assert.equal(moveParty(s,'forward').moved,false);
+ assert.equal(getContextualInteractLabel(s),FACILITIES.gardenWindow.label);
+ s=interactDungeon(s).state;assert.equal(s.activeInscription?.facility,'gardenWindow');
+ s=performHomeAction(s,{kind:'window'});assert.equal(s.monastery.gardenWindowOpen,false);assert.equal(s.monastery.windowOpen,true);
+ s=performHomeAction(s,{kind:'window'});assert.equal(s.monastery.gardenWindowOpen,true);
+ s=turnParty(s,1);assert.notEqual(getContextualInteractLabel(s),FACILITIES.gardenWindow.label);
+ assert.equal(performHomeAction(s,{kind:'window'}),s);
 });

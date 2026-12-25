@@ -11,8 +11,6 @@ export type AudioAction=
   | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
   | {kind:'torch'}
   | {kind:'chalk'}
-  | {kind:'bandage_oob'}
-  | {kind:'container_take';tookLoot:boolean}
   | {kind:'home';action:HomeAction};
 const cell=(s:GameState)=>s.floors[s.floor].tiles[s.y]?.[s.x];
 const front=(s:GameState)=>{
@@ -85,25 +83,14 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       case 'player_bandage':
         if(after.belt.bandages<before.belt.bandages)add('bandage',{pan:-.1});
         break;
-      case 'player_tactic':
-        if(!before.actedThisRound.player){
-          if(foe.sprite==='wolf')add('torchIgnition',{pan:.25,gain:.8});
-          else if(foe.sprite==='wraith')add('breath',{pan:.1,gain:.72});
-          else add('cloth',{pan:.05,gain:.65});
-        }
-        break;
       case 'retreat':
         if(after.x!==before.x||after.y!==before.y)add(footstep(after),{pan:-.10,gain:.78});
         else add('cloth',{gain:.60});
         break;
     }
     const foeAfter=after.enemies.find(e=>e.id===foe.id);
-    const enemyAttacked=Boolean(
-      foeAfter&&!foeAfter.defeated&&foeAfter.lastActionWasAttack!==false&&
-      (foeAfter.intentIndex!==foe.intentIndex||(foeAfter.aiTurns??0)!==(foe.aiTurns??0))
-    );
-    // Enemy intent/turn advancement identifies actual counterattack, including blocked strikes.
-    if(enemyAttacked){
+    // Enemy intent advancement identifies actual counterattack, including blocked strikes.
+    if(foeAfter&&!foeAfter.defeated&&foeAfter.intentIndex!==foe.intentIndex){
       const offset=.44;
       const enemyKind=foe.sprite;
       add(enemyKind==='wolf'?'wolf':enemyKind==='wraith'?'breath':'flailSwing',{delay:offset,position,gain:.78});
@@ -112,32 +99,23 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       const shield=before.party.havel.guarding||action.action==='havel_guard';
       if(damaged||shield)add(shield?'shieldImpact':'flailImpact',{delay:offset+.24,pan:-.10,gain:shield?.78:.62});
     }
-    if(foeAfter?.defeated&&!foe.defeated){
-      if(foeAfter.fled)add(footstep(after),{delay:.22,position,gain:.76});
-      else if(foeAfter.spared)add('cloth',{delay:.22,position,gain:.68});
-      else add('fall',{delay:.35,position,gain:.70});
-    }
+    if(foeAfter?.defeated&&!foe.defeated)add('fall',{delay:.35,position,gain:.70});
     // No cue for XP, levels, coins, combo confirmation or magical reward.
   }else if(action.kind==='home'){
     const a=action.action,pos=front(before);
     if(a.kind==='fuel'&&after.monastery.stock[a.fuel]<before.monastery.stock[a.fuel]){
       add('rummage',{gain:.45,position:pos});
       if(before.monastery.fuel===0)add('torchIgnition',{delay:.18,position:pos});
-    }else if(a.kind==='window'&&before.monastery.windowOpen!==after.monastery.windowOpen)add('gate',{gain:.35,position:pos});
+    }else if(a.kind==='window'&&(before.monastery.windowOpen!==after.monastery.windowOpen||before.monastery.gardenWindowOpen!==after.monastery.gardenWindowOpen))add('gate',{gain:.35,position:pos});
     else if(a.kind==='sweep'&&after.monastery.stock.ash>before.monastery.stock.ash)add('cloth',{gain:.7,position:pos});
     else if(a.kind==='incense'&&after.monastery.stock.incense<before.monastery.stock.incense)add('torchIgnition',{gain:.44,position:pos});
     else if(a.kind==='start'||a.kind==='collect')add('rummage',{gain:.38,position:pos});
     else if(a.kind==='candle')add(after.monastery.candleLit?'torchIgnition':'extinguish',{gain:.45,position:pos});
-    else if(a.kind==='rest')add('cloth',{gain:.42,position:pos});
-  }else if(action.kind==='bandage_oob'){
-    if(after.belt.bandages<before.belt.bandages)add('bandage',{pan:-.08});
-  }else if(action.kind==='container_take'){
-    add(action.tookLoot?'rummage':'cloth',{gain:.62});
   }else if(action.kind==='torch'){
     if(after.belt.torches<before.belt.torches)add('torchIgnition',{pan:.42});
   }else if(action.kind==='chalk'){
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
   }
-  if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0&&after.floor!==-1)add('extinguish',{delay:.15,pan:.42});
+  if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0)add('extinguish',{delay:.15,pan:.42});
   return cues;
 }

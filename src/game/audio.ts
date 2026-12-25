@@ -3,7 +3,7 @@
  * No generated reward tones, synthetic drone, fake heartbeat or automatic music. */
 import type { GameState } from './types';
 import { AudioSettings, AudioBus, MusicScene, MusicScore, MusicStem, SOUND_CATALOG, SoundId, normalizeSettings } from './audio/catalog';
-import type { SoundCue, SoundPosition } from './audio/events';
+import type { SoundCue,SoundPosition } from './audio/events';
 import { SampleBank } from './audio/bank';
 import { AudioMixer, Voice } from './audio/mixer';
 
@@ -139,7 +139,7 @@ export class DungeonAudio {
       desired.set(key,{signature:file,bus:def.bus,gain:def.gain*gain,pan,fade:key==='torch'?.30:1.0,load:()=>bank.load(file)});
     };
     if(scene.floor===-1){
-      ambient('environment','groveBed',scene.monastery.windowOpen?.23:.07);
+      ambient('environment','groveBed',(scene.monastery.windowOpen||scene.monastery.gardenWindowOpen!==false)?.23:.07);
       if(scene.monastery.fuel>0){
         const def=SOUND_CATALOG.torchBed,file=def.files[0];
         desired.set('hearth',{signature:file,bus:def.bus,gain:def.gain*.90,position:{x:3,y:1,z:.65},fade:.6,load:()=>bank.load(file)});

@@ -1,7 +1,16 @@
-# Subterraneum · Foculus v0.8.1 — samostatná lokální verze
+# Subterraneum · Foculus v0.8.2 — samostatná lokální verze
 
+## V0.8.2 — skutečné průhledy
+- Jižní stěna Foculu na (5,5), souřadnice mapy od nuly: jednokřídlové okno do klášterní zahrady. Postav se na toto volné políčko čelem k jihu, F či klik na okno; křídlo se nezávisle otevírá a zavírá. Čárka na automapě označuje okno, nikoli novou překážku ani východ.
+- Severní bifora má skutečné gotické otvory ve zdi, hloubku ostění, prosklené olověné tabulky, pohled do háje a původní samostatně pohyblivé okenice. Modré plochy jsou pryč.
+- Pohledy používají stávající atlas, lokální modely cest, zídek, záhonů, stromů a vzdálené arkády. Stejná kamera a perspektiva; okluze skutečnou zdí, pohyb kamery se projeví posunem blízkých a vzdálených objektů.
+- Nad žebříkem do Foculu je kamenné ústí šachty, dubové prvky a teplé světlo; starý výlez do háje používá chladnější rámovaný průhled s oblohou a vegetací. Žádné změny cílů, přechodů, nepřátel, zásob ani kolizí.
+- `src/game/portalViews.ts` je znovupoužitelná prezentační vrstva ve stejné Three.js scéně. Nevytváří druhý renderer ani nesimuluje nepřístupnou zahradu. Základ pro pozdější přechod na skutečné portály mezi levely (zdroj/cíl + transformace kamery + ořez viditelného otvoru). Při plánování dalších lokací lze zachovat relativní orientaci dveří, oken, venkovních modelů a výškových přechodů. Počasí, čas dne a živý stav okolních lokací nejsou v této verzi napojené.
+- Obě okna používají stávající ambience a fyzický zvuk otevření. Žádná hudba ani nová zvuková odměna.
+- Ověření: 43/43 jednotkových testů, TypeScript a produkční build. Browser test ověřil kliknutí i F, otevření a zavření obou oken, původní sestup a návrat, bez chyb WebGL a lokálních HTTP požadavků. Screenshoty z desktopového testu jsou v qa/views.
+ 
 ## Výchozí stav a zdroje
-Navazuje na kompletní Nocturna v0.7 Audio, nikoli nový engine mimo projekt. Nová vrstva používá původní Three.js renderer, grid po 3 m, kameru, stejný GameState, kolize, interakce, automapu, družinu, soubojový systém, audio mixer a původní mapy. Původní nástup do podzemí zůstává. Přechod z háje na (6,4) do kláštera zůstává. V0.8.1 přidává moravský poklop na západním políčku Foculu (1,3), který vede na původní start sklepa (3,8), a zpáteční žebřík za hráčem na stejném políčku. Ostatní staré mapy a původní únikový poklop do háje (1,1) zůstávají. ID horního patra -1, povrch 0, sklep I=1, krypta II=2.
+Navazuje na kompletní Nocturna v0.7 Audio, nikoli nový engine mimo projekt. Nová vrstva používá původní Three.js renderer, grid po 3 m, kameru, stejný GameState, kolize, interakce, automapu, družinu, soubojový systém, audio mixer a původní mapy. Původní nástup do podzemí zůstává. Přechod z háje na (6,4) do kláštera zůstává. V0.8.1 přidala moravský poklop na západním políčku Foculu (1,3), který vede na původní start sklepa (3,8), a zpáteční žebřík za hráčem na stejném políčku. Ostatní staré mapy a původní únikový poklop do háje (1,1) zůstávají. ID horního patra -1, povrch 0, sklep I=1, krypta II=2.
 
 Předlohy přečtené z veřejného Scriptoria:
 - [komora krbu](https://github.com/ondrex-ember/scriptorium/blob/main/scriptorium/public/ui/foculus/chamber.webp)

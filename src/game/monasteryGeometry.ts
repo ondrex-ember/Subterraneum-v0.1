@@ -20,7 +20,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const fallback:Record<Surface,number>={wall:0x50443a,floor:0x5d5148,vault:0x403730,carved:0x9c7951,trim:0x765a39,oak:0x65432b,iron:0x343032,copper:0x9b622f,linen:0xbca47c};
  const m=(n:Surface)=>art?.surfaces[n]??color(fallback[n]);
  const wall=m('wall'),floor=m('floor'),vault=m('vault'),carved=m('carved'),trim=m('trim'),oak=m('oak'),iron=m('iron'),copper=m('copper'),linen=m('linen');
- const black=color(0x0b0a0c),soot=color(0x1d1b19),glass=color(0x587488,.15,0x293d54),coal=color(0x39211b),ember=color(0xd05d21,0,0xd54712),wax=color(0xcdba88),pot=color(0x6a4830,.04),darkWood=color(0x35231b),leaf=color(0x535e35);
+ const black=color(0x0b0a0c),soot=color(0x1d1b19),coal=color(0x39211b),ember=color(0xd05d21,0,0xd54712),wax=color(0xcdba88),pot=color(0x6a4830,.04),darkWood=color(0x35231b),leaf=color(0x535e35);
  const lights:HomeLight[]=[];
  const shadowTex=createContactShadowTexture();if(shadowTex)textures.push(shadowTex);
  const shadowMat=new THREE.MeshBasicMaterial({map:shadowTex,color:0x160e0a,transparent:true,opacity:.65,depthWrite:false});extra.push(shadowMat);
@@ -43,6 +43,62 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  };
  const ring=(p:THREE.Object3D,mat:THREE.Material,r:number,t:number,x:number,y:number,z:number)=>mesh(p,new THREE.TorusGeometry(r,t,5,12),mat,x,y,z);
  const path=(p:THREE.Object3D,mat:THREE.Material,pts:THREE.Vector3[],r:number)=>{for(let i=1;i<pts.length;i++)line(p,mat,pts[i-1],pts[i],r);};
+ // Shared pointed profiles drive BOTH the physical aperture and its joinery.
+ type Profile={x:number;half:number;sill:number;spring:number;top:number};
+ const north:Profile[]=[-.47,.47].map(x=>({x,half:.40,sill:.95,spring:2.56,top:3.22}));
+ const south:Profile[]=[{x:0,half:.57,sill:.99,spring:2.05,top:2.57}];
+ const outline=(p:Profile):THREE.Vector2[]=>{
+  const pts=[new THREE.Vector2(p.x-p.half,p.sill),new THREE.Vector2(p.x+p.half,p.sill)];
+  for(let i=0;i<=24;i++){let t=1-i/12;pts.push(new THREE.Vector2(p.x+t*p.half,p.spring+(p.top-p.spring)*(1-Math.abs(t))**.61));}
+  return pts;
+ };
+ const shapeOf=(pts:THREE.Vector2[])=>new THREE.Shape(pts);
+ const glass=new THREE.MeshBasicMaterial({color:0xb0c3cc,transparent:true,opacity:.075,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});extra.push(glass);
+ const revealMat=wall.clone();revealMat.side=THREE.DoubleSide;revealMat.color.setHex(0xbab9ad);extra.push(revealMat);
+ const windowWall=(p:THREE.Group,profiles:Profile[])=>{
+  const outer=new THREE.Shape([new THREE.Vector2(-1.5,0),new THREE.Vector2(1.5,0),new THREE.Vector2(1.5,5.55),new THREE.Vector2(-1.5,5.55)]);
+  for(const profile of profiles){
+   const pts=outline(profile);
+   outer.holes.push(new THREE.Path([...pts].reverse()));
+   // Solid masonry reveal from the interior wall to the outside, not an inset blue panel.
+   for(let j=0;j<pts.length;j++){
+    const a=pts[j],b=pts[(j+1)%pts.length],len=a.distanceTo(b);
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute([a.x,a.y,0,b.x,b.y,0,b.x,b.y,-.46,a.x,a.y,0,b.x,b.y,-.46,a.x,a.y,-.46],3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,len,0,len,.46,0,0,len,.46,0,.46],2));geo.computeVertexNormals();
+    mesh(p,geo,revealMat);
+   }
+  }
+  const geo=new THREE.ShapeGeometry(outer);const uv=geo.getAttribute('uv');
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)+1.5)/3*1.22,uv.getY(i)/5.55*2.1);
+  mesh(p,geo,wall);
+ };
+ const stoneSill=(p:THREE.Object3D,w:number,y:number)=>{
+  const o=box(p,wall,w,.14,.62,0,y,-.035);
+  const pos=o.geometry.attributes.position,normal=o.geometry.attributes.normal,uv=o.geometry.attributes.uv;
+  for(let i=0;i<uv.count;i++){
+   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+   const u=Math.abs(normal.getX(i))>.5?z:x;
+   const v=Math.abs(normal.getY(i))>.5?z:y;
+   uv.setXY(i,u*.9+.33,v*.9+.48);
+  }
+  return o;
+ };
+ const joinery=(p:THREE.Object3D,profile:Profile,frameMat:THREE.Material,z:number,frameRadius=.042,leaded=true)=>{
+  const pts=outline(profile);
+  path(p,frameMat,[...pts,pts[0]].map(q=>v(q.x,q.y,z)),frameRadius);
+  if(!leaded)return;
+  mesh(p,new THREE.ShapeGeometry(shapeOf(pts)),glass,0,0,z);
+  // Cut each diagonal to the actual polygon, preventing traces across the arch or jamb.
+  for(const slope of [-.85,.85])for(let offset=profile.sill-1;offset<profile.top+1;offset+=.35){
+   const crossings:THREE.Vector2[]=[];
+   for(let i=0;i<pts.length;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length],da=a.y-slope*(a.x-profile.x)-offset,db=b.y-slope*(b.x-profile.x)-offset;
+    if(da*db<0){const t=da/(da-db);crossings.push(a.clone().lerp(b,t));}
+   }
+   if(crossings.length===2)line(p,iron,v(crossings[0].x,crossings[0].y,z+.015),v(crossings[1].x,crossings[1].y,z+.015),.013,5);
+  }
+ };
  // Bay wall surfaces and masonry are tied to the real walkable tile map.
  const open=(x:number,y:number)=>map.tiles[y]?.[x]?.kind!==undefined&&map.tiles[y][x].kind!=='wall';
  for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++)if(open(x,y)){
@@ -51,10 +107,13 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(const [dx,dz,rot] of [[0,-1,0],[1,0,-Math.PI/2],[0,1,Math.PI],[-1,0,Math.PI/2]]){
    if(!open(x+dx,y+dz)){
     const a=group(stat,cx+dx*1.5,0,cz+dz*1.5,rot);
-    const q=plane(a,wall,3,5.55,0,2.775,0);
-    const uv=q.geometry.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*1.22,uv.getY(i)*2.1);
+    const profiles=x===2&&y===1&&dz===-1?north:x===5&&y===5&&dz===1?south:null;
+    if(profiles)windowWall(a,profiles);
+    else {const q=plane(a,wall,3,5.55,0,2.775,0);
+     const uv=q.geometry.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*1.22,uv.getY(i)*2.1);
+     box(a,trim,3,.065,.09,0,2.98,.045);
+    }
     box(a,trim,3,.18,.16,0,.12,.08);
-    box(a,trim,3,.065,.09,0,2.98,.045);
    }
   }
   if(map.tiles[y][x].chalkMark){box(stat,linen,.40,.012,.08,cx,.013,cz);}
@@ -167,19 +226,23 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  cyl(hearth,wax,.057,.061,.34,-1.16,2.58,.73);cyl(hearth,copper,.13,.07,.07,-1.16,2.43,.73);
  const candle=group(dyn,9.34,2.77,3.77);flame(candle,0,0,0,.12,.21);const candleLight=light(9.34,2.91,3.77,0xffc28a,2.1,5);
  for(let i=0;i<3;i++){line(hearth,iron,v(1.98+i*.13,.26,.88),v(1.98+i*.13,1.43,.88),.027);ring(hearth,iron,.064,.022,1.98+i*.13,1.44,.88);}
- // Window with two lancets and leaded lozenges. Shutters genuinely move.
- const win=station(7.5,3.06);
- box(win,trim,2.03,2.59,.18,0,2.05,.05);
- for(const k of [-1,1]){
-  const x=k*.46;const shape=new THREE.Shape();shape.moveTo(x-.40,.93);shape.lineTo(x+.40,.93);shape.lineTo(x+.40,2.58);shape.quadraticCurveTo(x+.31,2.97,x,3.20);shape.quadraticCurveTo(x-.31,2.97,x-.40,2.58);shape.closePath();
-  mesh(win,new THREE.ShapeGeometry(shape),glass,0,0,.18);
-  pointed(win,carved,x,2.60,.23,.90,.70,.07);
-  for(let j=0;j<6;j++){const yy=1.12+j*.29;line(win,iron,v(x-.36,yy,.213),v(x+.36,yy+.40,.213),.014);line(win,iron,v(x+.36,yy,.214),v(x-.36,yy+.40,.214),.014);}
- }
- box(win,carved,.12,2.33,.23,0,2.1,.22);box(win,carved,2.15,.18,.55,0,.85,.22);
- const shutters=[group(dyn,6.53,0,3.41),group(dyn,8.47,0,3.41)];
- shutters.forEach((s,i)=>{const sign=i? -1:1;box(s,oak,.94,2.20,.075,sign*.47,2.03,0);for(const yy of [1.22,2.74])box(s,iron,.88,.072,.10,sign*.47,yy,.06);});
- const winLight=light(7.5,2.35,4.1,0x86add6,4.8,10,'moon');
+ // North bifora: real openings, stone tracery and independent original shutters.
+ const win=station(7.5,3);
+ for(const p of north){joinery(win,p,carved,.025,.068,false);joinery(win,p,darkWood,-.27,.028);}
+ box(win,carved,.115,1.65,.40,0,1.78,-.08);
+ stoneSill(win,2.09,.87);
+ const shutters=[group(dyn,6.53,0,3.22),group(dyn,8.47,0,3.22)];
+ shutters.forEach((s,i)=>{const sign=i?-1:1;box(s,oak,.94,2.28,.075,sign*.47,2.08,0);for(const yy of [1.22,2.74])box(s,iron,.88,.072,.10,sign*.47,yy,.06);});
+ const winLight=light(7.5,2.35,4.1,0x9bb4ce,4.8,10,'moon');
+ // South single casement: pivot = one hinge, no change to the tile's collision.
+ const gardenWin=station(16.5,18,Math.PI),p=south[0];
+ joinery(gardenWin,p,carved,.02,.088,false);
+ stoneSill(gardenWin,1.48,.91);
+ const southPivot=group(dyn,16.5+.57,0,17.90,Math.PI);
+ joinery(southPivot,{...p,x:.57},oak,0,.043,true);
+ for(const yy of [1.18,2.01])box(southPivot,iron,.16,.10,.10,.02,yy,.02);
+ ring(southPivot,iron,.040,.011,1.05,1.73,.065);
+ const gardenLight=light(16.5,2.18,16.9,0x9ebdce,4.5,8,'moon');
  // Drying beams, pottery, baskets, reading bench, tea and incense.
  const dry=station(4.5,3.07);box(dry,oak,2.42,.12,.21,0,2.55,.52);
  for(let i=0;i<4;i++)sprite(dry,i===2?'garlic':'herbs',(i-1.5)*.55,1.48+(i%2)*.13,.53,.90);
@@ -264,7 +327,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  for(const [mat,geos] of batches){const g=mergeGeometries(geos);geos.forEach(o=>o.dispose());if(g)stat.add(new THREE.Mesh(g,mat));}
  return {lights,update:(s,time)=>{
   fire.visible=s.fuel>0;hearthLight.baseIntensity=s.fuel>0?17:0;candle.visible=s.candleLit;candleLight.baseIntensity=s.candleLit?2.1:0;
-  shutters[0].rotation.y=s.windowOpen?-1.28:-.44;shutters[1].rotation.y=s.windowOpen?1.28:.44;winLight.baseIntensity=s.windowOpen?7.2:3.1;
+  shutters[0].rotation.y=s.windowOpen?-1.50:0;shutters[1].rotation.y=s.windowOpen?1.50:0;winLight.baseIntensity=s.windowOpen?5.8:.35;
+  southPivot.rotation.y=Math.PI+(s.gardenWindowOpen!==false?-1.52:0);gardenLight.baseIntensity=s.gardenWindowOpen!==false?5.0:3.4;
   incenseMist.visible=s.incenseUntil>s.time;incenseMist.children.forEach((o,i)=>{const phase=(time*.32+i*.24)%1;o.position.set(Math.sin(phase*5+i)*.15,phase*1.1,0);o.scale.set(.35+phase*.28,.40+phase*.36,1);});
  },dispose:()=>{textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }

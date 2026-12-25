@@ -54,9 +54,10 @@ import { AUTHORED_ENEMY_IDS, EnemyFrameSet, enemyAttackMotion, loadAuthoredEnemy
 import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextures';
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
 import { ViewportAnimState } from './renderer25d';
-import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer } from './types';
-import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
-import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
+import { DungeonEnemy, EnemySpriteId, FloorMap, GameState } from './types';
+import { loadMonasteryArt,MonasteryArt } from './monasteryArt';
+import { buildMonasteryLevel,HomeVisual } from './monasteryGeometry';
+import { createExteriorView } from './portalViews';
 
 interface WorldLightAnchor {
   x: number;
@@ -132,10 +133,10 @@ export class Dungeon3DRenderer {
   public readonly domElement: HTMLCanvasElement;
   public readonly isSoftwareGl: boolean;
 
-  private monasteryArt: MonasteryArt | null = null;
-  private monasteryVisual: HomeVisual | null = null;
-  private foculusHatch: THREE.Group | null = null;
-  private hatchRaycaster = new THREE.Raycaster();
+  private monasteryArt:MonasteryArt|null=null;
+  private monasteryVisual:HomeVisual|null=null;
+  private foculusHatch:THREE.Group|null=null;
+  private hatchRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -217,8 +218,6 @@ export class Dungeon3DRenderer {
   private levelGroup: THREE.Group | null = null;
   private enemyGroup: THREE.Group;
   private enemyNodes = new Map<string, EnemyBillboardNode>();
-  private containerGroup: THREE.Group;
-  private containerNodes = new Map<string, { group: THREE.Group; looted: boolean; glint: THREE.Object3D | null }>();
   private worldLights: WorldLightAnchor[] = [];
   private mistRibbons: MistRibbon[] = [];
   private animatedFlames: AnimatedFlameNode[] = [];
@@ -539,11 +538,9 @@ export class Dungeon3DRenderer {
     this.emberPoints.frustumCulled = false;
     this.scene.add(this.emberPoints);
 
-    // Enemy & Deadbody Box containers
+    // Enemy container
     this.enemyGroup = new THREE.Group();
     this.scene.add(this.enemyGroup);
-    this.containerGroup = new THREE.Group();
-    this.scene.add(this.containerGroup);
     this.artReady=Promise.allSettled([materialPass,this.authoredProps.loading,this.applyAuthoredEnemyPass(),this.applyEnvironmentArtPass(aniso),this.applyMonasteryArtPass(aniso)]).then(results=>{
       if(!this.authoredProps.ready)this.artFailures.add('Pochodeň a výzbroj');
       if(!this.cryptArtReady)this.artFailures.add('Krypta');
@@ -630,21 +627,13 @@ export class Dungeon3DRenderer {
     }
   }
 
-  private async applyMonasteryArtPass(aniso: number): Promise<void> {
-    try {
-      const art = await loadMonasteryArt(aniso);
-      if (this.disposed) {
-        art.materials.forEach((m) => m.dispose());
-        art.textures.forEach((t) => t.dispose());
-        return;
-      }
-      this.monasteryArt = art;
-      this.ownedMaterials.push(...art.materials);
-      this.ownedTextures.push(...art.textures);
-      this.lastLevelSignature = '';
-    } catch (error) {
-      console.warn('Foculus art unavailable; fallback geometry retained', error);
-    }
+  private async applyMonasteryArtPass(aniso:number):Promise<void>{
+    try{
+      const art=await loadMonasteryArt(aniso);
+      if(this.disposed){art.materials.forEach(m=>m.dispose());art.textures.forEach(t=>t.dispose());return;}
+      this.monasteryArt=art;this.ownedMaterials.push(...art.materials);this.ownedTextures.push(...art.textures);
+      this.lastLevelSignature='';
+    }catch(error){console.warn('Foculus art unavailable; fallback geometry retained',error);}
   }
 
   /** Apply independent location palettes; either location retains its old art on missing files. */
@@ -730,15 +719,16 @@ export class Dungeon3DRenderer {
   public isPointInHotspot(x: number, y: number, state?: GameState): boolean {
     const nx = x / Math.max(1, this.viewportW);
     const ny = y / Math.max(1, this.viewportH);
-    if (state?.floor === -1 && this.foculusHatch) {
-      const map = state.floors[-1];
-      const delta = [[0, -1], [1, 0], [0, 1], [-1, 0]][state.dir];
-      const here = map.tiles[state.y]?.[state.x];
-      const front = map.tiles[state.y + delta[1]]?.[state.x + delta[0]];
-      if (here?.kind === 'hatch_down' || front?.kind === 'hatch_down') {
-        if (this.cam.floorId !== -1 || this.isCameraMoving || state.mode !== 'playing' || state.activeEnemyId) return false;
-        this.hatchRaycaster.setFromCamera(new THREE.Vector2(nx * 2 - 1, 1 - ny * 2), this.camera);
-        return this.hatchRaycaster.intersectObject(this.foculusHatch, true).length > 0;
+    if(state?.floor===-1&&this.foculusHatch){
+      const map=state.floors[-1];
+      const delta=[[0,-1],[1,0],[0,1],[-1,0]][state.dir];
+      const here=map.tiles[state.y]?.[state.x];
+      const front=map.tiles[state.y+delta[1]]?.[state.x+delta[0]];
+      if(here?.kind==='hatch_down'||front?.kind==='hatch_down'){
+        // Raycast the actual existing hatch mesh. F and context button remain available when standing over it.
+        if(this.cam.floorId!==-1||this.isCameraMoving||state.mode!=='playing'||state.activeEnemyId)return false;
+        this.hatchRaycaster.setFromCamera(new THREE.Vector2(nx*2-1,1-ny*2),this.camera);
+        return this.hatchRaycaster.intersectObject(this.foculusHatch,true).length>0;
       }
     }
     return nx >= 0.2 && nx <= 0.8 && ny >= 0.14 && ny <= 0.88;
@@ -841,18 +831,18 @@ export class Dungeon3DRenderer {
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
     const tBobX = Math.cos(this.cam.bobPhase * 0.5) * 0.02 * this.cam.bobAmp + Math.sin(timeSec * 1.9) * 0.005;
     const tBobY = Math.abs(Math.sin(this.cam.bobPhase * 0.5)) * 0.022 * this.cam.bobAmp + Math.cos(timeSec * 2.4) * 0.005;
-    this.authoredProps.update(floorMap.isOutdoors || state.floor === -1, fuel, timeSec, tBobX, tBobY, anim, Boolean(state.activeEnemyId), appearance.gas);
-    if (state.floor === -1) {
-      this.torchRig.visible = false;
-      this.torchLight.intensity = 0;
+    this.authoredProps.update(floorMap.isOutdoors||state.floor===-1, fuel, timeSec, tBobX, tBobY, anim, Boolean(state.activeEnemyId),appearance.gas);
+    if(state.floor===-1){
+      this.torchRig.visible=false;
+      this.torchLight.intensity=0;
       this.hemiLight.color.setHex(0xa6b6c8);
       this.hemiLight.groundColor.setHex(0x655a4d);
-      this.hemiLight.intensity = 1.21;
-      this.moonDirLight.intensity = 0;
-      this.scene.environmentIntensity = 0.21;
-      this.emberPoints.visible = false;
-      this.monasteryVisual?.update(state.monastery, timeSec);
-    } else if (floorMap.isOutdoors) {
+      this.hemiLight.intensity=1.21;
+      this.moonDirLight.intensity=0;
+      this.scene.environmentIntensity=.21;
+      this.emberPoints.visible=false;
+      this.monasteryVisual?.update(state.monastery,timeSec);
+    }else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchRig.visible = false;
       this.torchLight.intensity = this.groveArtReady ? 0.44 : 0.65;
@@ -932,9 +922,8 @@ export class Dungeon3DRenderer {
     // 6. Animate first-person 3D combat weapon swings (Havel flail, Písař dagger, abbey shield)
     this.updateFirstPersonWeapons(anim);
 
-    // 7. Sync & animate grounded pixel-art enemy billboards + Deadbody Box props
+    // 7. Sync & animate grounded pixel-art enemy billboards
     this.updateEnemies(state, timeSec, anim);
-    this.updateContainers(state, timeSec);
 
     if(state.floor===2 && this.cryptArtReady){
       const o=waterOffsets(timeSec);
@@ -981,7 +970,7 @@ export class Dungeon3DRenderer {
     _vLightSort.length = 0;
     for (let i = 0; i < this.worldLights.length; i++) {
       const a = this.worldLights[i];
-      if (a.baseIntensity <= 0) continue;
+      if(a.baseIntensity<=0)continue;
       const dx = a.x - playerX;
       const dz = a.z - playerZ;
       _vLightSort.push({ anchor: a, distSq: dx * dx + dz * dz });
@@ -1255,11 +1244,9 @@ export class Dungeon3DRenderer {
     return s;
   }
 
-  /** Rebuilds the complete 3D Gothic Vaulted level, Foculus monastery hall, or Chronicon 3D outdoor twilight grove */
+  /** Rebuilds the complete 3D Gothic Vaulted level or Chronicon 3D outdoor twilight grove */
   private rebuildLevelGeometry(floorId: number, map: FloorMap): void {
-    this.monasteryVisual?.dispose();
-    this.monasteryVisual = null;
-    this.foculusHatch = null;
+    this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
@@ -1274,26 +1261,21 @@ export class Dungeon3DRenderer {
     const group = new THREE.Group();
     this.levelGroup = group;
 
-    if (floorId === -1) {
-      this.scene.background = new THREE.Color(0x211810);
-      this.scene.fog = new THREE.FogExp2(0x221b18, 0.032);
-      this.monasteryVisual = buildMonasteryLevel(group, map, this.monasteryArt, () => this.authoredProps.createWorldFlame());
-      this.worldLights = this.monasteryVisual.lights;
+    if(floorId===-1){
+      this.scene.background=new THREE.Color(0x211810);
+      this.scene.fog=new THREE.FogExp2(0x221b18,.032);
+      this.monasteryVisual=buildMonasteryLevel(group,map,this.monasteryArt,()=>this.authoredProps.createWorldFlame());
+      this.worldLights=this.monasteryVisual.lights;
+      const viewArt={ground:this.groveGroundMat,path:this.forestFloorMats[0],stone:this.outdoorMossWallMat,coping:this.groveCopingMat,foliage:this.foliageArt,sky:this.skyArt};
+      const groveView=createExteriorView(viewArt,'grove');groveView.position.set(7.5,0,3);group.add(groveView);
+      const gardenView=createExteriorView(viewArt,'garden');gardenView.position.set(16.5,0,18);gardenView.rotation.y=Math.PI;group.add(gardenView);
       // Exact authored oak/iron hatch used in the original Moravian grove.
-      for (let y = 0; y < map.height; y++) {
-        for (let x = 0; x < map.width; x++) {
-          if (map.tiles[y][x].kind === 'hatch_down') {
-            const hatch = createOutdoorHatch(
-              this.monasteryArt ? { ...this.propMats, stoneDark: this.monasteryArt.surfaces.floor } : this.propMats
-            );
-            hatch.name = 'foculus-moravian-hatch';
-            hatch.position.set((x + 0.5) * CELL_SIZE, 0, (y + 0.5) * CELL_SIZE);
-            group.add(hatch);
-            this.foculusHatch = hatch;
-          }
-        }
+      for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++)if(map.tiles[y][x].kind==='hatch_down'){
+        const hatch=createOutdoorHatch(this.monasteryArt?{...this.propMats,stoneDark:this.monasteryArt.surfaces.floor}:this.propMats);
+        hatch.name='foculus-moravian-hatch';hatch.position.set((x+.5)*CELL_SIZE,0,(y+.5)*CELL_SIZE);
+        group.add(hatch);this.foculusHatch=hatch;
       }
-    } else if (map.isOutdoors) {
+    }else if (map.isOutdoors) {
       this.scene.background = this.skyArt??new THREE.Color(0x0f182c);
       this.scene.backgroundIntensity=1;
       this.scene.fog = new THREE.FogExp2(0x263344, this.groveArtReady?0.035:0.044);
@@ -1307,95 +1289,6 @@ export class Dungeon3DRenderer {
     }
 
     this.scene.add(group);
-  }
-
-  /** Sync grounded 3D Deadbody Box / Dropped Pack / Ash Pile props on the active floor */
-  private updateContainers(state: GameState, timeSec: number): void {
-    const visible = (state.containers ?? []).filter((c) => c.floor === state.floor);
-    const activeIds = new Set(visible.map((c) => c.id));
-
-    for (const [id, node] of this.containerNodes) {
-      if (!activeIds.has(id)) {
-        this.disposeContainerNode(node.group);
-        this.containerGroup.remove(node.group);
-        this.containerNodes.delete(id);
-      }
-    }
-
-    for (const c of visible) {
-      let node = this.containerNodes.get(c.id);
-      if (!node) {
-        node = this.createContainerMesh(c);
-        node.group.position.set((c.x + 0.5) * CELL_SIZE, 0, (c.y + 0.5) * CELL_SIZE);
-        this.containerGroup.add(node.group);
-        this.containerNodes.set(c.id, node);
-      }
-      node.looted = c.looted;
-      if (node.glint) {
-        node.glint.visible = !c.looted;
-        if (!c.looted) {
-          const pulse = 0.88 + Math.sin(timeSec * 3.4 + c.x + c.y) * 0.18;
-          node.glint.scale.setScalar(pulse);
-        }
-      }
-    }
-  }
-
-  private createContainerMesh(c: WorldContainer): { group: THREE.Group; looted: boolean; glint: THREE.Object3D | null } {
-    const group = new THREE.Group();
-    let glint: THREE.Object3D | null = null;
-
-    if (c.kind === 'ash_pile') {
-      const mound = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.68, 0.14, 9), this.propMats.stoneDark);
-      mound.position.set(0, 0.07, 0);
-      group.add(mound);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 6, 12), this.propMats.forgedIron);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(0.12, 0.15, 0.08);
-      group.add(ring);
-      glint = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), this.propMats.brassGold);
-      glint.position.set(-0.08, 0.2, 0.04);
-      group.add(glint);
-    } else if (c.kind === 'dropped_pack') {
-      const sack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.34, 0.42), this.propMats.crimsonCloth);
-      sack.position.set(0, 0.17, 0);
-      sack.rotation.y = 0.35;
-      group.add(sack);
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.12), this.propMats.oakWood);
-      strap.position.set(0, 0.24, 0);
-      strap.rotation.y = 0.35;
-      group.add(strap);
-      glint = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.06), this.propMats.brassGold);
-      glint.position.set(0.08, 0.24, 0.22);
-      group.add(glint);
-    } else {
-      // Fallen cloaked bundle + leather pack + glinting brass clasp
-      const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.18, 8), this.propMats.crimsonCloth);
-      cloak.rotation.z = Math.PI / 2;
-      cloak.rotation.y = 0.42;
-      cloak.scale.set(0.75, 1, 0.55);
-      cloak.position.set(0, 0.16, 0);
-      group.add(cloak);
-
-      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.32), this.propMats.oakWood);
-      pack.position.set(0.32, 0.12, 0.2);
-      pack.rotation.y = -0.3;
-      group.add(pack);
-
-      glint = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.08), this.propMats.brassGold);
-      glint.position.set(0.32, 0.27, 0.24);
-      group.add(glint);
-    }
-
-    return { group, looted: c.looted, glint };
-  }
-
-  private disposeContainerNode(group: THREE.Group): void {
-    group.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        (obj as THREE.Mesh).geometry.dispose();
-      }
-    });
   }
 
   private buildIndoorGothicDungeon(root: THREE.Group, floorId: number, map: FloorMap): void {
@@ -1693,12 +1586,13 @@ export class Dungeon3DRenderer {
             kind: 'sconce',
           });
         } else if (tile.kind === 'foculus_up') {
-          const ladder = createHatchLadderGroup(this.propMats);
-          ladder.position.set(cx, 0, cz + 1.02);
-          ladder.rotation.y = Math.PI;
+          const ladder=createHatchLadderGroup(this.propMats,'foculus',this.monasteryArt?.surfaces.wall);
+          ladder.position.set(cx,0,cz+1.02);
+          ladder.rotation.y=Math.PI;
           root.add(ladder);
+          this.worldLights.push({x:cx,y:WALL_HEIGHT+.35,z:cz+.95,color:0xffbd83,baseIntensity:1.55,distance:5.5,phase:0,kind:'sconce'});
         } else if (tile.kind === 'hatch_up') {
-          const ladder = createHatchLadderGroup(this.propMats);
+          const ladder = createHatchLadderGroup(this.propMats,'grove',this.outdoorMossWallMat,this.skyArt,this.foliageArt?.oak.material.map);
           ladder.position.set(cx, 0, cz);
           root.add(ladder);
           this.worldLights.push({
@@ -1808,13 +1702,9 @@ export class Dungeon3DRenderer {
           plants.push({kind:j%2===0?'fern':'meadow',x:cx+dx*1.26+dz*tangential,z:cz+dz*1.26+dx*tangential,height:.28+h*.30,seed:h*30+j});
         }
       }
-      if (tile.kind === 'monastery_up') {
-        const stair = createStoneStairsGroup(false, this.propMats);
-        stair.position.set(cx, 0, cz);
-        root.add(stair);
-        const arch = createGothicGateGroup(true, this.propMats);
-        arch.position.set(cx, 0, cz - 0.8);
-        root.add(arch);
+      if(tile.kind==='monastery_up'){
+        const stair=createStoneStairsGroup(false,this.propMats);stair.position.set(cx,0,cz);root.add(stair);
+        const arch=createGothicGateGroup(true,this.propMats);arch.position.set(cx,0,cz-.80);root.add(arch);
       }
       if(tile.kind==='hatch_down'){
         const hatch=createOutdoorHatch(this.propMats);
@@ -1955,13 +1845,9 @@ export class Dungeon3DRenderer {
           floor.position.set(cx, 0.0, cz);
           root.add(floor);
 
-          if (tile.kind === 'monastery_up') {
-            const stair = createStoneStairsGroup(false, this.propMats);
-            stair.position.set(cx, 0, cz);
-            root.add(stair);
-            const arch = createGothicGateGroup(true, this.propMats);
-            arch.position.set(cx, 0, cz - 0.8);
-            root.add(arch);
+          if(tile.kind==='monastery_up'){
+            const stair=createStoneStairsGroup(false,this.propMats);stair.position.set(cx,0,cz);root.add(stair);
+            const arch=createGothicGateGroup(true,this.propMats);arch.position.set(cx,0,cz-.80);root.add(arch);
           }
           if (tile.kind === 'shrine') {
             const shrine = createBoziMukaShrineGroup(this.propMats);
@@ -2148,8 +2034,7 @@ export class Dungeon3DRenderer {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.monasteryVisual?.dispose();
-    this.monasteryVisual = null;
+    this.monasteryVisual?.dispose();this.monasteryVisual=null;
 
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);
@@ -2162,11 +2047,6 @@ export class Dungeon3DRenderer {
       (node.shadowMesh.material as THREE.Material).dispose();
     }
     this.enemyNodes.clear();
-    for (const node of this.containerNodes.values()) {
-      this.disposeContainerNode(node.group);
-      this.containerGroup.remove(node.group);
-    }
-    this.containerNodes.clear();
 
     // Dispose camera-attached torch & weapon geometries
     const disposeOwnedChildren = (root: THREE.Object3D) => {
