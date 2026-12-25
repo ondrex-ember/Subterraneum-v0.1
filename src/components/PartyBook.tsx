@@ -1,0 +1,262 @@
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { getCalmModifiers } from '../game/dndRules';
+import { useBlocker } from '../game/partyActions';
+import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, previewGear } from '../game/inventory';
+import { GEAR_SLOTS, GearSlot, isGear, ITEM_IDS, ItemCategory, itemDef, ItemId, itemName, MemberId } from '../game/itemCatalog';
+import { GameState, PartyMember } from '../game/types';
+import { ItemIcon } from './ItemIcon';
+
+export type BookTab = 'sheet' | 'gear' | 'bag';
+
+export interface PartyBookActions {
+  onEquip: (member: MemberId, id: ItemId) => void;
+  onUnequip: (member: MemberId, slot: GearSlot) => void;
+  onUse: (id: ItemId) => void;
+  onDrop: (id: ItemId) => void;
+  onQuick: (index: number, id: ItemId) => void;
+}
+
+interface PartyBookProps extends PartyBookActions {
+  state: GameState;
+  member: MemberId;
+  tab: BookTab;
+  onMember: (member: MemberId) => void;
+  onTab: (tab: BookTab) => void;
+  onClose: () => void;
+}
+
+const portraits: Record<MemberId, string> = {
+  player: new URL('../assets/subterraneum/characters/portrait-scribe.png', import.meta.url).href,
+  havel: new URL('../assets/subterraneum/characters/portrait-havel.png', import.meta.url).href,
+};
+const TABS: { id: BookTab; label: string }[] = [
+  { id: 'bag', label: 'Batoh' },
+  { id: 'gear', label: 'Výbava' },
+  { id: 'sheet', label: 'Postava' },
+];
+const SLOT_LABEL: Record<GearSlot, string> = { weapon: 'Zbraň', offhand: 'Druhá ruka', armor: 'Zbroj', relic: 'Relikvie' };
+const DAMAGE_LABEL = { steel: 'ocel', silver: 'stříbro', fire: 'oheň', sacred: 'svaté' };
+const FILTERS: { id: string; label: string; test: (c: ItemCategory) => boolean }[] = [
+  { id: 'all', label: 'Vše', test: () => true },
+  { id: 'gear', label: 'Výbava', test: (c) => c === 'weapon' || c === 'offhand' || c === 'armor' || c === 'relic' },
+  { id: 'use', label: 'Spotřební', test: (c) => c === 'consumable' },
+];
+const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
+
+/** Short list of what the item does, built from its numbers. */
+export function itemEffects(id: ItemId): string {
+  const d = itemDef(id);
+  const parts: string[] = [];
+  if (d.damage) parts.push(`zranění 1k${d.damage.die}${signed(d.damage.bonus)} (${DAMAGE_LABEL[d.damage.type]})`);
+  if (d.hit) parts.push(`zásah ${signed(d.hit)}`);
+  if (d.ac) parts.push(`AC ${signed(d.ac)}`);
+  if (d.vul) parts.push(`MOU ${signed(d.vul)}`);
+  if (d.guard) parts.push('Štítová hradba');
+  return parts.join(' · ');
+}
+
+/** "AC 14 → 16" when the item changes a number the player can see. */
+function comparison(m: PartyMember, slot: GearSlot, id: ItemId | null): string {
+  const after = previewGear(m, slot, id);
+  const parts: string[] = [];
+  if (after.ac !== m.ac) parts.push(`AC ${m.ac} → ${after.ac}`);
+  if (after.stats.vul !== m.stats.vul) parts.push(`MOU ${signed(m.stats.vul)} → ${signed(after.stats.vul)}`);
+  return parts.join(' · ');
+}
+
+function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
+  const s = m.stats;
+  const calm = getCalmModifiers(state.calm);
+  const abilities: [string, string, number][] = [
+    ['SIL', 'Síla', s.sil],
+    ['OBR', 'Obratnost', s.obr],
+    ['ODO', 'Odolnost', s.odo],
+    ['INT', 'Důvtip', s.duv],
+    ['MOU', 'Vůle', s.vul],
+    ['CHA', 'Charisma', s.cha],
+  ];
+  const effects = [
+    calm.label && `Klid ${state.calm} %: ${calm.label}`,
+    m.guarding && 'Štítová hradba (+3 AC)',
+    m.id === 'havel' && state.deathSaves && 'Leží na zemi, hází záchrany proti smrti',
+    state.floor > 0 && state.torchFuel <= 0 && 'Tma: nevýhoda k útoku',
+  ].filter(Boolean) as string[];
+  return (
+    <>
+      <div className="pb09-vitals">
+        <span>HP <b>{m.hp}/{m.maxHp}</b></span>
+        <span>AC <b>{m.ac}</b></span>
+        <span>Úroveň <b>{m.level}/3</b></span>
+        <span>XP <b>{m.level >= 3 ? m.xp : `${m.xp}/${m.nextLevelXp}`}</b></span>
+      </div>
+      <div className="pb09-abilities">
+        {abilities.map(([short, name, mod]) => (
+          <div key={short} title={name}>
+            <small>{short}</small>
+            <b>{signed(mod)}</b>
+            <span>{10 + 2 * mod}</span>
+          </div>
+        ))}
+      </div>
+      <h4>Stav</h4>
+      {effects.length ? <ul className="pb09-effects">{effects.map((e) => <li key={e}>{e}</li>)}</ul> : <p className="pb09-muted">Nic zvláštního.</p>}
+      <p className="pb09-muted">
+        {m.id === 'player'
+          ? 'Písař krev neprolévá: podráží, kouří, ošetřuje, vyjednává a modlí se. Ránu vede Havel.'
+          : 'Havel vede ránu. Rozhozenému nepříteli přidá +6 a krvácení, oslepenému dvojnásobek.'}
+      </p>
+    </>
+  );
+}
+
+function Gear({ state, m, locked, actions }: { state: GameState; m: PartyMember; locked: boolean; actions: PartyBookActions }) {
+  const quickItems = ITEM_IDS.filter((id) => itemDef(id).quick);
+  return (
+    <>
+      {GEAR_SLOTS.map((slot) => {
+        const worn = m.gear[slot];
+        const options = ITEM_IDS.filter((id) => itemDef(id).category === slot && bagCount(state, id) > 0 && canWear(m, id));
+        return (
+          <section key={slot} className="pb09-slot" data-testid={`slot-${slot}`}>
+            <div className="pb09-row">
+              <span className="pb09-frame" data-empty={worn ? undefined : 'true'}>{worn && <ItemIcon name={itemDef(worn).icon} />}</span>
+              <div>
+                <small>{SLOT_LABEL[slot]}</small>
+                <strong>{worn ? itemName(worn) : 'Prázdné'}</strong>
+                {worn && <span>{itemEffects(worn) || itemDef(worn).desc.cs}</span>}
+              </div>
+              {worn && <button type="button" disabled={locked} onClick={() => actions.onUnequip(m.id, slot)}>Sundat</button>}
+            </div>
+            {options.map((id) => (
+              <div key={id} className="pb09-row pb09-option">
+                <span className="pb09-frame"><ItemIcon name={itemDef(id).icon} /></span>
+                <div>
+                  <strong>{itemName(id)}</strong>
+                  <span>{[itemEffects(id), comparison(m, slot, id)].filter(Boolean).join(' · ') || itemDef(id).desc.cs}</span>
+                </div>
+                <button type="button" data-primary="true" disabled={locked} onClick={() => actions.onEquip(m.id, id)}>Nasadit</button>
+              </div>
+            ))}
+          </section>
+        );
+      })}
+      {m.id === 'player' && (
+        <section className="pb09-slot">
+          <h4>Opasek · po ruce v boji</h4>
+          {state.quick.map((current, index) => (
+            <div key={index} className="pb09-quick" role="group" aria-label={`Opasek ${index + 1}`}>
+              <kbd>{index + 4}</kbd>
+              {quickItems.map((id) => (
+                <button key={id} type="button" aria-pressed={current === id} disabled={locked} onClick={() => actions.onQuick(index, id)}>
+                  <ItemIcon name={itemDef(id).icon} />
+                  {itemName(id)} ({bagCount(state, id)})
+                </button>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+function Bag({ state, locked, actions }: { state: GameState; locked: boolean; actions: PartyBookActions }) {
+  const [filter, setFilter] = useState('all');
+  const [selected, setSelected] = useState<ItemId | null>(null);
+  const owned = ITEM_IDS.filter((id) => bagCount(state, id) > 0);
+  const rare = owned.filter((id) => itemDef(id).stack === 0);
+  const carried = owned.filter((id) => itemDef(id).stack > 0);
+  const shown = carried.filter((id) => FILTERS.find((f) => f.id === filter)!.test(itemDef(id).category));
+  const used = bagPlacesUsed(state);
+  const current = selected && bagCount(state, selected) > 0 ? selected : null;
+  const def = current ? itemDef(current) : null;
+  const blocker = current && def?.usable ? useBlocker(state, current) : null;
+  const wearers = current && isGear(current) ? [state.party.player, state.party.havel].filter((m) => canWear(m, current)) : [];
+  return (
+    <>
+      <div className="pb09-baghead">
+        <div className="pb09-filters" role="group" aria-label="Filtr">
+          {FILTERS.map((f) => (
+            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
+          ))}
+        </div>
+        <span data-full={used >= BAG_PLACES ? 'true' : undefined}>Místa <b>{used}/{BAG_PLACES}</b></span>
+      </div>
+      <div className="pb09-grid" data-testid="bag-grid">
+        {shown.map((id) => (
+          <button key={id} type="button" aria-pressed={current === id} aria-label={`${itemName(id)}, ${bagCount(state, id)} ks`} onClick={() => setSelected(id)}>
+            <ItemIcon name={itemDef(id).icon} />
+            <span>{itemName(id)}</span>
+            <b>{bagCount(state, id)}</b>
+          </button>
+        ))}
+        {filter === 'all' && Array.from({ length: Math.max(0, BAG_PLACES - shown.length - (used - shown.length)) }, (_, i) => <i key={i} aria-hidden="true" />)}
+      </div>
+      {!current && <p className="pb09-muted">{shown.length ? 'Vyber předmět.' : 'Nic takového neneseš.'}</p>}
+      {current && def && (
+        <div className="pb09-detail">
+          <strong>{itemName(current)}</strong>
+          <p>{[def.desc.cs, itemEffects(current)].filter(Boolean).join(' ')}</p>
+          <div className="pb09-actions">
+            {wearers.map((m) => (
+              <button key={m.id} type="button" data-primary="true" disabled={locked} onClick={() => actions.onEquip(m.id, current)}>
+                Nasadit: {m.name}
+                {comparison(m, def.category as GearSlot, current) && <small>{comparison(m, def.category as GearSlot, current)}</small>}
+              </button>
+            ))}
+            {def.usable && (
+              <button type="button" data-primary="true" disabled={Boolean(blocker)} onClick={() => actions.onUse(current)}>
+                Použít{blocker && <small>{blocker}</small>}
+              </button>
+            )}
+            <button type="button" disabled={locked} onClick={() => actions.onDrop(current)}>Odložit 1 na zem</button>
+          </div>
+        </div>
+      )}
+      <h4>Groše a vzácnosti <small>(nezabírají místo)</small></h4>
+      <div className="pb09-rare">
+        <span><ItemIcon name="coin" />Groše <b>{state.grose}</b></span>
+        {rare.map((id) => <span key={id} title={itemDef(id).desc.cs}><ItemIcon name={itemDef(id).icon} />{itemName(id)} <b>{bagCount(state, id)}</b></span>)}
+      </div>
+    </>
+  );
+}
+
+export const PartyBook: React.FC<PartyBookProps> = ({ state, member, tab, onMember, onTab, onClose, ...actions }) => {
+  const m = state.party[member];
+  const locked = Boolean(state.activeEnemyId);
+  useEffect(() => {
+    document.querySelector<HTMLElement>('.pb09-body')?.scrollTo(0, 0);
+  }, [tab, member]);
+  return (
+    <div className="pb09-scrim" onClick={onClose}>
+      <div className="pb09-book" role="dialog" aria-modal="true" aria-label="Kniha družiny" data-testid="party-book" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <div className="pb09-tabs" role="tablist">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => onTab(t.id)}>{t.label}</button>
+            ))}
+          </div>
+          <button type="button" className="pb09-close" aria-label="Zavřít knihu" onClick={onClose}><X size={18} /></button>
+        </header>
+        {tab !== 'bag' && (
+          <div className="pb09-members">
+            {(['player', 'havel'] as MemberId[]).map((id) => (
+              <button key={id} type="button" aria-pressed={member === id} onClick={() => onMember(id)}>
+                <img src={portraits[id]} alt="" draggable={false} />
+                <span><strong>{state.party[id].name}</strong><small>{state.party[id].role}</small></span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="pb09-body">
+          {locked && <p className="pb09-locked">V boji se jen díváš. Po ruce máš, co je na opasku.</p>}
+          {tab === 'sheet' && <Sheet state={state} m={m} />}
+          {tab === 'gear' && <Gear state={state} m={m} locked={locked} actions={actions} />}
+          {tab === 'bag' && <Bag state={state} locked={locked} actions={actions} />}
+        </div>
+      </div>
+    </div>
+  );
+};

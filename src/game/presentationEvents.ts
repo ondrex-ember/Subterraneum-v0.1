@@ -1,6 +1,8 @@
 /** Visual-only event projection. Never changes state, rolls dice, adds rewards or consumes turns. */
 import type { GameState } from './types';
 import type { ItemIconName } from '../components/ItemIcon';
+import { bagCount } from './inventory';
+import { ITEM_IDS, itemDef, itemName } from './itemCatalog';
 export type PresentationTone = 'travel'|'discovery'|'warning'|'combat'|'tool';
 export interface PresentationEvent {
   id:string;
@@ -15,12 +17,10 @@ function deltas(before:GameState,after:GameState):{title:string;icon:ItemIconNam
   const changes:{title:string;icon:ItemIconName}[]=[];
   const add=(n:number,label:string,icon:ItemIconName)=>{ if(n>0) changes.push({title:'+'+n+' '+label,icon}); };
   add(after.grose-before.grose,'grošů','coin');
-  if(after.hasKey&&!before.hasKey) changes.push({title:'Klíč od mříže',icon:'key'});
-  add(after.antimonyFound-before.antimonyFound,'antimonit','antimony');
-  add(after.foliosFound-before.foliosFound,'folia','folio');
-  add(after.belt.torches-before.belt.torches,'louč','torch');
-  add(after.belt.bandages-before.belt.bandages,'obvaz','bandage');
-  add(after.belt.smokePellets-before.belt.smokePellets,'dýmová šiška','smoke');
+  for(const id of ITEM_IDS){
+    const n=bagCount(after,id)-bagCount(before,id);
+    if(n>0) changes.push({title:itemName(id)+(n>1?' ×'+n:''),icon:itemDef(id).icon});
+  }
   return changes;
 }
 export function derivePresentationEvent(before:GameState,after:GameState):PresentationEvent|null {
@@ -29,11 +29,18 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
   const logs=after.logs.filter(l=>l.id>=before.nextLogId);
   const event=(tone:PresentationTone,title:string,icon:ItemIconName,detail?:string,duration=2100):PresentationEvent=>({id:after.seed+':'+after.nextLogId,tone,title,icon,detail,duration});
   if(before.floor!==after.floor) return event('travel',after.floors[after.floor].name,'chronicle',after.floors[after.floor].era,1900);
-  const loot=deltas(before,after);
+  // Changing clothes moves things between the bag and the body; that is no loot
+  const gearOf=(s:GameState)=>JSON.stringify([s.party.player.gear,s.party.havel.gear]);
+  const loot=gearOf(before)===gearOf(after)?deltas(before,after):[];
   const defeated=after.enemies.find(e=>e.defeated&&!before.enemies.find(b=>b.id===e.id)?.defeated);
   const level=after.party.player.level>before.party.player.level||after.party.havel.level>before.party.havel.level;
   const levelText=level?'Postup na další úroveň!':'';
-  if(defeated) return event('discovery',defeated.name+' poražen',loot[0]?.icon??'flail',[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · ')||'Zkušenosti získány',3000);
+  if(defeated){
+    const suffix=defeated.spared?' se vzdal':defeated.fled?' uprchl':' poražen';
+    const spawned=after.containers.find(c=>c.sourceEnemyId===defeated.id&&!before.containers.some(b=>b.id===c.id));
+    const boxHint=spawned?(spawned.kind==='ash_pile'?'Prohledej popel [F]':spawned.kind==='dropped_pack'?'Prohledej vak [F]':'Prohledej tělo [F]'):'';
+    return event('discovery',defeated.name+suffix,loot[0]?.icon??(defeated.spared||defeated.fled?'chronicle':'flail'),[...loot.map(i=>i.title),boxHint,levelText].filter(Boolean).join(' · ')||'Zkušenosti získány',3000);
+  }
   if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);
   if(loot.length) return event('discovery','Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
   const beforeMap=before.floors[before.floor],afterMap=after.floors[after.floor];
@@ -46,7 +53,7 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
     if(kind==='water') return event('travel','Ledová spodní voda','chronicle',undefined,1450);
   }
   if(after.torchFuel===0&&before.torchFuel>0) return event('warning','Pochodeň dohořela','torch','Rozsviť novou louč [T]',3600);
-  if(after.belt.torches<before.belt.torches&&after.torchFuel===100) return event('tool','Louč rozžehnuta','torch',undefined,1700);
+  if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin')&&after.torchFuel===100) return event('tool','Louč rozžehnuta','torch',undefined,1700);
   if(!before.activeEnemyId&&after.activeEnemyId) return event('combat','Nepřítel v chodbě','dagger',after.enemies.find(e=>e.id===after.activeEnemyId)?.name,1800);
   if(before.x===after.x&&before.y===after.y&&beforeMap.tiles[before.y]?.[before.x]?.chalkMark!==afterMap.tiles[after.y]?.[after.x]?.chalkMark) return event('tool',afterMap.tiles[after.y]?.[after.x]?.chalkMark?'Značka křídou':'Značka setřena','chalk',undefined,1600);
   // Use only the actual result log, without inventing success for failed interactions.

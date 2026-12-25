@@ -2,45 +2,63 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
 import { DungeonViewport } from './components/DungeonViewport';
-import { MonasteryPanel } from './components/MonasteryPanel';
-import { currentMonasteryRoom, type HomeAction } from './game/monasteryData';
 import { TitleScreen } from './components/TitleScreen';
 import { ItemIcon } from './components/ItemIcon';
+import { MonasteryPanel } from './components/MonasteryPanel';
+import { LootContainerModal } from './components/LootContainerModal';
+import { BookTab, PartyBook } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
 import { AudioAction, deriveAudioCues } from './game/audio/events';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
 import { NOCTURNA_SCORE } from './game/audio/score';
+import type { HomeAction } from './game/monasteryData';
 import {
+  closeContainer,
   CombatActionId,
   createInitialGameState,
   createMonasteryVisit,
-  performHomeAction,
   DIR_VECTORS,
   finishExpeditionVictory,
   getContextualInteractLabel,
   interactDungeon,
   moveParty,
   performCombatAction,
+  performHomeAction,
   relightTorch,
+  takeAllContainerItems,
+  takeContainerItem,
   toggleChalkMark,
   turnParty,
+  useBandageOutOfCombat,
 } from './game/engine';
+import { bagCount } from './game/inventory';
+import { itemDef, MemberId } from './game/itemCatalog';
+import { dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
+import { clearExpeditionState, loadExpeditionState, saveExpeditionState } from './game/saveState';
 import { ViewportAnimState } from './game/renderer25d';
 import { GameState } from './game/types';
 
-function readAutostart(): boolean {
-  if (typeof window === 'undefined') return false;
-  return new URLSearchParams(window.location.search).get('autostart') === '1';
+function readStartMode(): 'monastery' | 'autostart' | 'title' {
+  if (typeof window === 'undefined') return 'title';
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('monastery') === '1') return 'monastery';
+  if (params.get('autostart') === '1') return 'autostart';
+  return 'title';
 }
 
 export default function App() {
   const [seed, setSeed] = useState<number>(1465);
-  const [game, setGame] = useState<GameState>(() => createInitialGameState(1465, readAutostart()));
+  const [game, setGame] = useState<GameState>(() => {
+    const startMode = readStartMode();
+    if (startMode === 'monastery') return createMonasteryVisit(1465);
+    return createInitialGameState(1465, startMode === 'autostart');
+  });
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
   const muted = audioSettings.muted;
   const settingsRef=useRef(audioSettings);
+  const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
   const previousVisualState = useRef(game);
   useEffect(() => {
@@ -77,10 +95,11 @@ export default function App() {
     audioRef.current.setMusicScore(NOCTURNA_SCORE);
   }
 
-  // Sync game state machine to document.body.dataset.state
+  // Sync game state machine to document.body.dataset.state & auto-save active expeditions
   useEffect(() => {
     document.body.dataset.state = game.mode;
-  }, [game.mode]);
+    saveExpeditionState(game);
+  }, [game]);
 
   // The committed state is the sole source of physical audio events.
   useEffect(()=>audioRef.current?.syncScene(game),[game]);
@@ -120,24 +139,37 @@ export default function App() {
     commit(before,{...before,mode:'playing'});
   },[commit]);
 
-  const startMonastery=useCallback(()=>{
-    (document.activeElement as HTMLElement|null)?.blur();
+  const continueRun = useCallback(() => {
+    const saved = loadExpeditionState();
+    if (!saved) return;
+    (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
-    const next=createMonasteryVisit(stateRef.current.seed);
-    audioRef.current?.resetScene(next);stateRef.current=next;setGame(next);
-  },[]);
-  const handleHomeAction=useCallback((action:HomeAction)=>{
+    audioRef.current?.resetScene(saved);
+    stateRef.current = saved;
+    setSeed(saved.seed);
+    setGame(saved);
+    setPresentation(null);
+  }, []);
+
+  const startMonastery = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const fresh = createMonasteryVisit(seed);
     void audioRef.current?.unlock();
-    const before=stateRef.current;commit(before,performHomeAction(before,action),{kind:'home',action});
-  },[commit]);
+    audioRef.current?.resetScene(fresh);
+    stateRef.current = fresh;
+    setGame(fresh);
+    setPresentation(null);
+  }, [seed]);
+
   const restartRun = useCallback((nextSeed?: number) => {
     (document.activeElement as HTMLElement | null)?.blur();
     const s = nextSeed ?? seed;
     setSeed(s);
+    clearExpeditionState();
     const fresh = createInitialGameState(s, true);
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(fresh);
-    stateRef.current=fresh;
+    stateRef.current = fresh;
     setGame(fresh);
     setPresentation(null);
     animRef.current = {
@@ -168,6 +200,19 @@ export default function App() {
     commit(prev,next,{kind:'turn'});
   },[commit]);
 
+  /** Own hit first, the enemy's answer after it, so neither number is lost. */
+  const playFx = useCallback((before: GameState, after: GameState) => {
+    const seen = new Set(before.recentFx.map((fx) => fx.id));
+    after.recentFx.filter((fx) => !seen.has(fx.id)).forEach((fx, i) => {
+      window.setTimeout(() => {
+        const anim = animRef.current;
+        anim.shake = Math.max(anim.shake, fx.shake);
+        if (fx.hitFlash) anim.hitFlash = 1;
+        anim.floatingText = { text: fx.text, tone: fx.tone, life: 1.0 };
+      }, i * 650);
+    });
+  }, []);
+
   const handleMove = useCallback((kind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
@@ -181,8 +226,9 @@ export default function App() {
     } else if (res.bumpReason) {
       animRef.current.shake = 3;
     }
+    playFx(prev, res.state);
     commit(prev,res.state,{kind:'move',moved:res.moved,bumpReason:res.bumpReason});
-  },[commit]);
+  },[commit,playFx]);
 
   const handleInteract = useCallback((mode: 'default' | 'force' = 'default') => {
     void audioRef.current?.unlock();
@@ -202,20 +248,14 @@ export default function App() {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
     const res = performCombatAction(prev, action);
-    if (action === 'havel_flail') animRef.current.weaponSwing = { kind: 'flail', life: 1.0 };
-    else if (action === 'player_dagger') animRef.current.weaponSwing = { kind: 'dagger', life: 1.0 };
+    if (res.state === prev) return;
+    const weapon = prev.party.havel.gear.weapon;
+    if (action === 'havel_strike') animRef.current.weaponSwing = { kind: (weapon && itemDef(weapon).swing) || 'dagger', life: 1.0 };
+    else if (action === 'scribe_trip') animRef.current.weaponSwing = { kind: 'staff', life: 1.0 };
     else if (action === 'havel_guard') animRef.current.weaponSwing = { kind: 'guard', life: 1.0 };
-    if (res.state.lastFx && res.state.lastFx.id !== prev.lastFx?.id) {
-      animRef.current.shake = Math.max(animRef.current.shake, res.state.lastFx.shake);
-      if (res.state.lastFx.hitFlash) animRef.current.hitFlash = 1;
-      animRef.current.floatingText = {
-        text: res.state.lastFx.text,
-        tone: res.state.lastFx.tone,
-        life: 1.0,
-      };
-    }
+    playFx(prev, res.state);
     commit(prev,res.state,{kind:'combat',action,result:res.sound});
-  },[commit]);
+  },[commit,playFx]);
 
   const handleRelightTorch = useCallback(() => {
     void audioRef.current?.unlock();
@@ -228,6 +268,50 @@ export default function App() {
     const prev=stateRef.current;
     commit(prev,toggleChalkMark(prev),{kind:'chalk'});
   },[commit]);
+
+  const handleHomeAction = useCallback((action: HomeAction) => {
+    void audioRef.current?.unlock();
+    const prev = stateRef.current;
+    commit(prev, performHomeAction(prev, action), { kind: 'home', action });
+  }, [commit]);
+
+  const handleOutOfCombatBandage = useCallback(() => {
+    void audioRef.current?.unlock();
+    const prev = stateRef.current;
+    commit(prev, useBandageOutOfCombat(prev), { kind: 'bandage_oob' });
+  }, [commit]);
+
+  const handleTakeItem = useCallback((itemId: string) => {
+    void audioRef.current?.unlock();
+    const prev = stateRef.current;
+    if (!prev.activeContainerId) return;
+    const res = takeContainerItem(prev, prev.activeContainerId, itemId);
+    commit(prev, res.state, { kind: 'container_take', tookLoot: res.tookLoot });
+  }, [commit]);
+
+  const handleTakeAll = useCallback(() => {
+    void audioRef.current?.unlock();
+    const prev = stateRef.current;
+    if (!prev.activeContainerId) return;
+    const res = takeAllContainerItems(prev, prev.activeContainerId);
+    commit(prev, res.state, { kind: 'container_take', tookLoot: res.tookLoot });
+  }, [commit]);
+
+  const handleCloseContainer = useCallback(() => {
+    const prev = stateRef.current;
+    if (!prev.activeContainerId) return;
+    commit(prev, closeContainer(prev));
+  }, [commit]);
+
+  const openBook = useCallback((tab: BookTab, member: MemberId = 'havel') => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    setBook({ tab, member });
+  }, []);
+  const closeBook = useCallback(() => setBook(null), []);
+  const changeGear = useCallback((change: (state: GameState) => GameState) => {
+    const prev = stateRef.current;
+    commit(prev, change(prev), { kind: 'gear' });
+  }, [commit]);
 
   const toggleMute = useCallback(() => {
     changeAudioSettings({...settingsRef.current,muted:!settingsRef.current.muted});
@@ -245,7 +329,7 @@ export default function App() {
   // Unified keyboard handler (edge-triggered, no stuck keys)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if(e.key!=='Escape' && e.target instanceof HTMLElement && e.target.closest('input[type=range], textarea, select'))return;
       const cur = stateRef.current;
 
@@ -258,8 +342,27 @@ export default function App() {
         return;
       }
 
+      if (book) {
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'i') {
+          e.preventDefault();
+          closeBook();
+        }
+        return;
+      }
+      if (e.key.toLowerCase() === 'i' && cur.mode === 'playing' && !cur.activeContainerId) {
+        e.preventDefault();
+        openBook('bag');
+        return;
+      }
+
       if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+        if (cur.activeContainerId) {
+          e.preventDefault();
+          handleCloseContainer();
+          return;
+        }
         if (cur.activeInscription) {
+          e.preventDefault();
           setGame((p) => ({ ...p, activeInscription: null }));
           return;
         }
@@ -277,12 +380,24 @@ export default function App() {
 
       if (cur.mode !== 'playing') return;
 
+      if (cur.activeContainerId) {
+        if (e.key.toLowerCase() === 'e') {
+          e.preventDefault();
+          handleTakeAll();
+        }
+        return;
+      }
+
       if (cur.activeEnemyId) {
-        if (e.key === '1') handleCombat('havel_flail');
+        if (e.key === '1') handleCombat('havel_strike');
         else if (e.key === '2') handleCombat('havel_guard');
-        else if (e.key === '3') handleCombat('player_dagger');
-        else if (e.key === '4') handleCombat('player_smoke');
-        else if (e.key === '5') handleCombat('player_bandage');
+        else if (e.key === '3') handleCombat('scribe_trip');
+        else if (e.key === '4' || e.key === '5') {
+          const id = cur.quick[Number(e.key) - 4];
+          const quick = id && itemDef(id).quick;
+          if (quick) handleCombat(quick);
+        }
+        else if (e.key === '6') handleCombat('player_tactic');
         else if (e.key.toLowerCase() === 'r') handleCombat('retreat');
         return;
       }
@@ -307,17 +422,37 @@ export default function App() {
         handleRelightTorch();
       } else if (k === 'c') {
         handleChalk();
+      } else if (k === 'b') {
+        handleOutOfCombatBandage();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [startGame, togglePause, toggleMute, handleMove, handleTurn, handleInteract, handleCombat, handleRelightTorch, handleChalk]);
+  }, [
+    startGame,
+    togglePause,
+    toggleMute,
+    handleMove,
+    handleTurn,
+    handleInteract,
+    handleCombat,
+    handleRelightTorch,
+    handleChalk,
+    handleOutOfCombatBandage,
+    handleCloseContainer,
+    handleTakeAll,
+    book,
+    openBook,
+    closeBook,
+  ]);
 
   if (game.mode === 'title') {
     return (
       <TitleScreen
         seed={seed}
+        canContinue={loadExpeditionState() !== null}
+        onContinue={continueRun}
         onStart={startGame}
         onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
@@ -329,10 +464,13 @@ export default function App() {
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
     : null;
+  const activeContainer = game.activeContainerId
+    ? game.containers.find((c) => c.id === game.activeContainerId) ?? null
+    : null;
   const interactLabel = getContextualInteractLabel(game);
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = currentFloor.tiles[game.y + frontVec.dy]?.[game.x + frontVec.dx];
-  const canForceLockedDoor = frontTile?.kind === 'door_locked' && !game.hasKey;
+  const canForceLockedDoor = frontTile?.kind === 'door_locked' && bagCount(game, 'cellar_key') === 0;
 
   return (
     <div className="ap03-shell">
@@ -363,7 +501,7 @@ export default function App() {
           <div className="ap03-location pointer-events-none absolute top-3 left-4 right-24 flex flex-col">
             <div className="flex items-baseline gap-2.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
               <span className="font-display text-sm font-semibold tracking-wider text-[#f3e4c6] sm:text-base">
-                {currentMonasteryRoom(game)==='foculus'?'Foculus · Hřejivý krb':currentMonasteryRoom(game)==='coquina'?'Coquina · Klášterní kuchyně':currentFloor.name}
+                {currentFloor.name}
               </span>
               <span className="font-mono-num text-xs text-[#c5a059]">
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
@@ -413,8 +551,8 @@ export default function App() {
             </button>
           </div>
 
-          {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat) */}
-          {!activeEnemy && interactLabel && (
+          {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
+          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && interactLabel && (
             <div className="ap03-context absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3">
               <button
                 type="button"
@@ -435,11 +573,17 @@ export default function App() {
             </div>
           )}
 
-          {/* Reading Plaque / Shrine / Gate Overlay */}
-          {game.activeInscription?.facility&&game.floor===-1&&(
-            <MonasteryPanel state={game} id={game.activeInscription.facility} onAction={handleHomeAction}
-              onClose={()=>commit(stateRef.current,{...stateRef.current,activeInscription:null})}/>
+          {/* Foculus & Coquina Facility Panel */}
+          {game.activeInscription?.facility && (
+            <MonasteryPanel
+              state={game}
+              id={game.activeInscription.facility}
+              onAction={handleHomeAction}
+              onClose={() => setGame((p) => ({ ...p, activeInscription: null }))}
+            />
           )}
+
+          {/* Reading Plaque / Shrine / Gate Overlay */}
           {game.activeInscription && !game.activeInscription.facility && (
             <div className="ap05-inscription absolute inset-x-4 bottom-16 mx-auto max-w-lg border border-[#c5a059] bg-[#efe2c6] p-4 text-[#2a1f15] shadow-[0_12px_36px_rgba(0,0,0,0.85)]" role="dialog" aria-label={game.activeInscription.title}>
               <div className="flex items-start justify-between gap-3">
@@ -486,6 +630,32 @@ export default function App() {
         )}
       </div>
 
+      {/* Deadbody Box / Dropped Pack / Ash Pile Loot Modal */}
+      {activeContainer && (
+        <LootContainerModal
+          container={activeContainer}
+          onTakeItem={handleTakeItem}
+          onTakeAll={handleTakeAll}
+          onClose={handleCloseContainer}
+        />
+      )}
+
+      {book && game.mode === 'playing' && (
+        <PartyBook
+          state={game}
+          member={book.member}
+          tab={book.tab}
+          onMember={(member) => setBook({ ...book, member })}
+          onTab={(tab) => setBook({ ...book, tab })}
+          onClose={closeBook}
+          onEquip={(member, id) => changeGear((s) => equipItem(s, member, id))}
+          onUnequip={(member, slot) => changeGear((s) => unequipItem(s, member, slot))}
+          onUse={(id) => changeGear((s) => useItem(s, id))}
+          onDrop={(id) => changeGear((s) => dropItem(s, id))}
+          onQuick={(index, id) => changeGear((s) => setQuickSlot(s, index, id))}
+        />
+      )}
+
       <DungeonHud
         game={game}
         combat={Boolean(activeEnemy)}
@@ -493,7 +663,8 @@ export default function App() {
         onMove={handleMove}
         onTorch={handleRelightTorch}
         onChalk={handleChalk}
-        onNewRun={() => restartRun(1400 + Math.floor(Math.random() * 900))}
+        onBandage={handleOutOfCombatBandage}
+        onBook={openBook}
       />
 
       {/* ── PAUSE MODAL ───────────────────────────────────────────────────── */}
@@ -521,7 +692,14 @@ export default function App() {
                 onClick={() => restartRun(seed)}
                 className="cursor-pointer border border-[#c5a059]/40 bg-[#241c16] px-4 py-2 text-xs text-[#e2d4bc] hover:border-[#c5a059]"
               >
-                Restartovat výpravu
+                Restartovat stejnou mapu
+              </button>
+              <button
+                type="button"
+                onClick={() => restartRun(1400 + Math.floor(Math.random() * 900))}
+                className="cursor-pointer border border-[#c5a059]/35 bg-[#241c16] px-4 py-2 text-xs text-[#d7c4a5] hover:border-[#c5a059]"
+              >
+                Nová výprava (nová žíla)
               </button>
               <button
                 type="button"
@@ -546,7 +724,9 @@ export default function App() {
             <p className="mt-2 text-sm text-[#cfc1a8]">
               {game.outcome === 'victory'
                 ? 'Prozkoumal jsi podzemí až k zapečetěné bráně 3. patra a vracíš se do Scriptoria se vzácnými nálezy.'
-                : 'Havel tě v poslední chvíli odtáhl z temnoty zpět do klášterní ošetřovny. Zranění se zahojí a výpravu můžeš zkusit znovu.'}
+                : game.injuryDays > 0
+                  ? `Havel je těžce raněn a zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}. Vyvlekl jsi ho nahoru, ale výprava tím končí.`
+                  : 'Bratři tě odnesli do klášterní ošetřovny. Zranění se zahojí a výpravu můžeš zkusit znovu.'}
             </p>
             <div className="mt-5 grid grid-cols-3 gap-2 border-y border-[#c5a059]/25 py-3 font-mono-num text-xs">
               <div>
@@ -556,7 +736,7 @@ export default function App() {
               <div>
                 <div className="text-[#a5957d]">Antimonit</div>
                 <div className="mt-0.5 text-base font-semibold text-[#f4e6ca]">
-                  {game.antimonyFound}
+                  {bagCount(game, 'antimony')}
                 </div>
               </div>
               <div>

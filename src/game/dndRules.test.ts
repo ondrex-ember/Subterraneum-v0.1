@@ -67,7 +67,8 @@ test('INT 0 enemies never break morale, while INT 2 Wolf breaks morale and flees
   s.x = 4;
   s.y = 3;
   s.dir = 0;
-  const engaged = moveParty(s, 'forward').state;
+  const engaged = moveParty(s, 'forward', () => 10).state;
+  engaged.party.player.hp -= 1;
   assert.equal(engaged.activeEnemyId, 'wolf_morava');
   const engagedWolf = engaged.enemies.find((e) => e.id === 'wolf_morava')!;
   engagedWolf.hp = 6;
@@ -114,7 +115,7 @@ test('INT 10 Smuggler Vít targets unshielded Scribe, surrenders when broken, an
   s.x = 3;
   s.y = 4;
   s.dir = 0;
-  const engaged = moveParty(s, 'forward').state;
+  const engaged = moveParty(s, 'forward', () => 10).state;
   const vit = engaged.enemies.find((e) => e.id === 'smuggler_vit')!;
 
   // Clever targeting: quick dagger targets unshielded Scribe; Havel Shield Wall intercepts!
@@ -131,7 +132,7 @@ test('INT 10 Smuggler Vít targets unshielded Scribe, surrenders when broken, an
   // Break Vít's morale with a low roll after wounding him below 40% HP
   vit.hp = 12;
   // Attack roll 15 (hits AC 12), d6 dmg = 2 (+3+2 = 7 dmg -> HP 5/26), morale roll = 2 (fails DC 12)
-  const wounded = performCombatAction(engaged, 'havel_flail', makeSequenceRoll([15, 2, 2])).state;
+  const wounded = performCombatAction(engaged, 'havel_strike', makeSequenceRoll([15, 2, 2])).state;
   const vitWounded = wounded.enemies.find((e) => e.id === 'smuggler_vit')!;
   assert.equal(vitWounded.moraleState, 'surrendering');
   assert.equal(getEnemyCurrentIntent(vitWounded).kind, 'surrender');

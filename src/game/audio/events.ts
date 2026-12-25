@@ -1,6 +1,7 @@
 import type { GameState, EnemySpriteId } from '../types';
 import type { CombatActionId } from '../engine';
 import type { HomeAction } from '../monasteryData';
+import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
 export interface SoundPosition {x:number;y:number;z?:number;}
 export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;}
@@ -11,6 +12,9 @@ export type AudioAction=
   | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
   | {kind:'torch'}
   | {kind:'chalk'}
+  | {kind:'bandage_oob'}
+  | {kind:'gear'}
+  | {kind:'container_take';tookLoot:boolean}
   | {kind:'home';action:HomeAction};
 const cell=(s:GameState)=>s.floors[s.floor].tiles[s.y]?.[s.x];
 const front=(s:GameState)=>{
@@ -64,24 +68,34 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     const hit=action.result==='hit'||action.result==='crit'||action.result==='combo';
     const weight=action.result==='crit'||action.result==='combo'?1.09:1;
     switch(action.action){
-      case 'havel_flail':
+      case 'havel_strike':
         if(before.actedThisRound.havel)break;
         add('flailSwing',{pan:-.20});
         if(hit)add('flailImpact',{delay:.16,position,gain:weight});
         break;
-      case 'player_dagger':
+      case 'scribe_trip':
         if(before.actedThisRound.player)break;
         add('daggerSwing',{pan:.13});
-        if(hit)add('daggerImpact',{delay:.12,position,gain:weight});
+        if(hit)add('shieldImpact',{delay:.12,position,gain:weight*.7}); // wood on a shin, no blade
         break;
       case 'havel_guard':
         if(!before.actedThisRound.havel)add('shieldRaise',{pan:-.20});
         break;
       case 'player_smoke':
-        if(after.belt.smokePellets<before.belt.smokePellets)add('smoke',{position,delay:.1});
+        if(bagCount(after,'smoke_pellet')<bagCount(before,'smoke_pellet'))add('smoke',{position,delay:.1});
         break;
       case 'player_bandage':
-        if(after.belt.bandages<before.belt.bandages)add('bandage',{pan:-.1});
+        if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandage',{pan:-.1});
+        break;
+      case 'player_torch':
+        add('torchIgnition',{pan:.42});
+        break;
+      case 'player_tactic':
+        if(!before.actedThisRound.player){
+          if(foe.sprite==='wolf')add('torchIgnition',{pan:.25,gain:.8});
+          else if(foe.sprite==='wraith')add('breath',{pan:.1,gain:.72});
+          else add('cloth',{pan:.05,gain:.65});
+        }
         break;
       case 'retreat':
         if(after.x!==before.x||after.y!==before.y)add(footstep(after),{pan:-.10,gain:.78});
@@ -89,8 +103,12 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         break;
     }
     const foeAfter=after.enemies.find(e=>e.id===foe.id);
-    // Enemy intent advancement identifies actual counterattack, including blocked strikes.
-    if(foeAfter&&!foeAfter.defeated&&foeAfter.intentIndex!==foe.intentIndex){
+    const enemyAttacked=Boolean(
+      foeAfter&&!foeAfter.defeated&&foeAfter.lastActionWasAttack!==false&&
+      (foeAfter.intentIndex!==foe.intentIndex||(foeAfter.aiTurns??0)!==(foe.aiTurns??0))
+    );
+    // Enemy intent/turn advancement identifies actual counterattack, including blocked strikes.
+    if(enemyAttacked){
       const offset=.44;
       const enemyKind=foe.sprite;
       add(enemyKind==='wolf'?'wolf':enemyKind==='wraith'?'breath':'flailSwing',{delay:offset,position,gain:.78});
@@ -99,7 +117,11 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       const shield=before.party.havel.guarding||action.action==='havel_guard';
       if(damaged||shield)add(shield?'shieldImpact':'flailImpact',{delay:offset+.24,pan:-.10,gain:shield?.78:.62});
     }
-    if(foeAfter?.defeated&&!foe.defeated)add('fall',{delay:.35,position,gain:.70});
+    if(foeAfter?.defeated&&!foe.defeated){
+      if(foeAfter.fled)add(footstep(after),{delay:.22,position,gain:.76});
+      else if(foeAfter.spared)add('cloth',{delay:.22,position,gain:.68});
+      else add('fall',{delay:.35,position,gain:.70});
+    }
     // No cue for XP, levels, coins, combo confirmation or magical reward.
   }else if(action.kind==='home'){
     const a=action.action,pos=front(before);
@@ -111,11 +133,18 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     else if(a.kind==='incense'&&after.monastery.stock.incense<before.monastery.stock.incense)add('torchIgnition',{gain:.44,position:pos});
     else if(a.kind==='start'||a.kind==='collect')add('rummage',{gain:.38,position:pos});
     else if(a.kind==='candle')add(after.monastery.candleLit?'torchIgnition':'extinguish',{gain:.45,position:pos});
+    else if(a.kind==='rest')add('cloth',{gain:.42,position:pos});
+  }else if(action.kind==='bandage_oob'){
+    if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandage',{pan:-.08});
+  }else if(action.kind==='gear'){
+    if(before.bag!==after.bag)add('cloth',{gain:.6});
+  }else if(action.kind==='container_take'){
+    add(action.tookLoot?'rummage':'cloth',{gain:.62});
   }else if(action.kind==='torch'){
-    if(after.belt.torches<before.belt.torches)add('torchIgnition',{pan:.42});
+    if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin'))add('torchIgnition',{pan:.42});
   }else if(action.kind==='chalk'){
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
   }
-  if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0)add('extinguish',{delay:.15,pan:.42});
+  if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0&&after.floor!==-1)add('extinguish',{delay:.15,pan:.42});
   return cues;
 }

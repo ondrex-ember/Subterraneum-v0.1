@@ -83,8 +83,8 @@ test('Audit 4: Smoke Pellet keeps enemy blinded into Písař next turn so Záke�
     'Blinded must survive into Round 2 so Písař can trigger Ambush Crit (2x)!'
   );
 
-  // Round 2: Písař strikes with dagger -> triggers Zákeřný zásah!
-  const ambush = performCombatAction(round2, 'player_dagger', seqRoll([18, 4, 20]));
+  // Round 2: Havel strikes -> triggers Zákeřný zásah!
+  const ambush = performCombatAction(round2, 'havel_strike', seqRoll([18, 4, 3]));
   assert.equal(ambush.sound, 'combo');
   assert.ok(ambush.state.logs.some((l) => l.text.includes('Zákeřný zásah')));
 });
@@ -137,7 +137,7 @@ test('Audit 6 & 7: Damage roll never exceeds maxD, Wolf howl empowers next heavy
   const [, maxD] = vit.intents[quickIdx].damageRange;
   f2.actedThisRound.havel = true; // Havel didn't guard
   const totalHpStart = f2.party.player.hp + f2.party.havel.hp;
-  const hitMax = performCombatAction(f2, 'player_dagger', seqRoll([1, 20, 100])).state;
+  const hitMax = performCombatAction(f2, 'scribe_trip', seqRoll([1, 20, 100])).state;
   const totalHpAfter = hitMax.party.player.hp + hitMax.party.havel.hp;
   assert.equal(
     totalHpStart - totalHpAfter,
@@ -156,10 +156,11 @@ test('Audit 8: Shield Wall (guarding) clears at end of combat and never leaks in
   const guarded = performCombatAction(fight, 'havel_guard', () => 10).state;
   assert.equal(guarded.party.havel.guarding, true);
 
-  // Kill Vít with Písař's dagger while Havel is guarding
+  // Vít bleeds to death while Havel is guarding
   const vit = guarded.enemies.find((e) => e.id === 'smuggler_vit')!;
   vit.hp = 1;
-  const won = performCombatAction(guarded, 'player_dagger', () => 20).state;
+  vit.conditions.push('bleeding');
+  const won = performCombatAction(guarded, 'scribe_trip', () => 20).state;
   assert.equal(won.activeEnemyId, null);
   assert.equal(won.party.havel.guarding, false);
   assert.equal(won.party.player.guarding, false);
@@ -194,8 +195,8 @@ test('Audit 10 & 11: Seeded RNG is deterministic and bleeding death spawns Deadb
   b.x = vitRef.x; b.y = vitRef.y + 1; b.dir = 0;
   const fa = moveParty(a, 'forward').state;
   const fb = moveParty(b, 'forward').state;
-  const ra = performCombatAction(fa, 'havel_flail').state;
-  const rb = performCombatAction(fb, 'havel_flail').state;
+  const ra = performCombatAction(fa, 'havel_strike').state;
+  const rb = performCombatAction(fb, 'havel_strike').state;
   assert.equal(ra.rngState, rb.rngState);
   assert.equal(ra.enemies[0].hp, rb.enemies[0].hp);
 
@@ -212,18 +213,16 @@ test('Audit 10 & 11: Seeded RNG is deterministic and bleeding death spawns Deadb
   const vitDead = afterBleed.enemies.find((e) => e.id === 'smuggler_vit')!;
   assert.equal(vitDead.defeated, true);
   assert.equal(afterBleed.activeEnemyId, null);
-  assert.equal(afterBleed.containers.length, 1);
-
-  const box = afterBleed.containers[0];
-  assert.ok(box.items.some((i) => i.kind === 'grose'));
-  assert.ok(box.items.some((i) => i.kind === 'dust'));
+  const box = afterBleed.containers.find((c) => c.sourceEnemyId === 'smuggler_vit')!;
+  assert.ok(box.items.some((i) => i.item === 'grose'));
+  assert.ok(box.items.some((i) => i.item === 'dust'));
 
   // Open container via [F] interactDungeon from adjacent tile facing Vít's tile
   const opened = interactDungeon(afterBleed, 'default').state;
   assert.equal(opened.activeContainerId, box.id);
 
   // Rummage dust item cleanly without granting loot
-  const dustItem = box.items.find((i) => i.kind === 'dust')!;
+  const dustItem = box.items.find((i) => i.item === 'dust')!;
   const rummaged = takeContainerItem(opened, box.id, dustItem.id);
   assert.equal(rummaged.tookLoot, false);
 
@@ -238,10 +237,10 @@ test('Audit 12: Out-of-combat bandaging and Foculus Hearth sanctuary rest heal H
   const s = createInitialGameState(1465, true);
   s.party.player.hp = 10;
   s.calm = 60;
-  const bandagesBefore = s.belt.bandages;
+  const bandagesBefore = s.bag.bandage!;
 
   const bandaged = useBandageOutOfCombat(s);
-  assert.equal(bandaged.belt.bandages, bandagesBefore - 1);
+  assert.equal(bandaged.bag.bandage, bandagesBefore - 1);
   assert.ok(bandaged.party.player.hp > 10);
   assert.equal(bandaged.calm, 66);
 

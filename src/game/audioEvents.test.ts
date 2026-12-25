@@ -65,24 +65,28 @@ test('encounter on approach and bump both use an actual creature or clothing cue
 });
 function engage(){
   const s=fresh();s.x=3;s.y=4;s.dir=0;
-  const r=moveParty(s,'forward').state;
+  s.party.player.hp=20; // the bandage needs somebody wounded
+  const r=moveParty(s,'forward',()=>10).state;
   assert.ok(r.activeEnemyId);
   return r;
 }
-test('flail, dagger combo, duplicate action and miss have only material foley',()=>{
+test('strike, trip, duplicate action, combo and miss have only material foley',()=>{
   let s=engage();
-  const r=performCombatAction(s,'havel_flail',()=>15);
-  assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'combat',action:'havel_flail',result:r.sound})),['flailSwing','flailImpact']);
+  const r=performCombatAction(s,'havel_strike',()=>15);
+  assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'combat',action:'havel_strike',result:r.sound})),['flailSwing','flailImpact']);
   s=r.state;
-  const duplicate=performCombatAction(s,'havel_flail',()=>20);
-  assert.deepEqual(deriveAudioCues(s,duplicate.state,{kind:'combat',action:'havel_flail',result:duplicate.sound}),[]);
-  const combo=performCombatAction(s,'player_dagger',()=>12);
+  const duplicate=performCombatAction(s,'havel_strike',()=>20);
+  assert.deepEqual(deriveAudioCues(s,duplicate.state,{kind:'combat',action:'havel_strike',result:duplicate.sound}),[]);
+  const tripFrom=engage(),trip=performCombatAction(tripFrom,'scribe_trip',()=>12);
+  assert.equal(trip.sound,'hit');
+  assert.deepEqual(ids(deriveAudioCues(tripFrom,trip.state,{kind:'combat',action:'scribe_trip',result:trip.sound})),['daggerSwing','shieldImpact']);
+  const combo=performCombatAction(trip.state,'havel_strike',()=>12);
   assert.equal(combo.sound,'combo');
-  const heard=ids(deriveAudioCues(s,combo.state,{kind:'combat',action:'player_dagger',result:combo.sound}));
-  assert.deepEqual(heard.slice(0,2),['daggerSwing','daggerImpact']);
-  s=engage();const miss=performCombatAction(s,'havel_flail',()=>1);
+  const heard=ids(deriveAudioCues(trip.state,combo.state,{kind:'combat',action:'havel_strike',result:combo.sound}));
+  assert.deepEqual(heard.slice(0,2),['flailSwing','flailImpact']);
+  s=engage();const miss=performCombatAction(s,'havel_strike',()=>1);
   assert.equal(miss.sound,'miss');
-  assert.deepEqual(ids(deriveAudioCues(s,miss.state,{kind:'combat',action:'havel_flail',result:miss.sound})),['flailSwing']);
+  assert.deepEqual(ids(deriveAudioCues(s,miss.state,{kind:'combat',action:'havel_strike',result:miss.sound})),['flailSwing']);
 });
 test('bandage, smoke and guard do not trigger reward or magic tones',()=>{
   const s=engage();

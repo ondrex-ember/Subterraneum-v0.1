@@ -45,7 +45,7 @@ export interface ViewportAnimState {
   turnPulse: number;
   shake: number;
   hitFlash: number;
-  weaponSwing: { kind: 'flail' | 'dagger' | 'guard'; life: number } | null;
+  weaponSwing: { kind: 'flail' | 'dagger' | 'staff' | 'guard'; life: number } | null;
   floatingText: { text: string; tone: 'hit' | 'crit' | 'combo' | 'miss' | 'heal' | 'fear'; life: number } | null;
 }
 
@@ -1360,7 +1360,7 @@ export class Dungeon25DRenderer {
     buf: Uint32Array,
     W: number,
     H: number,
-    kind: 'flail' | 'dagger' | 'guard',
+    kind: 'flail' | 'dagger' | 'staff' | 'guard',
     life: number,
     bobPx: number
   ): void {

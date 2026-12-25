@@ -1,0 +1,74 @@
+import type { EnemyDamageTrait } from './types';
+import type { ItemIconName } from '../components/ItemIcon';
+
+/** Single registry of everything that can lie in a bag, a body or an equipment slot.
+ * `scriptorium: true` = the same ID exists in Scriptorium's ItemsDB.
+ * Default texts are English; the game shows `cs`. */
+export type ItemCategory = 'weapon' | 'offhand' | 'armor' | 'relic' | 'consumable' | 'quest';
+export type GearSlot = 'weapon' | 'offhand' | 'armor' | 'relic';
+export type MemberId = 'player' | 'havel';
+/** Combat action an item performs from a belt slot. */
+export type QuickActionId = 'player_smoke' | 'player_bandage' | 'player_torch';
+
+export interface ItemDef {
+  category: ItemCategory;
+  icon: ItemIconName;
+  name: { en: string; cs: string };
+  desc: { en: string; cs: string };
+  /** Pieces per one place in the bag. */
+  stack: number;
+  scriptorium?: true;
+  /** Who may wear it. The Scribe sheds no blood, so no blade ever fits his hand. */
+  wearers?: MemberId[];
+  ac?: number;
+  hit?: number;
+  damage?: { die: number; bonus: number; type: EnemyDamageTrait };
+  guard?: true;
+  vul?: number;
+  swing?: 'flail' | 'dagger' | 'staff';
+  quick?: QuickActionId;
+  usable?: true;
+}
+
+const BOTH: MemberId[] = ['player', 'havel'];
+
+export const ITEM_CATALOG = {
+  // Quest and material: no place in the bag
+  cellar_key: { category: 'quest', icon: 'key', stack: 0, name: { en: 'Grate Key', cs: 'Klíč od mříže' }, desc: { en: 'Opens the forged cellar grate.', cs: 'Odemkne kovanou sklepní mříž.' } },
+  forbidden_folio: { category: 'quest', icon: 'folio', stack: 0, name: { en: 'Forbidden Folio', cs: 'Zakázané folium' }, desc: { en: 'A leaf for the Scrinium Abbatis.', cs: 'List pro Scrinium Abbatis.' } },
+  antimony: { category: 'quest', icon: 'antimony', stack: 0, scriptorium: true, name: { en: 'Antimony', cs: 'Antimonit' }, desc: { en: 'A heavy, lustrous grey-black ore.', cs: 'Těžká, lesklá šedočerná ruda.' } },
+
+  // Consumables
+  torch_resin: { category: 'consumable', icon: 'torch', stack: 5, scriptorium: true, quick: 'player_torch', usable: true, name: { en: 'Torch (resin)', cs: 'Louč (smolná)' }, desc: { en: 'Full light and +10 Calm.', cs: 'Plné světlo a +10 Klidu.' } },
+  bandage: { category: 'consumable', icon: 'bandage', stack: 5, quick: 'player_bandage', usable: true, name: { en: 'Herbal Bandage', cs: 'Bylinný obvaz' }, desc: { en: 'Heals the more wounded one; in a fight it gets the fallen Havel back on his feet.', cs: 'Ošetří zraněnějšího; v boji postaví padlého Havla na nohy.' } },
+  smoke_pellet: { category: 'consumable', icon: 'smoke', stack: 5, quick: 'player_smoke', name: { en: 'Smoke Pellet', cs: 'Dýmová šiška' }, desc: { en: 'Blinds the enemy. Fight only.', cs: 'Oslepí nepřítele. Jen v boji.' } },
+  bread: { category: 'consumable', icon: 'bread', stack: 5, scriptorium: true, usable: true, name: { en: 'Bread', cs: 'Chléb' }, desc: { en: '+5 HP to the more wounded one. Also needed for a short rest.', cs: '+5 HP zraněnějšímu. Je potřeba i ke krátkému odpočinku.' } },
+  lockpick: { category: 'consumable', icon: 'lockpick', stack: 10, name: { en: 'Lockpick', cs: 'Paklíč' }, desc: { en: 'Used at a locked grate, breaks on failure.', cs: 'Použije se u zamčené mříže.' } },
+
+  // Weapons
+  pilgrim_staff: { category: 'weapon', icon: 'staff', stack: 1, wearers: ['player'], hit: 0, swing: 'staff', name: { en: 'Pilgrim Staff', cs: 'Poutnická hůl' }, desc: { en: 'Trips the enemy. Draws no blood.', cs: 'Podrazí nohy, krev neprolije.' } },
+  dagger: { category: 'weapon', icon: 'dagger', stack: 1, scriptorium: true, wearers: ['havel'], damage: { die: 4, bonus: 1, type: 'steel' }, hit: 2, swing: 'dagger', name: { en: 'Dagger', cs: 'Dýka' }, desc: { en: 'Light and accurate, but shallow.', cs: 'Lehká a přesná, ale mělká rána.' } },
+  iron_flail: { category: 'weapon', icon: 'flail', stack: 1, scriptorium: true, wearers: ['havel'], damage: { die: 6, bonus: 2, type: 'steel' }, hit: 0, swing: 'flail', name: { en: 'Iron-Shod Flail', cs: 'Okovaný cep' }, desc: { en: 'Heavy steel. Apparitions shrug half of it off.', cs: 'Těžká ocel. Přízrak z ní půlku setřese.' } },
+  silvered_sword: { category: 'weapon', icon: 'sword', stack: 1, wearers: ['havel'], damage: { die: 8, bonus: 1, type: 'silver' }, hit: 1, swing: 'dagger', name: { en: 'Silvered Sword', cs: 'Postříbřený meč' }, desc: { en: 'Silver bites even an apparition.', cs: 'Stříbro zraní i přízrak.' } },
+
+  // Second hand
+  wooden_shield: { category: 'offhand', icon: 'shield', stack: 1, wearers: ['havel'], ac: 1, guard: true, name: { en: 'Wooden Shield', cs: 'Dřevěný štít' }, desc: { en: 'Allows the Shield Wall.', cs: 'Umožní Štítovou hradbu.' } },
+  pavise: { category: 'offhand', icon: 'pavise', stack: 1, wearers: ['havel'], ac: 2, guard: true, name: { en: 'Pavise', cs: 'Pavéza' }, desc: { en: 'A tall painted shield. Allows the Shield Wall.', cs: 'Vysoký malovaný štít. Umožní Štítovou hradbu.' } },
+
+  // Armour
+  kutna: { category: 'armor', icon: 'habit', stack: 1, scriptorium: true, wearers: ['player'], ac: 0, name: { en: 'Habit', cs: 'Kutna' }, desc: { en: 'Honest cloth, no protection.', cs: 'Poctivé sukno, žádná ochrana.' } },
+  gambeson: { category: 'armor', icon: 'gambeson', stack: 1, wearers: BOTH, ac: 2, name: { en: 'Gambeson', cs: 'Prošívanice' }, desc: { en: 'Quilted linen. The Scribe can wear it under the habit.', cs: 'Prošívané plátno. Písař ji unese pod kutnou.' } },
+  mail_shirt: { category: 'armor', icon: 'mail', stack: 1, wearers: ['havel'], ac: 4, name: { en: 'Mail Shirt', cs: 'Kroužková košile' }, desc: { en: 'Old rings, still sound.', cs: 'Staré kroužky, pořád drží.' } },
+
+  // Relics
+  scapular: { category: 'relic', icon: 'scapular', stack: 1, wearers: ['player'], vul: 1, name: { en: 'Scapular', cs: 'Škapulíř' }, desc: { en: 'Firms the will against curses and in prayer.', cs: 'Posílí vůli proti kletbě i při modlitbě.' } },
+  silver_ring: { category: 'relic', icon: 'ring', stack: 1, wearers: BOTH, ac: 1, name: { en: 'Silver Ring', cs: 'Stříbrný prsten' }, desc: { en: 'Blows somehow slide past.', cs: 'Rány se mu jaksi vyhýbají.' } },
+} satisfies Record<string, ItemDef>;
+
+export type ItemId = keyof typeof ITEM_CATALOG;
+export const ITEM_IDS = Object.keys(ITEM_CATALOG) as ItemId[];
+export const GEAR_SLOTS: GearSlot[] = ['weapon', 'offhand', 'armor', 'relic'];
+
+export const itemDef = (id: ItemId): ItemDef => ITEM_CATALOG[id];
+export const itemName = (id: ItemId): string => ITEM_CATALOG[id].name.cs;
+export const isGear = (id: ItemId): boolean => (GEAR_SLOTS as string[]).includes(ITEM_CATALOG[id].category);

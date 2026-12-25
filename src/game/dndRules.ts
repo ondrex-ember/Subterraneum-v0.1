@@ -1,3 +1,4 @@
+import { bagCount } from './inventory';
 import type {
   DungeonEnemy,
   EnemyDamageTrait,
@@ -111,13 +112,15 @@ export function getCalmModifiers(calm: number): CalmModifiers {
 }
 
 /** Builds a 100% accurate Czech description directly from numeric intent fields (fixes B3 / F4). */
-export function formatIntentDetail(intent: EnemyIntent, enemy: DungeonEnemy): string {
+/** With `state` it also names the man the blow is meant for right now. */
+export function formatIntentDetail(intent: EnemyIntent, enemy: DungeonEnemy, state?: GameState): string {
   if (intent.kind === 'surrender' || intent.kind === 'flee') {
     return intent.detail;
   }
   const parts: string[] = [];
-  if (intent.targetsWeakest && getIntelligenceProfile(enemy.dnd.abilities.int).smartTargeting) {
-    parts.push('míří na Písaře (blokuje Štítová hradba)');
+  if (state) {
+    const target = chooseEnemyTarget(enemy, state, intent);
+    parts.push(target.id === 'player' ? 'míří na Písaře (zachytí Štítová hradba)' : 'míří na Havla');
   }
   if (intent.lightDrain) {
     parts.push(`−${intent.lightDrain} % světla`);
@@ -137,9 +140,6 @@ export function formatIntentDetail(intent: EnemyIntent, enemy: DungeonEnemy): st
   }
   if (enemy.empoweredNextAttack && intent.kind === 'heavy') {
     parts.push('POSÍLENO (+3 HP, Výhoda)');
-  }
-  if (parts.length === 0) {
-    return intent.detail;
   }
   return parts.join(' · ');
 }
@@ -411,15 +411,10 @@ export function chooseNextEnemyIntentIndex(enemy: DungeonEnemy, state: GameState
     const quickIdx = findKind('quick');
     const heavyIdx = findKind('heavy');
 
-    if (brightTorch && drainIdx >= 0 && currentKind !== 'drain_light') {
-      return drainIdx;
-    }
-    if (state.party.player.hp <= state.party.havel.hp && quickIdx >= 0 && currentKind !== 'quick') {
-      return quickIdx;
-    }
-    if (heavyIdx >= 0 && currentKind !== 'heavy') {
-      return heavyIdx;
-    }
+    // heavy -> (bright torch: light first) -> quick -> heavy, so the heavy blow keeps coming
+    if (currentKind === 'quick' && heavyIdx >= 0) return heavyIdx;
+    if (currentKind === 'heavy' && brightTorch && drainIdx >= 0) return drainIdx;
+    if (quickIdx >= 0) return quickIdx;
   }
 
   // INT 12+: Mastermind tactician (Censer Wraith)
@@ -501,7 +496,7 @@ export function getEnemyAttackRollMode(enemy: DungeonEnemy, state: GameState): D
  */
 export function getTacticalActionMeta(enemy: DungeonEnemy, state: GameState): TacticalActionMeta {
   if (enemy.dnd.archetype === 'beast') {
-    const canUseFire = state.torchFuel >= 10 || state.belt.torches > 0;
+    const canUseFire = state.torchFuel >= 10 || bagCount(state, 'torch_resin') > 0;
     return {
       kind: 'intimidate_fire',
       label: 'Zahnat ohněm',

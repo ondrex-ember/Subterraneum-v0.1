@@ -80,24 +80,25 @@ test('vertical transitions work both UP to Chronicon surface (Floor 0) and DOWN 
   assert.equal(deep.state.floor, 2);
 });
 
-test('in-corridor combat supports Havel setup -> Player dagger combo and enemy defeat', () => {
+test('in-corridor combat supports the Scribe trip -> Havel strike combo and enemy defeat', () => {
   const s = createInitialGameState(1465, true);
   // Move close to Smuggler Vít at (3, 3) from (3, 4)
   s.x = 3;
   s.y = 4;
   s.dir = 0;
-  const engage = moveParty(s, 'forward');
+  const engage = moveParty(s, 'forward', () => 10);
   assert.equal(engage.state.activeEnemyId, 'smuggler_vit');
 
-  // Havel uses iron flail -> applies 'unbalanced'
-  const afterHavel = performCombatAction(engage.state, 'havel_flail', () => 15);
-  const vit1 = afterHavel.state.enemies.find((e) => e.id === 'smuggler_vit')!;
+  // The Scribe trips -> applies 'unbalanced', but draws no blood
+  const afterTrip = performCombatAction(engage.state, 'scribe_trip', () => 15);
+  const vit1 = afterTrip.state.enemies.find((e) => e.id === 'smuggler_vit')!;
   assert.ok(vit1.conditions.includes('unbalanced'));
+  assert.equal(vit1.hp, vit1.maxHp);
 
-  // Player finishes with Dagger -> triggers Armor-Piercing Combo + Bleeding
-  const afterPlayer = performCombatAction(afterHavel.state, 'player_dagger', () => 12);
-  assert.equal(afterPlayer.sound, 'combo');
-  const vit2 = afterPlayer.state.enemies.find((e) => e.id === 'smuggler_vit')!;
+  // Havel finishes -> triggers Armor-Piercing Combo + Bleeding
+  const afterStrike = performCombatAction(afterTrip.state, 'havel_strike', () => 12);
+  assert.equal(afterStrike.sound, 'combo');
+  const vit2 = afterStrike.state.enemies.find((e) => e.id === 'smuggler_vit')!;
   assert.ok(vit2.hp < vit1.hp);
 });
 
@@ -128,7 +129,7 @@ test('torch relight and chalk mark update state cleanly', () => {
   s.torchFuel = 15;
   s = relightTorch(s);
   assert.equal(s.torchFuel, 100);
-  assert.equal(s.belt.torches, 2);
+  assert.equal(s.bag.torch_resin, 2);
 
   s = toggleChalkMark(s);
   assert.equal(s.floors[1].tiles[s.y][s.x].chalkMark, true);

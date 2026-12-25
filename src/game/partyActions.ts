@@ -1,0 +1,107 @@
+import {
+  appendLog,
+  cloneState,
+  DROPPED_PACK_PREFIX,
+  getTileAt,
+  moreWounded,
+  relightTorch,
+  useBandageOutOfCombat,
+} from './engine';
+import { GearSlot, itemDef, ItemId, itemName, MemberId } from './itemCatalog';
+import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, changeBag, refreshMember } from './inventory';
+import type { GameState } from './types';
+
+/** Everything the party book can do. Each action returns the same state when it is not possible. */
+const quiet = (state: GameState): boolean => state.mode === 'playing' && !state.activeEnemyId;
+
+/** Puts the item on (or takes the slot off with `null`); what was worn goes back to the bag. */
+function changeGear(state: GameState, member: MemberId, slot: GearSlot, id: ItemId | null): GameState {
+  const next = cloneState(state);
+  const m = next.party[member];
+  const worn = m.gear[slot];
+  if (id) changeBag(next, id, -1);
+  if (worn) changeBag(next, worn, 1);
+  if (bagPlacesUsed(next) > BAG_PLACES) {
+    const refused = cloneState(state);
+    appendLog(refused, 'warning', 'V batohu není místo. Nejdřív něco sněz nebo odlož.');
+    return refused;
+  }
+  m.gear[slot] = id;
+  refreshMember(m);
+  appendLog(next, 'narrative', id ? `${m.name}: nasazeno ${itemName(id)}.` : `${m.name}: sundáno ${itemName(worn!)}.`);
+  return next;
+}
+
+export function equipItem(state: GameState, member: MemberId, id: ItemId): GameState {
+  if (!quiet(state) || bagCount(state, id) < 1 || !canWear(state.party[member], id)) return state;
+  return changeGear(state, member, itemDef(id).category as GearSlot, id);
+}
+
+export function unequipItem(state: GameState, member: MemberId, slot: GearSlot): GameState {
+  if (!quiet(state) || !state.party[member].gear[slot]) return state;
+  return changeGear(state, member, slot, null);
+}
+
+/** Why the item cannot be used right now; null = go ahead. */
+export function useBlocker(state: GameState, id: ItemId): string | null {
+  if (!quiet(state)) return 'V boji jen z opasku';
+  const { player, havel } = state.party;
+  const wounded = player.hp < player.maxHp || havel.hp < havel.maxHp;
+  if (id === 'torch_resin') return state.floor === -1 ? 'Ve Foculu je světla dost' : state.torchFuel >= 95 ? 'Louč ještě hoří' : null;
+  if (id === 'bandage') return wounded || state.calm < 100 ? null : 'Nikdo není raněný';
+  return wounded ? null : 'Nikdo není raněný';
+}
+
+export function useItem(state: GameState, id: ItemId): GameState {
+  if (!itemDef(id).usable || bagCount(state, id) < 1 || useBlocker(state, id)) return state;
+  if (id === 'torch_resin') return relightTorch(state);
+  if (id === 'bandage') return useBandageOutOfCombat(state);
+  const next = cloneState(state);
+  const target = moreWounded(next);
+  changeBag(next, id, -1);
+  target.hp = Math.min(target.maxHp, target.hp + 5);
+  appendLog(next, 'narrative', `${target.name} snědl chléb (+5 HP).`);
+  return next;
+}
+
+/** Puts one piece on the ground. The pack stays there until someone takes it. */
+export function dropItem(state: GameState, id: ItemId): GameState {
+  if (!quiet(state) || bagCount(state, id) < 1 || itemDef(id).stack === 0) return state;
+  const next = cloneState(state);
+  if (getTileAt(next, next.floor, next.x, next.y)?.kind !== 'floor') {
+    appendLog(next, 'warning', 'Tady vak odložit nejde. Popojdi na volnou dlažbu.');
+    return next;
+  }
+  const packId = `${DROPPED_PACK_PREFIX}${next.floor}_${next.x}_${next.y}`;
+  let pack = next.containers.find((c) => c.id === packId);
+  if (!pack) {
+    pack = {
+      id: packId,
+      kind: 'dropped_pack',
+      label: 'Odložený vak',
+      subtitle: 'Tvoje věci. Počkají tu.',
+      floor: next.floor,
+      x: next.x,
+      y: next.y,
+      items: [],
+      looted: false,
+    };
+    next.containers.push(pack);
+  }
+  changeBag(next, id, -1);
+  const same = pack.items.find((i) => i.item === id);
+  if (same) same.amount += 1;
+  else pack.items.push({ id: `${packId}_${id}`, item: id, amount: 1 });
+  appendLog(next, 'narrative', `Odloženo na zem: ${itemName(id)}.`);
+  return next;
+}
+
+/** The two belt slots of the Scribe. The same item never sits in both. */
+export function setQuickSlot(state: GameState, index: number, id: ItemId): GameState {
+  if (!quiet(state) || !itemDef(id).quick || state.quick[index] === id) return state;
+  const next = cloneState(state);
+  const other = next.quick.indexOf(id);
+  if (other >= 0) next.quick[other] = next.quick[index];
+  next.quick[index] = id;
+  return next;
+}

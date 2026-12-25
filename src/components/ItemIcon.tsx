@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel } from 'lucide-react';
+import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package } from 'lucide-react';
 
 const assets = {
   torch: new URL('../assets/subterraneum/interface/torch.png', import.meta.url).href,
@@ -14,14 +14,25 @@ const assets = {
   smoke: new URL('../assets/subterraneum/interface/smoke.png', import.meta.url).href,
   bandage: new URL('../assets/subterraneum/interface/bandage.png', import.meta.url).href,
   chronicle: new URL('../assets/subterraneum/interface/chronicle.png', import.meta.url).href,
+  staff: new URL('../assets/subterraneum/interface/staff.png', import.meta.url).href,
+  sword: new URL('../assets/subterraneum/interface/sword.png', import.meta.url).href,
+  pavise: new URL('../assets/subterraneum/interface/pavise.png', import.meta.url).href,
+  habit: new URL('../assets/subterraneum/interface/habit.png', import.meta.url).href,
+  gambeson: new URL('../assets/subterraneum/interface/gambeson.png', import.meta.url).href,
+  mail: new URL('../assets/subterraneum/interface/mail.png', import.meta.url).href,
+  scapular: new URL('../assets/subterraneum/interface/scapular.png', import.meta.url).href,
+  ring: new URL('../assets/subterraneum/interface/ring.png', import.meta.url).href,
+  lockpick: new URL('../assets/subterraneum/interface/lockpick.png', import.meta.url).href,
+  bread: new URL('../assets/subterraneum/interface/bread.png', import.meta.url).href,
+  bag: new URL('../assets/subterraneum/interface/bag.png', import.meta.url).href,
 } as const;
 
 export type ItemIconName = keyof typeof assets;
-const fallbacks = {torch:Flame,chalk:Pencil,coin:Coins,key:KeyRound,antimony:Gem,folio:Scroll,flail:Gavel,shield:Shield,dagger:Sword,smoke:Wind,bandage:HeartPulse,chronicle:BookOpen};
+const fallbacks: Partial<Record<ItemIconName, typeof Flame>> = {torch:Flame,chalk:Pencil,coin:Coins,key:KeyRound,antimony:Gem,folio:Scroll,flail:Gavel,shield:Shield,dagger:Sword,smoke:Wind,bandage:HeartPulse,chronicle:BookOpen};
 
 export function ItemIcon({name,className=''}:{name:ItemIconName;className?:string}) {
   const [failed,setFailed]=React.useState(false);
-  const Fallback=fallbacks[name];
+  const Fallback=fallbacks[name]??Package;
   return <span aria-hidden="true" className={'ap05-icon '+className}>
     {failed ? <Fallback/> : <img alt="" src={assets[name]} draggable={false} onError={()=>setFailed(true)}/>}
   </span>;

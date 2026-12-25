@@ -1,7 +1,7 @@
 import type { GameState } from './types';
 
-export const GAME_STATE_VERSION = 3;
-const STORAGE_KEY = 'subterraneum_expedition_v3';
+export const GAME_STATE_VERSION = 5;
+const STORAGE_KEY = 'subterraneum_expedition_v5';
 
 export function saveExpeditionState(state: GameState): void {
   if (typeof window === 'undefined') return;
@@ -32,6 +32,7 @@ export function loadExpeditionState(): GameState | null {
       !parsed.monastery ||
       !parsed.party?.player ||
       !parsed.party?.havel ||
+      !parsed.bag ||
       !Array.isArray(parsed.enemies) ||
       !Array.isArray(parsed.containers)
     ) {

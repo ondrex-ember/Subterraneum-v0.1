@@ -1,7 +1,10 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import { ContainerItemKind, WorldContainer } from '../game/types';
-import { ItemIcon, ItemIconName } from './ItemIcon';
+import { containerItemLabel } from '../game/engine';
+import { itemDef } from '../game/itemCatalog';
+import { WorldContainer } from '../game/types';
+import { ItemIcon } from './ItemIcon';
+import { itemEffects } from './PartyBook';
 
 interface LootContainerModalProps {
   container: WorldContainer;
@@ -10,36 +13,13 @@ interface LootContainerModalProps {
   onClose: () => void;
 }
 
-function iconForItem(kind: ContainerItemKind): ItemIconName {
-  switch (kind) {
-    case 'grose':
-      return 'coin';
-    case 'torches':
-      return 'torch';
-    case 'bandages':
-      return 'bandage';
-    case 'smokePellets':
-      return 'smoke';
-    case 'cellar_key':
-    case 'lockpicks':
-      return 'key';
-    case 'antimony':
-      return 'antimony';
-    case 'forbidden_folio':
-      return 'folio';
-    case 'dust':
-    default:
-      return 'chronicle';
-  }
-}
-
 export const LootContainerModal: React.FC<LootContainerModalProps> = ({
   container,
   onTakeItem,
   onTakeAll,
   onClose,
 }) => {
-  const realItems = container.items.filter((i) => i.kind !== 'dust');
+  const realItems = container.items.filter((i) => i.item !== 'dust');
   const hasRealLoot = realItems.length > 0;
 
   return (
@@ -89,7 +69,9 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
           ) : (
             <ul className="flex flex-col gap-2">
               {container.items.map((item) => {
-                const isDust = item.kind === 'dust';
+                const isDust = item.item === 'dust';
+                const def = item.item === 'dust' || item.item === 'grose' ? null : itemDef(item.item);
+                const detail = def && item.item !== 'dust' && item.item !== 'grose' ? itemEffects(item.item) || def.desc.cs : null;
                 return (
                   <li
                     key={item.id}
@@ -101,16 +83,13 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-[#6e5232]/30 bg-[#e9dab9]">
-                        <ItemIcon name={iconForItem(item.kind)} />
+                        <ItemIcon name={def ? def.icon : isDust ? 'chronicle' : 'coin'} />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold">
-                          {item.label}
-                          {!isDust && item.amount > 1 ? ` (×${item.amount})` : ''}
+                          {containerItemLabel(item)}
                         </div>
-                        {item.description && (
-                          <div className="text-[11px] text-[#644e36]">{item.description}</div>
-                        )}
+                        {detail && <div className="text-[11px] text-[#644e36]">{detail}</div>}
                       </div>
                     </div>
                     <button

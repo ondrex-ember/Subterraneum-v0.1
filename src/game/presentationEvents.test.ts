@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialGameState, moveParty, relightTorch, toggleChalkMark, interactDungeon, performCombatAction, turnParty } from './engine';
+import { createInitialGameState, moveParty, relightTorch, toggleChalkMark, interactDungeon, performCombatAction, turnParty, takeAllContainerItems } from './engine';
 import { derivePresentationEvent } from './presentationEvents';
 import { torchAppearance } from './torchAppearance';
 
@@ -20,12 +20,12 @@ test('tile loot projection enumerates real key and torch changes without mutatio
   const initial=createInitialGameState(1465,true);
   const row=initial.floors[1].tiles;
   for(let y=0;y<row.length;y++)for(let x=0;x<row[y].length;x++){
-    if(row[y][x].loot?.item==='cellar_key'){initial.x=x;initial.y=y;}
+    if(row[y][x].loot?.items.some(i=>i.item==='cellar_key')){initial.x=x;initial.y=y;}
   }
   const after=interactDungeon(initial,'default',()=>20).state;
   const snapshot=structuredClone(after);
   const event=derivePresentationEvent(initial,after);
-  assert.equal(event?.icon,'key');assert.match(event?.detail??'',/Klíč.*louč/);
+  assert.equal(event?.icon,'key');assert.match(event?.detail??'',/Klíč.*Louč/);
   assert.deepEqual(after,snapshot);
 });
 test('travel and gas are distinct visual events',()=>{
@@ -41,14 +41,18 @@ test('travel and gas are distinct visual events',()=>{
 test('combat beginning and end events cannot grant rewards',()=>{
   const before=createInitialGameState(1465,true);
   before.x=3;before.y=5;before.dir=0;
-  const fight=moveParty(before,'forward',()=>20).state;
+  const fight=moveParty(before,'forward',()=>10).state;
   assert.equal(derivePresentationEvent(before,fight)?.tone,'combat');
   const enemy=fight.enemies.find(e=>e.id===fight.activeEnemyId)!;
   enemy.hp=1;
-  const after=performCombatAction(fight,'havel_flail',()=>20).state;
+  const after=performCombatAction(fight,'havel_strike',()=>20).state;
   const result=derivePresentationEvent(fight,after);
   assert.equal(result?.tone,'discovery');assert.match(result?.title??'',/poražen/);
-  assert.equal(after.grose,26);
+  // Loot now sits inside the interactable Deadbody Box rather than auto-granting on kill
+  assert.equal(after.grose,14);
+  const body=after.containers.find(c=>c.sourceEnemyId===enemy.id)!;
+  const looted=takeAllContainerItems(after,body.id).state;
+  assert.equal(looted.grose,32);
 });
 test('unlit torch genuinely has zero personal light and gas changes appearance only',()=>{
   assert.equal(torchAppearance(0,false,false).light,0);

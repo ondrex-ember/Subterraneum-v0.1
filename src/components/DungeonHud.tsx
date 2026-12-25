@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, X } from 'lucide-react';
 import { Automap } from './Automap';
 import { ItemIcon, ItemIconName } from './ItemIcon';
+import { getCalmModifiers } from '../game/dndRules';
+import { canRelight } from '../game/engine';
+import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
+import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
+import type { BookTab } from './PartyBook';
 import { GameState, PartyMember } from '../game/types';
 
 const portraits = {
@@ -9,7 +14,7 @@ const portraits = {
   havel: new URL('../assets/subterraneum/characters/portrait-havel.png', import.meta.url).href,
 };
 
-type Panel = 'map' | 'party' | 'chronicle';
+type Panel = 'map' | 'chronicle';
 interface HudProps {
   game: GameState;
   combat: boolean;
@@ -17,7 +22,8 @@ interface HudProps {
   onMove: (move: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => void;
   onTorch: () => void;
   onChalk: () => void;
-  onNewRun: () => void;
+  onBandage: () => void;
+  onBook: (tab: BookTab, member?: MemberId) => void;
 }
 
 function Portrait({ member }: { member: PartyMember }) {
@@ -29,10 +35,10 @@ function Portrait({ member }: { member: PartyMember }) {
   );
 }
 
-function MemberCard({ member: m, compact = false, impact }: { member: PartyMember; compact?: boolean; impact?:number }) {
+function MemberCard({ member: m, compact = false, impact, onOpen }: { member: PartyMember; compact?: boolean; impact?:number; onOpen:()=>void }) {
   const ratio = Math.max(0, Math.min(1, m.hp / m.maxHp));
   return (
-    <div className={`ap03-member ${compact ? 'ap03-member-short' : ''} ${m.hp <= 0 ? 'ap03-member-down' : ''}`}>
+    <button type="button" onClick={onOpen} title={`Kniha družiny: ${m.name} [I]`} className={`ap03-member ${compact ? 'ap03-member-short' : ''} ${m.hp <= 0 ? 'ap03-member-down' : ''}`}>
       <Portrait member={m} />
       {impact!==undefined&&<span key={impact} className="ap05-member-hit" aria-hidden="true"/>}
       <div className="ap03-member-info">
@@ -48,31 +54,51 @@ function MemberCard({ member: m, compact = false, impact }: { member: PartyMembe
         </div>
         {!compact && (
           <>
-            <div className="ap03-member-detail">{m.weaponName} · SIL+{m.stats.sil} OBR+{m.stats.obr} DUV+{m.stats.duv}</div>
+            <div className="ap03-member-detail">{GEAR_SLOTS.map((slot) => m.gear[slot]).filter((id) => id !== null).map(itemName).join(' · ')}</div>
             <div className="ap03-member-detail">Lvl {m.level}/3 · XP {m.xp}/{m.nextLevelXp}{m.guarding ? ' · Kryje se' : ''}</div>
           </>
         )}
       </div>
-    </div>
+    </button>
   );
 }
 
-function Vital({label, value, variant}: {label:string; value:number; variant:'torch'|'calm'}) {
+function Vital({
+  label,
+  value,
+  variant,
+  subLabel,
+  subTier,
+}: {
+  label: string;
+  value: number;
+  variant: 'torch' | 'calm';
+  subLabel?: string;
+  subTier?: string;
+}) {
   return (
     <div className={`ap03-vital ap03-vital-${variant}`} data-low={value<=20 ? "true":undefined}>
       <div><span className="font-display">{label}</span><b>{Math.round(value)}%</b></div>
       <div className="ap03-vital-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}><i style={{width:`${Math.max(0,Math.min(100,value))}%`}} /></div>
+      {subLabel && <div className="ap03-vital-sub" data-tier={subTier}>{subLabel}</div>}
     </div>
   );
 }
 
-export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNewRun}: HudProps) {
+export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBandage, onBook}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
   const floor = game.floors[game.floor];
+  const calmMod = getCalmModifiers(game.calm);
+  const canBandageOob =
+    !combat &&
+    bagCount(game, 'bandage') > 0 &&
+    (game.party.player.hp < game.party.player.maxHp ||
+      game.party.havel.hp < game.party.havel.maxHp ||
+      game.calm < 100);
   const impactFor=(m:PartyMember)=>game.lastFx?.target===m.id&&game.lastFx.hitFlash?game.lastFx.id:undefined;
-  const loot: {name:ItemIconName; label:string; amount:number|string}[]=[{name:'coin',label:'Groše',amount:game.grose},{name:'key',label:'Klíč',amount:game.hasKey?'Ano':'Ne'},{name:'antimony',label:'Antimonit',amount:game.antimonyFound},{name:'folio',label:'Folia',amount:game.foliosFound}];
+  const loot: {name:ItemIconName; label:string; amount:number|string}[]=[{name:'coin',label:'Groše',amount:game.grose},{name:'key',label:'Klíč',amount:bagCount(game,'cellar_key')>0?'Ano':'Ne'},{name:'antimony',label:'Antimonit',amount:bagCount(game,'antimony')},{name:'folio',label:'Folia',amount:bagCount(game,'forbidden_folio')}];
   const toggle = (id:Panel) => setPanel(p=>p===id?null:id);
   const detail = (id:Panel) => `ap03-detail ap03-detail-${id} ${panel===id?'ap03-detail-open':''}`;
   const close = (label:string) => <button className="ap03-panel-close" type="button" onClick={()=>setPanel(null)} aria-label={`Zavřít: ${label}`}><X size={18}/></button>;
@@ -87,33 +113,47 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNe
   return (
     <aside className="ap03-dock" data-combat={combat?'true':'false'} data-testid="dungeon-hud">
       <div className="ap03-dock-inner">
-        <div className="ap03-vitals"><Vital label={game.floor===-1?"Žár krbu":"Pochodeň"} value={game.floor===-1?game.monastery.fuel/864:game.torchFuel} variant="torch"/><Vital label="Klid / Bázeň" value={game.calm} variant="calm"/></div>
-        <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)}/>)}</div>
-        <section className={detail('party')} id="ap03-party-panel" aria-label="Družina a výbava">
-          <div className="ap03-panel-heading"><h2>Družina</h2>{close('Družina')}</div>
-          <div className="ap03-party-full">{members.map(m=><MemberCard key={m.id} member={m} impact={impactFor(m)}/>)}</div>
+        <div className="ap03-vitals">
+          <Vital
+            label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
+            value={game.floor === -1 ? game.monastery.fuel / 864 : game.torchFuel}
+            variant="torch"
+          />
+          <Vital
+            label="Klid / Bázeň"
+            value={game.calm}
+            variant="calm"
+            subLabel={calmMod.label || undefined}
+            subTier={calmMod.tier}
+          />
+        </div>
+        <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>
+        <section className="ap03-detail ap03-detail-party" aria-label="Družina a výbava">
+          <div className="ap03-panel-heading"><h2>Družina</h2></div>
+          <div className="ap03-party-full">{members.map(m=><MemberCard key={m.id} member={m} impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>
           <div className="ap03-inventory" aria-label="Kořist">
             {loot.map(item=><span className="ap05-loot-slot" key={item.name} data-empty={item.amount===0||item.amount==='Ne'?'true':undefined}><ItemIcon name={item.name}/><span>{item.label}</span><b>{item.amount}</b></span>)}
           </div>
           <div className="ap05-belt" aria-label="Zásoby">
-            <span title="Louče"><ItemIcon name="torch"/><b>{game.belt.torches}</b><span>Louče</span></span>
-            <span title="Dýmové šišky"><ItemIcon name="smoke"/><b>{game.belt.smokePellets}</b><span>Dým</span></span>
-            <span title="Obvazy"><ItemIcon name="bandage"/><b>{game.belt.bandages}</b><span>Obvazy</span></span>
-            <span className="ap05-lockpicks"><b>{game.belt.lockpicks}</b><span>Paklíče</span></span>
+            <span title="Louče"><ItemIcon name="torch"/><b>{bagCount(game,'torch_resin')}</b><span>Louče</span></span>
+            <span title="Dýmové šišky"><ItemIcon name="smoke"/><b>{bagCount(game,'smoke_pellet')}</b><span>Dým</span></span>
+            <span title="Obvazy"><ItemIcon name="bandage"/><b>{bagCount(game,'bandage')}</b><span>Obvazy</span></span>
+            <span title="Paklíče"><ItemIcon name="lockpick"/><b>{bagCount(game,'lockpick')}</b><span>Paklíče</span></span>
           </div>
+          <button type="button" className="pb09-open" data-testid="open-bag" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh a výbava <small>{bagPlacesUsed(game)}/{BAG_PLACES} [I]</small></button>
         </section>
         <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} seed={game.seed}/>
+          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} containers={game.containers} seed={game.seed}/>
         </section>
         <div className="ap03-navigation">
           <div className="ap03-moves" role="group" aria-label="Pohyb v podzemí">
             {moveButtons.map(({label,key,Icon,action})=><button key={label} type="button" title={`${label}${key?' ['+key+']':''}`} aria-label={label} disabled={combat} onClick={action} data-primary={key==='W'?'true':undefined}><Icon strokeWidth={1.7} size={19}/>{key&&<small>{key}</small>}</button>)}
           </div>
           <div className="ap03-tools">
-            <button type="button" disabled={game.floor===-1||game.belt.torches<=0} onClick={onTorch} title="Rozsvítit louč [T]"><ItemIcon name="torch"/> Louč ({game.belt.torches})</button>
+            <button type="button" disabled={combat||!canRelight(game)} onClick={onTorch} title={combat?'V boji jen z opasku':'Rozsvítit louč [T]'}><ItemIcon name="torch"/> Louč ({bagCount(game,'torch_resin')})</button>
             <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
-            <button type="button" onClick={onNewRun}>Nová žíla</button>
+            <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({bagCount(game,'bandage')})</button>
           </div>
         </div>
         <section className={detail('chronicle')} id="ap03-chronicle-panel" aria-label="Kronika výpravy">
@@ -123,9 +163,10 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNe
           </div>
         </section>
         <nav className="ap03-mobile-tabs" aria-label="Informace o výpravě">
-          {([{id:'map',label:'Mapa',Icon:MapIcon},{id:'party',label:'Družina',Icon:Users},{id:'chronicle',label:'Kronika',Icon:null}] as const).map(({id,label,Icon})=>(
+          {([{id:'map',label:'Mapa',Icon:MapIcon},{id:'chronicle',label:'Kronika',Icon:null}] as const).map(({id,label,Icon})=>(
             <button key={id} type="button" onClick={()=>toggle(id)} aria-controls={`ap03-${id}-panel`} aria-expanded={panel===id} data-selected={panel===id?'true':'false'}>{Icon?<Icon size={16} strokeWidth={1.6}/>:<ItemIcon name="chronicle"/>}{label}</button>
           ))}
+          <button type="button" data-testid="open-bag-mobile" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh</button>
         </nav>
       </div>
     </aside>
