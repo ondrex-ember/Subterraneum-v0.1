@@ -25,7 +25,7 @@ jobs:
       - name: Type check
         run: npm run lint
       - name: Tests
-        run: npx tsx --test src/game/*.test.ts
+        run: npx tsx --test src/game/*.test.ts src/game/world/*.test.ts
       - name: Build
         run: npm run build
       - uses: actions/upload-pages-artifact@v5

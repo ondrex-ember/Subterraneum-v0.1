@@ -1,3 +1,4 @@
+import { ANTIMONY_LIMIT } from './expeditionResult';
 import { createMonasteryFloor, HOME_POS } from './monasteryData';
 import { DungeonEnemy, DungeonTile, FloorId, FloorMap, TileKind, WorldContainer } from './types';
 
@@ -65,7 +66,7 @@ export function carveProceduralWing(floor2: FloorMap, seed: number): void {
       loot: {
         id: 'proc_antimony',
         label: 'Žíla antimonitu (pro tiskařskou slitinu)',
-        items: [{ item: 'antimony', amount: 2 }],
+        items: [{ item: 'antimony', amount: 1 }],
         collected: false,
       },
     });
@@ -83,7 +84,7 @@ export function carveProceduralWing(floor2: FloorMap, seed: number): void {
       loot: {
         id: 'proc_antimony',
         label: 'Žíla antimonitu za kamenem',
-        items: [{ item: 'antimony', amount: 2 }],
+        items: [{ item: 'antimony', amount: 1 }],
         collected: false,
       },
     });
@@ -98,12 +99,31 @@ export function carveProceduralWing(floor2: FloorMap, seed: number): void {
       loot: {
         id: 'proc_antimony',
         label: 'Důlní skrýš s antimonitem',
-        items: [{ item: 'antimony', amount: 2 }],
+        items: [{ item: 'antimony', amount: 1 }],
         collected: false,
       },
     });
     floor2.tiles[4][8] = makeTile('floor', { procedural: true });
     floor2.tiles[4][7] = makeTile('floor', { procedural: true });
+  }
+}
+
+/** One expedition holds 0 to ANTIMONY_LIMIT pieces, each in a hiding place of its own.
+ * Every place starts with one piece, the rest is taken away here.
+ * Has its own random line, so the map and the dice of the same seed stay as they were. */
+export function scatterAntimony(seed: number, floors: Record<FloorId, FloorMap>, enemies: DungeonEnemy[]): void {
+  const rng = createSeededRng(seed ^ 0x5b0a17);
+  const caches = Object.values(floors)
+    .flatMap((f) => f.tiles.flat())
+    .flatMap((t) => (t.loot ? [t.loot] : []));
+  const places = [...caches, ...enemies]
+    .map((p) => ('items' in p ? { cache: p, items: p.items } : { cache: null, items: p.loot }))
+    .filter((p) => p.items.some((i) => i.item === 'antimony'));
+  let surplus = places.length - Math.floor(rng() * (ANTIMONY_LIMIT + 1));
+  while (surplus-- > 0) {
+    const [{ cache, items }] = places.splice(Math.floor(rng() * places.length), 1);
+    items.splice(items.findIndex((i) => i.item === 'antimony'), 1);
+    if (cache) cache.label = items.length > 0 ? 'Zazděný měšec s groši' : 'Prázdná kapsa po antimonitu';
   }
 }
 

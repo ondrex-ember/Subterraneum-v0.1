@@ -38,7 +38,8 @@ import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
-import {buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
+import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
+import { readLinkedExpedition, startResultHandover } from './game/scriptoriumLink';
 import { ViewportAnimState } from './game/viewportAnimState';
 import { GameState } from './game/types';
 
@@ -51,9 +52,29 @@ function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   return 'title';
 }
 
+/** An expedition sent by Scriptorium: one ticket, one map, one end. */
+const linked = readLinkedExpedition();
+
 export default function App() {
-  const [seed, setSeed] = useState<number>(1465);
+  useEffect(() => (linked ? startResultHandover(linked.launch.ticketId) : undefined), []);
+  // Reopened after its end: nothing to play any more, the result only waits to be taken over
+  const [over] = useState(() => linked !== null && listExpeditionResults().some((r) => r.expeditionId === linked.launch.ticketId));
+  if (!over) return <Game />;
+  return (
+    <div className="flex h-dvh items-center justify-center bg-[#0c0906] p-6 text-center text-sm text-[#cfc1a8]">
+      Výprava skončila. Výsledek přebírá Scriptorium.
+    </div>
+  );
+}
+
+function Game() {
+  const [seed, setSeed] = useState<number>(linked?.seed ?? 1465);
   const [game, setGame] = useState<GameState>(() => {
+    if (linked) {
+      const saved = loadExpeditionState();
+      if (saved?.expeditionId === linked.launch.ticketId) return saved;
+      return applyLinkedLaunch(createInitialGameState(linked.seed, true, linked.mercenary), linked.launch);
+    }
     const startMode = readStartMode();
     if(startMode==='cave-dev'){
       const s=createInitialGameState(1465,true);s.floor=2;s.x=6;s.y=7;s.dir=2;s.bag.iron_pickaxe=1;s.enemies.filter(e=>e.guardsObjective).forEach(e=>e.defeated=true);
@@ -599,7 +620,7 @@ export default function App() {
                   onClick={() => handleInteract('force')}
                   className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2] shadow-[0_4px_18px_rgba(0,0,0,0.85)] hover:bg-[#3d241b] whitespace-nowrap"
                 >
-                  Vypáčit silou (Havel SIL)
+                  Vypáčit silou ({game.party.havel.name} SIL)
                 </button>
               )}
             </div>
@@ -709,6 +730,7 @@ export default function App() {
               >
                 Pokračovat
               </button>
+              {!linked && (<>
               <button
                 type="button"
                 onClick={() => restartRun(seed)}
@@ -730,6 +752,7 @@ export default function App() {
               >
                 Zpět na úvod
               </button>
+              </>)}
             </div>
           </div>
         </div>
@@ -747,9 +770,7 @@ export default function App() {
               {game.outcome === 'victory'
                 ? 'Prozkoumal jsi podzemí až k zapečetěné bráně 3. patra a vracíš se do Scriptoria se vzácnými nálezy.'
                 : (game.outcome==='returned'||game.outcome==='retreat') ? 'Bezpečně jsi dorazil do Foculu. Výsledek a nalezené věci zůstávají zaznamenány.'
-                : game.injuryDays > 0
-                  ? `Havel je těžce raněn a zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}. Vyvlekl jsi ho nahoru, ale výprava tím končí.`
-                  : 'Bratři tě odnesli do klášterní ošetřovny. Zranění se zahojí a výpravu můžeš zkusit znovu.'}
+                : `Dostali jste se nahoru, ale jste na konci sil. Nálezy zůstaly dole. Jsi vyčerpaný a vyhladovělý, ${game.party.havel.name} zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}.`}
             </p>
             <div className="mt-5 grid grid-cols-3 gap-2 border-y border-[#c5a059]/25 py-3 font-mono-num text-xs">
               <div>
@@ -759,7 +780,7 @@ export default function App() {
               <div>
                 <div className="text-[#a5957d]">Antimonit</div>
                 <div className="mt-0.5 text-base font-semibold text-[#f4e6ca]">
-                  {bagCount(game, 'antimony')}
+                  {buildExpeditionResult(game)?.items?.antimony ?? 0}
                 </div>
               </div>
               <div>
@@ -771,6 +792,9 @@ export default function App() {
             </div>
             <p className="mt-4 text-xs text-[#a5957d]">Výprava: {game.expeditionId??'bez identifikátoru'} · lokální záznam, nikoli připsaná odměna.</p>
             {buildExpeditionResult(game)&&<button type="button" className="mt-3 border border-[#c5a059] px-4 py-2 text-xs text-[#f4e6ca]" onClick={()=>{const r=buildExpeditionResult(game);if(r)downloadResult(r);}}>Exportovat výsledek JSON</button>}
+            {linked ? (
+              <p className="mt-6 text-sm text-[#cfc1a8]">Výsledek přebírá Scriptorium.</p>
+            ) : (
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
@@ -788,6 +812,7 @@ export default function App() {
                 Znovu stejná mapa
               </button>
             </div>
+            )}
           </div>
         </div>
       )}

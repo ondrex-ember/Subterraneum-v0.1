@@ -34,7 +34,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ seed, canContinue, onC
           <p className="ap05-title-latin">Monasterium Sancti Carbunculi</p>
           <h1>Subterraneum</h1>
           <div className="ap05-title-rule"><span/><i/><span/></div>
-          <p className="ap05-title-intro">Pod klášterem se skrývají staré chodby. Vezmi louč, vydej se s Havlem do hlubin a odhal, co zde zanechaly minulé věky.</p>
+          <p className="ap05-title-intro">Pod klášterem se skrývají staré chodby. Vezmi louč, vydej se s Hanušem do hlubin a odhal, co zde zanechaly minulé věky.</p>
           <div className="ap05-title-actions">
             {canContinue && (
               <button type="button" className="ap05-title-start" data-continue="true" onClick={onContinue}>

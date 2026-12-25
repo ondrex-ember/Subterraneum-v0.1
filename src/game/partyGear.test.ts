@@ -266,7 +266,7 @@ test('intent names the man who is really in danger', () => {
   const w = enemy(s, 'wraith_censer');
   const drain = w.intents.find((i) => i.kind === 'drain_light')!;
   s.party.havel.hp = 5;
-  assert.match(formatIntentDetail(drain, w, s), /na Havla/);
+  assert.match(formatIntentDetail(drain, w, s), /na Hanuše/);
   s.party.havel.hp = 32;
   assert.match(formatIntentDetail(drain, w, s), /na Písaře/);
 });

@@ -1,4 +1,4 @@
-import { createInitialContainers, createInitialEnemies, createInitialFloors } from './dungeonData';
+import { createInitialContainers, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
 import {
@@ -30,6 +30,7 @@ import {
   JOB_DEFS,
   MONASTERY_FLOOR,
 } from './monasteryData';
+import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
 import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
 import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot} from './world/worldStore';
@@ -107,7 +108,7 @@ export function appendLog(
   state.logs.unshift({
     id: state.nextLogId++,
     kind,
-    text,
+    text: mercText(text, state.party.havel.name),
     rollBadge,
   });
   if (state.logs.length > 28) {
@@ -120,9 +121,10 @@ function pushFx(state: GameState, fx: NonNullable<GameState['lastFx']>): void {
   state.recentFx = [...(state.recentFx ?? []).slice(-3), fx];
 }
 
-export function createInitialGameState(seed = 1465, autoStart = false): GameState {
+export function createInitialGameState(seed = 1465, autoStart = false, mercenary: MercenaryId = 'hanus'): GameState {
   const floors = createInitialFloors(seed);
   const enemies = createInitialEnemies();
+  scatterAntimony(seed, floors, enemies);
 
   const state: GameState = {
     stateVersion: GAME_STATE_VERSION,
@@ -169,7 +171,7 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
       },
       havel: {
         id: 'havel',
-        name: 'Havel',
+        name: MERCENARY_NAMES[mercenary],
         role: 'Žoldnéř · Hlídka',
         level: 1,
         xp: 20,
@@ -543,7 +545,7 @@ function collectLoot(state: GameState, tile: DungeonTile, x:number,y:number): bo
     appendLog(state,'loot','Sebral jsi pohozený krumpáč. Bude se hodit u rozpraskané vápencové stěny.');
   }else{
     grantXp(state,25);
-    appendLog(state,'loot',`Získáno: ${tile.loot.label} (+25 XP).`);
+    appendLog(state,'loot',tile.loot.items.length>0?`Získáno: ${tile.loot.label} (+25 XP).`:`${tile.loot.label}. Někdo tu byl dřív (+25 XP).`);
   }
   return true;
 }
@@ -1265,9 +1267,9 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   if (action === 'retreat') return null;
   const { player, havel } = state.party;
   if (action === 'havel_strike' || action === 'havel_guard') {
-    if (havel.hp <= 0) return 'Havel leží na zemi';
-    if (state.actedThisRound.havel) return 'Havel už v tomto kole jednal';
-    if (action === 'havel_guard' && !(havel.gear.offhand && itemDef(havel.gear.offhand).guard)) return 'Havel nemá štít';
+    if (havel.hp <= 0) return `${havel.name} leží na zemi`;
+    if (state.actedThisRound.havel) return `${havel.name} už v tomto kole jednal`;
+    if (action === 'havel_guard' && !(havel.gear.offhand && itemDef(havel.gear.offhand).guard)) return `${havel.name} nemá štít`;
     return null;
   }
   if (state.actedThisRound.player) return 'Písař už v tomto kole jednal';

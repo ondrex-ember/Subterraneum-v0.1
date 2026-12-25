@@ -150,9 +150,9 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
         </div>
       </div>
       <div className="ap05-action-grid">
-        <div className="ap05-group" role="group" aria-label="Akce Havla">
+        <div className="ap05-group" role="group" aria-label={`${state.party.havel.name}: akce`}>
           <div className="ap05-group-title">
-            Havel{' '}
+            {state.party.havel.name}{' '}
             {saves ? (
               <small>· leží{saves.successes >= 3 ? ', z nejhoršího venku' : ` · záchrany ${saves.successes}/3, selhání ${saves.failures}/3`}</small>
             ) : (

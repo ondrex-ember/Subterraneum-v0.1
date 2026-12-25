@@ -1,5 +1,6 @@
 import {getLocationInfo} from './world/worldStore';
 import { bagCount } from './inventory';
+import { mercText } from './mercenary';
 import type {
   DungeonEnemy,
   EnemyDamageTrait,
@@ -121,7 +122,7 @@ export function formatIntentDetail(intent: EnemyIntent, enemy: DungeonEnemy, sta
   const parts: string[] = [];
   if (state) {
     const target = chooseEnemyTarget(enemy, state, intent);
-    parts.push(target.id === 'player' ? 'míří na Písaře (zachytí Štítová hradba)' : 'míří na Havla');
+    parts.push(target.id === 'player' ? 'míří na Písaře (zachytí Štítová hradba)' : mercText('míří na Havla', target.name));
   }
   if (intent.lightDrain) {
     parts.push(`−${intent.lightDrain} % světla`);

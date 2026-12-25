@@ -103,8 +103,8 @@ function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
       {effects.length ? <ul className="pb09-effects">{effects.map((e) => <li key={e}>{e}</li>)}</ul> : <p className="pb09-muted">Nic zvláštního.</p>}
       <p className="pb09-muted">
         {m.id === 'player'
-          ? 'Písař krev neprolévá: podráží, kouří, ošetřuje, vyjednává a modlí se. Ránu vede Havel.'
-          : 'Havel vede ránu. Rozhozenému nepříteli přidá +6 a krvácení, oslepenému dvojnásobek.'}
+          ? `Písař krev neprolévá: podráží, kouří, ošetřuje, vyjednává a modlí se. Ránu vede ${state.party.havel.name}.`
+          : `${m.name} vede ránu. Rozhozenému nepříteli přidá +6 a krvácení, oslepenému dvojnásobek.`}
       </p>
     </>
   );

@@ -9,8 +9,11 @@ import {
   performCombatAction,
 } from './engine';
 import { ANTIMONY_LIMIT, buildExpeditionResult } from './expeditionResult';
+import { applyLinkedLaunch } from './expeditionResult';
+import { mercText } from './mercenary';
 import { equipItem } from './partyActions';
 import { listExpeditionResults, loadExpeditionState, saveExpeditionState } from './saveState';
+import { parseLinkedExpedition } from './scriptoriumLink';
 
 test('leaving alive ends the expedition only in the Foculus and outside a fight', () => {
   const s = createInitialGameState(7, true);
@@ -32,7 +35,7 @@ test('the gate asks for a beaten guardian, not for one certain name', () => {
   assert.equal(withEnemies(s.enemies.filter((e) => !e.guardian&&!e.guardsObjective)), null, 'a map without a guardian gives no free win');
 });
 
-test('the result holds only differences, worn gear included, antimony at most 4', () => {
+test('the result holds only differences, worn gear included, antimony at most 2', () => {
   let s = createMonasteryVisit(7);s.expeditionStarted=true;
   assert.deepEqual(buildExpeditionResult(finishExpeditionReturn(s))!.items, {}, 'nothing done, nothing reported');
   s.bag = { ...s.bag, torch_resin: 1, mail_shirt: 1, antimony: 9 };
@@ -41,6 +44,34 @@ test('the result holds only differences, worn gear included, antimony at most 4'
   const r = buildExpeditionResult(finishExpeditionReturn(s))!;
   assert.deepEqual(r.items, { torch_resin: -2, mail_shirt: 1, antimony: ANTIMONY_LIMIT });
   assert.deepEqual([r.outcome, r.grose, r.injuryDays, r.expeditionId], ['retreat', 18, 0, s.expeditionId]);
+});
+
+test('a defeat loses everything found, what was used up stays used up', () => {
+  const s = createInitialGameState(7, true);
+  s.bag = { ...s.bag, torch_resin: 1, pavise: 1, antimony: 2 };
+  s.grose += 30;
+  const r = buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'defeat', injuryDays: 1 })!;
+  assert.deepEqual(r.items, { torch_resin: -2 });
+  assert.equal(r.grose, 0);
+});
+
+test('an expedition holds 0, 1 or 2 antimony, never two in one place, and the seed repeats it', () => {
+  const seen = [0, 0, 0];
+  for (let seed = 1; seed <= 900; seed++) {
+    const s = createInitialGameState(seed, true);
+    const loot = [
+      ...Object.values(s.floors).flatMap((f) => f.tiles.flat().map((t) => t.loot?.items ?? [])),
+      ...s.enemies.map((e) => e.loot),
+      ...s.containers.map((c) => c.items),
+    ];
+    const pieces = loot.flat().filter((i) => i.item === 'antimony');
+    assert.ok(pieces.every((i) => i.amount === 1));
+    assert.ok(loot.every((items) => items.filter((i) => i.item === 'antimony').length <= 1));
+    seen[pieces.length]++;
+    const again = createInitialGameState(seed, true);
+    assert.deepEqual([again.floors, again.enemies], [s.floors, s.enemies]);
+  }
+  assert.ok(seen.every((n) => n > 250), `about a third each: ${seen}`);
 });
 
 test('every run has its own ID', () => {
@@ -93,4 +124,16 @@ test('the result waits for its own confirmation; a failed write keeps the expedi
   } finally {
     delete (globalThis as { window?: unknown }).window;
   }
+});
+
+test('a linked expedition keeps the ticket, map, man and tools sent by Scriptorium', () => {
+  const x = parseLinkedExpedition('?expedition=exp-000001&seed=77&mercenary=marik&tools=iron_pickaxe,antimony&metallurgia=1')!;
+  const s = applyLinkedLaunch(createInitialGameState(x.seed, true, x.mercenary), x.launch);
+  assert.deepEqual([s.expeditionId, s.seed, s.party.havel.name, s.launch?.metallurgiaRara], ['exp-000001', 77, 'Mařík', true]);
+  assert.match(s.logs[0].text, /s Maříkem/);
+  assert.deepEqual([s.bag.iron_pickaxe, s.bag.antimony], [1, undefined]);
+  assert.deepEqual(buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'retreat' })!.items, {}, 'a borrowed tool is no find');
+  for (const bad of ['', '?expedition=x&seed=7&mercenary=hanus', '?expedition=exp-000001&seed=0&mercenary=hanus', '?expedition=exp-000001&seed=7&mercenary=toString'])
+    assert.equal(parseLinkedExpedition(bad), null, bad);
+  assert.equal(mercText('Havel nese Havla k Havlovi s Havlem.', 'Hanuš'), 'Hanuš nese Hanuše k Hanušovi s Hanušem.');
 });
