@@ -3,7 +3,7 @@
  * No generated reward tones, synthetic drone, fake heartbeat or automatic music. */
 import type { GameState } from './types';
 import { AudioSettings, AudioBus, MusicScene, MusicScore, MusicStem, SOUND_CATALOG, SoundId, normalizeSettings } from './audio/catalog';
-import type { SoundCue,SoundPosition } from './audio/events';
+import type { SoundCue, SoundPosition } from './audio/events';
 import { SampleBank } from './audio/bank';
 import { AudioMixer, Voice } from './audio/mixer';
 

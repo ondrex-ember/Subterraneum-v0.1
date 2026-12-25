@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialGameState, moveParty, relightTorch, toggleChalkMark, interactDungeon, performCombatAction, turnParty } from './engine';
+import { createInitialGameState, moveParty, relightTorch, toggleChalkMark, interactDungeon, performCombatAction, turnParty, takeAllContainerItems } from './engine';
 import { derivePresentationEvent } from './presentationEvents';
 import { torchAppearance } from './torchAppearance';
 
@@ -48,7 +48,11 @@ test('combat beginning and end events cannot grant rewards',()=>{
   const after=performCombatAction(fight,'havel_flail',()=>20).state;
   const result=derivePresentationEvent(fight,after);
   assert.equal(result?.tone,'discovery');assert.match(result?.title??'',/poražen/);
-  assert.equal(after.grose,26);
+  // Loot now sits inside the interactable Deadbody Box rather than auto-granting on kill
+  assert.equal(after.grose,14);
+  assert.equal(after.containers.length,1);
+  const looted=takeAllContainerItems(after,after.containers[0].id).state;
+  assert.equal(looted.grose,32);
 });
 test('unlit torch genuinely has zero personal light and gas changes appearance only',()=>{
   assert.equal(torchAppearance(0,false,false).light,0);

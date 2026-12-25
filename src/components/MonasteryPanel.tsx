@@ -4,6 +4,7 @@ const time=(s:number)=>s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3
 export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onClose:()=>void}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
  const btn=(label:string,action:HomeAction,disabled=false)=><button type="button" className="fc08-action" key={label} disabled={disabled} onClick={()=>onAction(action)}>{label}</button>;
+ const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100;
  return <div className="fc08-panel" role="dialog" aria-label={f.label} data-testid="facility-panel">
    <div className="fc08-panel-head"><div><small>{f.latin}</small><strong>{f.label}</strong></div><button type="button" onClick={onClose} className="fc08-close" aria-label="Zavřít">×</button></div>
    <p>{f.description}</p>
@@ -15,6 +16,13 @@ export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:F
        {btn(home.candleLit?'Zhasnout svíci':'Zapálit svíci',{kind:'candle'})}
      </div><small>Popel: {home.stock.ash} · Saze: {home.stock.carbonBlack}</small>
    </>}
+   {(id==='hearth'||id==='bench')&&<div className="fc08-rest">
+     <button type="button" className="fc08-action fc08-rest-btn" disabled={!partyNeedsRest} onClick={()=>onAction({kind:'rest'})}>
+       {partyNeedsRest
+         ? (home.fuel>0 ? 'Odpočinout u ohně (plné HP a Klid · 1 h)' : 'Odpočinout u chladného krbu (+HP, +Klid · 1 h)')
+         : 'Družina je plně odpočatá (HP i Klid 100 %)'}
+     </button>
+   </div>}
    {id==='window'&&<div className="fc08-actions">{btn(home.windowOpen?'Zavřít okenici':'Otevřít okenici',{kind:'window'})}</div>}
    {id==='incense'&&<div className="fc08-actions">{btn(home.incenseUntil>home.time?'Kadidlo doutná':'Zapálit kadidlo ('+home.stock.incense+')',{kind:'incense'},home.incenseUntil>home.time||home.stock.incense===0)}</div>}
    {id==='shelves'&&<small>Větve {home.stock.stick} · Kulatina {home.stock.log} · Uhel {home.stock.charcoal} · Dřevo {home.stock.wood}</small>}

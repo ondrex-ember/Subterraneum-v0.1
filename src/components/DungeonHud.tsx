@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, Users, X } from 'lucide-react';
 import { Automap } from './Automap';
 import { ItemIcon, ItemIconName } from './ItemIcon';
+import { getCalmModifiers } from '../game/dndRules';
 import { GameState, PartyMember } from '../game/types';
 
 const portraits = {
@@ -17,7 +18,7 @@ interface HudProps {
   onMove: (move: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => void;
   onTorch: () => void;
   onChalk: () => void;
-  onNewRun: () => void;
+  onBandage: () => void;
 }
 
 function Portrait({ member }: { member: PartyMember }) {
@@ -57,20 +58,40 @@ function MemberCard({ member: m, compact = false, impact }: { member: PartyMembe
   );
 }
 
-function Vital({label, value, variant}: {label:string; value:number; variant:'torch'|'calm'}) {
+function Vital({
+  label,
+  value,
+  variant,
+  subLabel,
+  subTier,
+}: {
+  label: string;
+  value: number;
+  variant: 'torch' | 'calm';
+  subLabel?: string;
+  subTier?: string;
+}) {
   return (
     <div className={`ap03-vital ap03-vital-${variant}`} data-low={value<=20 ? "true":undefined}>
       <div><span className="font-display">{label}</span><b>{Math.round(value)}%</b></div>
       <div className="ap03-vital-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}><i style={{width:`${Math.max(0,Math.min(100,value))}%`}} /></div>
+      {subLabel && <div className="ap03-vital-sub" data-tier={subTier}>{subLabel}</div>}
     </div>
   );
 }
 
-export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNewRun}: HudProps) {
+export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBandage}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
   const floor = game.floors[game.floor];
+  const calmMod = getCalmModifiers(game.calm);
+  const canBandageOob =
+    !combat &&
+    game.belt.bandages > 0 &&
+    (game.party.player.hp < game.party.player.maxHp ||
+      game.party.havel.hp < game.party.havel.maxHp ||
+      game.calm < 100);
   const impactFor=(m:PartyMember)=>game.lastFx?.target===m.id&&game.lastFx.hitFlash?game.lastFx.id:undefined;
   const loot: {name:ItemIconName; label:string; amount:number|string}[]=[{name:'coin',label:'Groše',amount:game.grose},{name:'key',label:'Klíč',amount:game.hasKey?'Ano':'Ne'},{name:'antimony',label:'Antimonit',amount:game.antimonyFound},{name:'folio',label:'Folia',amount:game.foliosFound}];
   const toggle = (id:Panel) => setPanel(p=>p===id?null:id);
@@ -87,7 +108,20 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNe
   return (
     <aside className="ap03-dock" data-combat={combat?'true':'false'} data-testid="dungeon-hud">
       <div className="ap03-dock-inner">
-        <div className="ap03-vitals"><Vital label={game.floor===-1?"Žár krbu":"Pochodeň"} value={game.floor===-1?game.monastery.fuel/864:game.torchFuel} variant="torch"/><Vital label="Klid / Bázeň" value={game.calm} variant="calm"/></div>
+        <div className="ap03-vitals">
+          <Vital
+            label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
+            value={game.floor === -1 ? game.monastery.fuel / 864 : game.torchFuel}
+            variant="torch"
+          />
+          <Vital
+            label="Klid / Bázeň"
+            value={game.calm}
+            variant="calm"
+            subLabel={calmMod.label || undefined}
+            subTier={calmMod.tier}
+          />
+        </div>
         <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)}/>)}</div>
         <section className={detail('party')} id="ap03-party-panel" aria-label="Družina a výbava">
           <div className="ap03-panel-heading"><h2>Družina</h2>{close('Družina')}</div>
@@ -104,7 +138,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNe
         </section>
         <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} seed={game.seed}/>
+          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} containers={game.containers} seed={game.seed}/>
         </section>
         <div className="ap03-navigation">
           <div className="ap03-moves" role="group" aria-label="Pohyb v podzemí">
@@ -113,7 +147,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onNe
           <div className="ap03-tools">
             <button type="button" disabled={game.floor===-1||game.belt.torches<=0} onClick={onTorch} title="Rozsvítit louč [T]"><ItemIcon name="torch"/> Louč ({game.belt.torches})</button>
             <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
-            <button type="button" onClick={onNewRun}>Nová žíla</button>
+            <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({game.belt.bandages})</button>
           </div>
         </div>
         <section className={detail('chronicle')} id="ap03-chronicle-panel" aria-label="Kronika výpravy">

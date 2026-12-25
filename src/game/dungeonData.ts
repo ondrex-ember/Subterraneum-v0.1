@@ -275,7 +275,13 @@ export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
   });
 
   // The added route is separate from the original shrine, wolf and cellar hatch.
-  floor0Tiles[HOME_POS.garden.y][HOME_POS.garden.x]=makeTile('monastery_up',{note:{title:'Schodiště do kláštera',body:'Kamenné schody vedou do Foculu a přilehlé kuchyně.'}});
+  floor0Tiles[HOME_POS.garden.y][HOME_POS.garden.x] = makeTile('monastery_up', {
+    note: {
+      title: 'Schodiště do kláštera',
+      body: 'Kamenné schody vedou do Foculu a přilehlé kuchyně.',
+    },
+  });
+
   const floor0: FloorMap = {
     id: 0,
     name: 'Křoviny za klášterem',
@@ -290,7 +296,13 @@ export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
   };
 
   // Return ladder at the original start of the dungeon; the old grove hatch stays independent.
-  floor1Tiles[HOME_POS.cellar.y][HOME_POS.cellar.x]=makeTile('foculus_up',{note:{title:'Žebřík do Foculu',body:'Pod moravským poklopem vede žebřík přímo zpět do klášterního sálu.'}});
+  floor1Tiles[HOME_POS.cellar.y][HOME_POS.cellar.x] = makeTile('foculus_up', {
+    note: {
+      title: 'Žebřík do Foculu',
+      body: 'Pod moravským poklopem vede žebřík přímo zpět do klášterního sálu.',
+    },
+  });
+
   const floor1: FloorMap = {
     id: 1,
     name: 'Staré sklepy a Bertoldova chodba',
@@ -321,7 +333,7 @@ export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
   // Carve the dynamic seeded side-wing in Floor 2
   carveProceduralWing(floor2, seed);
 
-  return { [-1]:createMonasteryFloor(), 0: floor0, 1: floor1, 2: floor2 };
+  return { [-1]: createMonasteryFloor(), 0: floor0, 1: floor1, 2: floor2 };
 }
 
 export function createInitialEnemies(): DungeonEnemy[] {
@@ -340,30 +352,47 @@ export function createInitialEnemies(): DungeonEnemy[] {
       atkBonus: 3,
       xpReward: 65,
       lootText: '18 grošů a dýmová šiška',
+      lootGrose: 18,
       lootItem: 'smokePellets',
+      lootItemAmount: 1,
       conditions: [],
+      conditionDurations: {},
       intentIndex: 0,
       intents: [
         {
           kind: 'heavy',
           label: 'Napřahuje okovaný cep',
           damageRange: [6, 10],
-          detail: 'Těžký úder · lze přerušit omráčením nebo dýmem',
+          detail: 'Těžký úder · oslepení nebo rozhození půlí zranění',
+          disruptable: true,
         },
         {
           kind: 'quick',
           label: 'Rychlý výpad dýkou',
           damageRange: [4, 7],
-          detail: 'Útočí na slabší cíl',
+          detail: 'Chytrý výpad · míří na Písaře (blokuje Štítová hradba)',
+          targetsWeakest: true,
         },
         {
           kind: 'drain_light',
           label: 'Míří na tvou pochodeň',
           damageRange: [3, 5],
-          detail: 'Zraňuje a sráží -12 % světla',
+          detail: '−12 % světla · míří na oslabeného člena',
+          lightDrain: 12,
+          targetsWeakest: true,
         },
       ],
       defeated: false,
+      moraleState: 'steady',
+      dnd: {
+        archetype: 'humanoid',
+        abilities: { sil: 13, obr: 14, odo: 12, int: 10, mou: 9, cha: 11 },
+        moraleDc: 12,
+        fleeHpRatio: 0.4,
+        resistances: [],
+        vulnerabilities: [],
+        traitLabel: 'Vyjednávání · Míří na slabšího',
+      },
     },
     {
       id: 'wolf_morava',
@@ -378,25 +407,42 @@ export function createInitialEnemies(): DungeonEnemy[] {
       ac: 13,
       atkBonus: 4,
       xpReward: 70,
-      lootText: 'Vlčí trofej a 2 obvazy z poutnického tlumoku',
+      lootText: 'Vlčí trofej (6 grošů) a 2 obvazy z poutnického tlumoku',
+      lootGrose: 6,
       lootItem: 'bandages',
+      lootItemAmount: 2,
       conditions: [],
+      conditionDurations: {},
       intentIndex: 0,
       intents: [
         {
           kind: 'howl',
           label: 'Tiché zavrčení · chystá skok',
           damageRange: [3, 5],
-          detail: 'Sráží klid družiny (-8) a zvyšuje další útok',
+          detail: '−8 Klidu (záchrana VUL DC 11 → −4) · posílí další útok (+3 HP a Výhoda)',
+          calmLoss: 8,
+          saveDc: 11,
+          empowersNextAttack: true,
         },
         {
           kind: 'heavy',
           label: 'Skok po hrdle',
           damageRange: [7, 11],
-          detail: 'Prudký výpad · vyplatí se krýt štítem',
+          detail: 'Prudký výpad · oslepení nebo rozhození půlí zranění',
+          disruptable: true,
         },
       ],
       defeated: false,
+      moraleState: 'steady',
+      dnd: {
+        archetype: 'beast',
+        abilities: { sil: 14, obr: 15, odo: 12, int: 2, mou: 10, cha: 6 },
+        moraleDc: 12,
+        fleeHpRatio: 0.35,
+        resistances: [],
+        vulnerabilities: ['fire'],
+        traitLabel: 'Bojí se ohně · Při zranění prchá',
+      },
     },
     {
       id: 'wraith_censer',
@@ -411,31 +457,51 @@ export function createInitialEnemies(): DungeonEnemy[] {
       ac: 13,
       atkBonus: 4,
       xpReward: 110,
-      lootText: 'Vzácný antimonit a cesta k bráně III. patra',
+      lootText: 'Vzácný antimonit, 12 grošů a volná cesta k bráně III. patra',
+      lootGrose: 12,
       lootItem: 'antimony',
+      lootItemAmount: 1,
       conditions: [],
+      conditionDurations: {},
       intentIndex: 0,
       intents: [
         {
           kind: 'curse',
           label: 'Šeptající chlad krypty',
           damageRange: [4, 7],
-          detail: 'Bere HP i Klid (-12 Bázně) · Vůle tlumí účinek',
+          detail: 'míří na Písaře · −12 Klidu (záchrana VUL DC 13 → −6)',
+          calmLoss: 12,
+          saveDc: 13,
+          targetsWeakest: true,
         },
         {
           kind: 'drain_light',
           label: 'Dusivý dým z kadidelnice',
           damageRange: [5, 8],
-          detail: 'Ztlumí pochodeň (-15 %) a zakalí výhled',
+          detail: '−15 % světla · zakalí výhled (Nevýh. na 1 kolo)',
+          lightDrain: 15,
+          cloudsVision: true,
+          targetsWeakest: true,
         },
         {
           kind: 'heavy',
           label: 'Úder žhnoucím řetězem',
           damageRange: [8, 12],
-          detail: 'Silná rána — zranitelný po vyvedení z rovnováhy',
+          detail: 'Silná rána · oslepení nebo rozhození půlí zranění',
+          disruptable: true,
         },
       ],
       defeated: false,
+      moraleState: 'steady',
+      dnd: {
+        archetype: 'undead',
+        abilities: { sil: 12, obr: 13, odo: 14, int: 13, mou: 12, cha: 14 },
+        moraleDc: 11,
+        fleeHpRatio: 0.25,
+        resistances: ['steel'],
+        vulnerabilities: ['sacred'],
+        traitLabel: 'Odolnost: Ocel · Slabina: Modlitba',
+      },
     },
   ];
 }

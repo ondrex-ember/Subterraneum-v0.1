@@ -6,7 +6,7 @@ import titleBg from '../assets/subterraneum/interface/title-key-art.jpg';
 interface TitleScreenProps {
   seed: number;
   onStart: () => void;
-  onMonastery:()=>void;
+  onMonastery: () => void;
   onRerollSeed: () => void;
 }
 
@@ -30,7 +30,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ seed, onStart, onMonas
             <button type="button" className="ap05-title-start" data-start="true" onClick={onStart}>
               <ItemIcon name="torch"/><span>Vstoupit do podzemí</span><ArrowRight size={17} strokeWidth={1.6}/>
             </button>
-            <button type="button" className="ap05-title-start fc08-title-monastery" data-monastery="true" onClick={onMonastery}><ItemIcon name="chronicle"/><span>Navštívit Foculus a kuchyni</span><ArrowRight size={17} strokeWidth={1.6}/></button>
+            <button type="button" className="ap05-title-start fc08-title-monastery" data-monastery="true" onClick={onMonastery}>
+              <ItemIcon name="chronicle"/><span>Navštívit Foculus a kuchyni</span><ArrowRight size={17} strokeWidth={1.6}/>
+            </button>
             <button type="button" className="ap05-title-seed" onClick={onRerollSeed} aria-label={'Vygenerovat novou žílu, aktuální '+seed}>
               <Dices size={17} strokeWidth={1.5}/><span>Nová žíla</span><b>#{seed}</b>
             </button>
