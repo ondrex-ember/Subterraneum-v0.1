@@ -435,6 +435,7 @@ export function createInitialEnemies(): DungeonEnemy[] {
     },
     {
       id: 'wraith_censer',
+      guardian: true,
       name: 'Strážce kadidelnice',
       subtitle: 'Přízrak v mlze krypty · Carbunculus',
       sprite: 'wraith',

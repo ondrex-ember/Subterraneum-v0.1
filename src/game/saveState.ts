@@ -1,12 +1,16 @@
+import { buildExpeditionResult, type ExpeditionResult } from './expeditionResult';
 import type { GameState } from './types';
 
-export const GAME_STATE_VERSION = 5;
-const STORAGE_KEY = 'subterraneum_expedition_v5';
+export const GAME_STATE_VERSION = 6;
+const STORAGE_KEY = 'subterraneum_expedition_v6';
+const RESULT_KEY = 'subterraneum_result_v1';
 
 export function saveExpeditionState(state: GameState): void {
   if (typeof window === 'undefined') return;
   try {
     if (state.mode === 'gameover') {
+      // The result first: if it cannot be written, the expedition itself stays saved
+      window.localStorage.setItem(RESULT_KEY, JSON.stringify(buildExpeditionResult(state)));
       window.localStorage.removeItem(STORAGE_KEY);
       return;
     }
@@ -55,4 +59,18 @@ export function clearExpeditionState(): void {
   } catch {
     // Ignore storage errors.
   }
+}
+
+/** The last finished expedition, kept until Scriptorium confirms it. */
+export function loadPendingResult(): ExpeditionResult | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return JSON.parse(window.localStorage.getItem(RESULT_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingResult(expeditionId: string): void {
+  if (loadPendingResult()?.expeditionId === expeditionId) window.localStorage.removeItem(RESULT_KEY);
 }

@@ -12,6 +12,18 @@ const placesFor = (id: ItemId, amount: number): number => {
   return stack === 0 ? 0 : Math.ceil(amount / stack);
 };
 
+/** Everything the party has on it: bag + worn gear. */
+export function carriedItems(state: Pick<GameState, 'bag' | 'party'>): Partial<Record<ItemId, number>> {
+  const all = { ...state.bag };
+  for (const m of [state.party.player, state.party.havel]) {
+    for (const slot of GEAR_SLOTS) {
+      const id = m.gear[slot];
+      if (id) all[id] = (all[id] ?? 0) + 1;
+    }
+  }
+  return all;
+}
+
 export const bagPlacesUsed = (state: Pick<GameState, 'bag'>): number =>
   ITEM_IDS.reduce((sum, id) => sum + placesFor(id, bagCount(state, id)), 0);
 

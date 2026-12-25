@@ -112,6 +112,8 @@ export interface DungeonEnemy {
   spared?: boolean;
   aiTurns?: number;
   lastActionWasAttack?: boolean;
+  /** Stands between the party and the sealed gate. Victory needs every guardian beaten. */
+  guardian?: true;
   overrideIntent?: EnemyIntent | null;
 }
 
@@ -245,6 +247,10 @@ export type EndOutcome = 'victory' | 'defeat' | 'retreat' | null;
 
 export interface GameState {
   stateVersion: number;
+  /** One run = one ID. A result is handed over under it, so it cannot count twice. */
+  expeditionId: string;
+  /** Carried at the start (bag + gear). The result reports only the difference. */
+  startedWith: { items: Partial<Record<ItemId, number>>; grose: number };
   mode: GameMode;
   outcome: EndOutcome;
   seed: number;
@@ -266,7 +272,7 @@ export interface GameState {
   /** What the Scribe has at hand in a fight. */
   quick: (ItemId | null)[];
   deathSaves: DeathSaves | null;
-  /** Set when Havel fails three death saves: days in the Infirmarium. */
+  /** Set by every defeat: days Havel spends in the Infirmarium. */
   injuryDays: number;
   party: {
     player: PartyMember;

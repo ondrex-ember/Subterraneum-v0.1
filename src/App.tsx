@@ -20,6 +20,7 @@ import {
   createInitialGameState,
   createMonasteryVisit,
   DIR_VECTORS,
+  finishExpeditionReturn,
   finishExpeditionVictory,
   getContextualInteractLabel,
   interactDungeon,
@@ -37,6 +38,7 @@ import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { clearExpeditionState, loadExpeditionState, saveExpeditionState } from './game/saveState';
+import { startResultHandover } from './game/scriptoriumLink';
 import { ViewportAnimState } from './game/renderer25d';
 import { GameState } from './game/types';
 
@@ -60,6 +62,8 @@ export default function App() {
   const settingsRef=useRef(audioSettings);
   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
+  // Leaving is final, so it takes a second press; any step cancels it
+  const [leavingAt, setLeavingAt] = useState<number | null>(null);
   const previousVisualState = useRef(game);
   useEffect(() => {
     const before = previousVisualState.current;
@@ -100,6 +104,8 @@ export default function App() {
     document.body.dataset.state = game.mode;
     saveExpeditionState(game);
   }, [game]);
+
+  useEffect(startResultHandover, []);
 
   // The committed state is the sole source of physical audio events.
   useEffect(()=>audioRef.current?.syncScene(game),[game]);
@@ -470,6 +476,8 @@ export default function App() {
   const interactLabel = getContextualInteractLabel(game);
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = currentFloor.tiles[game.y + frontVec.dy]?.[game.x + frontVec.dx];
+  const atFoculus = game.mode === 'playing' && game.floor === -1;
+  const leaving = leavingAt === game.steps;
   const canForceLockedDoor = frontTile?.kind === 'door_locked' && bagCount(game, 'cellar_key') === 0;
 
   return (
@@ -552,15 +560,30 @@ export default function App() {
           </div>
 
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
-          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && interactLabel && (
+          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel || atFoculus) && (
             <div className="ap03-context absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3">
-              <button
-                type="button"
-                onClick={() => handleInteract('default')}
-                className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
-              >
-                [F] {interactLabel}
-              </button>
+              {interactLabel && (
+                <button
+                  type="button"
+                  onClick={() => handleInteract('default')}
+                  className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
+                >
+                  [F] {interactLabel}
+                </button>
+              )}
+              {atFoculus && (
+                <button
+                  type="button"
+                  data-testid="end-expedition"
+                  onClick={() => {
+                    if (leaving) setGame((p) => finishExpeditionReturn(p));
+                    setLeavingAt(leaving ? null : game.steps);
+                  }}
+                  className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2] shadow-[0_4px_18px_rgba(0,0,0,0.85)] hover:bg-[#3d241b] whitespace-nowrap"
+                >
+                  {leaving ? 'Opravdu ukončit výpravu?' : 'Ukončit výpravu'}
+                </button>
+              )}
               {canForceLockedDoor && (
                 <button
                   type="button"
@@ -717,16 +740,16 @@ export default function App() {
       {game.mode === 'gameover' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
           <div className="ap05-dialog w-full max-w-md border border-[#c5a059] bg-[#1a1410] p-7 text-center shadow-2xl" role="dialog" aria-modal="true" aria-label="Výsledek výpravy">
-            <ItemIcon className="ap05-result-icon" name={game.outcome==='victory'?'chronicle':'bandage'}/>
+            <ItemIcon className="ap05-result-icon" name={game.outcome==='victory'?'chronicle':game.outcome==='retreat'?'bag':'bandage'}/>
             <h2 className="font-display text-2xl font-semibold tracking-wider text-[#f4e6ca] uppercase">
-              {game.outcome === 'victory' ? 'Výprava završena' : 'Návrat do Infirmaria'}
+              {game.outcome === 'victory' ? 'Výprava završena' : game.outcome === 'retreat' ? 'Návrat z podzemí' : 'Návrat do Infirmaria'}
             </h2>
             <p className="mt-2 text-sm text-[#cfc1a8]">
               {game.outcome === 'victory'
                 ? 'Prozkoumal jsi podzemí až k zapečetěné bráně 3. patra a vracíš se do Scriptoria se vzácnými nálezy.'
-                : game.injuryDays > 0
-                  ? `Havel je těžce raněn a zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}. Vyvlekl jsi ho nahoru, ale výprava tím končí.`
-                  : 'Bratři tě odnesli do klášterní ošetřovny. Zranění se zahojí a výpravu můžeš zkusit znovu.'}
+                : game.outcome === 'retreat'
+                  ? 'Vyšel jsi živý. V teple Foculu sčítáš, co jste z podzemí vynesli.'
+                  : `Dostali jste se nahoru, ale jste na konci sil. Jsi vyčerpaný a vyhladovělý, Havel zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}.`}
             </p>
             <div className="mt-5 grid grid-cols-3 gap-2 border-y border-[#c5a059]/25 py-3 font-mono-num text-xs">
               <div>

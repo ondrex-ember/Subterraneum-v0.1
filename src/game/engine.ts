@@ -1,6 +1,6 @@
 import { createInitialContainers, createInitialEnemies, createInitialFloors } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
-import { bagCount, changeBag, fitsInBag, refreshMember } from './inventory';
+import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
 import {
   abilityMod,
   buildMoraleOverrideIntent,
@@ -133,6 +133,8 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
 
   const state: GameState = {
     stateVersion: GAME_STATE_VERSION,
+    expeditionId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    startedWith: { items: {}, grose: 0 },
     mode: autoStart ? 'playing' : 'title',
     outcome: null,
     seed,
@@ -200,6 +202,7 @@ export function createInitialGameState(seed = 1465, autoStart = false): GameStat
     recentFx: [],
   };
 
+  state.startedWith = { items: carriedItems(state), grose: state.grose };
   refreshMember(state.party.player);
   refreshMember(state.party.havel);
   revealAround(state, 1, 3, 8);
@@ -1910,13 +1913,14 @@ function resolveEnemyTurn(
   if (state.party.player.hp <= 0) {
     state.mode = 'gameover';
     state.outcome = 'defeat';
+    state.injuryDays = roll(2);
     state.activeEnemyId = null;
     state.initiative = null;
     appendLog(
       state,
       'warning',
       state.party.havel.hp > 0
-        ? 'Klesl jsi k zemi. Havel tě v poslední chvíli odtáhl k východu do Infirmaria.'
+        ? 'Klesl jsi k zemi. Havel tě v poslední chvíli odtáhl nahoru a sám skončil v Infirmariu.'
         : 'Oba leží v hlubinách. Našli vás bratři a odnesli do Infirmaria.'
     );
   }
@@ -1956,14 +1960,26 @@ function rollDeathSave(state: GameState, roll: RollFn): void {
   }
 }
 
-export function finishExpeditionVictory(state: GameState): GameState {
-  if (state.enemies.some((e) => e.id === 'wraith_censer' && !e.defeated)) return state;
+function endExpedition(state: GameState, outcome: 'victory' | 'retreat'): GameState {
   const next = cloneState(state);
   next.mode = 'gameover';
-  next.outcome = 'victory';
+  next.outcome = outcome;
   next.activeEnemyId = null;
   next.initiative = null;
   return next;
+}
+
+/** A map without a guardian never opens the gate, so a faulty map shows at once instead of giving a free win. */
+export function finishExpeditionVictory(state: GameState): GameState {
+  const guardians = state.enemies.filter((e) => e.guardian);
+  if (guardians.length === 0 || guardians.some((e) => !e.defeated)) return state;
+  return endExpedition(state, 'victory');
+}
+
+/** Leaving alive with whatever the party carries. Only from the safety of the Foculus. */
+export function finishExpeditionReturn(state: GameState): GameState {
+  if (state.mode !== 'playing' || state.activeEnemyId || state.floor !== MONASTERY_FLOOR) return state;
+  return endExpedition(state, 'retreat');
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
