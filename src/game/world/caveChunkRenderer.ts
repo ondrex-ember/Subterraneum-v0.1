@@ -1,61 +1,82 @@
 import * as THREE from 'three';
 import type {GameState} from '../types';
 import {CHUNK,TILE_METERS,chunkOf,chunkKey,hash32,caveChunk,VECTORS} from './coords';
-import {getTile,getChunk,neighborhood} from './worldStore';
-import {LANDMARKS,CAVE_RETURN} from './caveData';
+import {getTile,neighborhood} from './worldStore';
+import {LANDMARKS} from './caveData';
+import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01} from './caveAppearance';
 
 export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
 interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[]}
 type Point=[number,number,number];
-const S=TILE_METERS;
-const NOISE=0x9ca7;
+type Surface='floor'|'roof'|'wall'|'water'|'ledge';
+const S=TILE_METERS,NOISE=0x9ca7;
 const unit=(x:number,y:number,z:number)=>hash32(NOISE,Math.round(x*8),Math.round(y*8),Math.round(z*8))/4294967296;
-const smooth=(t:number)=>{const a=Math.max(0,Math.min(1,t));return a*a*(3-2*a);};
-/** Continuous global rock profile: all adjoining chunk vertices agree exactly. */
-function roof(x:number,z:number){
- const tx=x/S,tz=z/S;
- const hall=smooth(Math.min(tx-1,15-tx,tz-1,15-tz)/4);
- return 3.65+hall*4.8+.42*Math.sin(x*.31)*Math.cos(z*.27)+.22*Math.sin((x+z)*.72);
-}
-const isOpen=(state:GameState,x:number,y:number)=>{const t=getTile(state,x,y);return t!==undefined&&t.kind!=='wall'&&t.kind!=='fixture';};
+const isOpenTile=(t:ReturnType<typeof getTile>)=>Boolean(t&&t.kind!=='wall'&&t.kind!=='fixture');
+
+/** Roof contours use a two-tile halo, including diagonals at the corners. A patch
+ * anywhere in that halo must invalidate the neighbor mesh, even beyond one row.
+ */
 function signature(state:GameState,cx:number,cy:number):string{
  const changes=state.world.changes;
  let s=JSON.stringify(changes[chunkKey(cx,cy)]??{});
- for(let d=0;d<4;d++){
-  const [dx,dy]=VECTORS[d],other=changes[chunkKey(cx+dx,cy+dy)];
-  if(other)s+=JSON.stringify(Object.entries(other).filter(([i])=>d===0?+i>=240:d===1?+i%16===0:d===2?+i<16:+i%16===15));
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+  if(!dx&&!dy)continue;
+  const other=changes[chunkKey(cx+dx,cy+dy)];if(!other)continue;
+  const edge=Object.entries(other).filter(([i])=>{
+   const x=+i%CHUNK,y=Math.floor(+i/CHUNK);
+   return (dx===0|| (dx<0?x>=CHUNK-2:x<2))&&(dy===0||(dy<0?y>=CHUNK-2:y<2));
+  });
+  if(edge.length)s+='|'+dx+','+dy+':'+JSON.stringify(edge);
  }
  return s;
 }
-/** One repeatable limestone surface; coordinates map globally, including chunk boundaries. */
 function makeRockTexture():THREE.DataTexture{
  const n=128,bytes=new Uint8Array(n*n*4);
  const octave=(x:number,y:number,scale:number)=>{
-  const size=n/scale,u=x/scale,v=y/scale,ix=Math.floor(u),iy=Math.floor(v),fx=smooth(u-ix),fy=smooth(v-iy);
+  const size=n/scale,u=x/scale,v=y/scale,ix=Math.floor(u),iy=Math.floor(v),fx=smooth01(u-ix),fy=smooth01(v-iy);
   const h=(a:number,b:number)=>hash32(NOISE,(a+size)%size,(b+size)%size,scale)/4294967296;
   return THREE.MathUtils.lerp(THREE.MathUtils.lerp(h(ix,iy),h(ix+1,iy),fx),THREE.MathUtils.lerp(h(ix,iy+1),h(ix+1,iy+1),fx),fy);
  };
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const broad=octave(x,y,32),med=octave(x,y,8),fine=octave(x,y,2),vein=Math.abs(Math.sin((y/n*8+broad*.34)*Math.PI));
-  const lum=Math.max(65,Math.min(255,154+broad*70+med*35+fine*25-(vein<.11?30:0)));
-  const i=(y*n+x)*4;bytes[i]=lum;bytes[i+1]=lum*.97;bytes[i+2]=lum*.92;bytes[i+3]=255;
+  const broad=octave(x,y,32),med=octave(x,y,8),fine=octave(x,y,2);
+  const shear=Math.abs(Math.sin((y/n*8+broad*.58+med*.15)*Math.PI));
+  const lum=Math.max(55,Math.min(255,102+broad*95+med*68+fine*38-(shear<.12?51:0)));
+  const i=(y*n+x)*4;bytes[i]=lum;bytes[i+1]=lum;bytes[i+2]=lum;bytes[i+3]=255;
  }
- const tex=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
- tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
+ const tex=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);
+ tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;
+ tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
 }
+/** Repeating low-contrast ripples on the water surface; no extra animated lights. */
+function makeWaterTexture():THREE.DataTexture{
+ const n=64,bytes=new Uint8Array(n*n*4);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const a=2*Math.PI*x/n,b=2*Math.PI*y/n,r=Math.sin(b*5+.6*Math.sin(a*3))+Math.sin(a*4+b*2)*.48;
+  const lum=Math.max(85,Math.min(255,187+r*25)),i=(y*n+x)*4;
+  bytes[i]=lum;bytes[i+1]=lum;bytes[i+2]=lum;bytes[i+3]=255;
+ }
+ const tex=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);
+ tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
+}
+
 export class CaveChunkRenderer{
  readonly root=new THREE.Group();
  private readonly nodes=new Map<string,Node>();
  private readonly rockTex=makeRockTexture();
- private readonly rockMat=new THREE.MeshStandardMaterial({vertexColors:true,map:this.rockTex,bumpMap:this.rockTex,bumpScale:.12,roughness:.96,metalness:0,side:THREE.DoubleSide});
- private readonly stalagmiteGeo=new THREE.ConeGeometry(.52,1,6,2);
+ private readonly waterTex=makeWaterTexture();
+ private readonly rockMat=new THREE.MeshStandardMaterial({vertexColors:true,map:this.rockTex,bumpMap:this.rockTex,bumpScale:.30,roughness:.96,metalness:0,side:THREE.DoubleSide});
+ private readonly waterMat=new THREE.MeshStandardMaterial({vertexColors:true,map:this.waterTex,bumpMap:this.waterTex,bumpScale:.085,roughness:.24,metalness:.20,emissive:0x10292e,emissiveIntensity:.23,side:THREE.DoubleSide});
+ private readonly stalagmiteGeo=new THREE.ConeGeometry(.52,1,7,2);
  private readonly rubbleGeo=new THREE.DodecahedronGeometry(.42,0);
  private readonly markerGeo=new THREE.BoxGeometry(.8,.55,.55);
  private readonly brassGeo=new THREE.OctahedronGeometry(.13);
- private readonly rockPropMat=new THREE.MeshStandardMaterial({color:0x756b59,roughness:1,flatShading:true});
- private readonly markerMat=new THREE.MeshStandardMaterial({color:0x59412c,roughness:.91,flatShading:true});
+ private readonly mineralGeo=new THREE.OctahedronGeometry(.28);
+ private readonly rockPropMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.98,flatShading:true});
+ private readonly markerMat=new THREE.MeshStandardMaterial({color:0x6f5139,roughness:.91,map:this.rockTex,bumpMap:this.rockTex,bumpScale:.09,flatShading:true});
+ private readonly ironMat=new THREE.MeshStandardMaterial({color:0x5d6260,roughness:.57,metalness:.42,flatShading:true});
+ private readonly mineralMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.48,metalness:.12,flatShading:true});
  private readonly chalkMat=new THREE.MeshStandardMaterial({color:0xe1d6b3,roughness:.9,emissive:0x291e0a});
- private readonly markerLightMat=new THREE.MeshStandardMaterial({color:0xf2bb6e,emissive:0xf19937,emissiveIntensity:2});
+ private readonly markerLightMat=new THREE.MeshStandardMaterial({color:0xffe1ad,emissive:0xffb255,emissiveIntensity:2.4});
  private worldId='';
  private disposed=false;
  private lastBuilt=0;
@@ -70,7 +91,9 @@ export class CaveChunkRenderer{
   this.root.remove(n.group);n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
  }
  clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';}
- /** One chunk build (one merged rock mesh, sparse instancing) per invocation/frame. */
+ /** One complete chunk build per invocation/frame. Water and stone use two material
+  * groups on the SAME merged mesh; shared prop geometries remain instanced.
+  */
  update(state:GameState):void{
   if(this.disposed)return;
   const id=`${state.world.seed}:${state.world.generatorVersion}`;
@@ -90,99 +113,239 @@ export class CaveChunkRenderer{
  }
  private build(state:GameState,cx:number,cy:number,sig:string):Node{
   const group=new THREE.Group();group.name='Cave '+chunkKey(cx,cy);group.position.set(cx*CHUNK*S,0,cy*CHUNK*S);
-  const positions:number[]=[],colors:number[]=[],uv:number[]=[];
+  const seed=state.world.seed,style=visualStyle(seed,cx,cy),profile=CAVE_VISUAL_PROFILES[style],authored=caveChunk(cx,cy);
+  group.userData.visualStyle=style;group.userData.visualLabel=caveStyleName[style];
+  const positions:number[]=[],colors:number[]=[],uv:number[]=[],waterPos:number[]=[],waterColors:number[]=[],waterUv:number[]=[];
   const ox=cx*CHUNK*S,oz=cy*CHUNK*S,color=new THREE.Color();
-  const face=(p:Point,q:Point,r:Point,s:Point,kind:'floor'|'roof'|'wall'|'water'|'ledge')=>{
-   const base=kind==='water'?0x365966:kind==='floor'?0x695f51:kind==='roof'?0x665e52:kind==='ledge'?0x827361:0x807567;
-   for(const v of [p,q,r,p,r,s]){
-    positions.push(v[0]-ox,v[1],v[2]-oz);
-    if(kind==='wall')uv.push((v[0]+v[2])*.34,v[1]*.34);else uv.push(v[0]*.34,v[2]*.34);
-    const n=unit(...v),band=.84+.16*Math.sin(v[1]*9+v[0]*.45+v[2]*.63);
-    color.setHex(base).multiplyScalar((.76+n*.52)*band);colors.push(color.r,color.g,color.b);
+  // Only 20×20 tile reads; avoids repeatedly touching the global LRU during mesh construction.
+  const pad=2,side=CHUNK+2*pad,gridX=cx*CHUNK-pad,gridY=cy*CHUNK-pad;
+  const grid=Array.from({length:side*side},(_,i)=>getTile(state,gridX+i%side,gridY+Math.floor(i/side)));
+  const tileAt=(x:number,y:number)=>{
+   const lx=x-gridX,ly=y-gridY;
+   return lx>=0&&lx<side&&ly>=0&&ly<side?grid[ly*side+lx]:getTile(state,x,y);
+  };
+  const open=(x:number,y:number)=>isOpenTile(tileAt(x,y));
+  const roof=makeRoofSampler(seed,open);
+  const materialProfile=new Map<string,ReturnType<typeof visualProfile>>();
+  const at=(x:number,z:number)=>{
+   const key=Math.round(x*8)+','+Math.round(z*8);let p=materialProfile.get(key);
+   if(!p){p=visualProfile(seed,x/S,z/S);materialProfile.set(key,p);}return p;
+  };
+  const vertex=(v:Point,kind:Surface)=>{
+   positions.push(v[0]-ox,v[1],v[2]-oz);
+   if(kind==='wall')uv.push((v[0]+v[2])*.34,v[1]*.34);else uv.push(v[0]*.34,v[2]*.34);
+   const p=at(v[0],v[2]),rgb=kind==='water'?[65,94,98]:kind==='floor'?p.floor:kind==='roof'?p.roof:kind==='ledge'?p.wall:p.wall;
+   const n=unit(v[0],v[1],v[2]),band=.82+.18*Math.sin(v[1]*7+v[0]*.39+v[2]*.52);
+   color.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255,THREE.SRGBColorSpace).multiplyScalar((.89+n*.48)*band);
+   colors.push(color.r,color.g,color.b);
+  };
+  const face=(p:Point,q:Point,r:Point,s:Point,kind:Surface)=>{for(const v of [p,q,r,p,r,s])vertex(v,kind);};
+  const top=(x:number,z:number):Point=>[x,roof(x,z),z];
+  const waterTriangle=(p:Point,q:Point,r:Point,shallow:boolean)=>{
+   for(const v of [p,q,r]){
+    waterPos.push(v[0]-ox,v[1],v[2]-oz);waterUv.push(v[0]*.26,v[2]*.26);
+    const n=unit(v[0],0,v[2]);color.setHex(shallow?0x476d6f:0x467c85).multiplyScalar(.82+n*.32);waterColors.push(color.r,color.g,color.b);
    }
   };
-  const top=(x:number,z:number):Point=>[x,roof(x,z),z];
+  const waterQuad=(x0:number,z0:number,x1:number,z1:number)=>{
+   const y=.023,a:Point=[x0,y,z0],b:Point=[x1,y,z0],c:Point=[x1,y,z1],d:Point=[x0,y,z1];
+   waterTriangle(a,c,b,false);waterTriangle(a,d,c,false);
+  };
+  const puddle=(mx:number,mz:number,r:number,phase:number)=>{
+   const center:Point=[mx,.022,mz],edge:Point[]=[];
+   for(let i=0;i<9;i++){const a=i/9*Math.PI*2,k=r*(.76+unit(mx,i,mz)*.24);edge.push([mx+Math.cos(a+phase)*k,.022,mz+Math.sin(a+phase)*k*.64]);}
+   for(let i=0;i<edge.length;i++)waterTriangle(center,edge[(i+1)%edge.length],edge[i],true);
+  };
   const props:THREE.InstancedMesh[]=[];
-  const rockMatrix:THREE.Matrix4[]=[],rubbleMatrix:THREE.Matrix4[]=[],markerMatrix:THREE.Matrix4[]=[],chalkMatrix:THREE.Matrix4[]=[],lampMatrix:THREE.Matrix4[]=[];
-  const dummy=new THREE.Object3D();
-  const place=(arr:THREE.Matrix4[],x:number,y:number,z:number,ax:number,ay:number,az:number,rot=0)=>{
-   dummy.position.set(x-ox,y,z-oz);dummy.rotation.set(0,rot,0);dummy.scale.set(ax,ay,az);dummy.updateMatrix();arr.push(dummy.matrix.clone());
+  interface Batch{matrices:THREE.Matrix4[];colors:THREE.Color[]}
+  const bucket=():Batch=>({matrices:[],colors:[]});
+  const rock=bucket(),rubble=bucket(),timber=bucket(),iron=bucket(),mineral=bucket(),chalk=bucket(),lamps=bucket();
+  const dummy=new THREE.Object3D(),vec=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+  const store=(b:Batch,tint?:number)=>{dummy.updateMatrix();b.matrices.push(dummy.matrix.clone());if(tint!==undefined)b.colors.push(new THREE.Color(tint));};
+  const place=(b:Batch,x:number,y:number,z:number,ax:number,ay:number,az:number,rot=0,tilt=0,tint?:number)=>{
+   dummy.position.set(x-ox,y,z-oz);dummy.rotation.set(tilt,rot,0);dummy.scale.set(ax,ay,az);store(b,tint);
+  };
+  const box=(b:Batch,x:number,y:number,z:number,w:number,h:number,d:number,rot=0)=>place(b,x,y,z,w/.8,h/.55,d/.55,rot);
+  const beam=(b:Batch,a:Point,c:Point,width:number)=>{
+   vec.set(c[0]-a[0],c[1]-a[1],c[2]-a[2]);const length=vec.length();
+   dummy.position.set((a[0]+c[0])/2-ox,(a[1]+c[1])/2,(a[2]+c[2])/2-oz);
+   dummy.quaternion.setFromUnitVectors(up,vec.normalize());dummy.scale.set(width/.8,length/.55,width/.55);store(b);
   };
   const lights:CaveLight[]=[];
-  // Prime chunk cache once, then use overlay reads for changed tiles and neighboring borders.
-  getChunk(state.world,cx,cy);
+  const lamp=(x:number,y:number,z:number,power:number,range:number,phase:number)=>{
+   // Small iron base, glowing wick and forged cage: no giant emissive blob.
+   box(iron,x,y-.12,z,.29,.12,.29);place(lamps,x,y,z,1.3,1.6,1.3);
+   lights.push({x,y:y+.13,z,color:0xffb66d,baseIntensity:power,distance:range,phase,kind:'sconce'});
+  };
+  const stoneTint=style==='wet'?0x91a6a0:style==='ochre'?0xa78365:style==='mine'?0x92816d:0xac9f86;
+  const mineralTint=style==='ochre'?0xc2955d:style==='wet'?0x9cbbb8:0xc9bb9a;
+  // Crossed timber upper gallery: each segment aligns exactly with the next tile.
+  // Both walkable chambers remain a single flat collision floor; the upper level is scenery.
+  const gallerySpan=(tx:number,ty:number)=>{
+   return ((ty===22||ty===10)&&tx>=2&&tx<=13);
+  };
+  const galleryY=3.63;
   for(let ly=0;ly<CHUNK;ly++)for(let lx=0;lx<CHUNK;lx++){
-   const tx=cx*CHUNK+lx,ty=cy*CHUNK+ly,tile=getTile(state,tx,ty);
-   if(!tile||tile.kind==='wall'||tile.kind==='fixture')continue;
+   const tx=cx*CHUNK+lx,ty=cy*CHUNK+ly,tile=tileAt(tx,ty);
+   if(!tile||!isOpenTile(tile))continue;
    const x0=tx*S,z0=ty*S,x1=x0+S,z1=z0+S,mx=x0+S/2,mz=z0+S/2;
-   // Flat collision plane; subdivision gives visible surface facets without any floor height change.
+   const sides=VECTORS.filter(([dx,dy])=>open(tx+dx,ty+dy)).length,rand=unit(tx,seed%100003,ty);
    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
     const a=x0+i*S/2,b=z0+j*S/2,c=a+S/2,d=b+S/2;
     face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
     face(top(a,b),top(a,d),top(c,d),top(c,b),'roof');
    }
+   if(tile.kind==='water')waterQuad(x0,z0,x1,z1);
+   // Damp, shallow decorative water never changes tile.kind or the player's movement.
+   else if(!authored&&style==='wet'&&sides>=2&&!tile.loot&&!tile.chalkMark&&!tile.note&&rand>.59)puddle(mx+.26,mz-.15,.67+rand*.55,rand*6);
    for(let d=0;d<4;d++){
-    const [dx,dy]=VECTORS[d];if(isOpen(state,tx+dx,ty+dy))continue;
+    const [dx,dy]=VECTORS[d];if(open(tx+dx,ty+dy))continue;
     const a=d===0?[x0,z0]:d===1?[x1,z0]:d===2?[x1,z1]:[x0,z1];
     const b=d===0?[x1,z0]:d===1?[x1,z1]:d===2?[x0,z1]:[x0,z0];
     const wallPoint=(k:number,h:number):Point=>{
      const x=a[0]+(b[0]-a[0])*k,z=a[1]+(b[1]-a[1])*k,height=roof(x,z);
-     // At terminal vertices zero displacement = watertight side and roof joints.
-     const push=Math.sin(k*Math.PI)*Math.sin(h*Math.PI)*(.16+.27*unit(x,h*8,z));
+     // Shared endpoints zero-displaced: even changed adjacent chunks stay watertight.
+     const push=Math.sin(k*Math.PI)*Math.sin(h*Math.PI)*(.23+.32*unit(x,h*8,z));
      return [x-dx*push,height*h,z-dy*push];
     };
-    for(let i=0;i<2;i++)for(let j=0;j<5;j++)face(wallPoint(i/2,j/5),wallPoint((i+1)/2,j/5),wallPoint((i+1)/2,(j+1)/5),wallPoint(i/2,(j+1)/5),'wall');
-    const jitter=unit(tx,d,ty);
-    if(jitter>.76){
-     const x=mx+dx*1.04,z=mz+dy*1.04,h=.4+jitter*1.1;
-     place(rockMatrix,x,h/2,z,.42,h,.45,jitter*6);
-     place(rubbleMatrix,x-dx*.18,.12,z-dy*.18,.7,.42,.65,jitter*6);
+    for(let i=0;i<2;i++)for(let j=0;j<6;j++)face(wallPoint(i/2,j/6),wallPoint((i+1)/2,j/6),wallPoint((i+1)/2,(j+1)/6),wallPoint(i/2,(j+1)/6),'wall');
+    const jitter=unit(tx,d,ty),wx=mx+dx*1.03,wz=mz+dy*1.03;
+    if(jitter>.53&&tile.kind!=='water'&&!tile.loot&&!tile.note){
+     // Loose talus against the wall, with a low profile and a free central lane.
+     for(let i=0;i<2;i++){
+      const shift=(i?-.46:.42)+(jitter-.5)*.24,k=.78+jitter*.34;
+      place(rubble,wx+dy*shift-dx*.09,.14+jitter*.10,wz-dx*shift-dy*.09,k,.48+i*.13,k*.92,jitter*5+i,.18,stoneTint);
+     }
     }
-    // A projecting upper ledge within the grand hall, never a walkable level.
-    if(tx>=2&&tx<=13&&ty>=2&&ty<=13&&roof(mx,mz)>5.9){
-     const y=4.2,project=.38;
-     face([a[0],y,a[1]],[b[0],y,b[1]],[b[0]-dx*project,y,b[1]-dy*project],[a[0]-dx*project,y,a[1]-dy*project],'ledge');
-     face([a[0]-dx*project,y-.22,a[1]-dy*project],[b[0]-dx*project,y-.22,b[1]-dy*project],[b[0]-dx*project,y,b[1]-dy*project],[a[0]-dx*project,y,a[1]-dy*project],'ledge');
+    if(style==='mine'&&jitter>.46){
+     // Retaining timbers also identify wide, abandoned mine chambers. No new obstacles.
+     const h=Math.min(3.55,roof(wx,wz)-.18),angle=d%2?Math.PI/2:0;
+     box(timber,wx,h/2,wz,.26,h,.27,angle);
+     box(timber,wx+dx*.06,h-.13,wz+dy*.06,2.7,.24,.25,angle);
+     beam(timber,[wx,h-.93,wz],[wx-dx*.65,h-.10,wz-dy*.65],.14);
+     if(jitter>.94)lamp(wx-dx*.23,Math.min(2.2,h-.45),wz-dy*.23,5.8,11,tx+ty+d);
+    }
+    if(jitter>1-.48*profile.formations){
+     const h=.55+jitter*1.22,height=roof(wx,wz);
+     place(rock,wx,h/2,wz,.50,h,.42,jitter*6,0,stoneTint);
+     place(rubble,wx-dx*.20,.17,wz-dy*.20,.81,.53,.73,jitter*6,0,stoneTint);
+     // Paired upper dripstones leave the central walkable volume entirely clear.
+     if(height>3.1){const drop=Math.min(height-2.22,.66+jitter*1.55);
+      place(rock,wx,height-drop/2,wz,.54,drop,.48,jitter*5,Math.PI,stoneTint);
+     }
+    }
+    if(!authored&&(style==='wet'||style==='ochre')&&jitter>.90){
+     // Distinct pale calcite / iron-stained facets; decorative, never collectable.
+     for(let i=0;i<3;i++){const h=.16+i*.18+unit(tx,d+i,ty)*.22;
+      place(mineral,wx-dx*.07+(dy!==0?(i-1)*.18:0),h,wz-dy*.07+(dx!==0?(i-1)*.18:0),.40+i*.15,.8+i*.20,.45,jitter*5+i,.3,mineralTint);}
+    }
+    // Real rock-backed ledges with a visible thick fascia and support, not a hairline.
+    const ah=roof(a[0],a[1]),bh=roof(b[0],b[1]);
+    if((style==='entry'||style==='hall')&&authored&&Math.min(ah,bh)>galleryY+1.50){
+     const y=galleryY,depth=.88;
+     const pa:Point=[a[0],y,a[1]],pb:Point=[b[0],y,b[1]],pc:Point=[b[0]-dx*depth,y,b[1]-dy*depth],pd:Point=[a[0]-dx*depth,y,a[1]-dy*depth];
+     face(pa,pb,pc,pd,'ledge');face([pd[0],y-.29,pd[2]],[pc[0],y-.29,pc[2]],pc,pd,'ledge');
+     face([pa[0],y-.29,pa[2]],[pd[0],y-.29,pd[2]],[pc[0],y-.29,pc[2]],[pb[0],y-.29,pb[2]],'ledge');
+     if((tx+ty+d)%2===0)beam(timber,[mx+dx*1.38,y-1.10,mz+dy*1.38],[mx+dx*.61,y-.22,mz+dy*.61],.15);
+     const turn=d%2?Math.PI/2:0;
+     box(timber,mx+dx*.62,y+.67,mz+dy*.62,3.01,.105,.10,turn);
+     box(timber,mx+dx*.62,y+.13,mz+dy*.62,3.01,.105,.10,turn);
+     box(timber,mx+dx*.62,y+.35,mz+dy*.62,.10,.80,.10);
     }
    }
-   if(tile.loot&&!tile.loot.collected)place(markerMatrix,mx,.28,mz,.8,.85,.85,.3);
-   if(tile.chalkMark){place(chalkMatrix,mx,.018,mz,1.1,.035,.15,Math.PI/4);place(chalkMatrix,mx,.018,mz,1.1,.035,.15,-Math.PI/4);}
-   // Recognizable landmarks rather than identical lamps. Props remain instanced, collision floor flat.
+   if(tile.loot&&!tile.loot.collected){
+    box(timber,mx,.24,mz,.68,.45,.56,.27);box(iron,mx,.46,mz,.72,.07,.61,.27);
+   }
+   if(tile.chalkMark){box(chalk,mx,.018,mz,1.0,.018,.10,Math.PI/4);box(chalk,mx,.018,mz,1.0,.018,.10,-Math.PI/4);}
+   // Entrance bridge and a second bridge in the northern hall: unmistakable depth
+   // from eye level, a clear underside, railing, transverse planks, support braces.
+   if(authored&&gallerySpan(tx,ty)){
+    const y=galleryY;
+    box(timber,mx,y-.16,mz,3.02,.27,1.52);
+    for(const z of [mz-.69,mz+.69]){
+     box(timber,mx,y-.32,z,3.02,.18,.18);box(timber,mx,y+.79,z,3.02,.12,.12);
+     box(timber,mx,y+.30,z,3.02,.09,.09);
+     box(timber,x0+.10,y+.4,z,.15,.86,.15);
+     box(timber,mx,y+.4,z,.10,.86,.10);
+     if(tx%3===0){
+      const x=x0+.13;box(timber,x,(y-.20)/2,z,.24,y-.20,.23);
+      beam(timber,[x,y-1.45,z],[x+.95,y-.31,z],.13);
+      beam(timber,[x,y-1.45,z],[x-.89,y-.31,z],.13);
+     }
+    }
+    for(let k=0;k<4;k++)box(timber,x0+.37+k*.75,y-.34,mz,.11,.11,1.72);
+    if(tx===5||tx===8||tx===11)lamp(mx,y+1.0,mz+.61,12.5,17,tx+ty);
+    if(tx===6||tx===9)lamp(mx,y-.72,mz+.01,9.5,14,tx+ty+.8);
+   }
+
+   if(!authored&&style==='mine'&&sides>=2&&sides<=3){
+    // Along narrow and transitional passages, timber sets and disused track.
+    const ns=open(tx,ty-1)&&open(tx,ty+1),ew=open(tx-1,ty)&&open(tx+1,ty);
+    if(ns||ew){
+     const rotation=ns?0:Math.PI/2,h=Math.min(3.35,roof(mx,mz)-.29),px=ns?1.13:0,pz=ns?0:1.13;
+     for(const sign of [-1,1]){
+      const x=mx+px*sign,z=mz+pz*sign;
+      if((tx+ty)%2===0){box(timber,x,h/2,z,.24,h,.26,rotation);beam(timber,[x,h-.82,z],[mx+px*sign*.46,h-.04,mz+pz*sign*.46],.15);}
+      // Flattened rusty traces and old sleepers decorate the passage, no collision.
+      box(iron,mx+(ns?.33:0)*sign,.052,mz+(ns?0:.33)*sign,.07,.045,2.95,rotation);
+     }
+     if((tx+ty)%2===0)box(timber,mx,h-.10,mz,2.65,.23,.26,rotation);
+     for(const q of [-1.0,0,1.0])box(timber,mx+(ns?0:q),.028,mz+(ns?q:0),1.01,.045,.12,rotation);
+     if(rand>.965)lamp(mx+px*.83,Math.min(2.4,h-.35),mz+pz*.83,7,10,tx+ty);
+    }
+   }
    if(tile.kind==='breach_return'){
-    for(const sign of [-1,1])place(markerMatrix,mx+sign*1.1,1.35,mz,.48,4.7,.58,0);
-    place(markerMatrix,mx,2.77,mz,3.55,.65,.7,0);
-    place(chalkMatrix,mx,2.86,mz-.22,1.3,.52,.13,0);
+    for(const sign of [-1,1])box(timber,mx+sign*1.10,1.34,mz,.29,2.67,.37);
+    box(timber,mx,2.76,mz,2.62,.35,.42);
+    box(chalk,mx,2.86,mz-.23,.96,.29,.10);
    }
-   if(tx===5&&ty===18){ // Rock chapel: free-standing cross off-center.
-    place(chalkMatrix,mx-.95,1.02,mz-.7,.21,3.3,.18);
-    place(chalkMatrix,mx-.95,1.58,mz-.7,1.15,.29,.18);
+   if(tx===5&&ty===18){
+    // Chapel in a side recess: cross plus small grounded altar.
+    box(chalk,mx-.92,1.02,mz-.69,.16,1.78,.18);
+    box(chalk,mx-.92,1.55,mz-.69,.92,.16,.18);
+    box(timber,mx-.88,.37,mz-.10,.76,.70,.62);
+    lamp(mx-.92,.83,mz-.10,6.6,10,18);
    }
-   if(tx===24&&ty===24){ // Timber mine frame.
-    for(const sign of [-1,1])place(markerMatrix,mx+sign*1.12,1.42,mz,.55,5.1,.65,0);
-    place(markerMatrix,mx,2.92,mz,3.5,.75,.66,0);
+   if(tx===24&&ty===24){
+    const h=Math.min(3.55,roof(mx,mz)-.22);
+    for(const sign of [-1,1])box(timber,mx+sign*1.12,h/2,mz,.33,h,.34);
+    box(timber,mx,h,mz,2.78,.31,.36);
+    beam(timber,[mx-1.12,h-.83,mz],[mx-.46,h-.1,mz],.15);
+    beam(timber,[mx+1.12,h-.83,mz],[mx+.46,h-.1,mz],.15);
    }
-   if(tx===24&&ty===8){ // Limestone beside the pool.
-    for(let i=0;i<5;i++)place(rubbleMatrix,mx+.97*Math.cos(i*1.26),.23,mz+.97*Math.sin(i*1.26),.7,.95,.8,i*.7);
+   if(tx===24&&ty===8){
+    for(let i=0;i<5;i++)place(rubble,mx+.97*Math.cos(i*1.26),.23,mz+.97*Math.sin(i*1.26),.71,.96,.8,i*.7,0,stoneTint);
    }
-   if(tx===8&&ty===7){ // High hall: clustered speleothems.
-    for(let i=0;i<3;i++)place(rockMatrix,mx+.96*Math.cos(i*2.1),.7,mz+.96*Math.sin(i*2.1),.54,1.4,.51,i);
+   if(tx===8&&ty===7){
+    for(let i=0;i<3;i++)place(rock,mx+.96*Math.cos(i*2.1),1.05,mz+.96*Math.sin(i*2.1),.70,2.1,.61,i,0,stoneTint);
    }
    if(tile.kind==='breach_return'||LANDMARKS.some(p=>p.x===tx&&p.y===ty)){
-    place(markerMatrix,mx,.32,mz,.42,1.2,.42,0);place(lampMatrix,mx,.91,mz,1.4,1.8,1.4,0);
-    lights.push({x:mx,y:1.04,z:mz,color:0xffae5b,baseIntensity:2.1,distance:11,phase:tx+ty,kind:'sconce'});
+    box(timber,mx+.60,.41,mz-.33,.26,.78,.26);lamp(mx+.60,.92,mz-.33,8.5,14,tx+ty);
    }
   }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();
-  const mesh=new THREE.Mesh(geo,this.rockMat);mesh.name='merged cave rock';group.add(mesh);
-  const batch=(matrices:THREE.Matrix4[],geometry:THREE.BufferGeometry,material:THREE.Material)=>{
-   if(!matrices.length)return;const m=new THREE.InstancedMesh(geometry,material,matrices.length);
-   for(let i=0;i<matrices.length;i++)m.setMatrixAt(i,matrices[i]);m.instanceMatrix.needsUpdate=true;m.computeBoundingSphere();group.add(m);props.push(m);
+  const geo=new THREE.BufferGeometry(),rockCount=positions.length/3,waterCount=waterPos.length/3;
+  // Append water buffers without large spread calls: bounded by one 16×16 chunk.
+  const joined=(first:number[],second:number[])=>{const out=new Float32Array(first.length+second.length);out.set(first);out.set(second,first.length);return out;};
+  geo.setAttribute('position',new THREE.BufferAttribute(joined(positions,waterPos),3));geo.setAttribute('uv',new THREE.BufferAttribute(joined(uv,waterUv),2));geo.setAttribute('color',new THREE.BufferAttribute(joined(colors,waterColors),3));
+  geo.addGroup(0,rockCount,0);if(waterCount)geo.addGroup(rockCount,waterCount,1);
+  geo.computeVertexNormals();geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,[this.rockMat,this.waterMat]);mesh.name='merged cave rock';group.add(mesh);
+  const batch=(b:Batch,geometry:THREE.BufferGeometry,material:THREE.Material,name:string)=>{
+   if(!b.matrices.length)return;const m=new THREE.InstancedMesh(geometry,material,b.matrices.length);
+   m.name=name;
+   for(let i=0;i<b.matrices.length;i++){m.setMatrixAt(i,b.matrices[i]);if(b.colors.length)m.setColorAt(i,b.colors[i]);}
+   m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);props.push(m);
   };
-  batch(rockMatrix,this.stalagmiteGeo,this.rockPropMat);batch(rubbleMatrix,this.rubbleGeo,this.rockPropMat);batch(markerMatrix,this.markerGeo,this.markerMat);batch(chalkMatrix,this.markerGeo,this.chalkMat);batch(lampMatrix,this.brassGeo,this.markerLightMat);
+  batch(rock,this.stalagmiteGeo,this.rockPropMat,'dripstone');batch(rubble,this.rubbleGeo,this.rockPropMat,'rubble');
+  batch(timber,this.markerGeo,this.markerMat,'timber & gallery');batch(iron,this.markerGeo,this.ironMat,'iron fittings');
+  batch(mineral,this.mineralGeo,this.mineralMat,'mineral facets');batch(chalk,this.markerGeo,this.chalkMat,'waymarks');
+  batch(lamps,this.brassGeo,this.markerLightMat,'lantern wicks');
+  group.userData.waterVertices=waterCount;
+  group.userData.gallery=authored&&(style==='entry'||style==='hall');
   return {group,signature:sig,cx,cy,geometry:geo,props,lights};
  }
- dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.rockTex.dispose();
-  for(const g of [this.stalagmiteGeo,this.rubbleGeo,this.markerGeo,this.brassGeo])g.dispose();
-  for(const m of [this.rockMat,this.rockPropMat,this.markerMat,this.chalkMat,this.markerLightMat])m.dispose();
+ dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.rockTex.dispose();this.waterTex.dispose();
+  for(const g of [this.stalagmiteGeo,this.rubbleGeo,this.markerGeo,this.brassGeo,this.mineralGeo])g.dispose();
+  for(const m of [this.rockMat,this.waterMat,this.rockPropMat,this.markerMat,this.ironMat,this.mineralMat,this.chalkMat,this.markerLightMat])m.dispose();
  }
 }
