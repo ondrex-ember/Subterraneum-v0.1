@@ -34,6 +34,7 @@ import {
   turnParty,
   useBandageOutOfCombat,
 } from './game/engine';
+import { buildExpeditionResult } from './game/expeditionResult';
 import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
@@ -749,7 +750,7 @@ export default function App() {
                 ? 'Prozkoumal jsi podzemí až k zapečetěné bráně 3. patra a vracíš se do Scriptoria se vzácnými nálezy.'
                 : game.outcome === 'retreat'
                   ? 'Vyšel jsi živý. V teple Foculu sčítáš, co jste z podzemí vynesli.'
-                  : `Dostali jste se nahoru, ale jste na konci sil. Jsi vyčerpaný a vyhladovělý, Havel zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}.`}
+                  : `Dostali jste se nahoru, ale jste na konci sil. Nálezy zůstaly dole. Jsi vyčerpaný a vyhladovělý, Havel zůstane v Infirmariu ${game.injuryDays === 1 ? '1 den' : '2 dny'}.`}
             </p>
             <div className="mt-5 grid grid-cols-3 gap-2 border-y border-[#c5a059]/25 py-3 font-mono-num text-xs">
               <div>
@@ -759,7 +760,7 @@ export default function App() {
               <div>
                 <div className="text-[#a5957d]">Antimonit</div>
                 <div className="mt-0.5 text-base font-semibold text-[#f4e6ca]">
-                  {bagCount(game, 'antimony')}
+                  {buildExpeditionResult(game).items.antimony ?? 0}
                 </div>
               </div>
               <div>

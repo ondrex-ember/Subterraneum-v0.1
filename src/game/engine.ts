@@ -1,4 +1,4 @@
-import { createInitialContainers, createInitialEnemies, createInitialFloors } from './dungeonData';
+import { createInitialContainers, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
 import {
@@ -130,6 +130,7 @@ function pushFx(state: GameState, fx: NonNullable<GameState['lastFx']>): void {
 export function createInitialGameState(seed = 1465, autoStart = false): GameState {
   const floors = createInitialFloors(seed);
   const enemies = createInitialEnemies();
+  scatterAntimony(seed, floors, enemies);
 
   const state: GameState = {
     stateVersion: GAME_STATE_VERSION,
@@ -525,7 +526,11 @@ function collectLoot(state: GameState, tile: DungeonTile): boolean {
   tile.loot.collected = true;
   gainItems(state, tile.loot.items);
   grantXp(state, 25);
-  appendLog(state, 'loot', `Získáno: ${tile.loot.label} (+25 XP).`);
+  appendLog(
+    state,
+    'loot',
+    tile.loot.items.length > 0 ? `Získáno: ${tile.loot.label} (+25 XP).` : `${tile.loot.label}. Někdo tu byl dřív (+25 XP).`
+  );
   return true;
 }
 
