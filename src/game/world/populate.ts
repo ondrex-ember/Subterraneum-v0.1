@@ -1,5 +1,6 @@
 import type { DungeonTile,DungeonEnemy } from '../types';
 import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
+import {worldLayout} from './worldLayout';
 const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
 /** Fixed reward pool: generated rooms cannot contain antimony or unique equipment. */
 export const WORLD_LOOT_CAP=8;
@@ -15,6 +16,7 @@ export function populateChunk(seed:number,version:number,cx:number,cy:number,til
 }
 export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tiles:readonly DungeonTile[]):DungeonEnemy[]{
  if(caveChunk(cx,cy))return [];
+ if(version===2)return chunkEnemiesV2(seed,cx,cy,tiles);
  const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
  if(rng()<.24)return [];
  const depth=distance(cx,cy);
@@ -31,6 +33,42 @@ export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tile
   const wraith=depth>=2&&rng()<.55, sprite=wraith?'wraith':'smuggler';
   const hp=12+Math.min(18,depth*2);
   results.push({id:`w:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name:wraith?'Přízrak horníka':'Zbloudilý kopáč',subtitle:'Hlubinný protivník',sprite,hp,maxHp:hp,ac:10+Math.min(4,depth),atkBonus:1+Math.min(3,depth),xpReward:10,loot:[],moraleState:'steady',dnd:{archetype:wraith?'undead':'humanoid',abilities:{sil:12,obr:12,odo:12,int:9,mou:10,cha:8},moraleDc:11,fleeHpRatio:.25,resistances:wraith?['steel']:[],vulnerabilities:wraith?['sacred']:[]},conditions:[],intentIndex:0,intents:[{kind:'quick',label:'Výpad',damageRange:[2,4],detail:'Rychlý útok'},{kind:wraith?'drain_light':'heavy',label:wraith?'Pohlcení světla':'Těžký úder',damageRange:[3,5],detail:'Kryj družinu'}],defeated:false});
+ }
+ return results;
+}
+
+/** Version 2 uses the existing combat archetypes and art, with habitat-based placement.
+ * The version-1 routine above is deliberately unchanged, including IDs and RNG order.
+ */
+function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[]):DungeonEnemy[]{
+ const layout=worldLayout(seed,cx,cy),depth=distance(cx,cy),rng=rng32(hash32(seed,2,cx,cy,0x656e656d));
+ if(layout==='chapel')return []; // a quiet room, not every landmark is an encounter
+ const chance=layout==='camp'||layout==='ossuary'?1:layout==='cistern'?.5:layout==='mine'||layout==='forge'?.72:.62;
+ if(rng()>=chance)return [];
+ // Wide pockets only; never occupy a portal, an inscription or the only exit from a room.
+ const candidates=tiles.flatMap((t,i)=>{
+  const x=i%CHUNK,y=i/CHUNK|0;
+  if(t.kind!=='floor'||x<3||x>12||y<3||y>12)return [];
+  return VECTORS.every(([dx,dy])=>tiles[tileIndex(x+dx,y+dy)].kind==='floor')?[i]:[];
+ });
+ const results:DungeonEnemy[]=[];
+ const count=Math.min(candidates.length,(layout==='camp'&&depth>=3||depth>=5&&rng()<.34)?2:1);
+ for(let j=0;j<count;j++){
+  const i=candidates.splice(Math.floor(rng()*candidates.length),1)[0];
+  const beast=layout==='fissure'||layout==='cistern'||(layout==='labyrinth'&&rng()<.32);
+  const undead=!beast&&(layout==='ossuary'||depth>=3&&layout!=='camp'&&layout!=='forge'&&rng()<.49);
+  const archetype=beast?'beast':undead?'undead':'humanoid',hp=12+Math.min(18,depth*2);
+  const name=beast?'Zdivočelý podzemní pes':undead?(layout==='ossuary'?'Strážce kostnice':'Přízrak horníka'):(layout==='camp'?'Strážce tábora':layout==='forge'?'Zbloudilý tovaryš':'Zbloudilý kopáč');
+  results.push({
+   id:`w:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name,
+   subtitle:beast?'Šelma z temných puklin':undead?'Neklidný obyvatel hlubin':'Obyvatel podzemí',
+   sprite:beast?'wolf':undead?'wraith':'smuggler',hp,maxHp:hp,ac:10+Math.min(4,depth),atkBonus:1+Math.min(3,depth),
+   xpReward:10,loot:[],moraleState:'steady',dnd:{archetype,abilities:{sil:12,obr:12,odo:12,int:beast?3:9,mou:10,cha:8},moraleDc:11,fleeHpRatio:.25,resistances:undead?['steel']:[],vulnerabilities:undead?['sacred']:[]},
+   conditions:[],intentIndex:0,intents:[
+    {kind:'quick',label:beast?'Kousnutí':'Výpad',damageRange:[2,4],detail:'Rychlý útok'},
+    {kind:undead?'drain_light':'heavy',label:undead?'Pohlcení světla':beast?'Skok šelmy':'Těžký úder',damageRange:[3,5],detail:'Kryj družinu'}
+   ],defeated:false,
+  });
  }
  return results;
 }

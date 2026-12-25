@@ -2,6 +2,7 @@
  * World coordinates here are in tiles; the roof sampler returns meters.
  */
 import {CHUNK,TILE_METERS,chunkOf,hash32,caveChunk} from './coords';
+import {worldLayout} from './worldLayout';
 
 export type CaveVisualStyle='limestone'|'wet'|'ochre'|'mine'|'hall'|'entry';
 type RGB=readonly [number,number,number];
@@ -24,8 +25,9 @@ export const caveStyleName:Record<CaveVisualStyle,string>={
  limestone:'Vápencové dutiny',wet:'Mokré jeskyně',ochre:'Rezavý kras',mine:'Staré štoly',hall:'Síň ozvěn',entry:'Útočiště · horní galerie',
 };
 /** The three first exits show different geology. Further sectors extend in coherent 2×2 areas. */
-export function visualStyle(seed:number,cx:number,cy:number):CaveVisualStyle{
+export function visualStyle(seed:number,cx:number,cy:number,version=1):CaveVisualStyle{
  if(caveChunk(cx,cy))return cx===0?(cy===0?'hall':'entry'):(cy===0?'wet':'mine');
+ if(version===2){const layout=worldLayout(seed,cx,cy);return layout==='dome'?'limestone':layout==='fissure'||layout==='cistern'?'wet':layout==='mine'||layout==='forge'?'mine':layout==='chapel'||layout==='ossuary'?'hall':'ochre';}
  if(cx===0&&cy===-1)return 'limestone';
  if(cx===2&&cy===0)return 'wet';
  if(cx===1&&cy===2)return 'ochre';
@@ -47,9 +49,9 @@ function axis(v:number):[number,number,number]{
  return [c,c,0];
 }
 /** Shared world-position blend at biome boundaries; negative coordinates work the same way. */
-export function visualProfile(seed:number,x:number,y:number):VisualProfile{
+export function visualProfile(seed:number,x:number,y:number,version=1):VisualProfile{
  const [x0,x1,u]=axis(x),[y0,y1,v]=axis(y);
- const p=(a:number,b:number)=>CAVE_VISUAL_PROFILES[visualStyle(seed,a,b)];
+ const p=(a:number,b:number)=>CAVE_VISUAL_PROFILES[visualStyle(seed,a,b,version)];
  return blendProfile(blendProfile(p(x0,y0),p(x1,y0),u),blendProfile(p(x0,y1),p(x1,y1),u),v);
 }
 
@@ -64,14 +66,18 @@ export function authoredHallLift(x:number,y:number):number{
  * Bilinear interpolation of those heights keeps wall/ceiling edges perfectly joined.
  * Build-local memoization is bounded by the current chunk and its two-tile halo.
  */
-export function makeRoofSampler(seed:number,openAt:(x:number,y:number)=>boolean):(xMeters:number,zMeters:number)=>number{
+export function makeRoofSampler(seed:number,openAt:(x:number,y:number)=>boolean,version=1):(xMeters:number,zMeters:number)=>number{
  const memo=new Map<string,number>();
  const vertex=(x:number,y:number)=>{
   const key=x+','+y,old=memo.get(key);if(old!==undefined)return old;
   let n=0;
   for(let dy=-2;dy<2;dy++)for(let dx=-2;dx<2;dx++)if(openAt(x+dx,y+dy))n++;
   const broad=smooth01((n/16-.28)/.72);
-  const height=2.90+broad*visualProfile(seed,x,y).ceiling+authoredHallLift(x,y);
+  const cx=chunkOf(x),cy=chunkOf(y),lx=x-cx*CHUNK,ly=y-cy*CHUNK;
+  const layout=version===2&&!caveChunk(cx,cy)?worldLayout(seed,cx,cy):null;
+  const lift=layout==='dome'?3.2:layout==='chapel'?1.65:0;
+  const extra=lift*smooth01(Math.min(lx,CHUNK-lx,ly,CHUNK-ly)/4)*broad;
+  const height=2.90+broad*visualProfile(seed,x,y,version).ceiling+authoredHallLift(x,y)+extra;
   memo.set(key,height);return height;
  };
  return (mx,mz)=>{

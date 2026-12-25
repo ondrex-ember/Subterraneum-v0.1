@@ -9,7 +9,7 @@ import {patchTile,getTile} from './worldStore';
 import {CHUNK,caveChunk} from './coords';
 
 const stateAt=(x:number,y:number)=>{
- const s=createInitialGameState(1465,true);s.floor=3;s.world.breached=true;s.x=x;s.y=y;return s;
+ const s=createInitialGameState(1465,true);s.floor=3;s.world.generatorVersion=1;s.world.breached=true;s.x=x;s.y=y;return s;
 };
 test('deterministic visual sectors and different authored exits; no new generation version',()=>{
  const seen=new Set<string>();

@@ -2,14 +2,16 @@ import type { DungeonTile } from '../types';
 import {CHUNK,DIRS,VECTORS,Dir,caveChunk,edgeKey,edgeTile,hash32,rng32,tileIndex} from './coords';
 import {CAVE_EDGES,caveTile} from './caveData';
 import {populateChunk} from './populate';
-export const GENERATOR_VERSION=1;
+import {generateV2} from './generateV2';
+export const GENERATOR_VERSION=2;
+export const isSupportedGeneratorVersion=(version:unknown):version is 1|2=>version===1||version===2;
 export interface GeneratedChunk{readonly cx:number;readonly cy:number;readonly tiles:readonly DungeonTile[];readonly portals:Readonly<Partial<Record<Dir,number>>>;}
 const N=CHUNK, TOTAL=N*N;
 export function isEdgeOpen(cx:number,cy:number,dir:Dir):boolean{
  const [dx,dy]=VECTORS[dir];return caveChunk(cx,cy)||caveChunk(cx+dx,cy+dy)?Object.hasOwn(CAVE_EDGES,edgeKey(cx,cy,dir)):true;
 }
 export function getPortal(seed:number,version:number,cx:number,cy:number,dir:Dir):number{
- if(version!==1)throw new Error(`Unsupported generatorVersion ${version}`);
+ if(!isSupportedGeneratorVersion(version))throw new Error(`Unsupported generatorVersion ${version}`);
  const key=edgeKey(cx,cy,dir); if(!isEdgeOpen(cx,cy,dir))return -1;
  if(Object.hasOwn(CAVE_EDGES,key))return CAVE_EDGES[key];
  const [a,b]=key.slice(2).split(',').map(Number);
@@ -89,5 +91,5 @@ function generateV1(seed:number,cx:number,cy:number):GeneratedChunk{
 }
 export function generateChunk(seed:number,version:number,cx:number,cy:number):GeneratedChunk{
  if(!Number.isSafeInteger(cx)||!Number.isSafeInteger(cy))throw new RangeError('Invalid chunk coordinates');
- switch(version){case 1:return generateV1(seed,cx,cy);default:throw new Error(`Unsupported generatorVersion ${version}`);}
+ switch(version){case 1:return generateV1(seed,cx,cy);case 2:{const portals:Partial<Record<Dir,number>>={};for(const d of DIRS){const p=getPortal(seed,2,cx,cy,d);if(p>=0)portals[d]=p;}return generateV2(seed,cx,cy,portals,freezeTile);}default:throw new Error(`Unsupported generatorVersion ${version}`);}
 }

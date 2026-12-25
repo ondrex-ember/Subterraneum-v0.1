@@ -3,10 +3,12 @@ import type {GameState} from '../types';
 import {CHUNK,TILE_METERS,chunkOf,chunkKey,hash32,caveChunk,VECTORS} from './coords';
 import {getTile,neighborhood} from './worldStore';
 import {LANDMARKS} from './caveData';
+import {worldLayout,isRoom,roomAnchor,LAYOUT_NAMES} from './worldLayout';
+import {CaveLifeRenderer,type LifeAnchor,type LifeNode} from './caveLife';
 import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01} from './caveAppearance';
 
 export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
-interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[]}
+interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null}
 type Point=[number,number,number];
 type Surface='floor'|'roof'|'wall'|'water'|'ledge';
 const S=TILE_METERS,NOISE=0x9ca7;
@@ -62,6 +64,7 @@ function makeWaterTexture():THREE.DataTexture{
 export class CaveChunkRenderer{
  readonly root=new THREE.Group();
  private readonly nodes=new Map<string,Node>();
+ private readonly lifeRenderer=new CaveLifeRenderer();
  private readonly rockTex=makeRockTexture();
  private readonly waterTex=makeWaterTexture();
  private readonly rockMat=new THREE.MeshStandardMaterial({vertexColors:true,map:this.rockTex,bumpMap:this.rockTex,bumpScale:.30,roughness:.96,metalness:0,side:THREE.DoubleSide});
@@ -71,30 +74,33 @@ export class CaveChunkRenderer{
  private readonly markerGeo=new THREE.BoxGeometry(.8,.55,.55);
  private readonly brassGeo=new THREE.OctahedronGeometry(.13);
  private readonly mineralGeo=new THREE.OctahedronGeometry(.28);
+ private readonly fungusGeo=new THREE.SphereGeometry(.24,7,5);
  private readonly rockPropMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.98,flatShading:true});
  private readonly markerMat=new THREE.MeshStandardMaterial({color:0x6f5139,roughness:.91,map:this.rockTex,bumpMap:this.rockTex,bumpScale:.09,flatShading:true});
  private readonly ironMat=new THREE.MeshStandardMaterial({color:0x5d6260,roughness:.57,metalness:.42,flatShading:true});
  private readonly mineralMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.48,metalness:.12,flatShading:true});
  private readonly chalkMat=new THREE.MeshStandardMaterial({color:0xe1d6b3,roughness:.9,emissive:0x291e0a});
+ private readonly fungusMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8,emissive:0x222d1b,emissiveIntensity:.3,flatShading:true});
+ private readonly fabricMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
  private readonly markerLightMat=new THREE.MeshStandardMaterial({color:0xffe1ad,emissive:0xffb255,emissiveIntensity:2.4});
  private worldId='';
  private disposed=false;
  private lastBuilt=0;
  get count(){return this.nodes.size;}
  get lights(){return Array.from(this.nodes.values()).flatMap(n=>n.lights);}
- get diagnostics(){return {chunks:this.count,meshBuilds:this.lastBuilt,keys:[...this.nodes.keys()]};}
+ get diagnostics(){return {chunks:this.count,meshBuilds:this.lastBuilt,keys:[...this.nodes.keys()],ambientLife:[...this.nodes.values()].reduce((n,c)=>n+(c.life?.count??0),0)};}
  constructor(){this.root.name='Subterra/chunks';}
  ready(state:GameState,x:number,y:number):boolean{
   return this.worldId===`${state.world.seed}:${state.world.generatorVersion}`&&this.nodes.has(chunkKey(chunkOf(x),chunkOf(y)));
  }
  private free(key:string){const n=this.nodes.get(key);if(!n)return;
-  this.root.remove(n.group);n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
+  this.root.remove(n.group);n.life?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
  }
  clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';}
  /** One complete chunk build per invocation/frame. Water and stone use two material
   * groups on the SAME merged mesh; shared prop geometries remain instanced.
   */
- update(state:GameState):void{
+ update(state:GameState,timeSec=0):void{
   if(this.disposed)return;
   const id=`${state.world.seed}:${state.world.generatorVersion}`;
   if(this.worldId!==id){this.clear();this.worldId=id;}
@@ -110,11 +116,19 @@ export class CaveChunkRenderer{
    if(this.nodes.get(c.key)?.signature===sig)continue;
    const node=this.build(state,c.cx,c.cy,sig);this.free(c.key);this.nodes.set(c.key,node);this.root.add(node.group);this.lastBuilt++;break;
   }
+  // Update only nearby chunk animation; the same shared instance buffers are reused.
+  for(const node of this.nodes.values())if(node.life){
+   const minX=node.cx*CHUNK,maxX=minX+CHUNK,minY=node.cy*CHUNK,maxY=minY+CHUNK;
+   const dx=Math.max(minX-state.x,0,state.x-maxX),dy=Math.max(minY-state.y,0,state.y-maxY);
+   if(dx*dx+dy*dy<=144)node.life.update(timeSec);
+  }
  }
  private build(state:GameState,cx:number,cy:number,sig:string):Node{
   const group=new THREE.Group();group.name='Cave '+chunkKey(cx,cy);group.position.set(cx*CHUNK*S,0,cy*CHUNK*S);
-  const seed=state.world.seed,style=visualStyle(seed,cx,cy),profile=CAVE_VISUAL_PROFILES[style],authored=caveChunk(cx,cy);
-  group.userData.visualStyle=style;group.userData.visualLabel=caveStyleName[style];
+  const seed=state.world.seed,version=state.world.generatorVersion,style=visualStyle(seed,cx,cy,version),profile=CAVE_VISUAL_PROFILES[style],authored=caveChunk(cx,cy);
+  const layout=version===2&&!authored?worldLayout(seed,cx,cy):null;
+  const anchor=layout&&isRoom(layout)?roomAnchor(layout):null;
+  group.userData.visualStyle=style;group.userData.visualLabel=layout?LAYOUT_NAMES[layout]:caveStyleName[style];group.userData.layout=layout;
   const positions:number[]=[],colors:number[]=[],uv:number[]=[],waterPos:number[]=[],waterColors:number[]=[],waterUv:number[]=[];
   const ox=cx*CHUNK*S,oz=cy*CHUNK*S,color=new THREE.Color();
   // Only 20×20 tile reads; avoids repeatedly touching the global LRU during mesh construction.
@@ -125,11 +139,11 @@ export class CaveChunkRenderer{
    return lx>=0&&lx<side&&ly>=0&&ly<side?grid[ly*side+lx]:getTile(state,x,y);
   };
   const open=(x:number,y:number)=>isOpenTile(tileAt(x,y));
-  const roof=makeRoofSampler(seed,open);
+  const roof=makeRoofSampler(seed,open,version);
   const materialProfile=new Map<string,ReturnType<typeof visualProfile>>();
   const at=(x:number,z:number)=>{
    const key=Math.round(x*8)+','+Math.round(z*8);let p=materialProfile.get(key);
-   if(!p){p=visualProfile(seed,x/S,z/S);materialProfile.set(key,p);}return p;
+   if(!p){p=visualProfile(seed,x/S,z/S,version);materialProfile.set(key,p);}return p;
   };
   const vertex=(v:Point,kind:Surface)=>{
    positions.push(v[0]-ox,v[1],v[2]-oz);
@@ -159,7 +173,7 @@ export class CaveChunkRenderer{
   const props:THREE.InstancedMesh[]=[];
   interface Batch{matrices:THREE.Matrix4[];colors:THREE.Color[]}
   const bucket=():Batch=>({matrices:[],colors:[]});
-  const rock=bucket(),rubble=bucket(),timber=bucket(),iron=bucket(),mineral=bucket(),chalk=bucket(),lamps=bucket();
+  const rock=bucket(),rubble=bucket(),timber=bucket(),iron=bucket(),mineral=bucket(),chalk=bucket(),lamps=bucket(),fungus=bucket(),fabric=bucket();
   const dummy=new THREE.Object3D(),vec=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
   const store=(b:Batch,tint?:number)=>{dummy.updateMatrix();b.matrices.push(dummy.matrix.clone());if(tint!==undefined)b.colors.push(new THREE.Color(tint));};
   const place=(b:Batch,x:number,y:number,z:number,ax:number,ay:number,az:number,rot=0,tilt=0,tint?:number)=>{
@@ -171,7 +185,26 @@ export class CaveChunkRenderer{
    dummy.position.set((a[0]+c[0])/2-ox,(a[1]+c[1])/2,(a[2]+c[2])/2-oz);
    dummy.quaternion.setFromUnitVectors(up,vec.normalize());dummy.scale.set(width/.8,length/.55,width/.55);store(b);
   };
-  const lights:CaveLight[]=[];
+  const lights:CaveLight[]=[],lifeAnchors:LifeAnchor[]=[];
+  const wildlifeCandidates:{x:number;y:number;z:number;phase:number;rank:number;kind:'bat'|'rat'|'drip'}[]=[];
+  const life=(kind:LifeAnchor['kind'],x:number,y:number,z:number,phase:number)=>lifeAnchors.push({kind,x:x-ox,y,z:z-oz,phase});
+  const cloth=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rot=0)=>place(fabric,x,y,z,w/.8,h/.55,d/.55,rot,0,tint);
+  const campfire=(x:number,z:number,phase:number)=>{
+   for(let i=0;i<9;i++){const a=i/9*Math.PI*2;place(rubble,x+Math.cos(a)*.47,.15,z+Math.sin(a)*.47,.55,.49,.59,a,0,0x645c51);}
+   box(timber,x,.13,z,.16,.15,.78,.70);box(timber,x,.14,z,.16,.15,.78,-.75);
+   life('fire',x,.18,z,phase);lights.push({x,y:.60,z,color:0xff9a47,baseIntensity:14,distance:17,phase,kind:'sconce'});
+  };
+  const stool=(x:number,z:number)=>{
+   box(timber,x,.49,z,.55,.12,.48);
+   for(const u of [-.18,.18])for(const v of [-.15,.15])box(timber,x+u,.23,z+v,.10,.46,.10);
+  };
+  const camp=(x:number,z:number,phase:number)=>{
+   campfire(x-.70,z-.64,phase);stool(x-.88,z+.68);
+   cloth(x+.69,.105,z-.25,.76,.21,1.5,0xa48b60,.16);
+   cloth(x+.73,.24,z-.87,.54,.27,.39,0x65523b,.16);
+   box(timber,x+.80,.27,z+.97,.62,.48,.56,.14);
+   box(iron,x+.80,.52,z+.97,.64,.06,.57,.14);
+  };
   const lamp=(x:number,y:number,z:number,power:number,range:number,phase:number)=>{
    // Small iron base, glowing wick and forged cage: no giant emissive blob.
    box(iron,x,y-.12,z,.29,.12,.29);place(lamps,x,y,z,1.3,1.6,1.3);
@@ -190,6 +223,46 @@ export class CaveChunkRenderer{
    if(!tile||!isOpenTile(tile))continue;
    const x0=tx*S,z0=ty*S,x1=x0+S,z1=z0+S,mx=x0+S/2,mz=z0+S/2;
    const sides=VECTORS.filter(([dx,dy])=>open(tx+dx,ty+dy)).length,rand=unit(tx,seed%100003,ty);
+   const clear=!tile.loot&&!tile.note&&tile.kind==='floor';
+   if(clear&&lx>=2&&lx<=13&&ly>=2&&ly<=13){
+    const rank=hash32(seed,version,tx,ty,0x6c696665),phase=rank/4294967296*Math.PI*2;
+    if(sides===4&&roof(mx,mz)>3.45)wildlifeCandidates.push({x:mx,y:Math.min(3.2,roof(mx,mz)-.95),z:mz,rank,phase,kind:'bat'});
+    if(sides>=2&&sides<=3)wildlifeCandidates.push({x:mx,y:.12,z:mz,rank,phase,kind:'rat'});
+    if(style==='wet'&&sides>=2){const h=roof(mx,mz)-.14;wildlifeCandidates.push({x:mx+.39,y:h,z:mz-.22,rank,phase,kind:'drip'});}
+   }
+   if(authored&&((tx===6&&ty===24)||(tx===8&&ty===23)||(tx===7&&ty===8)))life('bat',mx,Math.min(2.9,roof(mx,mz)-.8),mz,rand*6);
+   if(authored&&tx===6&&ty===25)life('rat',mx,.1,mz,rand*6);
+   if(authored&&tx===6&&ty===24)camp(mx,mz,rand*6);
+   if(authored&&style==='wet'&&tile.kind==='water'&&lx===8&&ly===10)life('drip',mx,roof(mx,mz)-.1,mz,rand*6);
+   if(layout&&anchor&&lx===anchor[0]&&ly===anchor[1]){
+    if(layout==='camp')camp(mx,mz,rand*6);
+    if(layout==='chapel'){
+     box(chalk,mx,.49,mz-.97,2.25,.98,.69);
+     box(chalk,mx,1.08,mz-.97,2.40,.20,.88);
+     cloth(mx,1.20,mz-.93,1.0,.07,.63,0x78563c);
+     box(chalk,mx,1.90,mz-1.10,.17,1.52,.18);box(chalk,mx,2.25,mz-1.10,.91,.16,.18);
+     for(const q of [-.88,.88]){box(chalk,mx+q,1.34,mz-.92,.11,.34,.11);lamp(mx+q,1.56,mz-.92,4.5,11,rand*6+q);}
+    }
+    if(layout==='ossuary'){
+     box(chalk,mx+.87,.45,mz-.91,.84,.88,.61);
+     box(chalk,mx+.87,.96,mz-.91,.96,.15,.73);
+     for(let i=0;i<4;i++){const x=mx+.57+(i%2)*.42,z=mz-.95+Math.floor(i/2)*.25;place(rubble,x,1.15,z,.26,.29,.26,i,0,0xd4c4a4);}
+     lamp(mx-.83,1.2,mz-.83,5.8,12,rand*6);
+    }
+    if(layout==='cistern'){
+     for(const z of [-1.03,.96])box(timber,mx+.81,1.18,mz+z,.22,2.36,.22);
+     box(timber,mx+.81,2.35,mz,.23,.24,2.28);box(iron,mx+.81,1.72,mz,.1,.92,.1);
+     box(timber,mx+.81,.63,mz,.48,.54,.49);lamp(mx-.83,.69,mz-.83,5.8,12,rand*6);
+    }
+    if(layout==='forge'){
+     box(iron,mx-.85,.035,mz-.75,1.10,.07,.95);campfire(mx-.85,mz-.75,rand*6);
+     box(iron,mx+.75,.26,mz-.77,.60,.48,.5);box(iron,mx+.75,.58,mz-.77,.36,.25,.35);box(iron,mx+.75,.82,mz-.77,.86,.24,.45);
+     box(timber,mx+.8,.37,mz+.73,.83,.72,.56);box(iron,mx+.76,.77,mz+.73,.49,.10,.15,.35);
+    }
+   }
+   if(layout==='cistern'&&tile.kind==='water')for(const [dx,dy] of VECTORS)if(tileAt(tx+dx,ty+dy)?.kind!=='water'){
+    const angle=dx!==0?Math.PI/2:0;box(chalk,mx+dx*1.41,.10,mz+dy*1.41,2.95,.20,.20,angle);
+   }
    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
     const a=x0+i*S/2,b=z0+j*S/2,c=a+S/2,d=b+S/2;
     face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
@@ -210,6 +283,21 @@ export class CaveChunkRenderer{
     };
     for(let i=0;i<2;i++)for(let j=0;j<6;j++)face(wallPoint(i/2,j/6),wallPoint((i+1)/2,j/6),wallPoint((i+1)/2,(j+1)/6),wallPoint(i/2,(j+1)/6),'wall');
     const jitter=unit(tx,d,ty),wx=mx+dx*1.03,wz=mz+dy*1.03;
+    if((style==='wet'||style==='limestone')&&jitter>.79&&clear){
+     for(let i=0;i<3;i++){
+      const n=(i-1)*.19,h=.11+(1-jitter+.1)*.38+i*.055,x=wx+dy*n-dx*.12,z=wz-dx*n-dy*.12;
+      place(fungus,x,h*.45,z,.17,h/.48,.17,0,0,0xa4a48a);
+      place(fungus,x,h,z,.56+i*.13,.26,.55+i*.12,jitter*5,0,style==='wet'?0x999e72:0xc2b696);
+     }
+    }
+    if(layout==='ossuary'&&jitter>.56&&clear){
+     box(chalk,wx,.17,wz,d%2?.46:1.55,.33,d%2?1.55:.46);
+     for(let i=0;i<3;i++){
+      const shift=(i-1)*.38,x=wx+dy*shift,z=wz-dx*shift;
+      place(rubble,x,.45,z,.25,.29,.25,i,0,0xc0ad8e);
+      box(chalk,x,.37,z,.11,.09,.38,i*1.7);
+     }
+    }
     if(jitter>.53&&tile.kind!=='water'&&!tile.loot&&!tile.note){
      // Loose talus against the wall, with a low profile and a free central lane.
      for(let i=0;i<2;i++){
@@ -323,6 +411,14 @@ export class CaveChunkRenderer{
     box(timber,mx+.60,.41,mz-.33,.26,.78,.26);lamp(mx+.60,.92,mz-.33,8.5,14,tx+ty);
    }
   }
+  if(!authored){
+   wildlifeCandidates.sort((a,b)=>a.rank-b.rank);
+   for(const kind of ['bat','rat','drip'] as const){
+    const candidates=wildlifeCandidates.filter(a=>a.kind===kind);
+    const quota=kind==='bat'?(layout==='dome'?3:1):kind==='rat'?(layout==='camp'||style==='mine'?2:1):2;
+    for(const a of candidates.slice(0,quota))life(a.kind,a.x,a.y,a.z,a.phase);
+   }
+  }
   const geo=new THREE.BufferGeometry(),rockCount=positions.length/3,waterCount=waterPos.length/3;
   // Append water buffers without large spread calls: bounded by one 16×16 chunk.
   const joined=(first:number[],second:number[])=>{const out=new Float32Array(first.length+second.length);out.set(first);out.set(second,first.length);return out;};
@@ -340,12 +436,14 @@ export class CaveChunkRenderer{
   batch(timber,this.markerGeo,this.markerMat,'timber & gallery');batch(iron,this.markerGeo,this.ironMat,'iron fittings');
   batch(mineral,this.mineralGeo,this.mineralMat,'mineral facets');batch(chalk,this.markerGeo,this.chalkMat,'waymarks');
   batch(lamps,this.brassGeo,this.markerLightMat,'lantern wicks');
+  batch(fungus,this.fungusGeo,this.fungusMat,'cave fungi');batch(fabric,this.markerGeo,this.fabricMat,'bedrolls and cloth');
+  const lifeNode=this.lifeRenderer.create(group,lifeAnchors);group.userData.lifeAnchors=lifeAnchors.length;
   group.userData.waterVertices=waterCount;
   group.userData.gallery=authored&&(style==='entry'||style==='hall');
-  return {group,signature:sig,cx,cy,geometry:geo,props,lights};
+  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode};
  }
- dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.rockTex.dispose();this.waterTex.dispose();
-  for(const g of [this.stalagmiteGeo,this.rubbleGeo,this.markerGeo,this.brassGeo,this.mineralGeo])g.dispose();
-  for(const m of [this.rockMat,this.waterMat,this.rockPropMat,this.markerMat,this.ironMat,this.mineralMat,this.chalkMat,this.markerLightMat])m.dispose();
+ dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.rockTex.dispose();this.waterTex.dispose();this.lifeRenderer.dispose();
+  for(const g of [this.stalagmiteGeo,this.rubbleGeo,this.markerGeo,this.brassGeo,this.mineralGeo,this.fungusGeo])g.dispose();
+  for(const m of [this.rockMat,this.waterMat,this.rockPropMat,this.markerMat,this.ironMat,this.mineralMat,this.chalkMat,this.markerLightMat,this.fungusMat,this.fabricMat])m.dispose();
  }
 }
