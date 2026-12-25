@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createInitialGameState,interactDungeon,moveParty,finishExpeditionReturn,finishExpeditionVictory,objectiveCleared,toggleChalkMark,performCombatAction} from '../engine';
-import {BREACH,CAVE_ENTRY} from './caveData';
+import {createInitialGameState,interactDungeon,moveParty,finishExpeditionReturn,finishExpeditionVictory,objectiveCleared,toggleChalkMark,performCombatAction,getContextualInteractLabel,turnParty} from '../engine';
+import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './caveData';
 import {address,CHUNK,chunkOf} from './coords';
 import {createWorld,clearChunkCache,chunkCacheSize,getChunk,getTile,patchTile,reveal,isExplored,syncWorldEnemies,markDefeated,getMapView} from './worldStore';
 import {migrateV5,saveExpeditionState,loadExpeditionState,serializeExpedition,STORAGE_KEY,PREVIOUS_KEY,BACKUP_KEY,RESULTS_KEY,getSaveIssue} from '../saveState';
@@ -124,5 +124,35 @@ test('the intervening 7092834 v6 save and pending result are migrated without lo
   assert.equal(store.get('subterraneum_expedition_v6_pre_world_backup'),legacy);
   assert.ok(next.world);assert.ok(next.enemies.some(e=>e.guardsObjective==='carbunculus'));
   assert.ok(store.get('subterraneum_result_v1'));
+ });
+});
+
+test('abandoned pick is accessible just after entering floor II, grants no XP and opens breach immediately',()=>{
+ let s=createInitialGameState(1465,true);s.floor=2;s.x=1;s.y=1;s.dir=1;
+ const xp=s.party.player.xp;
+ s=moveParty(s,'forward').state;
+ assert.equal(s.x,2);assert.equal(getContextualInteractLabel(s),'Sebrat pohozený krumpáč');
+ const r=interactDungeon(s);assert.equal(r.sound,'loot');s=r.state;
+ assert.equal(s.bag.worn_iron_pickaxe,1);assert.equal(s.party.player.xp,xp);
+ assert.equal(getTile(s,CAVE_PICKAXE.x,CAVE_PICKAXE.y)?.loot?.collected,true);
+ assert.equal(interactDungeon(s).state.bag.worn_iron_pickaxe,1);
+ s.enemies.find(e=>e.guardsObjective)!.defeated=true;
+ const walk=(n:number)=>{for(let i=0;i<n;i++){const r=moveParty(s,'forward');assert.equal(r.moved,true);s=r.state;}};
+ const turn=(d:-1|1)=>{s=turnParty(s,d);};
+ walk(1);turn(1);walk(2);turn(-1);walk(3);turn(1);walk(2);turn(1);walk(1);turn(-1);walk(2);turn(-1);walk(1);turn(1);
+ assert.deepEqual([s.x,s.y,s.dir],[BREACH.returnX,BREACH.returnY,BREACH.returnDir]);
+ s=interactDungeon(s).state;assert.equal(s.world.breached,true);assert.equal(s.breachAttempts,1);
+ assert.equal(moveParty(s,'forward').state.floor,3);
+});
+test('existing v6 save gains the tool, and collected tool stays gone after reload',()=>{
+ fakeStorage(()=>{
+  const s=createInitialGameState(9,true);
+  s.floors[2].tiles[CAVE_PICKAXE.y][CAVE_PICKAXE.x]={kind:'floor',chalkMark:true};
+  assert.equal(saveExpeditionState(s),true);
+  let live=loadExpeditionState()!;assert.equal(live.floors[2].tiles[1][3].loot?.id,CAVE_PICKAXE.lootId);assert.equal(live.floors[2].tiles[1][3].chalkMark,true);
+  live.floor=2;live.x=2;live.y=1;live.dir=1;
+  live=interactDungeon(live).state;assert.equal(live.bag.worn_iron_pickaxe,1);
+  assert.equal(saveExpeditionState(live),true);
+  const resumed=loadExpeditionState()!;assert.equal(resumed.floors[2].tiles[1][3].loot?.collected,true);assert.equal(resumed.bag.worn_iron_pickaxe,1);
  });
 });

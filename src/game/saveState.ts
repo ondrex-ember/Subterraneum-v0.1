@@ -1,5 +1,5 @@
 import type { GameState,WorldState } from './types';
-import {createWorld,installBreachWall,syncWorldEnemies,getTile} from './world/worldStore';
+import {createWorld,installBreachWall,installCavePickaxe,syncWorldEnemies,getTile} from './world/worldStore';
 import {ITEM_IDS} from './itemCatalog';
 import {GENERATOR_VERSION} from './world/generateChunk';
 import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './expeditionResult';
@@ -102,6 +102,7 @@ export function loadExpeditionState():GameState|null{
    if(!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
    storage.setItem(STORAGE_KEY,serializeExpedition(s));
   }
+  if(s.mode!=='gameover')installCavePickaxe(s);
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;issue=null;return s;
  }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}

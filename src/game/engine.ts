@@ -33,7 +33,7 @@ import {
 import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
 import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot} from './world/worldStore';
-import {BREACH,CAVE_ENTRY} from './world/caveData';
+import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
 import {
   ContainerIconKind,
   ContainerItem,
@@ -490,7 +490,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (here?.kind === 'hatch_down') return 'Sestoupit poklopem zpět do sklepení';
   if (here?.kind === 'stairs_down') return 'Sestoupit do 2. patra (Zatopená krypta)';
   if (here?.kind === 'stairs_up') return 'Vystoupat do 1. patra (Staré sklepy)';
-  if (here?.kind === 'alcove' && here.loot && !here.loot.collected) return `Prohledat výklenek: ${here.loot.label}`;
+  if (here?.kind === 'alcove' && here.loot && !here.loot.collected) return here.loot.id===CAVE_PICKAXE.lootId?'Sebrat pohozený krumpáč':`Prohledat výklenek: ${here.loot.label}`;
   if (here?.kind === 'shrine') {
     return here.loot && !here.loot.collected
       ? `Prohledat Boží muka: ${here.loot.label}`
@@ -506,7 +506,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
       : 'Otevřít kovanou mříž (paklíč OBR / vypáčit SIL)';
   }
   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
-  if (front?.kind === 'alcove' && front.loot && !front.loot.collected) return 'Dosáhnout do výklenku';
+  if (front?.kind === 'alcove' && front.loot && !front.loot.collected) return front.loot.id===CAVE_PICKAXE.lootId?'Sebrat pohozený krumpáč':'Dosáhnout do výklenku';
   if (front?.kind === 'inscription') return 'Přečíst nápis na stěně';
   if(front?.kind==='breachable_wall')return hasPickaxe(state)?'Prorazit krumpáčem':'Prorazit silou · SIL DC 14';
   if(front?.kind==='breach'||front?.kind==='breach_return')return 'Projít průlomem (krok vpřed)';
@@ -539,8 +539,12 @@ function collectLoot(state: GameState, tile: DungeonTile, x:number,y:number): bo
   }
   patchTile(state,x,y,{loot:{...tile.loot,collected:true}});
   gainItems(state, tile.loot.items);
-  grantXp(state, 25);
-  appendLog(state, 'loot', `Získáno: ${tile.loot.label} (+25 XP).`);
+  if(tile.loot.id===CAVE_PICKAXE.lootId){
+    appendLog(state,'loot','Sebral jsi pohozený krumpáč. Bude se hodit u rozpraskané vápencové stěny.');
+  }else{
+    grantXp(state,25);
+    appendLog(state,'loot',`Získáno: ${tile.loot.label} (+25 XP).`);
+  }
   return true;
 }
 
@@ -857,7 +861,7 @@ export function interactDungeon(
     appendLog(
       next,
       'narrative',
-      'Sestoupil jsi do 2. patra — Zatopená krypta (1419). Klenba tu kape a východní žíla se mění podle podzemních vod.'
+      'Sestoupil jsi do 2. patra — Zatopená krypta (1419). Klenba tu kape a východní žíla se mění podle podzemních vod.'+(next.floors[2].tiles[CAVE_PICKAXE.y][CAVE_PICKAXE.x].loot?.collected===false?' U kamenné stěny vpředu leží opuštěný krumpáč.':'')
     );
     return { state: next, sound: 'stairs' };
   }

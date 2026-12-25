@@ -1,3 +1,4 @@
+import {CAVE_PICKAXE} from './world/caveData';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
 import {getTile,getLocationInfo} from './world/worldStore';
 /**
@@ -51,7 +52,7 @@ import { ART_MATERIAL_SIZE, loadAuthoredMaterials, markSecretStone, mirrorMateri
 import { AuthoredProps, loadPropSurfaces } from './authoredProps';
 import { torchAppearance } from './torchAppearance';
 import { FoliageBatch, FoliageKind, FoliagePlacement, FoliageSet, buildFoliageBatches, faceFoliage, loadCryptSurfaces, loadOutdoorSurfaces, loadFoliageSet, loadTwilightSky, waterOffsets } from './authoredEnvironment';
-import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createCrescentGeometry } from './environmentGeometry';
+import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createCrescentGeometry, createAbandonedPickaxe } from './environmentGeometry';
 import { AUTHORED_ENEMY_IDS, EnemyFrameSet, enemyAttackMotion, loadAuthoredEnemySet } from './authoredEnemies';
 import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextures';
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
@@ -1689,6 +1690,11 @@ export class Dungeon3DRenderer {
             gate.rotation.y = Math.PI / 2;
           }
           root.add(gate);
+        } else if (tile.kind === 'alcove' && tile.loot?.id===CAVE_PICKAXE.lootId) {
+          if(!tile.loot.collected){
+            const pick=createAbandonedPickaxe(this.propMats);
+            pick.position.set(cx+.24,.015,cz-.35);pick.rotation.y=-.63;root.add(pick);
+          }
         } else if (tile.kind === 'alcove') {
           const chest = createAlcoveChestGroup(Boolean(tile.loot && !tile.loot.collected), this.propMats);
           chest.position.set(cx, 0, cz);
