@@ -137,3 +137,36 @@ test('a linked expedition keeps the ticket, map, man and tools sent by Scriptori
     assert.equal(parseLinkedExpedition(bad), null, bad);
   assert.equal(mercText('Havel nese Havla k Havlovi s Havlem.', 'Hanuš'), 'Hanuš nese Hanuše k Hanušovi s Hanušem.');
 });
+
+test('supplies come from Scriptorium and a unique piece lies below only once', () => {
+  const link = (more: string) => {
+    const x = parseLinkedExpedition('?expedition=exp-000002&seed=77&mercenary=hanus' + more)!;
+    return applyLinkedLaunch(createInitialGameState(x.seed, true, x.mercenary), x.launch);
+  };
+  const below = (s: ReturnType<typeof link>) => s.containers.flatMap((c) => c.items.map((i) => i.item as string));
+  const pickaxe = (s: ReturnType<typeof link>) => s.floors[2].tiles.flat().find((t) => t.loot?.items.some((i) => i.item === 'worn_iron_pickaxe'))!.loot!;
+
+  const free = link('');
+  assert.deepEqual([free.bag.torch_resin, free.bag.bread, pickaxe(free).collected], [3, 2, false]);
+  const poor = link('&torches=1&bread=0&found=');
+  assert.deepEqual([poor.bag.torch_resin, poor.bag.bread, poor.bag.bandage], [1, undefined, 3]);
+  assert.ok(['pavise', 'mail_shirt', 'silvered_sword', 'silver_ring', 'scapular'].every((id) => below(poor).includes(id)));
+  assert.deepEqual([link('&torches=99&bread=x').bag.torch_resin, link('&torches=-4').bag.torch_resin], [3, undefined]);
+  assert.deepEqual(buildExpeditionResult({ ...poor, mode: 'gameover', outcome: 'retreat' })!.items, {});
+
+  const s = link('&torches=3&bread=2&found=pavise,silver_ring,worn_iron_pickaxe,nonsense');
+  assert.ok(!below(s).includes('pavise') && !below(s).includes('silver_ring') && below(s).includes('mail_shirt'));
+  assert.equal(pickaxe(s).collected, true);
+
+  const store = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
+  };
+  try {
+    saveExpeditionState(s);
+    const again = loadExpeditionState()!;
+    assert.deepEqual([pickaxe(again).collected, below(again)], [true, below(s)], 'nothing comes back after a reload');
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+  }
+});

@@ -1,8 +1,9 @@
 import type { LinkedLaunch } from './expeditionResult';
+import { ITEM_IDS } from './itemCatalog';
 import { MERCENARY_NAMES, type MercenaryId } from './mercenary';
 import { listExpeditionResults } from './saveState';
 
-/** Hidden test of the link, see docs/scriptorium-receiver.md. Active only inside a frame. */
+/** Link to Scriptorium, see docs/scriptorium-receiver.md. Active only inside a frame. */
 const REPEAT_MS = 2000;
 const SCRIPTORIUM_ORIGIN = /^(https:\/\/(www\.)?myscriptorium\.cz|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const TOOLS = ['iron_pickaxe', 'stone_pickaxe', 'worn_iron_pickaxe'] as const;
@@ -13,7 +14,8 @@ export interface LinkedExpedition {
   launch: LinkedLaunch;
 }
 
-/** ?expedition=<ticket>&seed=<number>&mercenary=<hanus|marik>[&tools=iron_pickaxe,...][&metallurgia=1] */
+/** ?expedition=<ticket>&seed=<number>&mercenary=<hanus|marik>[&tools=iron_pickaxe,...][&metallurgia=1]
+ * [&torches=<0-3>&bread=<0-2>][&found=pavise,...] */
 export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const params = new URLSearchParams(search);
   const ticketId = params.get('expedition') ?? '';
@@ -24,10 +26,14 @@ export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const carried = (params.get('tools') ?? '').split(',');
   const tools: LinkedLaunch['tools'] = {};
   for (const id of TOOLS) if (carried.includes(id)) tools[id] = 1;
+  const count = (name: string, max: number) => Math.max(0, Math.min(max, Math.floor(Number(params.get(name))) || 0));
+  const supplies = params.has('torches') ? { torch_resin: count('torches', 3), bread: count('bread', 2) } : undefined;
+  const owned = (params.get('found') ?? '').split(',');
+  const found = ITEM_IDS.filter((id) => owned.includes(id));
   return {
     seed,
     mercenary: mercenary as MercenaryId,
-    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools },
+    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found },
   };
 }
 

@@ -1,6 +1,7 @@
 import type { GameState } from './types';
 import {ITEM_IDS,type ItemId} from './itemCatalog';
-import {carriedItems} from './inventory';
+import {carriedItems,changeBag} from './inventory';
+import {CAVE_PICKAXE} from './world/caveData';
 /** The most antimony one expedition may hold and bring out. Not a reward authorization. */
 export const ANTIMONY_LIMIT=2;
 export const RESULT_SCHEMA='subterra-expedition-result/1' as const;
@@ -40,14 +41,24 @@ export function buildExpeditionResult(state:GameState):ExpeditionResult|null{
 export interface LinkedLaunch{
  ticketId:string; companionId:string; metallurgiaRara:boolean;
  tools:Partial<Record<'iron_pickaxe'|'stone_pickaxe'|'worn_iron_pickaxe',number>>;
+ /** From the stores of Scriptorium, in place of the free torches and bread of a standalone game. */
+ supplies?:{torch_resin:number; bread:number};
+ /** Unique pieces brought out by earlier expeditions; they no longer lie below. */
+ found?:ItemId[];
 }
-/** Called by the hidden Scriptorium test (scriptoriumLink.ts), which only lists the result.
- * The ticket is not signed: before anything is credited, the host must check it and reserve supplies. */
+/** Called by scriptoriumLink.ts. The ticket is not signed: Scriptorium took the supplies from its
+ * stores before the start and credits the result only for a ticket it has open. */
 export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState{
  if(!launch.ticketId||!launch.companionId||state.steps!==0||state.mode==='gameover'||state.launch)throw new Error('Invalid expedition launch');
  const next=structuredClone(state);next.expeditionId=launch.ticketId;
  next.launch={ticketId:launch.ticketId,companionId:launch.companionId,metallurgiaRara:launch.metallurgiaRara===true};
  for(const id of ['iron_pickaxe','stone_pickaxe','worn_iron_pickaxe'] as const)if((launch.tools[id]??0)>0)next.bag[id]=1;
+ if(launch.supplies)for(const id of ['torch_resin','bread'] as const)changeBag(next,id,launch.supplies[id]-(next.bag[id]??0));
+ const found=new Set<string>(launch.found??[]);
+ for(const c of next.containers)c.items=c.items.filter(i=>!found.has(i.item));
+ // Marked as taken, not removed: loading a save puts the pickaxe back on an empty place.
+ const pickaxe=next.floors[2]?.tiles[CAVE_PICKAXE.y]?.[CAVE_PICKAXE.x]?.loot;
+ if(pickaxe?.id===CAVE_PICKAXE.lootId&&found.has('worn_iron_pickaxe'))pickaxe.collected=true;
  next.startedWith={items:carriedItems(next),grose:next.grose};
  return next;
 }

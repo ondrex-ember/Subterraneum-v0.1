@@ -1,14 +1,21 @@
 # Scriptorium ↔ Subterra: bezpečná hranice a návrh příjemce
 
-Stav: pouze návrh příjemce, nikoli nasazená integrace. Subterra v6 umí archivovat a vyvézt `subterra-expedition-result/1`. Záznam obsahuje číslo výpravy (UUID v samostatné hře), seed, verzi generátoru, výsledek, počet kroků, průlom, stav cíle, inventář a vybavení, životy a dny zranění; čisté změny `items` a `grose` proti výchozímu snapshotu (u starého v5 bez snapshotu null); případně metadata hostem zahájené výpravy. `trust: "unverified-local"` je záměrné. Lokální JSON, localStorage ani postMessage samy o sobě neprokazují pravost; hash JSONu by nezabránil podvržení. Při ztrátě exportu jej lze znovu stáhnout z archivu. Každý skutečný příjemce MUSÍ rozhodovat nezávisle na tom, co klient o sobě tvrdí.
+Stav: Scriptorium výsledek skutečně připisuje (`SubterraneumBridge.js`), vchod je zatím skrytý. Subterra v6 umí archivovat a vyvézt `subterra-expedition-result/1`. Záznam obsahuje číslo výpravy (UUID v samostatné hře), seed, verzi generátoru, výsledek, počet kroků, průlom, stav cíle, inventář a vybavení, životy a dny zranění; čisté změny `items` a `grose` proti výchozímu snapshotu (u starého v5 bez snapshotu null); případně metadata hostem zahájené výpravy. `trust: "unverified-local"` je záměrné. Lokální JSON, localStorage ani postMessage samy o sobě neprokazují pravost; hash JSONu by nezabránil podvržení. Při ztrátě exportu jej lze znovu stáhnout z archivu. Každý skutečný příjemce MUSÍ rozhodovat nezávisle na tom, co klient o sobě tvrdí.
 
-## Skrytý test (zapojeno 25. 12. 2026)
+## Zapojení (25. 12. 2026)
 
-Scriptorium na localhostu otevře dungeon v rámu a adresou předá číslo výpravy, seed, žoldnéře (`hanus`, `marik`), krumpáče ze skladu a `metallurgia`. `scriptoriumLink.ts` z toho složí `applyLinkedLaunch`. Po konci posílá záznam z archivu přes postMessage, dokud Scriptorium nepotvrdí totéž číslo; potvrzení přijme jen z `myscriptorium.cz` a localhostu. Scriptorium výsledek **jen vypíše, nic nepřipisuje**. Dungeon mimo rám nic neposílá. Lístek není podepsaný, pro skutečné připisování platí vše níže.
+Scriptorium otevře dungeon v rámu a vše předá adresou:
+
+`?expedition=<číslo>&seed=<n>&mercenary=<hanus|marik>&tools=<krumpáč>&metallurgia=<0|1>&torches=<0-3>&bread=<0-2>&found=<jedinečné kusy>`
+
+- `torches` a `bread` jsou odečtené ze skladu Scriptoria a nahrazují volné zásoby samostatné hry (3 louče, 2 chleby). Bez `torches` platí volné zásoby.
+- `found` jsou jedinečné kusy z dřívějších výprav (`pavise`, `mail_shirt`, `silvered_sword`, `silver_ring`, `scapular`, `worn_iron_pickaxe`). Z těl zmizí, krumpáč v kryptě je označený jako sebraný.
+
+`scriptoriumLink.ts` z toho složí `applyLinkedLaunch`. Po konci posílá záznam z archivu přes postMessage, dokud Scriptorium nepotvrdí totéž číslo; potvrzení přijme jen z `myscriptorium.cz` a localhostu. Scriptorium připíše výsledek jen k výpravě, kterou má otevřenou, právě jednou, a potvrdí ho až po uložení hry. Dungeon mimo rám nic neposílá. Lístek není podepsaný.
 
 Pravidla výsledku: antimonit 0–2 na výpravu (`scatterAntimony`), při prohře propadají nálezy i nalezené groše.
 
-## Stavový automat příjemce (budoucí změna Scriptoria)
+## Původní návrh příjemce
 
 1. Před startem založit záznam `expeditionId: UUID` (unikátní), stav `issued`, ID uložené hry Scriptoria, skutečné ID pronajatého žoldnéře (nikoli laického bratra Havla), skutečný seed/verzi, výchozí výbavu a zavazadlo, snímek povolených odměn a technologie. Zamknout/reservovat zapůjčené předměty, případné náklady a dostupnost postavy. Náklady a povolené částky schválit zvlášť. Pro rozhraní host → Subterra je připravený `applyLinkedLaunch`: přijímá ID lístku, ID společníka, informaci o metalurgii a krumpáč. Není zapojen do žádné neověřené URL. Budoucí transport zvolit po ověření skutečné integrace (stejný origin nebo striktní origin + nonce při postMessage).
 2. V příjemci ověřit schéma, velikost payloadu, typy, seznam povolených item ID, celé nezáporné počty, seed/verzi, stav výpravy, shodu lístku se správnou uloženou hrou a společníkem. Nevytvářet lístek zpětně z výsledku. Neznámé nebo již použité ID odmítnout; identický opakovaný import smí zobrazit původní potvrzení, nikdy znovu připsat.
