@@ -1,0 +1,80 @@
+console error Failed to load resource: net::ERR_FAILED
+captured title-desktop { x: 75.59375, y: 562.046875, width: 234.6875, height: 55 }
+captured title-mobile { x: 23, y: 691, width: 344, height: 54 }
+captured title-compact { x: 19, y: 507, width: 322, height: 46 }
+captured title-landscape { x: 33, y: 328, width: 188.1875, height: 44 }
+console error Failed to load resource: net::ERR_FAILED
+captured cellar Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured chalk Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured torch Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured pause Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+Loaded assets 52 [
+  [ 'crypt-wall-C5e84SoC.png', 200 ],
+  [ 'crypt-floor-DYCPtbIw.png', 200 ],
+  [ 'crypt-vault-C_FhrosP.png', 200 ],
+  [ 'crypt-water-D33X708c.png', 200 ],
+  [ 'crypt-gas-DxnunbEa.png', 200 ],
+  [ 'crypt-iron-CUv9rM-A.png', 200 ],
+  [ 'grove-ground-DbzHnJ_J.png', 200 ],
+  [ 'grove-path-DE7t-OQv.png', 200 ],
+  [ 'grove-wall-DI5tYU6p.png', 200 ],
+  [ 'grove-coping-22FnBDEr.png', 200 ],
+  [ 'foliage-oak-CI3aSBWv.png', 200 ],
+  [ 'foliage-hornbeam-CCyo3bSN.png', 200 ],
+  [ 'foliage-thorn-4WjNZEHb.png', 200 ],
+  [ 'foliage-bramble-BiZc9LxX.png', 200 ],
+  [ 'foliage-fern-C2zt0s0S.png', 200 ],
+  [ 'foliage-meadow-BE_ga_xZ.png', 200 ],
+  [ 'grove-sky-V-mlZQg_.png', 200 ]
+]
+captured combat Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+fight complete true
+captured loot Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured grove-entry Křoviny za klášterem · Sever (S) · Okraj světa Chronicon · Olomoucko 1465
+captured grove-hatch Křoviny za klášterem · Jih (J) · Okraj světa Chronicon · Olomoucko 1465
+captured grove-wolf Křoviny za klášterem · Sever (S) · Okraj světa Chronicon · Olomoucko 1465
+fight complete true
+captured grove-shrine Křoviny za klášterem · Sever (S) · Okraj světa Chronicon · Olomoucko 1465
+captured grove-side Křoviny za klášterem · Východ (V) · Okraj světa Chronicon · Olomoucko 1465
+return cellar Staré sklepy a Bertoldova chodba
+Východ (V)
+Patro I · Sklepení pod kostelem
+captured crypt-entry Zatopená krypta a Husitská skrýš · Východ (V) · Patro II · Hlubší klenby a dynamická žíla
+captured crypt-water Zatopená krypta a Husitská skrýš · Východ (V) · Patro II · Hlubší klenby a dynamická žíla
+captured crypt-tomb Zatopená krypta a Husitská skrýš · Sever (S) · Patro II · Hlubší klenby a dynamická žíla
+captured crypt-pool Zatopená krypta a Husitská skrýš · Jih (J) · Patro II · Hlubší klenby a dynamická žíla
+captured crypt-gas Zatopená krypta a Husitská skrýš · Jih (J) · Patro II · Hlubší klenby a dynamická žíla
+captured gas-active Zatopená krypta a Husitská skrýš · Jih (J) · Patro II · Hlubší klenby a dynamická žíla
+captured crypt-wraith Zatopená krypta a Husitská skrýš · Jih (J) · Patro II · Hlubší klenby a dynamická žíla
+captured mobile-crypt Zatopená krypta a Husitská skrýš · Jih (J) · Patro II · Hlubší klenby a dynamická žíla
+captured mobile-compact-combat Zatopená krypta a Husitská skrýš · Jih (J) · Patro II · Hlubší klenby a dynamická žíla
+captured landscape-combat Zatopená krypta a Husitská skrýš · Jih (J) · Patro II · Hlubší klenby a dynamická žíla
+fight complete true
+captured crypt-gate Zatopená krypta a Husitská skrýš · Východ (V) · Patro II · Hlubší klenby a dynamická žíla
+captured inscription Zatopená krypta a Husitská skrýš · Východ (V) · Patro II · Hlubší klenby a dynamická žíla
+captured victory Zatopená krypta a Husitská skrýš · Východ (V) · Patro II · Hlubší klenby a dynamická žíla
+extinguished fuel 0
+captured torch-extinguished Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured torch-relit Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured mobile-inventory Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured mobile-map Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+captured mobile-chronicle Staré sklepy a Bertoldova chodba · Sever (S) · Patro I · Sklepení pod kostelem
+final assets 55 [
+  [ 'torch-Bq20iGny.png', 200 ],
+  [ 'coin-f9OB8IKa.png', 200 ],
+  [ 'key-mOPzZk7N.png', 200 ],
+  [ 'antimony-7fCwFeGq.png', 200 ],
+  [ 'folio-AgTGblug.png', 200 ],
+  [ 'smoke-yIMEwOct.png', 200 ],
+  [ 'bandage-9N7ZuIYH.png', 200 ],
+  [ 'chalk-DdY_HLwH.png', 200 ],
+  [ 'chronicle-DqXkOHZw.png', 200 ],
+  [ 'torch-hand-DTBQOMq_.png', 200 ],
+  [ 'flail-hand-BNG4xOae.png', 200 ],
+  [ 'dagger-hand-ClwB7lwf.png', 200 ],
+  [ 'shield-hand-CcxNskHH.png', 200 ],
+  [ 'flail-B5ETXyLr.png', 200 ],
+  [ 'shield-5bfpuPVT.png', 200 ],
+  [ 'dagger-Bh4N4XU7.png', 200 ]
+]
+all floor QA errors [] failed local [] GL errors []

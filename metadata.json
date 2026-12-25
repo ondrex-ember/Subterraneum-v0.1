@@ -1,0 +1,6 @@
+{
+  "name": "Scriptorium: Subterraneum 2.5D",
+  "description": "2.5D Dungeon Master prototype for Scriptorium (Olomouc, 1465) with torchlight exploration, vertical transitions to the Chronicon overworld, and tactical d20 corridor combat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

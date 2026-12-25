@@ -1,0 +1,23 @@
+SCRIPTORIUM · SUBTERRANEUM — v0.7 / kompletní build
+Všechny pixelartové a zvukové assety jsou vložené přímo do buildu.
+
+1. Ukonči starý Python server (Ctrl+C).
+2. Rozbal CELÝ ZIP do NOVÉ složky, nic nepřepisuj ve starém projektu.
+3. Ve Windows spusť START_SUBTERRANEUM.bat dvojklikem.
+   Otevře se standardní webový prohlížeč, výchozí adresa je
+   http://127.0.0.1:8070/?build=0.7
+   Pokud je port obsazený, skript automaticky použije jiný.
+4. Na titulní obrazovce je uvedena verze v0.7.
+5. Zvuk se aktivuje kliknutím na Spustit výpravu nebo prvním ovládacím vstupem.
+   Hlasitost: Esc → Zvuk. M přepíná úplné ztlumení. Hudba zatím není přiřazena.
+6. Po vstupu se počká na načtení kompletní grafiky. Když se nepodaří
+   načíst některou část, hra zobrazí výslovné upozornění.
+
+VS Code terminál (alternativa, z kořene nové složky):
+    python START_SUBTERRANEUM.py
+Ručně přes původní metodu (z kořene nové složky):
+    cd dist
+    python -m http.server 8070 --bind 127.0.0.1
+    V prohlížeči: http://127.0.0.1:8070/
+Používej Chrome/Edge/Firefox, nikoli náhledový panel VS Code.
+Node.js/npm nejsou pro spuštění buildu potřeba.

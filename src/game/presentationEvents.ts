@@ -1,0 +1,56 @@
+/** Visual-only event projection. Never changes state, rolls dice, adds rewards or consumes turns. */
+import type { GameState } from './types';
+import type { ItemIconName } from '../components/ItemIcon';
+export type PresentationTone = 'travel'|'discovery'|'warning'|'combat'|'tool';
+export interface PresentationEvent {
+  id:string;
+  tone:PresentationTone;
+  title:string;
+  detail?:string;
+  icon:ItemIconName;
+  duration:number;
+}
+
+function deltas(before:GameState,after:GameState):{title:string;icon:ItemIconName}[] {
+  const changes:{title:string;icon:ItemIconName}[]=[];
+  const add=(n:number,label:string,icon:ItemIconName)=>{ if(n>0) changes.push({title:'+'+n+' '+label,icon}); };
+  add(after.grose-before.grose,'grošů','coin');
+  if(after.hasKey&&!before.hasKey) changes.push({title:'Klíč od mříže',icon:'key'});
+  add(after.antimonyFound-before.antimonyFound,'antimonit','antimony');
+  add(after.foliosFound-before.foliosFound,'folia','folio');
+  add(after.belt.torches-before.belt.torches,'louč','torch');
+  add(after.belt.bandages-before.belt.bandages,'obvaz','bandage');
+  add(after.belt.smokePellets-before.belt.smokePellets,'dýmová šiška','smoke');
+  return changes;
+}
+export function derivePresentationEvent(before:GameState,after:GameState):PresentationEvent|null {
+  // A new run can reuse the same seed. Log ids reset; don't display old inventory deltas.
+  if(before.mode!=='playing'||after.mode!=='playing'||before.seed!==after.seed||after.nextLogId<=before.nextLogId) return null;
+  const logs=after.logs.filter(l=>l.id>=before.nextLogId);
+  const event=(tone:PresentationTone,title:string,icon:ItemIconName,detail?:string,duration=2100):PresentationEvent=>({id:after.seed+':'+after.nextLogId,tone,title,icon,detail,duration});
+  if(before.floor!==after.floor) return event('travel',after.floors[after.floor].name,'chronicle',after.floors[after.floor].era,1900);
+  const loot=deltas(before,after);
+  const defeated=after.enemies.find(e=>e.defeated&&!before.enemies.find(b=>b.id===e.id)?.defeated);
+  const level=after.party.player.level>before.party.player.level||after.party.havel.level>before.party.havel.level;
+  const levelText=level?'Postup na další úroveň!':'';
+  if(defeated) return event('discovery',defeated.name+' poražen',loot[0]?.icon??'flail',[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · ')||'Zkušenosti získány',3000);
+  if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);
+  if(loot.length) return event('discovery','Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
+  const beforeMap=before.floors[before.floor],afterMap=after.floors[after.floor];
+  if(afterMap.tiles.some((row,y)=>row.some((tile,x)=>tile.kind==='door_open'&&beforeMap.tiles[y]?.[x]?.kind==='door_locked'))) return event('discovery','Mříž odemčena','key',levelText||'Průchod je volný');
+  if(level) return event('discovery','Postup na další úroveň','chronicle',undefined,2700);
+  // Current tile hazards only when a step occurred (not repeatedly on turns or attacks).
+  if(after.steps>before.steps) {
+    const kind=afterMap.tiles[after.y]?.[after.x]?.kind;
+    if(kind==='gas') return event('warning','Důlní zátuch','smoke',after.party.player.hp<before.party.player.hp?'Vzduch tě dusí':'Zadržel jsi dech');
+    if(kind==='water') return event('travel','Ledová spodní voda','chronicle',undefined,1450);
+  }
+  if(after.torchFuel===0&&before.torchFuel>0) return event('warning','Pochodeň dohořela','torch','Rozsviť novou louč [T]',3600);
+  if(after.belt.torches<before.belt.torches&&after.torchFuel===100) return event('tool','Louč rozžehnuta','torch',undefined,1700);
+  if(!before.activeEnemyId&&after.activeEnemyId) return event('combat','Nepřítel v chodbě','dagger',after.enemies.find(e=>e.id===after.activeEnemyId)?.name,1800);
+  if(before.x===after.x&&before.y===after.y&&beforeMap.tiles[before.y]?.[before.x]?.chalkMark!==afterMap.tiles[after.y]?.[after.x]?.chalkMark) return event('tool',afterMap.tiles[after.y]?.[after.x]?.chalkMark?'Značka křídou':'Značka setřena','chalk',undefined,1600);
+  // Use only the actual result log, without inventing success for failed interactions.
+  const failed=logs.find(l=>l.kind==='warning'&&(l.text.includes('Paklíč')||l.text.includes('Mříž jen')));
+  if(failed) return event('warning','Mříž zůstává uzamčena','key',failed.rollBadge,2400);
+  return null;
+}

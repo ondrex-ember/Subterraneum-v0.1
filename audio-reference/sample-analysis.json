@@ -1,0 +1,494 @@
+{
+  "step-stone-1": {
+    "seconds": 0.498,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -3.68,
+    "rms_dbfs": -21.23,
+    "source_span": [
+      0,
+      1.3
+    ],
+    "active_rms_before_dbfs": -43.61,
+    "gain_db": 20.61
+  },
+  "step-stone-2": {
+    "seconds": 0.438,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -28.83,
+    "source_span": [
+      1.88,
+      3.3
+    ],
+    "active_rms_before_dbfs": -42.19,
+    "gain_db": 10.28
+  },
+  "step-stone-3": {
+    "seconds": 0.438,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -28.0,
+    "source_span": [
+      3.88,
+      5.3
+    ],
+    "active_rms_before_dbfs": -43.89,
+    "gain_db": 13.91
+  },
+  "step-soil-1": {
+    "seconds": 0.468,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -26.14,
+    "source_span": [
+      5.88,
+      7.3
+    ],
+    "active_rms_before_dbfs": -46.49,
+    "gain_db": 19.7
+  },
+  "step-soil-2": {
+    "seconds": 0.498,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -25.42,
+    "source_span": [
+      7.88,
+      9.3
+    ],
+    "active_rms_before_dbfs": -46.83,
+    "gain_db": 21.03
+  },
+  "step-soil-3": {
+    "seconds": 0.468,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -29.57,
+    "source_span": [
+      9.88,
+      11.3
+    ],
+    "active_rms_before_dbfs": -48.93,
+    "gain_db": 17.58
+  },
+  "step-water-1": {
+    "seconds": 0.498,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -26.05,
+    "source_span": [
+      11.88,
+      13.3
+    ],
+    "active_rms_before_dbfs": -49.45,
+    "gain_db": 18.36
+  },
+  "step-water-2": {
+    "seconds": 0.448,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -25.13,
+    "source_span": [
+      13.88,
+      15.3
+    ],
+    "active_rms_before_dbfs": -46.75,
+    "gain_db": 19.37
+  },
+  "step-water-3": {
+    "seconds": 0.488,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -29.24,
+    "source_span": [
+      15.88,
+      17.3
+    ],
+    "active_rms_before_dbfs": -46.23,
+    "gain_db": 15.56
+  },
+  "gate-open": {
+    "seconds": 1.25,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -23.07,
+    "source_span": [
+      0,
+      2.4
+    ],
+    "active_rms_before_dbfs": -40.28,
+    "gain_db": 19.09
+  },
+  "stone-slide": {
+    "seconds": 1.398,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -24.84,
+    "source_span": [
+      2.55,
+      4.7
+    ],
+    "active_rms_before_dbfs": -45.89,
+    "gain_db": 19.28
+  },
+  "rummage": {
+    "seconds": 2.048,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -30.96,
+    "source_span": [
+      5.8,
+      8.48
+    ],
+    "active_rms_before_dbfs": -61.39,
+    "gain_db": 29.83
+  },
+  "pivot-stone": {
+    "seconds": 0.838,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -33.55,
+    "source_span": [
+      8.6,
+      10.2
+    ],
+    "active_rms_before_dbfs": -62.63,
+    "gain_db": 26.64
+  },
+  "chalk": {
+    "seconds": 2.028,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -5.71,
+    "rms_dbfs": -30.09,
+    "source_span": [
+      11.7,
+      14.4
+    ],
+    "active_rms_before_dbfs": -66.1,
+    "gain_db": 37.1
+  },
+  "bandage": {
+    "seconds": 0.598,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -30.71,
+    "source_span": [
+      14.55,
+      16.3
+    ],
+    "active_rms_before_dbfs": -60.77,
+    "gain_db": 23.55
+  },
+  "torch-ignite": {
+    "seconds": 1.118,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -31.75,
+    "source_span": [
+      17.6,
+      19.5
+    ],
+    "active_rms_before_dbfs": -64.41,
+    "gain_db": 24.83
+  },
+  "hatch": {
+    "seconds": 0.608,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -26.51,
+    "source_span": [
+      20.5,
+      22.2
+    ],
+    "active_rms_before_dbfs": -40.87,
+    "gain_db": 11.6
+  },
+  "gate-locked": {
+    "seconds": 0.648,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -28.1,
+    "source_span": [
+      23.45,
+      25.3
+    ],
+    "active_rms_before_dbfs": -46.87,
+    "gain_db": 13.17
+  },
+  "flail-swing": {
+    "seconds": 0.808,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -28.4,
+    "source_span": [
+      0,
+      2.35
+    ],
+    "active_rms_before_dbfs": -49.48,
+    "gain_db": 19.38
+  },
+  "dagger-swing": {
+    "seconds": 0.358,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -26.07,
+    "source_span": [
+      2.6,
+      5.35
+    ],
+    "active_rms_before_dbfs": -41.7,
+    "gain_db": 12.46
+  },
+  "flail-impact": {
+    "seconds": 0.638,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -28.85,
+    "source_span": [
+      5.6,
+      8.35
+    ],
+    "active_rms_before_dbfs": -44.36,
+    "gain_db": 15.43
+  },
+  "dagger-impact": {
+    "seconds": 0.418,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -28.96,
+    "source_span": [
+      8.6,
+      11.35
+    ],
+    "active_rms_before_dbfs": -35.83,
+    "gain_db": 7.87
+  },
+  "shield-raise": {
+    "seconds": 0.358,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -30.62,
+    "source_span": [
+      11.6,
+      14.35
+    ],
+    "active_rms_before_dbfs": -47.39,
+    "gain_db": 13.37
+  },
+  "shield-impact": {
+    "seconds": 0.408,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -24.34,
+    "source_span": [
+      14.6,
+      17.35
+    ],
+    "active_rms_before_dbfs": -37.85,
+    "gain_db": 7.92
+  },
+  "wolf-growl": {
+    "seconds": 0.908,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -3.59,
+    "rms_dbfs": -23.93,
+    "source_span": [
+      17.6,
+      20.35
+    ],
+    "active_rms_before_dbfs": -40.24,
+    "gain_db": 17.24
+  },
+  "breath": {
+    "seconds": 0.578,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -5.2,
+    "rms_dbfs": -29.19,
+    "source_span": [
+      20.6,
+      23.35
+    ],
+    "active_rms_before_dbfs": -30.93,
+    "gain_db": 3.93
+  },
+  "smoke-fizz": {
+    "seconds": 0.348,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -4.97,
+    "rms_dbfs": -26.01,
+    "source_span": [
+      0,
+      2.15
+    ],
+    "active_rms_before_dbfs": -65.4,
+    "gain_db": 40.4
+  },
+  "cough": {
+    "seconds": 0.808,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -2.38,
+    "rms_dbfs": -25.79,
+    "source_span": [
+      2.84,
+      5.15
+    ],
+    "active_rms_before_dbfs": -60.76,
+    "gain_db": 34.8
+  },
+  "torch-out": {
+    "seconds": 0.328,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -19.56,
+    "rms_dbfs": -33.68,
+    "source_span": [
+      5.84,
+      8.15
+    ],
+    "active_rms_before_dbfs": -67.26,
+    "gain_db": 37.26
+  },
+  "body-fall": {
+    "seconds": 0.258,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -13.49,
+    "rms_dbfs": -28.94,
+    "source_span": [
+      8.84,
+      11.15
+    ],
+    "active_rms_before_dbfs": -66.48,
+    "gain_db": 43.0
+  },
+  "boot-bump": {
+    "seconds": 0.458,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -13.53,
+    "rms_dbfs": -30.1,
+    "source_span": [
+      11.84,
+      14.15
+    ],
+    "active_rms_before_dbfs": -65.63,
+    "gain_db": 38.63
+  },
+  "cloth-shift": {
+    "seconds": 0.878,
+    "sample_rate": 32000,
+    "channels": 1,
+    "peak_dbfs": -9.4,
+    "rms_dbfs": -34.8,
+    "source_span": [
+      14.84,
+      17.15
+    ],
+    "active_rms_before_dbfs": -76.03,
+    "gain_db": 43.0
+  },
+  "amb-cellar": {
+    "seconds": 10.05,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -21.93,
+    "rms_dbfs": -35.06,
+    "source_span": [
+      1.0,
+      11.6
+    ],
+    "gain_db": 46.0,
+    "seam_difference": 0.000821,
+    "top_frequency_bins_hz": [
+      82.0,
+      70.3,
+      76.2,
+      87.9
+    ]
+  },
+  "amb-crypt": {
+    "seconds": 10.55,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -19.77,
+    "rms_dbfs": -35.5,
+    "source_span": [
+      12.4,
+      23.5
+    ],
+    "gain_db": 46.0,
+    "seam_difference": 0.002308,
+    "top_frequency_bins_hz": [
+      87.9,
+      82.0,
+      70.3,
+      76.2
+    ]
+  },
+  "amb-grove": {
+    "seconds": 10.65,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -14.74,
+    "rms_dbfs": -28.0,
+    "source_span": [
+      24.4,
+      35.6
+    ],
+    "gain_db": 45.41,
+    "seam_difference": 0.005895,
+    "top_frequency_bins_hz": [
+      70.3,
+      111.3,
+      64.5,
+      52.7
+    ]
+  },
+  "amb-torch": {
+    "seconds": 10.7,
+    "sample_rate": 24000,
+    "channels": 2,
+    "peak_dbfs": -3.35,
+    "rms_dbfs": -33.75,
+    "source_span": [
+      36.4,
+      47.65
+    ],
+    "gain_db": 33.2,
+    "seam_difference": 0.003864,
+    "top_frequency_bins_hz": [
+      4798.8,
+      1921.9,
+      5050.8,
+      5537.1
+    ]
+  }
+}

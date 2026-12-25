@@ -1,0 +1,26 @@
+✔ enemy counterattack has a wind-up, lunge and recovery, then returns to idle (1.809708ms)
+✔ authored water motion is finite, subtle and continuous (1.424607ms)
+✔ puddle has feathered vertex alpha and upward-facing normals (1.788906ms)
+✔ crescent mesh has a concave finite silhouette (4.079257ms)
+✔ foliage instancing keeps plants at their fixed world position when the camera turns (2.166354ms)
+✔ authored floor parity variants join at all adjacent edges (13.807567ms)
+✔ secret stone decoration leaves input and most wall pixels unchanged (1.107199ms)
+✔ spawns facing clear multi-tile vaulted corridor and steps forward cleanly (3.466834ms)
+✔ secret brick discovery opens hidden passage and grants XP + secret counter (2.254178ms)
+✔ vertical transitions work both UP to Chronicon surface (Floor 0) and DOWN to Crypt (Floor 2) (1.495073ms)
+✔ in-corridor combat supports Havel setup -> Player dagger combo and enemy defeat (2.173195ms)
+✔ procedural side-wing in Floor 2 varies across seeds and always connects to (6, 3) (3.159852ms)
+✔ torch relight and chalk mark update state cleanly (1.147099ms)
+✔ 3D DDA raycaster computes exact wall distance and sees through locked iron grates (2.519046ms)
+✔ smooth 3D camera glides toward grid target and snaps cleanly on floor change (112.351673ms)
+✔ 36-color Lospec palette LUT shifts shadows cold-indigo and torch highlights warm-gold (0.575441ms)
+✔ 5-level mipmaps and 100% native pixel-art enemy sprites build synchronously in palette (44.305366ms)
+✔ 3D Gothic groin vault geometry & Sobel normal/roughness maps generate valid buffers (77.050822ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 762.294649

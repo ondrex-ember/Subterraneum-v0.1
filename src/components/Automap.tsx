@@ -1,0 +1,202 @@
+import React from 'react';
+import { Direction, DungeonEnemy, FloorMap } from '../game/types';
+
+interface AutomapProps {
+  floor: FloorMap;
+  playerX: number;
+  playerY: number;
+  dir: Direction;
+  enemies: DungeonEnemy[];
+  seed: number;
+}
+
+const DIR_ROTATION: Record<Direction, number> = {
+  0: 0,
+  1: 90,
+  2: 180,
+  3: 270,
+};
+
+export const Automap: React.FC<AutomapProps> = ({
+  floor,
+  playerX,
+  playerY,
+  dir,
+  enemies,
+  seed,
+}) => {
+  const cell = 18;
+  const pad = 8;
+  const svgW = floor.width * cell + pad * 2;
+  const svgH = floor.height * cell + pad * 2;
+
+  return (
+    <div className="ap03-map-card border border-[#c5a059]/30 bg-[#e6d7b9] p-3 text-[#2b2016] shadow-[inset_0_0_24px_rgba(92,66,34,0.28)]">
+      <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-[#6e5232]/30 pb-1.5">
+        <div className="min-w-0">
+          <div className="font-display text-[11px] font-bold leading-tight tracking-wide text-[#3b2918] uppercase">
+            {floor.name}
+          </div>
+          <div className="text-[11px] text-[#5e4730]">
+            {floor.era} · Žíla #{seed}
+          </div>
+        </div>
+        <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
+          {floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : 'Patro II'}
+        </span>
+      </div>
+
+      <div className="flex justify-center">
+        <svg
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          className="h-auto w-full max-w-[230px]"
+          role="img"
+          aria-label={`Pergamenová mapa: ${floor.name}`}
+        >
+          {/* Subtle parchment framing rule */}
+          <rect
+            x="2"
+            y="2"
+            width={svgW - 4}
+            height={svgH - 4}
+            fill="none"
+            stroke="#8a6c45"
+            strokeWidth="0.75"
+            strokeOpacity="0.45"
+          />
+
+          {floor.tiles.map((row, y) =>
+            row.map((tile, x) => {
+              if (!floor.explored[y][x]) return null;
+              const px = pad + x * cell;
+              const py = pad + y * cell;
+
+              const isWall =
+                tile.kind === 'wall' ||
+                tile.kind === 'bush_wall' ||
+                tile.kind === 'secret_wall';
+
+              let fill = floor.isOutdoors ? '#d2d4be' : '#f1e5cc';
+              if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
+              else if (tile.kind === 'water') fill = '#9ab9bd';
+              else if (tile.kind === 'gas') fill = '#a7c6ab';
+              else if (tile.kind === 'sealed_deep') fill = '#6e241b';
+              else if (tile.procedural) fill = '#e5d4b2';
+
+              return (
+                <g key={`${x}-${y}`}>
+                  <rect
+                    x={px}
+                    y={py}
+                    width={cell - 1}
+                    height={cell - 1}
+                    fill={fill}
+                    stroke="#6e5232"
+                    strokeOpacity={isWall ? 0.5 : 0.25}
+                    strokeWidth="0.6"
+                  />
+
+                  {/* Locked grate */}
+                  {tile.kind === 'door_locked' && (
+                    <line
+                      x1={px + 2}
+                      y1={py + cell / 2}
+                      x2={px + cell - 3}
+                      y2={py + cell / 2}
+                      stroke="#8c2d25"
+                      strokeWidth="2.4"
+                    />
+                  )}
+
+                  {/* Open door / opened secret */}
+                  {(tile.kind === 'door_open' || tile.kind === 'secret_open') && (
+                    <circle cx={px + cell / 2 - 0.5} cy={py + cell / 2 - 0.5} r="2.2" fill="#8a6c45" />
+                  )}
+
+                  {/* Stairs / Hatch */}
+                  {(tile.kind === 'hatch_up' || tile.kind === 'stairs_up') && (
+                    <text
+                      x={px + cell / 2 - 0.5}
+                      y={py + cell - 4}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="700"
+                      fill="#1f5c3a"
+                    >
+                      ▲
+                    </text>
+                  )}
+                  {(tile.kind === 'hatch_down' || tile.kind === 'stairs_down') && (
+                    <text
+                      x={px + cell / 2 - 0.5}
+                      y={py + cell - 4}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="700"
+                      fill="#7c2d1f"
+                    >
+                      ▼
+                    </text>
+                  )}
+
+                  {/* Uncollected Alcove / Shrine / Inscription */}
+                  {tile.kind === 'alcove' && tile.loot && !tile.loot.collected && (
+                    <circle cx={px + cell / 2 - 0.5} cy={py + cell / 2 - 0.5} r="3" fill="#b98324" />
+                  )}
+                  {(tile.kind === 'inscription' || tile.kind === 'shrine') && (
+                    <text
+                      x={px + cell / 2 - 0.5}
+                      y={py + cell - 4}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="700"
+                      fill="#4a3520"
+                    >
+                      †
+                    </text>
+                  )}
+
+                  {/* Chalk mark */}
+                  {tile.chalkMark && (
+                    <path
+                      d={`M${px + 4} ${py + 4} L${px + cell - 5} ${py + cell - 5} M${px + cell - 5} ${py + 4} L${px + 4} ${py + cell - 5}`}
+                      stroke="#3b2918"
+                      strokeWidth="1.4"
+                    />
+                  )}
+                </g>
+              );
+            })
+          )}
+
+          {/* Visible enemies on explored tiles */}
+          {enemies
+            .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y]?.[e.x])
+            .map((e) => (
+              <circle
+                key={e.id}
+                cx={pad + e.x * cell + cell / 2 - 0.5}
+                cy={pad + e.y * cell + cell / 2 - 0.5}
+                r="4"
+                fill="#8c2d25"
+                stroke="#f5e6cc"
+                strokeWidth="1"
+              />
+            ))}
+
+          {/* Directional Player Arrow */}
+          <g
+            transform={`translate(${pad + playerX * cell + cell / 2 - 0.5}, ${pad + playerY * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]})`}
+          >
+            <polygon points="0,-6 4.8,5 0,2.5 -4.8,5" fill="#1e150e" stroke="#f7ebd2" strokeWidth="0.9" />
+          </g>
+        </svg>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-[#5e4730]">
+        <span>▲ Nahoru · ▼ Dolů</span>
+        <span>● Kořist · × Křída</span>
+      </div>
+    </div>
+  );
+};

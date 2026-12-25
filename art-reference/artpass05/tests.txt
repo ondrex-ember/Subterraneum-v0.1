@@ -1,0 +1,32 @@
+✔ enemy counterattack has a wind-up, lunge and recovery, then returns to idle (1.462954ms)
+✔ authored water motion is finite, subtle and continuous (2.370652ms)
+✔ puddle has feathered vertex alpha and upward-facing normals (1.775996ms)
+✔ crescent mesh has a concave finite silhouette (3.173803ms)
+✔ foliage instancing keeps plants at their fixed world position when the camera turns (1.653752ms)
+✔ authored floor parity variants join at all adjacent edges (5.932448ms)
+✔ secret stone decoration leaves input and most wall pixels unchanged (0.9425ms)
+✔ spawns facing clear multi-tile vaulted corridor and steps forward cleanly (2.690864ms)
+✔ secret brick discovery opens hidden passage and grants XP + secret counter (1.439979ms)
+✔ vertical transitions work both UP to Chronicon surface (Floor 0) and DOWN to Crypt (Floor 2) (0.911093ms)
+✔ in-corridor combat supports Havel setup -> Player dagger combo and enemy defeat (1.423515ms)
+✔ procedural side-wing in Floor 2 varies across seeds and always connects to (6, 3) (0.660626ms)
+✔ torch relight and chalk mark update state cleanly (0.687426ms)
+✔ 3D DDA raycaster computes exact wall distance and sees through locked iron grates (0.384429ms)
+✔ smooth 3D camera glides toward grid target and snaps cleanly on floor change (94.824079ms)
+✔ 36-color Lospec palette LUT shifts shadows cold-indigo and torch highlights warm-gold (0.408947ms)
+✔ 5-level mipmaps and 100% native pixel-art enemy sprites build synchronously in palette (34.925135ms)
+✔ 3D Gothic groin vault geometry & Sobel normal/roughness maps generate valid buffers (33.814731ms)
+✔ ordinary movement and turning do not manufacture a visual event (3.853456ms)
+✔ torch and chalk projections reflect only committed actions and reset cleanly (2.000414ms)
+✔ tile loot projection enumerates real key and torch changes without mutation (3.879516ms)
+✔ travel and gas are distinct visual events (1.6985ms)
+✔ combat beginning and end events cannot grant rewards (1.82506ms)
+✔ unlit torch genuinely has zero personal light and gas changes appearance only (0.321024ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 567.12871

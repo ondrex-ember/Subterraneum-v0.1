@@ -1,0 +1,177 @@
+import { AudioBus, AudioSettings, normalizeSettings } from './catalog';
+import type { SoundPosition } from './events';
+import type { Direction, FloorId } from '../types';
+
+export interface VoiceOptions {
+  bus:AudioBus; gain:number; delay?:number; rate?:number; pan?:number;
+  position?:SoundPosition; loop?:boolean; loopStart?:number; loopEnd?:number;
+  fadeIn?:number;
+}
+export interface Voice {
+  setGain(gain:number,seconds?:number):void;
+  stop(fade?:number):void;
+  readonly loop:boolean;
+}
+const finite=(v:number|undefined,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?v:fallback;
+const floorClamp=(n:number)=>Math.max(0,Math.min(1.5,n));
+export function directionVector(dir:Direction):{x:number;z:number} {
+  return [{x:0,z:-1},{x:1,z:0},{x:0,z:1},{x:-1,z:0}][dir];
+}
+export const ROOM_PROFILES={
+  0:{cellar:0,crypt:0,lowpass:19000},
+  1:{cellar:.19,crypt:0,lowpass:16500},
+  2:{cellar:0,crypt:.26,lowpass:14000},
+} as const;
+
+/** Original synthetic impulse response models early wall reflections + diffuse decaying air.
+ * Not a recording or a music source. Stable seed and no game RNG coupling. */
+export function createStoneImpulse(ctx:BaseAudioContext,seconds:number,decay:number,seed=918):AudioBuffer {
+  const count=Math.floor(ctx.sampleRate*seconds), out=ctx.createBuffer(2,count,ctx.sampleRate);
+  let rng=seed>>>0;
+  const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296*2-1;};
+  for(let ch=0;ch<2;ch++){
+    const a=out.getChannelData(ch);let low=0;
+    const early=[.008,.019,.033,.049,.067].map((t,i)=>({n:Math.round((t+ch*.0017)*ctx.sampleRate),v:(i%2?-1:1)*.39*Math.pow(.68,i)}));
+    for(let i=0;i<count;i++){
+      const t=i/ctx.sampleRate;
+      low=low*.78+rand()*.22;
+      const tail=t>.019?Math.exp(-(t-.019)*decay)*Math.min(1,(t-.019)*32):0;
+      a[i]=low*tail*.10;
+    }
+    for(const e of early)if(e.n<count)a[e.n]+=e.v;
+  }
+  return out;
+}
+
+/** One context, four independently adjustable buses. Foley and creatures feed a shared
+ * pair of room convolution sends; environment beds and score deliberately stay dry. */
+export class AudioMixer {
+  private readonly master:GainNode;
+  private readonly audibleGate:GainNode;
+  private readonly buses:Record<AudioBus,GainNode>;
+  private readonly roomSend:Record<'cellar'|'crypt',GainNode>;
+  private readonly rooms:ConvolverNode[];
+  private readonly limiter:DynamicsCompressorNode;
+  private readonly analyser:AnalyserNode;
+  private readonly voices=new Set<Voice>();
+  private readonly owned:AudioNode[];
+  private settings:AudioSettings;
+  private disposed=false;
+  private readonly sample:Float32Array<ArrayBuffer>;
+
+  constructor(readonly ctx:AudioContext,settings:AudioSettings) {
+    this.settings=normalizeSettings(settings);
+    this.master=ctx.createGain();
+    this.audibleGate=ctx.createGain();this.audibleGate.gain.value=0;
+    this.limiter=ctx.createDynamicsCompressor();
+    this.limiter.threshold.value=-14;this.limiter.knee.value=8;this.limiter.ratio.value=8;
+    this.limiter.attack.value=.003;this.limiter.release.value=.15;
+    this.analyser=ctx.createAnalyser();this.analyser.fftSize=1024;
+    this.sample=new Float32Array(this.analyser.fftSize);
+    this.master.connect(this.audibleGate);this.audibleGate.connect(this.limiter);this.limiter.connect(this.analyser);this.analyser.connect(ctx.destination);
+    this.buses={foley:ctx.createGain(),ambience:ctx.createGain(),creatures:ctx.createGain(),music:ctx.createGain()};
+    Object.values(this.buses).forEach(n=>n.connect(this.master));
+    this.roomSend={cellar:ctx.createGain(),crypt:ctx.createGain()};
+    this.roomSend.cellar.gain.value=0;this.roomSend.crypt.gain.value=0;
+    const cellar=ctx.createConvolver();cellar.buffer=createStoneImpulse(ctx,1.05,6.1,19);
+    const crypt=ctx.createConvolver();crypt.buffer=createStoneImpulse(ctx,1.9,3.8,53);
+    this.rooms=[cellar,crypt];
+    this.roomSend.cellar.connect(cellar);this.roomSend.crypt.connect(crypt);
+    cellar.connect(this.master);crypt.connect(this.master);
+    for(const bus of [this.buses.foley,this.buses.creatures]){
+      bus.connect(this.roomSend.cellar);bus.connect(this.roomSend.crypt);
+    }
+    this.owned=[this.master,this.audibleGate,this.limiter,this.analyser,...Object.values(this.buses),...Object.values(this.roomSend),...this.rooms];
+    this.applySettings(this.settings,true);
+  }
+  applySettings(settings:AudioSettings,immediate=false):void {
+    this.settings=normalizeSettings(settings);
+    const t=this.ctx.currentTime;
+    const set=(p:AudioParam,v:number)=>{p.cancelScheduledValues(t);if(immediate)p.setValueAtTime(v,t);else p.setTargetAtTime(v,t,.035);};
+    set(this.master.gain,this.settings.muted?0:this.settings.master);
+    for(const key of Object.keys(this.buses) as AudioBus[]) set(this.buses[key].gain,this.settings[key]);
+  }
+  setAudible(active:boolean):void {
+    const t=this.ctx.currentTime;this.audibleGate.gain.setTargetAtTime(active?1:0,t,.018);
+  }
+  setRoom(floor:FloorId):void {
+    const p=ROOM_PROFILES[floor],t=this.ctx.currentTime;
+    this.roomSend.cellar.gain.setTargetAtTime(p.cellar,t,.14);
+    this.roomSend.crypt.gain.setTargetAtTime(p.crypt,t,.14);
+  }
+  setListener(x:number,y:number,dir:Direction):void {
+    const l=this.ctx.listener, v=directionVector(dir),t=this.ctx.currentTime;
+    if(l.positionX&&l.forwardX){
+      l.positionX.setTargetAtTime((x+.5)*3,t,.055); l.positionY.setTargetAtTime(1.46,t,.055);
+      l.positionZ.setTargetAtTime((y+.5)*3,t,.055);
+      l.forwardX.setTargetAtTime(v.x,t,.055);l.forwardY.setTargetAtTime(0,t,.055);l.forwardZ.setTargetAtTime(v.z,t,.055);
+      l.upX.setTargetAtTime(0,t,.055);l.upY.setTargetAtTime(1,t,.055);l.upZ.setTargetAtTime(0,t,.055);
+    }else{
+      l.setPosition((x+.5)*3,1.46,(y+.5)*3);l.setOrientation(v.x,0,v.z,0,1,0);
+    }
+  }
+  play(buffer:AudioBuffer,opt:VoiceOptions):Voice|null {
+    if(this.disposed||this.ctx.state==='closed'||buffer.length===0)return null;
+    // Bound polyphony and never evict beds or music to fit a footstep.
+    const shots=[...this.voices].filter(v=>!v.loop);
+    if(!opt.loop&&shots.length>=22)shots[0].stop(.015);
+    const ctx=this.ctx, src=ctx.createBufferSource(), gain=ctx.createGain();
+    src.buffer=buffer;src.loop=!!opt.loop;
+    src.playbackRate.value=Math.max(.5,Math.min(2,finite(opt.rate,1)));
+    if(src.loop){
+      const start=Math.max(0,Math.min(buffer.duration-.01,finite(opt.loopStart,0)));
+      const end=Math.min(buffer.duration,finite(opt.loopEnd,buffer.duration));
+      src.loopStart=start;src.loopEnd=end>start+.01?end:buffer.duration;
+    }
+    const nodes:AudioNode[]=[src,gain]; let route:AudioNode=gain;
+    // World position in tile units; 3 m per tile, positive map Y = positive world Z.
+    if(opt.position){
+      const p=ctx.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';
+      p.refDistance=2.2;p.maxDistance=30;p.rolloffFactor=.80;
+      const {x,y,z}=opt.position;
+      if(p.positionX){p.positionX.value=(x+.5)*3;p.positionY.value=z??1.05;p.positionZ.value=(y+.5)*3;}
+      else p.setPosition((x+.5)*3,z??1.05,(y+.5)*3);
+      gain.connect(p);route=p;nodes.push(p);
+    }else if(typeof ctx.createStereoPanner==='function'&&opt.pan!==undefined){
+      const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,opt.pan));gain.connect(p);route=p;nodes.push(p);
+    }
+    src.connect(gain);route.connect(this.buses[opt.bus]);
+    const now=ctx.currentTime,when=now+Math.max(0,Math.min(2,finite(opt.delay,0)));
+    const dest=floorClamp(opt.gain),fade=Math.max(.005,finite(opt.fadeIn,.012));
+    gain.gain.value=0;gain.gain.setValueAtTime(0,when);gain.gain.linearRampToValueAtTime(dest,when+fade);
+    let stopped=false;let ended=false;
+    const cleanup=()=>{if(ended)return;ended=true;this.voices.delete(voice);src.onended=null;nodes.forEach(n=>{try{n.disconnect();}catch{/* already disconnected */}});};
+    const voice:Voice={
+      loop:!!opt.loop,
+      setGain:(value,seconds=.08)=>{
+        if(stopped||ended)return;
+        const t=ctx.currentTime;
+        gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(floorClamp(value),t,Math.max(.01,seconds/3));
+      },
+      stop:(seconds=.035)=>{
+        if(stopped||ended)return;stopped=true;
+        const t=ctx.currentTime,fadeTime=Math.max(.004,seconds);
+        gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(0,t,Math.max(.002,fadeTime/4));
+        try{src.stop(t+fadeTime);}catch{cleanup();}
+        // Immediately remove from active registry; onended still disconnects graph.
+        this.voices.delete(voice);
+      }
+    };
+    this.voices.add(voice);src.onended=cleanup;
+    try{src.start(when,src.loop?src.loopStart:0);}catch{cleanup();return null;}
+    return voice;
+  }
+  stopShots(fade=.035):void {for(const v of [...this.voices])if(!v.loop)v.stop(fade);}
+  stopAll(fade=.035):void {for(const v of [...this.voices])v.stop(fade);}
+  diagnostics(){
+    this.analyser.getFloatTimeDomainData(this.sample);
+    let peak=0,sum=0;
+    for(const a of this.sample){const n=Math.abs(a);peak=Math.max(peak,n);sum+=a*a;}
+    return {voices:[...this.voices].filter(v=>!v.loop).length,loops:[...this.voices].filter(v=>v.loop).length,peak,rms:Math.sqrt(sum/this.sample.length),
+      buses:{...this.settings}};
+  }
+  dispose():void {
+    if(this.disposed)return;this.disposed=true;this.stopAll(.005);
+    this.owned.forEach(n=>{try{n.disconnect();}catch{/* already disconnected */}});
+  }
+}

@@ -1,0 +1,2 @@
+console error Failed to load resource: net::ERR_FAILED
+gas and water verified, no JS/WebGL/local asset errors

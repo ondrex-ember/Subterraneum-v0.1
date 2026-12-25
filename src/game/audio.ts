@@ -1,0 +1,185 @@
+/** Sonus v0.7: sample-based, diegetic Web Audio orchestration.
+ * Pure event mapping is in audio/events.ts; mixer, bank and score extension are independent.
+ * No generated reward tones, synthetic drone, fake heartbeat or automatic music. */
+import type { GameState } from './types';
+import { AudioSettings, AudioBus, MusicScene, MusicScore, MusicStem, SOUND_CATALOG, SoundId, normalizeSettings } from './audio/catalog';
+import type { SoundCue } from './audio/events';
+import { SampleBank } from './audio/bank';
+import { AudioMixer, Voice } from './audio/mixer';
+
+type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'>;
+type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;fade:number;loopStart?:number;loopEnd?:number};
+type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
+const bedIds:Record<Scene['floor'],SoundId>={0:'groveBed',1:'cellarBed',2:'cryptBed'};
+const scoreScenes:Record<Scene['floor'],MusicScene>={0:'grove',1:'cellar',2:'crypt'};
+
+export class DungeonAudio {
+  private ctx:AudioContext|null=null;
+  private mixer:AudioMixer|null=null;
+  private bank:SampleBank|null=null;
+  private scene:Scene|null=null;
+  private settings:AudioSettings;
+  private resumeJob:Promise<boolean>|null=null;
+  private slots=new Map<string,LoopSlot>();
+  private score:MusicScore={};
+  private generation=0;
+  private nextToken=0;
+  private hidden=false;
+  private disposed=false;
+  private unsupported=false;
+  private seen: {id:SoundId;file:string}[]=[];
+  private count=0;
+
+  constructor(settings:AudioSettings){this.settings=normalizeSettings(settings);}
+  get muted(){return this.settings.muted;}
+  get musicConfigured(){return Object.values(this.score).some(stems=>Boolean(stems?.length));}
+  private get running(){return !!this.scene&&this.scene.mode==='playing'&&!this.hidden&&!this.settings.muted&&!this.disposed;}
+  /** Invoke only from a real click/tap/key event. One context throughout a run/session. */
+  unlock():Promise<boolean>{
+    if(this.disposed||this.settings.muted||this.unsupported||typeof window==='undefined')return Promise.resolve(false);
+    if(!this.ctx){
+      try{
+        const Ctor=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+        if(!Ctor){this.unsupported=true;return Promise.resolve(false);}
+        this.ctx=new Ctor({latencyHint:'interactive'});
+        this.mixer=new AudioMixer(this.ctx,this.settings);
+        this.bank=new SampleBank(this.ctx);
+        if(this.scene)this.writeScene();
+        this.bank.preload();
+      }catch{this.unsupported=true;this.mixer?.dispose();void this.ctx?.close().catch(()=>{});this.ctx=null;return Promise.resolve(false);}
+    }
+    if(this.ctx.state==='running'){this.reconcile();return Promise.resolve(true);}
+    if(this.resumeJob)return this.resumeJob;
+    const context=this.ctx;
+    this.resumeJob=context.resume().then(()=>{
+      const ok=!this.disposed&&context.state==='running';
+      if(ok)this.reconcile();
+      return ok;
+    }).catch(()=>false).finally(()=>{this.resumeJob=null;});
+    return this.resumeJob;
+  }
+  setSettings(settings:AudioSettings):void{
+    const wasMuted=this.settings.muted;
+    this.settings=normalizeSettings(settings);
+    this.mixer?.applySettings(this.settings);this.updateGate();
+    if(!wasMuted&&this.settings.muted)this.cancelScene(.04);
+    else this.reconcile();
+  }
+  setHidden(hidden:boolean):void{
+    if(this.hidden===hidden)return;
+    this.hidden=hidden;this.updateGate();
+    if(hidden)this.cancelScene(.04);
+    else if(this.ctx&&!this.settings.muted){
+      // Previously unlocked context can resume on return; if the browser blocks it,
+      // the next actual gesture will try again.
+      void this.unlock();
+    }
+  }
+  syncScene(state:Scene):void{
+    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed};this.updateGate();
+    const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
+    if(changed){this.generation++;this.mixer?.stopShots(.045);}
+    this.writeScene();
+    if(!this.running){
+      if(previous?.mode==='playing'||changed)this.cancelScene(state.mode==='gameover'?.13:.04);
+      return;
+    }
+    this.reconcile();
+  }
+  resetScene(state:Scene):void{
+    this.cancelScene(.045);this.scene=null;this.syncScene(state);
+  }
+  private updateGate():void{
+    this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
+  }
+  private writeScene():void{
+    this.updateGate();
+    if(this.scene&&this.mixer){
+      this.mixer.setRoom(this.scene.floor);
+      this.mixer.setListener(this.scene.x,this.scene.y,this.scene.dir);
+    }
+  }
+  private cancelScene(fade=.045):void{
+    this.generation++;
+    this.mixer?.stopShots(fade);
+    for(const slot of this.slots.values())slot.voice?.stop(fade);
+    this.slots.clear();
+  }
+
+  /** Render only committed physical events. Delays use the audio clock, not setTimeout.
+   * Generation token prevents a preloaded late sound escaping a pause, mute or floor transition. */
+  emit(cues:readonly SoundCue[],allowEnding=false):void{
+    if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!this.running&&!allowEnding))return;
+    const epoch=this.generation, bank=this.bank, mixer=this.mixer, context=this.ctx;
+    const ready=this.resumeJob??Promise.resolve(context.state==='running');
+    for(const cue of cues){
+      const def=SOUND_CATALOG[cue.id],file=bank.nextFile(cue.id);
+      // Resolve asset first; skip stale requests instead of hearing events from a previous room.
+      void Promise.all([ready,bank.load(file)]).then(([unlocked,buffer])=>{
+        if(!unlocked||!buffer||this.disposed||this.ctx!==context||epoch!==this.generation||this.settings.muted||this.hidden||
+          (!this.running&&!allowEnding)||context.state!=='running')return;
+        const rate=def.rate[0]+Math.random()*(def.rate[1]-def.rate[0]);
+        const v=mixer.play(buffer,{bus:def.bus,gain:def.gain*(cue.gain??1),delay:cue.delay,rate,pan:cue.pan,position:cue.position});
+        if(v){this.count++;this.seen.push({id:cue.id,file});if(this.seen.length>40)this.seen.shift();}
+      }).catch(()=>{/* audio failure must never block the game */});
+    }
+  }
+
+  /** Future composition hook. Supply only authorized local/original music URLs; no score
+   * is configured or fetched in this release. Multiple stems can crossfade by location. */
+  setMusicScore(score:MusicScore):void{
+    this.score={...score};this.reconcile();
+  }
+  private reconcile():void{
+    if(!this.running||!this.scene||!this.bank||!this.mixer||this.ctx?.state!=='running')return;
+    const bank=this.bank,scene=this.scene;
+    const desired=new Map<string,LoopRequest>();
+    const ambient=(key:string,id:SoundId,gain:number,pan?:number)=>{
+      const def=SOUND_CATALOG[id],file=def.files[0];
+      desired.set(key,{signature:file,bus:def.bus,gain:def.gain*gain,pan,fade:key==='torch'?.30:1.0,load:()=>bank.load(file)});
+    };
+    ambient('environment',bedIds[scene.floor],1);
+    if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
+    const stems=(scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[];
+    for(const stem of stems.slice(0,4)){
+      if(!stem?.id||!stem.url)continue;
+      this.addMusic(desired,stem,bank);
+    }
+    for(const [key,slot] of [...this.slots])if(!desired.has(key)){
+      slot.voice?.stop(key.startsWith('score:')?1.2:.32);this.slots.delete(key);
+    }
+    for(const [key,req] of desired)this.reconcileLoop(key,req);
+  }
+  private addMusic(map:Map<string,LoopRequest>,stem:MusicStem,bank:SampleBank){
+    const signature=JSON.stringify([stem.url,stem.loopStart,stem.loopEnd]);
+    const g=typeof stem.gain==='number'&&Number.isFinite(stem.gain)?Math.max(0,Math.min(1,stem.gain)):.85;
+    map.set('score:'+stem.id,{signature,bus:'music',gain:g,loopStart:stem.loopStart,loopEnd:stem.loopEnd,fade:1.2,load:()=>bank.loadURL('score:'+stem.url,stem.url)});
+  }
+  private reconcileLoop(key:string,req:LoopRequest):void{
+    const old=this.slots.get(key);
+    if(old?.signature===req.signature){
+      if(old.gain!==req.gain){old.gain=req.gain;old.voice?.setGain(req.gain,.3);}
+      return;
+    }
+    old?.voice?.stop(req.fade);
+    const slot:LoopSlot={signature:req.signature,gain:req.gain,voice:null,token:++this.nextToken};
+    this.slots.set(key,slot);
+    const mixer=this.mixer!;
+    void req.load().then(buffer=>{
+      if(!buffer||this.slots.get(key)?.token!==slot.token||!this.running||this.ctx?.state!=='running')return;
+      slot.voice=mixer.play(buffer,{bus:req.bus,gain:slot.gain,pan:req.pan,loop:true,rate:1,fadeIn:req.fade,loopStart:req.loopStart,loopEnd:req.loopEnd});
+    }).catch(()=>{/* optional loop unavailable */});
+  }
+  diagnostics(){
+    return {context:this.unsupported?'unsupported':this.ctx?.state??'not-started',scene:this.scene?.floor??null,
+      active:this.running,hidden:this.hidden,settings:{...this.settings},scoreConfigured:this.musicConfigured,
+      samples:this.bank?.diagnostics()??null,loops:[...this.slots].filter(([,v])=>v.voice).map(([k,v])=>({key:k,clip:v.signature})),played:this.count,recent:[...this.seen],
+      mixer:this.mixer?.diagnostics()??null};
+  }
+  dispose():void{
+    if(this.disposed)return;
+    this.disposed=true;this.cancelScene(.005);this.mixer?.dispose();
+    if(this.ctx)void this.ctx.close().catch(()=>{});
+    this.ctx=null;this.mixer=null;this.bank=null;
+  }
+}

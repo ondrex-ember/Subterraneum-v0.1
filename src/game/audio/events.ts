@@ -1,0 +1,108 @@
+import type { GameState, EnemySpriteId } from '../types';
+import type { CombatActionId } from '../engine';
+import type { SoundId } from './catalog';
+export interface SoundPosition {x:number;y:number;z?:number;}
+export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;}
+export type AudioAction=
+  | {kind:'move';moved:boolean;bumpReason?:string}
+  | {kind:'turn'}
+  | {kind:'interact';result:'none'|'door'|'secret'|'stairs'|'loot'|'fail'}
+  | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
+  | {kind:'torch'}
+  | {kind:'chalk'};
+const cell=(s:GameState)=>s.floors[s.floor].tiles[s.y]?.[s.x];
+const front=(s:GameState)=>{
+  const d=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}][s.dir];
+  return {x:s.x+d.x,y:s.y+d.y};
+};
+export function footstep(s:GameState):SoundId {
+  return cell(s)?.kind==='water'?'stepWater':s.floors[s.floor].isOutdoors?'stepSoil':'stepStone';
+}
+function creature(kind:EnemySpriteId):SoundId{
+  // Revenant: cloth and breath, not a mystical chord. Smuggler: clothing / breath.
+  return kind==='wolf'?'wolf':kind==='wraith'?'breath':'cloth';
+}
+/** Pure projection of confirmed game actions. No mutation, RNG, XP sound or guessed success. */
+export function deriveAudioCues(before:GameState,after:GameState,action:AudioAction):SoundCue[]{
+  if(before===after||before.mode!=='playing'||before.seed!==after.seed)return [];
+  const cues:SoundCue[]=[];
+  const add=(id:SoundId,opts:Omit<SoundCue,'id'>={})=>cues.push({id,...opts});
+  if(action.kind==='move'){
+    if(action.moved){
+      add(footstep(after),{pan:after.steps%2?.13:-.13});
+      if(cell(after)?.kind==='gas')add('cough',{delay:.18,gain:.62,pan:-.08});
+    }else if(action.bumpReason && action.bumpReason!=='combat_start'){
+      add('bump',{pan:0,gain:.75});
+    }
+    const foe=after.enemies.find(e=>e.id===after.activeEnemyId);
+    if(!before.activeEnemyId&&foe)add(creature(foe.sprite),{delay:action.moved?.16:0,position:{x:foe.x,y:foe.y},gain:.88});
+  }else if(action.kind==='turn'){
+    if(before.dir!==after.dir)add(cell(after)?.kind==='water'?'stepWater':after.floor===0?'stepSoil':'pivot',{gain:.42,pan:.08});
+  }else if(action.kind==='interact'){
+    const target=front(before),ft=before.floors[before.floor].tiles[target.y]?.[target.x];
+    switch(action.result){
+      case 'door': add('gate',{position:target}); break;
+      case 'secret': add('stoneSlide',{position:target}); break;
+      case 'stairs':
+        if(before.floor===0||after.floor===0)add('hatch',{gain:.82});
+        add(footstep(after),{delay:.12,pan:-.1,gain:.72});
+        add(footstep(after),{delay:.36,pan:.1,gain:.67});
+        break;
+      case 'loot':add('rummage',{gain:.72});break;
+      case 'fail': if(ft?.kind==='door_locked')add('locked',{position:target});else if(ft?.kind==='secret_wall')add('cloth',{gain:.55,position:target});break;
+      default:break;
+    }
+  }else if(action.kind==='combat'){
+    // Invalid/repeated commands can return a new clone with no new log/action.
+    if(after.nextLogId<=before.nextLogId)return [];
+    const foe=before.enemies.find(e=>e.id===before.activeEnemyId);
+    if(!foe)return [];
+    const position={x:foe.x,y:foe.y};
+    const hit=action.result==='hit'||action.result==='crit'||action.result==='combo';
+    const weight=action.result==='crit'||action.result==='combo'?1.09:1;
+    switch(action.action){
+      case 'havel_flail':
+        if(before.actedThisRound.havel)break;
+        add('flailSwing',{pan:-.20});
+        if(hit)add('flailImpact',{delay:.16,position,gain:weight});
+        break;
+      case 'player_dagger':
+        if(before.actedThisRound.player)break;
+        add('daggerSwing',{pan:.13});
+        if(hit)add('daggerImpact',{delay:.12,position,gain:weight});
+        break;
+      case 'havel_guard':
+        if(!before.actedThisRound.havel)add('shieldRaise',{pan:-.20});
+        break;
+      case 'player_smoke':
+        if(after.belt.smokePellets<before.belt.smokePellets)add('smoke',{position,delay:.1});
+        break;
+      case 'player_bandage':
+        if(after.belt.bandages<before.belt.bandages)add('bandage',{pan:-.1});
+        break;
+      case 'retreat':
+        if(after.x!==before.x||after.y!==before.y)add(footstep(after),{pan:-.10,gain:.78});
+        else add('cloth',{gain:.60});
+        break;
+    }
+    const foeAfter=after.enemies.find(e=>e.id===foe.id);
+    // Enemy intent advancement identifies actual counterattack, including blocked strikes.
+    if(foeAfter&&!foeAfter.defeated&&foeAfter.intentIndex!==foe.intentIndex){
+      const offset=.44;
+      const enemyKind=foe.sprite;
+      add(enemyKind==='wolf'?'wolf':enemyKind==='wraith'?'breath':'flailSwing',{delay:offset,position,gain:.78});
+      const damaged=after.party.player.hp<before.party.player.hp||after.party.havel.hp<before.party.havel.hp||
+        !!(after.lastFx?.id!==before.lastFx?.id&&after.lastFx?.target!=='enemy'&&after.lastFx?.hitFlash);
+      const shield=before.party.havel.guarding||action.action==='havel_guard';
+      if(damaged||shield)add(shield?'shieldImpact':'flailImpact',{delay:offset+.24,pan:-.10,gain:shield?.78:.62});
+    }
+    if(foeAfter?.defeated&&!foe.defeated)add('fall',{delay:.35,position,gain:.70});
+    // No cue for XP, levels, coins, combo confirmation or magical reward.
+  }else if(action.kind==='torch'){
+    if(after.belt.torches<before.belt.torches)add('torchIgnition',{pan:.42});
+  }else if(action.kind==='chalk'){
+    if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
+  }
+  if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0)add('extinguish',{delay:.15,pan:.42});
+  return cues;
+}

@@ -1,0 +1,217 @@
+/** Art Pass 02: authored viewmodel sprites, fire frames, and in-world decals.
+ * Only rendering. The original 3D models remain available as a failed-load fallback.
+ */
+import * as THREE from 'three';
+import type { ViewportAnimState } from './renderer25d';
+import { loadMaterialPixels } from './authoredMaterials';
+import { loadLocalTexture } from './localArtLoader';
+
+const SPRITE_URLS = {
+  torch: new URL('../assets/subterraneum/props/torch-hand.png', import.meta.url).href,
+  flail: new URL('../assets/subterraneum/props/flail-hand.png', import.meta.url).href,
+  dagger: new URL('../assets/subterraneum/props/dagger-hand.png', import.meta.url).href,
+  guard: new URL('../assets/subterraneum/props/shield-hand.png', import.meta.url).href,
+  flameA: new URL('../assets/subterraneum/effects/flame-a.png', import.meta.url).href,
+  flameB: new URL('../assets/subterraneum/effects/flame-b.png', import.meta.url).href,
+  flameC: new URL('../assets/subterraneum/effects/flame-c.png', import.meta.url).href,
+  web: new URL('../assets/subterraneum/effects/cobweb.png', import.meta.url).href,
+} as const;
+
+const SURFACE_URLS = {
+  iron: new URL('../assets/subterraneum/props/iron-rusted.png', import.meta.url).href,
+  bronze: new URL('../assets/subterraneum/props/brass-patinated.png', import.meta.url).href,
+  leather: new URL('../assets/subterraneum/props/leather-worn.png', import.meta.url).href,
+  parchment: new URL('../assets/subterraneum/props/parchment-aged.png', import.meta.url).href,
+} as const;
+
+export async function loadPropSurfaces() {
+  const [iron, bronze, leather, parchment] = await Promise.all(
+    Object.values(SURFACE_URLS).map(loadMaterialPixels)
+  );
+  return { iron, bronze, leather, parchment };
+}
+
+type PropSpriteName = keyof typeof SPRITE_URLS;
+type SpriteTextures = Record<PropSpriteName, THREE.Texture>;
+
+function configureSpriteTexture(tex: THREE.Texture): THREE.Texture {
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Preserve the web's authored alpha strands but give them a single dusty fiber pigment.
+ * Avoids chromatic edge artifacts becoming luminous colored specks in darkness.
+ */
+function webMonochrome(tex: THREE.Texture): THREE.Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return tex;
+  ctx.drawImage(tex.image as CanvasImageSource, 0, 0, 256, 256);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#bdb5a8';
+  ctx.fillRect(0, 0, 256, 256);
+  return configureSpriteTexture(new THREE.CanvasTexture(canvas));
+}
+
+export class AuthoredProps {
+  public ready = false;
+  public readonly loading:Promise<void>;
+  public readonly sharedMaterials: THREE.Material[] = [];
+  public readonly sharedGeometries: THREE.BufferGeometry[] = [];
+
+  private readonly textures: THREE.Texture[] = [];
+  private readonly group = new THREE.Group();
+  private readonly plane = new THREE.PlaneGeometry(1, 1);
+  private torchBody: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private fire: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private weapon: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private sprites: SpriteTextures | null = null;
+  private flameFrames: THREE.Texture[] = [];
+  private worldFireMat: THREE.SpriteMaterial | null = null;
+  private webMat: THREE.MeshBasicMaterial | null = null;
+  private disposed = false;
+  private readonly gasTint={value:0};
+
+  constructor(private readonly camera: THREE.PerspectiveCamera, onReady: () => void) {
+    this.group.name = 'authored-viewmodels';
+    this.camera.add(this.group);
+    this.sharedGeometries.push(this.plane);
+    this.loading=this.load().then(() => { if (!this.disposed && this.ready) onReady(); });
+  }
+
+  private async load(): Promise<void> {
+    const results = await Promise.allSettled(
+      (Object.entries(SPRITE_URLS) as [PropSpriteName,string][]).map(async ([name,url]) =>
+        [name, configureSpriteTexture(await loadLocalTexture(url))] as const)
+    );
+    const successes = results.filter((r): r is PromiseFulfilledResult<readonly [PropSpriteName, THREE.Texture]> => r.status === 'fulfilled');
+    if (this.disposed || successes.length !== results.length) {
+      successes.forEach(r => r.value[1].dispose());
+      if (!this.disposed) console.warn('Subterraneum authored props unavailable. Original models retained.');
+      return;
+    }
+    const a = Object.fromEntries(successes.map(r=>r.value)) as SpriteTextures;
+    this.sprites = a;
+    this.textures.push(...Object.values(a));
+    this.flameFrames = [a.flameA,a.flameB,a.flameA,a.flameC,a.flameB,a.flameC];
+
+    const createOverlay = (map: THREE.Texture, order: number) => {
+      const mat = new THREE.MeshBasicMaterial({
+        map, transparent:true, alphaTest:0.018, depthWrite:false, depthTest:false,
+        toneMapped:false, fog:false
+      });
+      this.sharedMaterials.push(mat);
+      const m = new THREE.Mesh(this.plane, mat);
+      m.renderOrder = order;
+      m.frustumCulled = false;
+      m.visible = false;
+      this.group.add(m);
+      return m;
+    };
+    this.fire = createOverlay(a.flameA, 100);
+    // Recolor only the existing hand-held flame in gas. Its alpha silhouette and
+    // animation frames are retained; world sconce candles remain warm.
+    this.fire.material.onBeforeCompile=(shader)=>{
+      shader.uniforms.ap05Gas=this.gasTint;
+      shader.fragmentShader='uniform float ap05Gas;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        float energy=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
+        vec3 blueFlame=vec3(energy*energy*.86,energy*.79+energy*energy*.16,energy);
+        diffuseColor.rgb=mix(diffuseColor.rgb,blueFlame,ap05Gas);`);
+    };
+    this.fire.material.customProgramCacheKey=()=> 'ap05-hand-flame';
+    this.torchBody = createOverlay(a.torch, 101);
+    this.weapon = createOverlay(a.flail, 102);
+
+    this.worldFireMat = new THREE.SpriteMaterial({
+      map: a.flameA, transparent:true, alphaTest:0.018, depthWrite:false,
+      toneMapped:false, fog:true
+    });
+    this.sharedMaterials.push(this.worldFireMat);
+    const webTex = webMonochrome(a.web);
+    if(webTex!==a.web) this.textures.push(webTex);
+    this.webMat = new THREE.MeshBasicMaterial({
+      map:webTex, transparent:true, opacity:0.61, alphaTest:0.018,
+      depthWrite:false, side:THREE.DoubleSide, color:0xb8b1a5
+    });
+    this.sharedMaterials.push(this.webMat);
+    this.ready = true;
+  }
+
+  /** Layout in the current camera frustum rather than hard-coded world X.
+   * Sleeve artwork deliberately crosses the lower corners instead of floating.
+   */
+  public update(outdoors:boolean, fuel:number, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, gas=false):void {
+    if (!this.ready || !this.torchBody || !this.fire || !this.weapon || !this.sprites) return;
+    const z=0.90;
+    const halfH=Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*0.5)*z;
+    const halfW=halfH*this.camera.aspect;
+    const width=halfW*2, height=halfH*2;
+    const tight=this.camera.aspect<1;
+    // On a narrow combat screen keep the torch below/right of the opponent’s face.
+    const size=Math.min(height*0.76,width*(tight?(engaged?0.60:0.79):0.66));
+    const bx=halfW-size*0.415+bobX*0.55;
+    const by=-halfH+size*0.405-bobY*0.58;
+    this.torchBody.visible=!outdoors;
+    this.fire.visible=!outdoors&&fuel>0;
+    this.gasTint.value=gas?1:0;
+    this.torchBody.material.color.setHex(fuel===0?0x45413c:gas?0xa9b8cb:0xffffff);
+    this.torchBody.scale.set(size,size,1);
+    this.torchBody.position.set(bx,by,-z);
+    // In the authored torch cell the cage's ember bed is near pixel (145, 105).
+    // Anchor the flame base there. The flame plane is painted behind the cage.
+    const flameSize=size*(0.16+0.36*Math.sqrt(fuel));
+    const pulse=0.97+Math.sin(timeSec*13.0)*0.045;
+    this.fire.scale.set(flameSize,flameSize*pulse,1);
+    this.fire.position.set(bx-size*0.115,by+size*0.245+flameSize*pulse*0.355,-z);
+    const idx=Math.floor(timeSec*9)%this.flameFrames.length;
+    this.fire.material.map=this.flameFrames[idx];
+    if(this.worldFireMat)this.worldFireMat.map=this.flameFrames[idx];
+
+    const sw=anim.weaponSwing;
+    this.weapon.visible=!!sw;
+    if(!sw)return;
+    const p=1-Math.max(0,Math.min(1,sw.life));
+    const arc=Math.sin(p*Math.PI);
+    const frame=sw.kind==='flail'?'flail':sw.kind==='dagger'?'dagger':'guard';
+    this.weapon.material.map=this.sprites[frame];
+    const weaponSize=Math.min(height*(frame==='guard'?0.85:0.81),width*(tight?0.92:0.66));
+    const lift=frame==='guard'?Math.sin(Math.min(1,p*1.6)*Math.PI*0.5):arc;
+    const swingX=frame==='flail'?arc*halfW*0.48:frame==='dagger'?arc*halfW*0.24:halfW*0.12;
+    this.weapon.scale.set(weaponSize*(1+0.05*arc),weaponSize*(1+0.05*arc),1);
+    this.weapon.position.set(-halfW+weaponSize*0.40+swingX,-halfH+weaponSize*0.36+lift*halfH*0.29,-z);
+    this.weapon.rotation.z=frame==='flail'?0.30-0.60*p:frame==='dagger'?-0.12+0.25*arc:0;
+  }
+
+  public createWorldFlame(): THREE.Sprite | null {
+    if(!this.worldFireMat)return null;
+    const sp=new THREE.Sprite(this.worldFireMat);
+    sp.center.set(0.50,0.145); // base of artwork, anchored to the coal cup
+    sp.scale.set(0.53,0.61,1);
+    sp.renderOrder=2;
+    if(!this.sharedGeometries.includes(sp.geometry))this.sharedGeometries.push(sp.geometry);
+    return sp;
+  }
+
+  public createWeb(): THREE.Mesh | null {
+    if(!this.webMat)return null;
+    const web = new THREE.Mesh(this.plane,this.webMat);
+    web.renderOrder=1;
+    return web;
+  }
+
+  public dispose():void {
+    this.disposed=true;
+    this.ready=false;
+    this.camera.remove(this.group);
+    this.sharedMaterials.forEach(m=>m.dispose());
+    this.textures.forEach(t=>t.dispose());
+    // Sprite.geometry is Three.js's own shared quad, not owned by this class.
+    this.plane.dispose();
+  }
+}
