@@ -6,7 +6,8 @@ import {getChunk,tileAt} from './worldStore';
 import type {GeneratedChunk} from './generateChunk';
 
 export type ForageKind='harvest_root'|'dry_moss'|'resin_root';
-export type ForageAnchor={kind:ForageKind;item:ItemId;label:string;index:number;tx:number;ty:number;x:number;y:number;z:number;angle:number;phase:number};
+export const FORAGE_RENEWAL:Readonly<Record<ForageKind,number>>={harvest_root:120,dry_moss:180,resin_root:200};
+export type ForageAnchor={growth?:number;kind:ForageKind;item:ItemId;label:string;index:number;tx:number;ty:number;x:number;y:number;z:number;angle:number;phase:number};
 const defs={
  harvest_root:{item:'cave_root',label:'Sebrat suchý kořen'},
  dry_moss:{item:'dry_moss',label:'Sebrat suchý mech'},
@@ -67,13 +68,21 @@ export function chunkForage(state:GameState,cx:number,cy:number):ForageAnchor[]{
  if(!anchors){anchors=forageAnchors(state.world.seed,state.world.generatorVersion,cx,cy,chunk.tiles);anchorsCache.set(chunk,anchors);}
  return anchors;
 }
+/** Three stable visual stages, evaluated from movement clock, not frame time.
+ * Old Victus depletion records gradually renew after Lumen is installed. */
+export function forageGrowth(state:GameState,kind:ForageKind,tile:DungeonTile|Partial<DungeonTile>|undefined):0|0.45|1{
+ if(!tile?.forageTaken)return 1;
+ const duration=FORAGE_RENEWAL[kind],ready=tile.forageReadyAt??duration;
+ const remaining=ready-(state.world.forageClock??0);
+ return remaining<=0?1:remaining<=duration/2?.45:0;
+}
 export function forageAt(state:GameState,x:number,y:number):ForageAnchor|undefined{
  if(state.floor!==3||state.world.generatorVersion!==2)return;
  const {cx,cy,index}=address(x,y);
  const node=chunkForage(state,cx,cy).find(a=>a.index===index);
  if(!node)return;
  const tile=tileAt(state,3,x,y);
- return tile?.kind==='floor'&&!tile.forageTaken?node:undefined;
+ return tile?.kind==='floor'&&forageGrowth(state,node.kind,tile)===1?node:undefined;
 }
 /** Directly ahead first so the button matches what the player faces. */
 export function forageInReach(state:GameState,front:{x:number;y:number}):ForageAnchor|undefined{

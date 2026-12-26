@@ -35,7 +35,8 @@ import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
 import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot,rememberEnemyRoam} from './world/worldStore';
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
-import {forageInReach} from './world/caveForage';
+import {forageInReach,FORAGE_RENEWAL} from './world/caveForage';
+import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedFatLoot} from './survivalRecipes';
 import {advanceEnemyExploration,openingSurprise,markEnemyEngaged,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound} from './audio/combatTrace';
@@ -147,13 +148,14 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
     dir: 0, // Facing North straight down an open 5-tile vaulted stone corridor!
     steps: 0,
     torchFuel: 88,
+    torchKind:'torch_resin',
     calm: 92,
     visionCloudedTurns: 0,
     grose: 14,
     secretsFound: 0,
     totalSecrets: 1,
     monastery: createMonasteryState(),
-    bag: { torch_resin: 3, bandage: 3, smoke_pellet: 2, lockpick: 2, bread: 2 },
+    bag: { flint_steel:1, torch_resin: 3, bandage: 3, smoke_pellet: 2, lockpick: 2, bread: 2 },
     quick: ['smoke_pellet', 'bandage'],
     deathSaves: null,
     injuryDays: 0,
@@ -399,6 +401,7 @@ export function moveParty(
   next.x = tx;
   next.y = ty;
   next.steps += 1;
+  if(next.floor===3)next.world.forageClock=(next.world.forageClock??0)+1;
   next.visionCloudedTurns = 0;
   if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
     delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=CAVE_ENTRY.dir;
@@ -420,10 +423,11 @@ export function moveParty(
   if (next.floor === MONASTERY_FLOOR) {
     advanceMonastery(next.monastery, 10); // local simulation, not Chronicon time
   } else if (!currentMap.isOutdoors) {
-    next.torchFuel = Math.max(0, next.torchFuel - 2);
+    const wasLit=next.torchFuel>0;
+    burnTorch(next);
     if (next.torchFuel === 0 && targetTile?.kind !== 'gas') {
       next.calm = Math.max(0, next.calm - 6);
-      appendLog(next, 'warning', 'Pochodeň dohořela! Ve tmě klesá klid družiny a útoky mají nevýhodu.');
+      if(wasLit)appendLog(next, 'warning', 'Pochodeň dohořela! Ve tmě klesá klid družiny a útoky mají nevýhodu.');
     }
   } else {
     // Outdoors twilight slightly calms nerves
@@ -620,11 +624,11 @@ const needsRest = (state: GameState): boolean =>
 /** Short rest at the wayside shrine: half of max HP and +30 Calm for a torch and a loaf. */
 function shortRest(state: GameState): void {
   if (!needsRest(state)) return;
-  if (bagCount(state, 'torch_resin') < 1 || bagCount(state, 'bread') < 1) {
+  if (torchCount(state) < 1 || bagCount(state, 'bread') < 1) {
     appendLog(state, 'warning', 'Na krátký odpočinek potřebuješ louč a chléb. Bez nich se vrať k ohni do Foculu.');
     return;
   }
-  changeBag(state, 'torch_resin', -1);
+  changeBag(state, cheapestTorch(state)!, -1);
   changeBag(state, 'bread', -1);
   for (const m of [state.party.player, state.party.havel]) {
     m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp / 2));
@@ -1068,7 +1072,7 @@ export function interactDungeon(
     if(!fitsInBag(next,[{item:forage.item,amount:1}])){
       appendLog(next,'warning',BAG_FULL);return {state:next,sound:'fail'};
     }
-    patchTile(next,forage.tx,forage.ty,{forageTaken:true});
+    patchTile(next,forage.tx,forage.ty,{forageTaken:true,forageReadyAt:(next.world.forageClock??0)+FORAGE_RENEWAL[forage.kind]});
     gainItems(next,[{item:forage.item,amount:1}]);
     appendLog(next,'loot',`Sebráno: ${itemName(forage.item)} × 1.`);
     return {state:next,sound:'loot'};
@@ -1091,32 +1095,27 @@ export function interactDungeon(
   return { state: next, sound: 'none' };
 }
 
-/** Torches do not get wasted on a flame that still burns well. */
-export const canRelight = (state: GameState): boolean =>
-  state.mode === 'playing' &&
-  state.floor !== MONASTERY_FLOOR &&
-  state.torchFuel < 95 &&
-  bagCount(state, 'torch_resin') > 0;
+ /** A fresh torch restores calm once; relighting banked fuel does not. */
+export const canRelight=(s:GameState):boolean=>torchBlocker(s)===null;
 
-function lightTorch(state: GameState): void {
-  changeBag(state, 'torch_resin', -1);
-  state.torchFuel = 100;
-  state.calm = Math.min(100, state.calm + 10);
-  appendLog(state, 'narrative', 'Rozžehl jsi čerstvou smolnou louč. Plamen zahnal stíny a vrátil družině klid (+10).');
+function lightTorch(state:GameState,desired?:TorchItemId,fromBelt=false,bonus=true):boolean{
+ const lit=kindleTorch(state,desired,fromBelt);
+ if(!lit)return false;
+ if(lit.fresh&&bonus)state.calm=Math.min(100,state.calm+10);
+ appendLog(state,'narrative',lit.fresh?`Rozžehl jsi: ${itemName(lit.kind)}.${bonus?' Plamen zahnal stíny (+10 Klid).':''}`:
+  `Znovu jsi rozžehl louč. Zbývá ${Math.round(state.torchFuel)} % paliva.`);
+ return true;
 }
-
-/** Outside a fight only. In a fight the torch sits in a belt slot and costs the Scribe's turn. */
-export function relightTorch(state: GameState): GameState {
-  if (!canRelight(state) || state.activeEnemyId) return state;
-  const next = cloneState(state);
-  lightTorch(next);
-  return next;
+export function relightTorch(state:GameState,desired?:TorchItemId):GameState{
+ if(state.activeEnemyId||torchBlocker(state,desired))return state;
+ const next=cloneState(state);lightTorch(next,desired);return next;
 }
 
 export const canExtinguishTorch=(s:GameState)=>s.mode==='playing'&&s.floor>0&&!s.activeEnemyId&&s.torchFuel>0;
 export function extinguishTorch(state:GameState):GameState{
  if(!canExtinguishTorch(state))return state;
- const next=cloneState(state);next.torchFuel=0;appendLog(next,'narrative','Uhasil jsi louč. Zbytek paliva je ztracen, tma může skrýt další postup.');return next;
+ const next=cloneState(state);next.torchReserve=next.torchFuel;next.torchFuel=0;
+ appendLog(next,'narrative',`Uhasil jsi louč. Uchoval jsi ${Math.round(next.torchReserve)} % paliva.`);return next;
 }
 export const canThrowExplorationSmoke=(s:GameState)=>s.mode==='playing'&&s.floor>0&&!s.activeEnemyId&&(!s.explorationSmoke||s.explorationSmoke.floor!==s.floor)&&bagCount(s,'smoke_pellet')>0;
 export function throwExplorationSmoke(state:GameState,customRoll?:RollFn):GameState{
@@ -1360,11 +1359,11 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   if (state.actedThisRound.player) return 'Písař už v tomto kole jednal';
   if (action === 'scribe_trip') return enemy.conditions.includes('unbalanced') ? 'Nepřítel už vrávorá' : null;
   if (action === 'player_tactic') return getTacticalActionMeta(enemy, state).disabledReason ?? null;
-  const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : action === 'player_bandage' ? 'bandage' : 'torch_resin';
+  if(action==='player_torch')return torchBlocker(state,undefined,true);
+  const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : 'bandage';
   if (!state.quick.includes(item)) return 'Není na opasku';
   if (bagCount(state, item) <= 0) return 'Došlo';
   if (item === 'bandage' && player.hp >= player.maxHp && havel.hp >= havel.maxHp) return 'Nikdo není raněný';
-  if (item === 'torch_resin' && !canRelight(state)) return 'Louč ještě hoří';
   return null;
 }
 
@@ -1681,7 +1680,7 @@ export function performCombatAction(
   } else if (action === 'player_torch') {
     next.actedThisRound.player = true;
     sound = 'heal';
-    lightTorch(next);
+    lightTorch(next,undefined,true);
   } else if (action === 'player_tactic') {
     const meta = getTacticalActionMeta(enemy, next);
     next.actedThisRound.player = true;
@@ -1690,9 +1689,10 @@ export function performCombatAction(
     const enemyMouMod = abilityMod(enemy.dnd.abilities.mou);
 
     if (meta.kind === 'intimidate_fire') {
-      if (next.torchFuel < 10 && bagCount(next, 'torch_resin') > 0) {
-        changeBag(next, 'torch_resin', -1);
-        next.torchFuel = 80;
+      if (next.torchFuel < 10) {
+        const wasBanked=torchReserve(next)>0;
+        const desired=wasBanked&&torchReserve(next)<10?bestTorch(next):undefined;
+        if(lightTorch(next,desired,false,false)&&(!wasBanked||desired))next.torchFuel=80;
       }
       next.torchFuel = Math.max(0, next.torchFuel - 5);
       const adv = next.torchFuel >= 50 || enemy.hp / enemy.maxHp <= 0.5;

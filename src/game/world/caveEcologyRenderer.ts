@@ -39,7 +39,8 @@ export class CaveEcologyRenderer{
     if(!initial&&!animated)continue;
     for(let i=0;i<items.length;i++){
      const a=items[i],{kind,phase}=a,[sx,sy]=scales[kind],t=time*.46+phase;
-     let x=a.x,y=a.y,z=a.z,h=sy,w=sx,yaw=a.angle,rx=0;
+     const growth='growth' in a?(a.growth??1):1;
+     let x=a.x,y=a.y,z=a.z,h=sy*growth,w=sx*growth,yaw=a.angle,rx=0;
      if(kind==='root')y-=h*.5;
      else if(kind==='moss'||kind==='dry_moss'){rx=-Math.PI/2;y+=.008;}
      else if(kind==='lichen')y+=.02;

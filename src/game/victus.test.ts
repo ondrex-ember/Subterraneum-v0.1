@@ -36,7 +36,7 @@ test('all three first exits have reachable starter ingredients across 500 seeds;
  }
 });
 test('use the production F action on roots/moss/resin; one-time collection, no XP/cap/RNG, craft then relight',()=>{
- let s=setup();s.bag={};s.torchFuel=0;const sites=chunkForage(s,0,-1);
+ let s=setup();s.bag={flint_steel:1};s.torchFuel=0;const sites=chunkForage(s,0,-1);
  const rng=s.rngState,xp=s.party.player.xp,steps=s.steps;
  for(const n of sites){
   const d=VECTORS.findIndex(([dx,dy])=>getTile(s,n.tx-dx,n.ty-dy)?.kind==='floor');
@@ -49,8 +49,8 @@ test('use the production F action on roots/moss/resin; one-time collection, no X
   assert.equal(s.rngState,rng);assert.equal(s.party.player.xp,xp);assert.equal(s.steps,steps);assert.equal(worldLootClaims(s),0);
  }
  s=craftSurvival(s,'stick');assert.equal(s.bag.cave_root,undefined);assert.equal(s.bag.wooden_stick,1);
- s=craftSurvival(s,'resin_torch');assert.deepEqual(s.bag,{torch_resin:1});s=relightTorch(s);
- assert.equal(s.torchFuel,100);assert.deepEqual(s.bag,{});
+ s=craftSurvival(s,'resin_torch');assert.deepEqual(s.bag,{flint_steel:1,torch_resin:1});s=relightTorch(s);
+ assert.equal(s.torchFuel,100);assert.deepEqual(s.bag,{flint_steel:1});
  for(const n of sites)assert.equal(forageAt(s,n.tx,n.ty),undefined);
 });
 test('full bag leaves resource, safe crafting at capacity, no duplicate or combat effect',()=>{
@@ -67,10 +67,10 @@ test('full bag leaves resource, safe crafting at capacity, no duplicate or comba
 test('fat recipe works and local ingredients do not enter linked result',()=>{
  let s=applyLinkedLaunch(createInitialGameState(seed,true),{ticketId:'victus',companionId:'h',metallurgiaRara:false,tools:{}});
  s.mode='playing';s.floor=3;s.world.breached=true;s.bag={...s.bag,cave_root:1,dry_moss:1,animal_fat:2,pine_resin:1};
- const old=bagCount(s,'torch_resin');s=craftSurvival(s,'stick');s=craftSurvival(s,'tallow');s=craftSurvival(s,'tallow_torch');
- assert.equal(bagCount(s,'torch_resin'),old+1);assert.equal(s.bag.animal_fat,1);assert.equal(s.bag.pine_resin,1);assert.equal(s.bag.tallow,undefined);
+ const old=bagCount(s,'torch_tallow');s=craftSurvival(s,'stick');s=craftSurvival(s,'tallow');s=craftSurvival(s,'tallow_torch');
+ assert.equal(bagCount(s,'torch_tallow'),old+1);assert.equal(s.bag.animal_fat,1);assert.equal(s.bag.pine_resin,1);assert.equal(s.bag.tallow,undefined);
  s.mode='gameover';s.outcome='returned';const result=buildExpeditionResult(s)!;
- assert.equal(result.items?.torch_resin,1);assert.equal(result.items?.animal_fat,undefined);assert.equal(result.carried.bag.pine_resin,undefined);
+ assert.equal(result.items?.torch_resin,undefined);assert.equal(result.items?.torch_tallow,undefined);assert.equal(result.items?.animal_fat,undefined);assert.equal(result.carried.bag.pine_resin,undefined);
 });
 test('real fat loot from killed beasts, including old active save without loot; toad remains unrewarded',()=>{
  const seen=new Map<string,DungeonEnemy>();
@@ -111,5 +111,5 @@ test('six transparent icons, descriptions and recipes use original pixel art',()
   const b=readFileSync(new URL('../assets/subterraneum/interface/'+kind.replaceAll('_','-')+'.png',import.meta.url));
   assert.equal(b.readUInt32BE(16),64);assert.equal(b.readUInt32BE(20),64);assert.equal(b[25],6);
  }
- assert.equal(SURVIVAL_RECIPES.resin_torch.result.item,'torch_resin');assert.equal(SURVIVAL_RECIPES.tallow_torch.result.item,'torch_resin');
+ assert.equal(SURVIVAL_RECIPES.resin_torch.result.item,'torch_resin');assert.equal(SURVIVAL_RECIPES.tallow_torch.result.item,'torch_tallow');
 });

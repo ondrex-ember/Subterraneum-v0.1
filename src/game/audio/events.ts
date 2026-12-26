@@ -1,3 +1,4 @@
+import {torchCount} from '../torchSystem';
 import {getTile,getLocationInfo} from '../world/worldStore';
 import type { GameState, DungeonEnemy } from '../types';
 import type { CombatActionId } from '../engine';
@@ -221,13 +222,14 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   }else if(action.kind==='bandage_oob'){
     if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandageWrap',{...near(-.08,2)});
   }else if(action.kind==='gear'){
-    if(before.bag!==after.bag)add('cloth',{gain:.6});
+    if(after.torchFuel>0&&(before.torchFuel===0||torchCount(after)<torchCount(before)))add('torchIgniteClose',{...near(.34,2)});
+    else if(before.bag!==after.bag)add('cloth',{gain:.6});
   }else if(action.kind==='container_take'){
     add(action.tookLoot?'rummage':'cloth',{gain:.62});
   }else if(action.kind==='smoke_oob'){
     if(bagCount(after,'smoke_pellet')<bagCount(before,'smoke_pellet'))add('smokeThrow',{...near(.09,2)});
   }else if(action.kind==='torch'){
-    if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin'))add('torchIgniteClose',{...near(.34,2)});
+    if(after.torchFuel>0&&(before.torchFuel===0||torchCount(after)<torchCount(before)))add('torchIgniteClose',{...near(.34,2)});
   }else if(action.kind==='chalk'){
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
   }

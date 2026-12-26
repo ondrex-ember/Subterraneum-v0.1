@@ -64,10 +64,10 @@ test('real combat, ash loot, pickup, craft, relight and no duplication across re
  const looted=takeAllContainerItems(opened,box.id).state;
  assert.equal(bagCount(looted,'ember_coal'),1);assert.equal(bagCount(looted,'charred_wood'),1);
  assert.equal(takeAllContainerItems(looted,box.id).state,looted);
- const crafted=craftTorch(looted);assert.equal(bagCount(crafted,'torch_resin'),bagCount(looted,'torch_resin')+1);
+ const crafted=craftTorch(looted);assert.equal(bagCount(crafted,'torch_ember'),bagCount(looted,'torch_ember')+1);
  assert.equal(bagCount(crafted,'ember_coal'),0);assert.equal(bagCount(crafted,'charred_wood'),0);
  assert.equal(craftTorch(crafted),crafted);assert.equal(bagCount(looted,'ember_coal'),1);
- crafted.torchFuel=0;const relit=relightTorch(crafted);assert.ok(relit.torchFuel>0);assert.equal(bagCount(relit,'torch_resin'),bagCount(looted,'torch_resin'));
+ crafted.torchFuel=0;const relit=relightTorch(crafted);assert.ok(relit.torchFuel>0);assert.equal(relit.torchKind,'torch_ember');assert.equal(bagCount(relit,'torch_ember'),0);assert.equal(bagCount(relit,'torch_resin'),bagCount(looted,'torch_resin'));
  const store=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)}};
  try{
   for(const sample of [killed,looted,crafted]){
@@ -86,13 +86,13 @@ test('craft respects dungeon-only, combat, shortages, atomic bag capacity and lo
  assert.ok(craftTorchBlocker(s));assert.equal(craftTorch(s),s);
  s.bag.ember_coal=1;assert.equal(craftTorchBlocker(s),null);
  const crafted=craftTorch(s);assert.equal(bagPlacesUsed(crafted),12);
- assert.equal(crafted.bag.torch_resin,6);assert.equal(crafted.bag.charred_wood,1);
+ assert.equal(crafted.bag.torch_resin,5);assert.equal(crafted.bag.torch_ember,1);assert.equal(crafted.bag.charred_wood,1);
  for(const floor of [-1,0] as const){const atHome={...s,floor};assert.equal(craftTorch(atHome),atHome);}
  const fighting={...s,activeEnemyId:'x'};assert.equal(craftTorch(fighting),fighting);
  const linked=applyLinkedLaunch(createInitialGameState(1465,true),{ticketId:'q',companionId:'h',metallurgiaRara:false,tools:{}});
  linked.floor=3;linked.bag.ember_coal=2;linked.bag.charred_wood=2;
  const resultState=craftTorch(linked);resultState.mode='gameover';resultState.outcome='returned';
- const result=buildExpeditionResult(resultState)!;assert.equal(result.items?.torch_resin,1);assert.equal(result.items?.ember_coal,undefined);assert.equal(result.carried.bag.charred_wood,undefined);
+ const result=buildExpeditionResult(resultState)!;assert.equal(result.items?.torch_resin,undefined);assert.equal(result.items?.torch_ember,undefined);assert.equal(result.carried.bag.torch_ember,undefined);assert.equal(result.items?.ember_coal,undefined);assert.equal(result.carried.bag.charred_wood,undefined);
 });
 test('both frame pairs are transparent registered PNGs; 18 flame/spark cards animate without new meshes',()=>{
  for(const id of ['fire-guardian','fire-guardian-olda'])for(const pose of ['idle','attack']){

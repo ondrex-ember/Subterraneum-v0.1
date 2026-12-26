@@ -1,19 +1,21 @@
+import {TORCH_PROFILES,type TorchItemId} from './torchSystem';
 /** All values are presentation only: fuel, light-sensitive AI and turns stay in the engine. */
 const clamp=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
 function mixRGB(a:number,b:number,t:number):number{
  const channel=(shift:number)=>Math.round(((a>>shift)&255)+( ((b>>shift)&255)-((a>>shift)&255) )*t);
  return (channel(16)<<16)|(channel(8)<<8)|channel(0);
 }
-export function torchAppearance(fuelPercent:number,inGas:boolean,crypt:boolean) {
+export function torchAppearance(fuelPercent:number,inGas:boolean,crypt:boolean,kind:TorchItemId='torch_resin') {
+ const profile=TORCH_PROFILES[kind];
  const fuel=clamp(fuelPercent/100),lit=fuel>0,gas=inGas&&lit;
  const heat=Math.pow(fuel,.76);
- const light=(crypt?8.8:9.1)*heat*(.79+.21*fuel)*(gas?.67:1);
+ const light=(crypt?8.8:9.1)*heat*(.79+.21*fuel)*(gas?.67:1)*profile.light;
  // A full flame lights about four 3 m tiles, embers only the immediate foreground.
- const range=lit?(1.05+12.2*Math.pow(fuel,.69))*(gas?.80:1):0;
- const color=gas?0x84b9ee:mixRGB(0xd94e21,0xffbb70,Math.pow(fuel,.48));
+ const range=lit?(1.05+12.2*Math.pow(fuel,.69))*(gas?.80:1)*profile.range:0;
+ const color=gas?0x84b9ee:mixRGB(0xd94e21,profile.tint,Math.pow(fuel,.48));
  return {fuel,lit,gas,light,range,color,heat,
-  flameWidth:lit?.10+.44*Math.pow(fuel,.51):0,
-  flameHeight:lit?.065+.53*Math.pow(fuel,.59):0,
+  flameWidth:lit?(.10+.44*Math.pow(fuel,.51))*profile.flame:0,
+  flameHeight:lit?(.065+.53*Math.pow(fuel,.59))*profile.flame:0,
   sparks:gas?0:lit?Math.round(1+8*heat):0};
 }
 export type TorchAppearance=ReturnType<typeof torchAppearance>;

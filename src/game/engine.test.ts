@@ -38,7 +38,7 @@ test('spawns facing clear multi-tile vaulted corridor and steps forward cleanly'
   assert.equal(step1.moved, true);
   assert.equal(step1.state.y, 7);
   assert.equal(step1.state.steps, 1);
-  assert.equal(step1.state.torchFuel, 86);
+  assert.ok(Math.abs(step1.state.torchFuel-(88-100/150))<1e-8);
 
   const step2 = moveParty(step1.state, 'forward');
   assert.equal(step2.moved, true);

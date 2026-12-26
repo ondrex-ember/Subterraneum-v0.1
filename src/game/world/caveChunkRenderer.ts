@@ -10,7 +10,7 @@ import {LANDMARKS} from './caveData';
 import {worldLayout,isRoom,roomAnchor,LAYOUT_NAMES} from './worldLayout';
 import {CaveLifeRenderer,type LifeAnchor,type LifeNode} from './caveLife';
 import {ecologyAnchors} from './caveEcology';
-import {chunkForage} from './caveForage';
+import {chunkForage,forageGrowth} from './caveForage';
 import {CaveEcologyRenderer,type EcologyNode} from './caveEcologyRenderer';
 import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01,caveContactShade} from './caveAppearance';
 
@@ -27,7 +27,10 @@ const isOpenTile=(t:ReturnType<typeof getTile>)=>Boolean(t&&t.kind!=='wall'&&t.k
  */
 function signature(state:GameState,cx:number,cy:number):string{
  const changes=state.world.changes;
- let s=JSON.stringify(changes[chunkKey(cx,cy)]??{});
+ const own=changes[chunkKey(cx,cy)]??{};
+ let s=JSON.stringify(own);
+ // Only a stage transition invalidates a loaded mesh, never every clock tick.
+ if(Object.values(own).some(p=>p.forageTaken))s+='|growth:'+chunkForage(state,cx,cy).map(a=>forageGrowth(state,a.kind,own[a.index])).join(',');
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
   if(!dx&&!dy)continue;
   const other=changes[chunkKey(cx+dx,cy+dy)];if(!other)continue;
@@ -452,10 +455,13 @@ export class CaveChunkRenderer{
   const lifeNode=this.lifeRenderer.create(group,lifeAnchors);group.userData.lifeAnchors=lifeAnchors.length;
   const allForage=chunkForage(state,cx,cy);
   const sourceCells=new Set(allForage.map(a=>a.tx+','+a.ty));
-  const sources=allForage.filter(a=>tileAt(a.tx,a.ty)?.kind==='floor'&&!tileAt(a.tx,a.ty)?.forageTaken);
+  const sources=allForage.flatMap(a=>{
+   const t=tileAt(a.tx,a.ty),growth=forageGrowth(state,a.kind,t);
+   return t?.kind==='floor'&&growth>0?[{...a,growth}]:[];
+  });
   const flora=ecologyAnchors(seed,version,cx,cy,tileAt,roof).filter(a=>!sourceCells.has(a.tx+','+a.ty));
   const ecology=this.ecologyRenderer.create(group,flora,sources);
-  group.userData.forage=sources.map(a=>({kind:a.kind,tx:a.tx,ty:a.ty}));
+  group.userData.forage=sources.map(a=>({kind:a.kind,tx:a.tx,ty:a.ty,growth:a.growth}));
   group.userData.ecology=flora.map(a=>a.kind);
   group.userData.waterVertices=waterCount;
   group.userData.gallery=authored&&(style==='entry'||style==='hall');

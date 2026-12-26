@@ -128,7 +128,7 @@ function Game() {
     if(readStartMode()!=='cave-dev')return;
     const w=window as Window & {__subterraDev?:unknown};
     w.__subterraDev={getState:()=>structuredClone(stateRef.current),stage:(x:number,y:number,dir:0|1|2|3)=>{
-      const s=structuredClone(stateRef.current);s.floor=3;s.world.breached=true;s.x=x;s.y=y;s.dir=dir;s.activeEnemyId=null;s.mode='playing';s.torchFuel=100;
+      const s=structuredClone(stateRef.current);s.floor=3;s.world.breached=true;s.x=x;s.y=y;s.dir=dir;s.activeEnemyId=null;s.mode='playing';s.torchFuel=100;delete s.torchReserve;
       s.enemies=s.enemies.filter(e=>e.floor!==3);syncWorldEnemies(s);reveal(s,x,y,1);stateRef.current=s;setGame(s);
     }};
     return ()=>{delete w.__subterraDev;};

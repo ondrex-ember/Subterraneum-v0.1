@@ -1,3 +1,4 @@
+import type {TorchItemId} from './torchSystem';
 import type { GearSlot, ItemId } from './itemCatalog';
 import type { FacilityId, MonasteryState } from './monasteryData';
 
@@ -12,6 +13,8 @@ export interface WorldState {
   changes:Record<string,Record<number,Partial<DungeonTile>>>;
   explored:Record<string,string>;
   defeated:string[];
+  /** Successful cave movement, independent of UI time and RNG. */
+  forageClock?:number;
   /** Sparse exploration positions, independent of generator version and combat RNG. */
   roaming?:Record<string,EnemyRoamDelta>;
 }
@@ -215,6 +218,7 @@ export interface DungeonTile {
   chalkMark?: boolean;
   /** One gathered natural source at this generated tile; never counts as stockroom loot. */
   forageTaken?: true;
+  forageReadyAt?:number;
   procedural?: boolean;
 }
 
@@ -303,7 +307,9 @@ export interface GameState {
   y: number;
   dir: Direction;
   steps: number;
-  torchFuel: number; // 0..100
+  torchFuel: number; // effective lit percentage 0..100
+  torchKind?:TorchItemId;
+  torchReserve?:number; // fuel preserved while extinguished
   calm: number; // 0..100 (Morale / Bázeň)
   visionCloudedTurns: number;
   /** Short-lived exploration smoke, separate from the combat condition. */

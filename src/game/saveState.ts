@@ -1,5 +1,6 @@
 import type { GameState,WorldState } from './types';
 import {createWorld,installBreachWall,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin} from './world/worldStore';
+import {isTorch} from './torchSystem';
 import {ITEM_IDS} from './itemCatalog';
 import {isSupportedGeneratorVersion} from './world/generateChunk';
 import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './expeditionResult';
@@ -24,6 +25,7 @@ function validTile(t:unknown,partial=false):boolean{
  if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
  if(t.doorUnlocked!==undefined&&t.doorUnlocked!==true)return false;
  if(t.forageTaken!==undefined&&t.forageTaken!==true)return false;
+ if(t.forageReadyAt!==undefined&&(!int(t.forageReadyAt)||t.forageReadyAt<1||t.forageTaken!==true))return false;
  return true;
 }
 function validInvestigation(v:unknown):boolean{
@@ -46,6 +48,7 @@ function validRoam(v:unknown):boolean{
 }
 function validWorld(w:unknown):w is WorldState{
  if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||!isSupportedGeneratorVersion(w.generatorVersion)||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
+ if(w.forageClock!==undefined&&(!int(w.forageClock)||w.forageClock<0))return false;
  if(!Object.entries(w.explored).every(([k,v])=>coordKey.test(k)&&typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)))return false;
  if(w.roaming!==undefined){
   if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{
@@ -64,6 +67,9 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
   if(!record(m)||!int(m.width)||!int(m.height)||m.width<1||m.height<1||!Array.isArray(m.tiles)||m.tiles.length!==m.height||!Array.isArray(m.explored)||m.explored.length!==m.height)return false;
   if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return false;
  }
+ if(!Number.isFinite(s.torchFuel)||s.torchFuel<0||s.torchFuel>100)return false;
+ if(s.torchKind!==undefined&&!isTorch(s.torchKind))return false;
+ if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return false;
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
  if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return false;
@@ -130,6 +136,8 @@ export function loadExpeditionState():GameState|null{
    if(!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
    storage.setItem(STORAGE_KEY,serializeExpedition(s));
   }
+  // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
+  if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
   if(s.mode!=='gameover')installCavePickaxe(s);
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;issue=null;return s;

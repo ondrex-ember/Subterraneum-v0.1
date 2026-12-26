@@ -1,3 +1,4 @@
+import {isTorch,TORCH_PROFILES} from '../game/torchSystem';
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { getCalmModifiers } from '../game/dndRules';
@@ -172,7 +173,7 @@ function SurvivalCraft({state,actions}:{state:GameState;actions:PartyBookActions
       Výroba v jeskyni <span>{expanded?'−':'+'}</span>
     </button>
     {expanded&&<>
-      <p className="pb09-muted">Suroviny z jeskyně. Obě paliva zatím vytvoří běžnou louč.</p>
+      <p className="pb09-muted">Suroviny z jeskyně. Každé palivo má jinou dobu hoření a dosah světla.</p>
       {SURVIVAL_RECIPE_IDS.map(id=>{
         const recipe=SURVIVAL_RECIPES[id],blocker=survivalRecipeBlocker(state,id);
         return <div key={id} className="victus-recipe" data-testid={'recipe-'+id}>
@@ -180,7 +181,7 @@ function SurvivalCraft({state,actions}:{state:GameState;actions:PartyBookActions
             {recipe.ingredients.map(i=><span key={i.item} data-ready={bagCount(state,i.item)>=i.amount} title={itemName(i.item)}>
               <ItemIcon name={itemDef(i.item).icon}/><small>{itemName(i.item)}</small><b>{bagCount(state,i.item)}/{i.amount}</b>
             </span>)}
-            <i aria-hidden="true">→</i><span data-ready="true"><ItemIcon name={itemDef(recipe.result.item).icon}/><small>{recipe.result.item==='torch_resin'?'Louč':itemName(recipe.result.item)}</small><b>×{recipe.result.amount}</b></span>
+            <i aria-hidden="true">→</i><span data-ready="true"><ItemIcon name={itemDef(recipe.result.item).icon}/><small>{itemName(recipe.result.item)}{isTorch(recipe.result.item)&&` · ${TORCH_PROFILES[recipe.result.item].steps} kroků`}</small><b>×{recipe.result.amount}</b></span>
           </div>
           <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(blocker)} onClick={()=>actions.onCraftSurvival(id)}>{recipe.label}</button></div>
           {blocker&&<small className="victus-blocker">{blocker}</small>}
@@ -221,7 +222,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
           <b>+</b>
           <span><ItemIcon name="charred_wood"/><small>Dřevo {wood}/1</small></span>
           <b>→</b>
-          <span><ItemIcon name="torch"/><small>1 louč</small></span>
+          <span><ItemIcon name="torch_ember"/><small>Louč strážce · 180 kroků</small></span>
         </div>
         <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(craftBlock)} onClick={actions.onCraftTorch}>Složit louč{craftBlock&&<small>{craftBlock}</small>}</button></div>
       </section>}
@@ -257,7 +258,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
           </div>
         </div>
       )}
-      <h4>Groše a vzácnosti <small>(nezabírají místo)</small></h4>
+      <h4>Groše a klíčová výbava <small>(nezabírají místo)</small></h4>
       <div className="pb09-rare">
         <span><ItemIcon name="coin" />Groše <b>{state.grose}</b></span>
         {rare.map((id) => <span key={id} title={itemDef(id).desc.cs}><ItemIcon name={itemDef(id).icon} />{itemName(id)} <b>{bagCount(state, id)}</b></span>)}

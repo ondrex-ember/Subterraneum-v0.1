@@ -1,3 +1,4 @@
+import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
 import {getMapView} from '../game/world/worldStore';
 import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, X } from 'lucide-react';
@@ -73,15 +74,17 @@ function Vital({
   variant,
   subLabel,
   subTier,
+  banked,
 }: {
   label: string;
   value: number;
   variant: 'torch' | 'calm';
   subLabel?: string;
   subTier?: string;
+  banked?:boolean;
 }) {
   return (
-    <div className={`ap03-vital ap03-vital-${variant}`} data-low={value<=20 ? "true":undefined}>
+    <div className={`ap03-vital ap03-vital-${variant}`} data-low={value<=20 ? "true":undefined} data-banked={banked?'true':undefined}>
       <div><span className="font-display">{label}</span><b>{Math.round(value)}%</b></div>
       <div className="ap03-vital-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}><i style={{width:`${Math.max(0,Math.min(100,value))}%`}} /></div>
       {subLabel && <div className="ap03-vital-sub" data-tier={subTier}>{subLabel}</div>}
@@ -120,7 +123,9 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,
         <div className="ap03-vitals">
           <Vital
             label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
-            value={game.floor === -1 ? game.monastery.fuel / 864 : game.torchFuel}
+            value={game.floor === -1 ? game.monastery.fuel / 864 : torchRemaining(game)}
+            subLabel={game.floor===-1?undefined:torchRemaining(game)>0?`${TORCH_PROFILES[torchKind(game)].label} · ${torchReserve(game)>0?'zhasnutá · ':''}~${estimatedTorchSteps(game)} kroků`:'Vyhořelá'}
+            banked={game.floor!==-1&&torchReserve(game)>0}
             variant="torch"
           />
           <Vital
@@ -139,7 +144,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,
             {loot.map(item=><span className="ap05-loot-slot" key={item.name} data-empty={item.amount===0||item.amount==='Ne'?'true':undefined}><ItemIcon name={item.name}/><span>{item.label}</span><b>{item.amount}</b></span>)}
           </div>
           <div className="ap05-belt" aria-label="Zásoby">
-            <span title="Louče"><ItemIcon name="torch"/><b>{bagCount(game,'torch_resin')}</b><span>Louče</span></span>
+            <span title="Louče"><ItemIcon name="torch"/><b>{torchCount(game)}</b><span>Louče</span></span>
             <span title="Dýmové šišky"><ItemIcon name="smoke"/><b>{bagCount(game,'smoke_pellet')}</b><span>Dým</span></span>
             <span title="Obvazy"><ItemIcon name="bandage"/><b>{bagCount(game,'bandage')}</b><span>Obvazy</span></span>
             <span title="Paklíče"><ItemIcon name="lockpick"/><b>{bagCount(game,'lockpick')}</b><span>Paklíče</span></span>
@@ -151,12 +156,12 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,
             {moveButtons.map(({label,key,Icon,action})=><button key={label} type="button" title={`${label}${key?' ['+key+']':''}`} aria-label={label} disabled={combat} onClick={action} data-primary={key==='W'?'true':undefined}><Icon strokeWidth={1.7} size={19}/>{key&&<small>{key}</small>}</button>)}
           </div>
           <div className="ap03-tools">
-            <button type="button" disabled={combat||!canRelight(game)} onClick={onTorch} title={combat?'V boji jen z opasku':'Rozsvítit louč [T]'}><ItemIcon name="torch"/> Louč ({bagCount(game,'torch_resin')})</button>
+            <button type="button" disabled={combat||!canRelight(game)} onClick={onTorch} title={combat?'V boji jen z opasku':torchBlocker(game)??'Rozsvítit louč [T]'}><ItemIcon name="torch"/> {torchReserve(game)>0?'Rozžehnout':`Louč (${torchCount(game)})`}</button>
             <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
             <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({bagCount(game,'bandage')})</button>
           </div>
           {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
-            <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; zbytek paliva se ztratí [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
+            <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
             <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
             <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
           </div>}

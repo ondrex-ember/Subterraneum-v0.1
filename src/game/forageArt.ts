@@ -1,5 +1,5 @@
 /** Original pixel paintings. Same palette and pixel scale in cave and bag. */
-export type ForageArt='harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass';
+export type ForageArt='torch_simple'|'torch_tallow'|'torch_ember'|'flint_steel'|'harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass';
 type XY=readonly [number,number];
 export function foragePixels(kind:ForageArt):Uint8Array{
  const n=32,out=new Uint8Array(n*n*4);
@@ -20,7 +20,27 @@ export function foragePixels(kind:ForageArt):Uint8Array{
   ellipse(x,y,r-1,Math.max(1,r-1),0xa65c21);ellipse(x-1,y-1,Math.max(1,r-2),Math.max(1,r-2),0xe29d3d);
   rect(x-1,y-2,2,2,0xf6d278);dot(x+1,y+1,0xce7f2c);
  };
- if(kind==='harvest_root'||kind==='resin_root'){
+ if(kind==='flint_steel'){
+  // C-shaped forged striker and a rough, fractured flint.
+  path([[19,6],[24,4],[28,7],[28,17],[24,23],[17,24],[13,21]],0x262727,5);
+  path([[19,6],[24,4],[28,7],[28,17],[24,23],[17,24],[13,21]],0x797c75,3);
+  path([[20,5],[24,4],[27,7],[27,16],[23,21]],0xc3bca7,1);
+  poly([[3,17],[7,10],[14,9],[18,15],[15,26],[8,28],[3,24]],0x262c30);
+  poly([[5,17],[9,11],[13,11],[15,16],[12,21],[5,23]],0x64747b);
+  poly([[9,11],[15,10],[17,16],[14,19],[12,15]],0x9b9e92);
+  path([[5,23],[12,21],[15,17]],0x48565e,2);
+  dot(18,16,0xebbf68);dot(19,14,0xffd286);dot(15,8,0xc17a36);
+ }else if(kind==='torch_simple'||kind==='torch_tallow'||kind==='torch_ember'){
+  const ember=kind==='torch_ember',tallow=kind==='torch_tallow';
+  root([[7,28],[10,23],[13,18],[17,11]],5);
+  poly([[10,19],[13,8],[21,8],[24,13],[20,20],[15,21]],ember?0x39271f:0x51391f);
+  poly([[12,17],[15,9],[20,10],[21,14],[18,19],[15,20]],ember?0x683b22:tallow?0xbba07a:0x866d43);
+  for(let i=0;i<3;i++){line([13-i,12+i*3],[21-i,15+i*2],ember?0xd07935:tallow?0x755a3c:0xc2a06b,2);}
+  poly([[13,12],[12,8],[15,5],[16,8],[18,2],[20,7],[23,5],[25,10],[22,14],[17,16]],ember?0xe45121:0xc65e22);
+  poly([[15,12],[15,8],[18,5],[19,9],[21,6],[23,10],[20,14],[17,14]],tallow?0xf9cd73:0xffa442);
+  poly([[17,12],[18,8],[19,11],[21,10],[20,13]],0xffe6a1);
+  if(ember){dot(25,4,0xff9933);dot(14,3,0xe66b24);dot(19,1,0xffce70);}
+ }else if(kind==='harvest_root'||kind==='resin_root'){
   const paths:XY[][]=[[[6,2],[9,9],[7,15],[11,22],[7,29]],[[14,2],[13,10],[18,16],[17,22],[22,29]],[[23,3],[21,11],[24,18],[26,27]]];
   for(const [i,p] of paths.entries()){root(p,4);for(let j=1;j<4;j++){const [x,y]=p[j];const d=(i+j)%2?1:-1;path([[x,y],[x+d*4,y+2],[x+d*6,y+5]],0x82613d,2);dot(x+d*5,y+4,0xb08b52);}}
   if(kind==='resin_root'){resin(10,11,4);resin(18,19,4);resin(24,14,3);resin(14,7,3);}

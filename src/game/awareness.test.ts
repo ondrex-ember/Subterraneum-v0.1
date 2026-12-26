@@ -83,13 +83,13 @@ test('snake remains coiled and uses passive perception on contact, toad hops eve
  s.steps=2;advanceEnemyExploration(s,'step');assert.deepEqual(xy(toad),[5,5]);
  s.steps=3;s.floors[1].tiles[5][5]={kind:'water'};advanceEnemyExploration(s,'step');assert.deepEqual(xy(toad),[5,6]);
 });
-test('smoke consumes one pellet, lasts two steps and does not age on camera turn; extinguishing consumes remaining fuel',()=>{
+test('smoke consumes one pellet, lasts two steps and does not age on camera turn; extinguishing banks remaining fuel',()=>{
  const s=room();const count=bagCount(s,'smoke_pellet'),fuel=s.torchFuel;
  const smoke=throwExplorationSmoke(s);assert.equal(bagCount(smoke,'smoke_pellet'),count-1);assert.equal(smoke.torchFuel,fuel);assert.equal(smoke.explorationSmoke?.remaining,2);
  assert.equal(throwExplorationSmoke(smoke),smoke);assert.equal(turnParty(smoke,1).explorationSmoke?.remaining,2);
  const a=moveParty(smoke,'forward').state;assert.equal(a.explorationSmoke?.remaining,1);
  const b=moveParty(a,'forward').state;assert.equal(b.explorationSmoke,undefined);
- const dark=extinguishTorch(s);assert.equal(dark.torchFuel,0);assert.deepEqual(dark.bag,s.bag);assert.equal(dark.steps,s.steps);assert.equal(extinguishTorch(dark),dark);
+ const dark=extinguishTorch(s);assert.equal(dark.torchFuel,0);assert.equal(dark.torchReserve,s.torchFuel);assert.deepEqual(dark.bag,s.bag);assert.equal(dark.steps,s.steps);assert.equal(extinguishTorch(dark),dark);
 });
 test('an unlocked gate closes again, blocks sight and a step, can be reopened without XP or tools and survives save',()=>{
  const s=room();s.floors[1].tiles[6][5]={kind:'door_open'};

@@ -105,7 +105,7 @@ test('enemy response independently adds swing and material impact',()=>{
   assert.deepEqual(heard,['bandageWrap','vitStrike','enemyBootLunge','flailHeavySwing','shieldBlock','bodyBluntClose']);
 });
 test('extinguishing, ignition and chalk reflect actual state change',()=>{
-  const s=fresh();s.torchFuel=2;const r=moveParty(s,'forward');
+  const s=fresh();s.torchFuel=.5;const r=moveParty(s,'forward');
   assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'move',moved:r.moved})),['stepStone','extinguish']);
   const relit=relightTorch(r.state);assert.deepEqual(ids(deriveAudioCues(r.state,relit,{kind:'torch'})),['torchIgniteClose']);
   assert.deepEqual(ids(deriveAudioCues(s,toggleChalkMark(s),{kind:'chalk'})),['chalk']);

@@ -1,5 +1,6 @@
 import {getLocationInfo} from './world/worldStore';
 import { bagCount } from './inventory';
+import {canUseTacticalFire} from './torchSystem';
 import { mercText } from './mercenary';
 import type {
   DungeonEnemy,
@@ -501,7 +502,7 @@ export function getEnemyAttackRollMode(enemy: DungeonEnemy, state: GameState): D
  */
 export function getTacticalActionMeta(enemy: DungeonEnemy, state: GameState): TacticalActionMeta {
   if (enemy.dnd.archetype === 'beast') {
-    const canUseFire = state.torchFuel >= 10 || bagCount(state, 'torch_resin') > 0;
+    const canUseFire = canUseTacticalFire(state);
     return {
       kind: 'intimidate_fire',
       label: 'Zahnat ohněm',

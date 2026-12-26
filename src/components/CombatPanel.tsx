@@ -1,3 +1,4 @@
+import {isTorch,torchReserve} from '../game/torchSystem';
 import React from 'react';
 import { ArrowDownLeft, AlertTriangle } from 'lucide-react';
 import { combatActionBlocker, CombatActionId, getEnemyCurrentIntent } from '../game/engine';
@@ -190,7 +191,7 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
               return (
                 <Action
                   key={id}
-                  name={`${QUICK_LABEL[quick]} (${bagCount(state, id)})`}
+                  name={isTorch(id)&&torchReserve(state)>0?`Rozžehnout · ${Math.round(torchReserve(state))}%`:`${QUICK_LABEL[quick]} (${bagCount(state,id)})`}
                   icon={itemDef(id).icon}
                   hotkey={String(index + 4)}
                   {...act(quick)}

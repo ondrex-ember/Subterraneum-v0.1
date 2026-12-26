@@ -909,7 +909,7 @@ export class Dungeon3DRenderer {
     this.camera.lookAt(_vLook);
 
     // 3. Atmospheric lighting, fog & first-person torch flicker
-    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3);
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3,state.torchKind);
     const fuel=appearance.fuel;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.

@@ -1,3 +1,4 @@
+import {torchCount,torchReserve} from './torchSystem';
 import {getLocationInfo,getTile} from './world/worldStore';
 /** Visual-only event projection. Never changes state, rolls dice, adds rewards or consumes turns. */
 import type { GameState } from './types';
@@ -54,8 +55,8 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
     if(kind==='gas') return event('warning','Důlní zátuch','smoke',after.party.player.hp<before.party.player.hp?'Vzduch tě dusí':'Zadržel jsi dech');
     if(kind==='water') return event('travel','Ledová spodní voda','chronicle',undefined,1450);
   }
-  if(after.torchFuel===0&&before.torchFuel>0) return event('warning','Pochodeň dohořela','torch','Rozsviť novou louč [T]',3600);
-  if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin')&&after.torchFuel===100) return event('tool','Louč rozžehnuta','torch',undefined,1700);
+  if(after.torchFuel===0&&before.torchFuel>0) return torchReserve(after)>0?event('tool','Louč zhasnuta','torch',`Uchováno ${Math.round(torchReserve(after))} % paliva · [T]`,1800):event('warning','Pochodeň dohořela','torch','Rozsviť novou louč [T]',3600);
+  if(after.torchFuel>0&&(before.torchFuel===0||torchCount(after)<torchCount(before))) return event('tool','Louč rozžehnuta','torch',undefined,1700);
   if(!before.activeEnemyId&&after.activeEnemyId) return event('combat','Nepřítel v chodbě','dagger',after.enemies.find(e=>e.id===after.activeEnemyId)?.name,1800);
   if(before.x===after.x&&before.y===after.y&&getTile(before,before.x,before.y)?.chalkMark!==getTile(after,after.x,after.y)?.chalkMark) return event('tool',getTile(after,after.x,after.y)?.chalkMark?'Značka křídou':'Značka setřena','chalk',undefined,1600);
   // Use only the actual result log, without inventing success for failed interactions.

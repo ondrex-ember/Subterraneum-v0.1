@@ -676,3 +676,7 @@
 .victus-recipe-parts>span[data-ready="false"] b{color:#8f442e}
 .victus-recipe-parts>i{font-style:normal;color:#79532b}
 .victus-blocker{display:block;font-size:.68rem;color:#85472f;text-align:center;margin-top:3px}
+
+/* Lumen: a deliberately extinguished torch retains muted reserve, not a live flame. */
+.ap03-vital-torch[data-banked="true"] .ap03-vital-track i{background:linear-gradient(90deg,#554838,#9d8b63)}
+.ap03-vital-torch[data-banked="true"] .ap03-vital-sub{color:#b6aa90}

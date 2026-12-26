@@ -10,6 +10,7 @@ import {
 import { GearSlot, itemDef, ItemId, itemName, MemberId } from './itemCatalog';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, changeBag, refreshMember } from './inventory';
 import type { GameState } from './types';
+import {isTorch,torchBlocker} from './torchSystem';
 import {SURVIVAL_RECIPES,type SurvivalRecipeId} from './survivalRecipes';
 
 /** Everything the party book can do. Each action returns the same state when it is not possible. */
@@ -48,14 +49,14 @@ export function useBlocker(state: GameState, id: ItemId): string | null {
   if (!quiet(state)) return 'V boji jen z opasku';
   const { player, havel } = state.party;
   const wounded = player.hp < player.maxHp || havel.hp < havel.maxHp;
-  if (id === 'torch_resin') return state.floor === -1 ? 'Ve Foculu je světla dost' : state.torchFuel >= 95 ? 'Louč ještě hoří' : null;
+  if (isTorch(id)) return torchBlocker(state,id);
   if (id === 'bandage') return wounded || state.calm < 100 ? null : 'Nikdo není raněný';
   return wounded ? null : 'Nikdo není raněný';
 }
 
 export function useItem(state: GameState, id: ItemId): GameState {
   if (!itemDef(id).usable || bagCount(state, id) < 1 || useBlocker(state, id)) return state;
-  if (id === 'torch_resin') return relightTorch(state);
+  if (isTorch(id)) return relightTorch(state,id);
   if (id === 'bandage') return useBandageOutOfCombat(state);
   const next = cloneState(state);
   const target = moreWounded(next);
@@ -101,8 +102,8 @@ export function dropItem(state: GameState, id: ItemId): GameState {
 export function setQuickSlot(state: GameState, index: number, id: ItemId): GameState {
   if (!quiet(state) || !itemDef(id).quick || state.quick[index] === id) return state;
   const next = cloneState(state);
-  const other = next.quick.indexOf(id);
-  if (other >= 0) next.quick[other] = next.quick[index];
+  const other = isTorch(id)?next.quick.findIndex(isTorch):next.quick.indexOf(id);
+  if (other >= 0&&other!==index) next.quick[other] = isTorch(id)&&isTorch(next.quick[index])?null:next.quick[index];
   next.quick[index] = id;
   return next;
 }
@@ -113,14 +114,14 @@ export function craftTorchBlocker(state:GameState):string|null{
  if(state.floor<1)return 'Louč lze složit pouze v podzemí';
  if(bagCount(state,'ember_coal')<1||bagCount(state,'charred_wood')<1)return 'Chybí uhlík nebo ohořelé dřevo';
  const preview={...state,bag:{...state.bag}};
- changeBag(preview,'ember_coal',-1);changeBag(preview,'charred_wood',-1);changeBag(preview,'torch_resin',1);
+ changeBag(preview,'ember_coal',-1);changeBag(preview,'charred_wood',-1);changeBag(preview,'torch_ember',1);
  return bagPlacesUsed(preview)>BAG_PLACES?'V batohu není místo na louč':null;
 }
 export function craftTorch(state:GameState):GameState{
  if(craftTorchBlocker(state))return state;
  const next=cloneState(state);
- changeBag(next,'ember_coal',-1);changeBag(next,'charred_wood',-1);changeBag(next,'torch_resin',1);
- appendLog(next,'loot','Z žhavého uhlíku a ohořelého dřeva jsi složil 1 louč.');
+ changeBag(next,'ember_coal',-1);changeBag(next,'charred_wood',-1);changeBag(next,'torch_ember',1);
+ appendLog(next,'loot','Z žhavého uhlíku a ohořelého dřeva jsi složil 1 louč strážce.');
  return next;
 }
 
