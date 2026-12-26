@@ -11,6 +11,8 @@ export interface ExpeditionResult{
  v:1;
  items:Partial<Record<ItemId,number>>|null; // delta (a defeat loses everything found); null when a pre-world save lacks start snapshot
  grose:number|null;
+ /** Earned by each of the party, also in a defeat; null unless Scriptorium counts the levels. */
+ xp:number|null;
  injuryDays:number;
  expeditionId:string;
  seed:number; generatorVersion:number;
@@ -32,12 +34,14 @@ export function buildExpeditionResult(state:GameState):ExpeditionResult|null{
  const kept=(delta:number)=>state.outcome==='defeat'?Math.min(delta,0):delta;
  const items:Partial<Record<ItemId,number>>|null=state.startedWith?{}:null;
  if(items&&state.startedWith){const now=carriedItems(state);for(const id of ITEM_IDS){let n=kept((now[id]??0)-(state.startedWith.items[id]??0));if(id==='antimony')n=Math.min(n,ANTIMONY_LIMIT);if(n)items[id]=n;}}
- return {schema:RESULT_SCHEMA,v:1,items,grose:state.startedWith?kept(state.grose-state.startedWith.grose):null,injuryDays:state.injuryDays,expeditionId:state.expeditionId,seed:state.seed,generatorVersion:state.world.generatorVersion,
+ return {schema:RESULT_SCHEMA,v:1,items,grose:state.startedWith?kept(state.grose-state.startedWith.grose):null,xp:state.launch?.xpAtHome?state.party.player.xp:null,injuryDays:state.injuryDays,expeditionId:state.expeditionId,seed:state.seed,generatorVersion:state.world.generatorVersion,
   outcome:state.outcome,steps:state.steps,breached:state.world.breached,
   resolvedGuardians:state.enemies.filter(e=>(e.guardsObjective==='carbunculus'||e.guardian===true)&&e.defeated).length,
   launch:state.launch??null,carried:{grose:state.grose,bag,gear:[{...state.party.player.gear},{...state.party.havel.gear}]},
   condition:{playerHp:state.party.player.hp,companionHp:state.party.havel.hp,injuryDays:state.injuryDays},trust:'unverified-local'};
 }
+/** A body as Scriptorium raised it: health and own AC without gear, level, XP missing to its next step. */
+export interface LinkedBody{hp:number; ac:number; level:1|2|3; next:number; sil?:number; obr?:number;}
 export interface LinkedLaunch{
  ticketId:string; companionId:string; metallurgiaRara:boolean;
  tools:Partial<Record<'iron_pickaxe'|'stone_pickaxe'|'worn_iron_pickaxe',number>>;
@@ -47,6 +51,8 @@ export interface LinkedLaunch{
  found?:ItemId[];
  /** Those of them that are still in the stores of Scriptorium: worn from the first step. */
  gear?:ItemId[];
+ /** Levels kept by Scriptorium; without them the party grows during the expedition as in a standalone game. */
+ bodies?:{player:LinkedBody; havel:LinkedBody};
 }
 /** Who wears an owned unique piece, in place of the plain one that then stays at home. */
 const OWN_GEAR=[['silvered_sword','havel','weapon'],['pavise','havel','offhand'],['mail_shirt','havel','armor'],['silver_ring','havel','relic'],['scapular','player','relic']] as const;
@@ -63,6 +69,15 @@ export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState
  // Marked as taken, not removed: loading a save puts the pickaxe back on an empty place.
  const pickaxe=next.floors[2]?.tiles[CAVE_PICKAXE.y]?.[CAVE_PICKAXE.x]?.loot;
  if(pickaxe?.id===CAVE_PICKAXE.lootId&&found.has('worn_iron_pickaxe'))pickaxe.collected=true;
+ if(launch.bodies){
+  next.launch.xpAtHome=true;
+  for(const id of ['player','havel'] as const){
+   const m=next.party[id],b=launch.bodies[id];
+   m.maxHp=m.hp=b.hp;m.base.ac=b.ac;m.level=b.level;m.xp=0;m.nextLevelXp=b.next;
+   m.base.stats.sil=b.sil??m.base.stats.sil;m.base.stats.obr=b.obr??m.base.stats.obr;
+   refreshMember(m);
+  }
+ }
  for(const [id,member,slot] of OWN_GEAR)if(launch.gear?.includes(id)){next.party[member].gear[slot]=id;refreshMember(next.party[member]);}
  next.startedWith={items:carriedItems(next),grose:next.grose};
  return next;

@@ -279,7 +279,7 @@ export interface GameState {
   expeditionStarted:boolean;
   expeditionId?:string;
   startedWith?: {items:Partial<Record<ItemId,number>>;grose:number};
-  launch?: {ticketId:string; companionId:string; metallurgiaRara:boolean};
+  launch?: {ticketId:string; companionId:string; metallurgiaRara:boolean; /** Scriptorium counts XP; below it only adds up. */ xpAtHome?:true};
   floor: LocationId;
   x: number;
   y: number;

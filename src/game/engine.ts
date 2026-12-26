@@ -560,7 +560,7 @@ function collectLoot(state: GameState, tile: DungeonTile, x:number,y:number): bo
 export function grantXp(state: GameState, amount: number): void {
   const members: PartyMember[] = [state.party.player, state.party.havel];
   for (const m of members) {
-    if (m.level >= 3) {
+    if (m.level >= 3 || state.launch?.xpAtHome) {
       m.xp += amount;
       continue;
     }

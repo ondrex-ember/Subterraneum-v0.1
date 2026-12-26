@@ -1,4 +1,4 @@
-import type { LinkedLaunch } from './expeditionResult';
+import type { LinkedBody, LinkedLaunch } from './expeditionResult';
 import { ITEM_IDS } from './itemCatalog';
 import { MERCENARY_NAMES, type MercenaryId } from './mercenary';
 import { listExpeditionResults } from './saveState';
@@ -21,7 +21,8 @@ export interface LinkedExpedition {
 }
 
 /** ?expedition=<ticket>&seed=<number>&mercenary=<hanus|marik>[&tools=iron_pickaxe,...][&metallurgia=1]
- * [&torches=<0-3>&bread=<0-2>][&found=pavise,...][&gear=pavise,...] */
+ * [&torches=<0-3>&bread=<0-2>][&found=pavise,...][&gear=pavise,...]
+ * [&player=<hp>,<ac>,<level>,<xp to the next step>&man=<the same>,<sil>,<obr>] */
 export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const params = new URLSearchParams(search);
   const ticketId = params.get('expedition') ?? '';
@@ -38,10 +39,20 @@ export function parseLinkedExpedition(search: string): LinkedExpedition | null {
     const sent = (params.get(name) ?? '').split(',');
     return ITEM_IDS.filter((id) => sent.includes(id));
   };
+  const body = (name: string, stats: boolean): LinkedBody | null => {
+    const n = (params.get(name) ?? '').split(',').map(Number);
+    if (n.length !== (stats ? 6 : 4) || !n.every(Number.isInteger)) return null;
+    const within = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
+    return {
+      hp: within(n[0], 10, 90), ac: within(n[1], 8, 20), level: within(n[2], 1, 3) as 1 | 2 | 3, next: within(n[3], 1, 99999),
+      ...(stats && { sil: within(n[4], -1, 6), obr: within(n[5], -1, 6) }),
+    };
+  };
+  const player = body('player', false), havel = body('man', true);
   return {
     seed,
     mercenary: mercenary as MercenaryId,
-    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found: items('found'), gear: items('gear') },
+    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found: items('found'), gear: items('gear'), bodies: player && havel ? { player, havel } : undefined },
   };
 }
 

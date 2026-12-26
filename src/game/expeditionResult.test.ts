@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createInitialGameState,
+  grantXp,
   createMonasteryVisit,
   finishExpeditionReturn,
   finishExpeditionVictory,
@@ -183,4 +184,30 @@ test('own gear is worn from the start and is neither a find nor a loss', () => {
   assert.deepEqual(buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'retreat' })!.items, {});
   const one = applyLinkedLaunch(plain, { ...x.launch, gear: ['mail_shirt'] });
   assert.deepEqual([one.party.havel.gear.weapon, one.party.havel.gear.armor, one.party.havel.gear.relic], ['iron_flail', 'mail_shirt', null]);
+});
+
+test('levels kept by Scriptorium: XP only adds up below and goes home even after a defeat', () => {
+  const link = (more: string) => {
+    const x = parseLinkedExpedition('?expedition=exp-000004&seed=77&mercenary=marik' + more)!;
+    return applyLinkedLaunch(createInitialGameState(x.seed, true, x.mercenary), x.launch);
+  };
+  const s = link('&player=34,14,2,380&man=40,13,2,120,3,3');
+  const { player, havel } = s.party;
+  assert.deepEqual([player.hp, player.maxHp, player.base.ac, player.ac, player.level, player.xp, player.nextLevelXp], [34, 34, 14, 14, 2, 0, 380]);
+  assert.deepEqual([havel.hp, havel.base.ac, havel.ac, havel.stats.sil, havel.stats.obr, havel.nextLevelXp], [40, 13, 16, 3, 3, 120]);
+  grantXp(s, 500);
+  assert.deepEqual([player.level, player.xp, player.maxHp, havel.level, havel.xp, havel.maxHp], [2, 500, 34, 2, 500, 40]);
+  assert.equal(buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'retreat' })!.xp, 500);
+  assert.equal(buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'defeat' })!.xp, 500);
+
+  for (const more of ['', '&player=34,14,2,380', '&player=x,14,2,380&man=40,13,2,120,3,3', '&player=34,14,2&man=40,13,2,120,3,3']) {
+    const old = link(more);
+    assert.deepEqual([old.party.player.maxHp, old.party.havel.maxHp], [24, 32], more);
+    grantXp(old, 100);
+    assert.equal(old.party.player.level, 2, 'without them the party grows below as before');
+    assert.equal(buildExpeditionResult({ ...old, mode: 'gameover', outcome: 'retreat' })!.xp, null);
+  }
+  const wild = link('&player=9999,99,9,0&man=-5,0,-3,5,99,-99').party;
+  assert.deepEqual([wild.player.maxHp, wild.player.base.ac, wild.player.level, wild.player.nextLevelXp], [90, 20, 3, 1]);
+  assert.deepEqual([wild.havel.maxHp, wild.havel.base.ac, wild.havel.level, wild.havel.stats.sil, wild.havel.stats.obr], [10, 8, 1, 6, -1]);
 });
