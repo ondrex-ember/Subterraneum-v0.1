@@ -1,4 +1,4 @@
-import {tendTrough,troughIndex,troughLabel} from './winterGarden';
+import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabel,type WinterGarden} from './winterGarden';
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
 import {slingBlocker,slingTarget,rangedOpponent} from './slingSystem';
@@ -638,7 +638,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (here?.kind === 'monastery_down' || front?.kind === 'monastery_down') return 'Sestoupit do klášterního háje';
   const facility = facingHomeFacility(state);
   const trough = facility === 'trough' ? state.monastery.garden?.troughs[troughIndex(state.x, state.y) ?? -1] : undefined;
-  if (trough) return troughLabel(trough, state.monastery.time);
+  if (trough) return troughLabel(trough, gardenTime(state.monastery));
   if (facility) return FACILITIES[facility].label;
 
   if (here?.kind === 'hatch_up') return 'Vylézt žebříkem nahoru do křovin (Chronicon)';
@@ -2310,6 +2310,18 @@ export function createMonasteryVisit(seed = 1465): GameState {
   return reconcileFriendlyCat(next);
 }
 
+/** The troughs as Scriptorium keeps them, and what it says to the last action. It takes the herb and the rag for a bandage
+ * and remembers that; the bandage itself comes into the bag here, once, even if an earlier answer got lost. */
+export function receiveLinkedGarden(state: GameState, garden: WinterGarden, text = ''): GameState {
+  const old = state.monastery.garden;
+  if (state.mode === 'gameover' || (!text && JSON.stringify(old) === JSON.stringify(garden))) return state;
+  const next = cloneState(state);
+  next.monastery.garden = garden;
+  if (garden.prep?.done && !old?.prep?.done) changeBag(next, 'bandage', 1);
+  if (text) appendLog(next, 'narrative', text);
+  return next;
+}
+
 /** Only available at the currently inspected real fixture. No remote state or resource transfer. */
 export function performHomeAction(state: GameState, action: HomeAction): GameState {
   if (state.floor !== MONASTERY_FLOOR || state.mode !== 'playing' || state.activeEnemyId) return state;
@@ -2396,11 +2408,16 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
     case 'water':
     case 'harvest': {
       const index = troughIndex(state.x, state.y);
-      const done = fixture === 'trough' && index !== null && h.garden ? tendTrough(h.garden, index, h.time, action) : null;
+      const done = fixture === 'trough' && index !== null && h.garden && !h.garden.linked ? tendTrough(h.garden, index, h.time, action) : null;
       if (!done) return state;
       message = done;
       break;
     }
+    case 'prepare':
+      if (fixture !== 'herbShelf' || !h.garden || !prepareBandage(h.garden, action.from)) return state;
+      changeBag(next, 'bandage', 1);
+      message = 'Připravil jsi obvaz: ' + PREPARATIONS[action.from] + ' a čistý hadr.';
+      break;
   }
   appendLog(next, 'narrative', message);
   return next;

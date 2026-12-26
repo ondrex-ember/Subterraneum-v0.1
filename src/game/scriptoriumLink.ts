@@ -2,9 +2,11 @@ import { LIFE_STATS, type LinkedBody, type LinkedLaunch } from './expeditionResu
 import { ITEM_IDS } from './itemCatalog';
 import { MERCENARY_NAMES, type MercenaryId } from './mercenary';
 import { listExpeditionResults } from './saveState';
+import { readLinkedGarden, type GardenAction, type WinterGarden } from './winterGarden';
 
 /** Link to Scriptorium, see docs/scriptorium-receiver.md. Active only inside a frame. */
 const REPEAT_MS = 2000;
+const GARDEN_MS = 5000;
 const SCRIPTORIUM_ORIGIN = /^(https:\/\/(www\.)?myscriptorium\.cz|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 export function trustedScriptoriumOrigin(referrer:string):string|null {
   try {
@@ -83,4 +85,24 @@ export function startResultHandover(ticketId: string): () => void {
     window.removeEventListener('message', onMessage);
     window.clearInterval(timer);
   };
+}
+
+/** The troughs of the Winter Garden belong to Scriptorium. Asks for them until it answers, then keeps them fresh;
+ * `send` passes on what the player did, and the answer shows how it turned out.
+ * -> { type: 'subterraneum:garden', expeditionId, action? }   <- { type: 'subterraneum:garden', expeditionId, garden, text } */
+export function startGardenLink(ticketId: string, onGarden: (garden: WinterGarden, text: string) => void): { send: (action: GardenAction & { trough?: number }) => void; stop: () => void } {
+  const none = { send: () => {}, stop: () => {} };
+  if (typeof window === 'undefined' || typeof document === 'undefined' || window.parent === window) return none;
+  const targetOrigin = trustedScriptoriumOrigin(document.referrer);
+  if (!targetOrigin) return none;
+  const post = (action?: object) => window.parent.postMessage({ type: 'subterraneum:garden', expeditionId: ticketId, action }, targetOrigin);
+  const onMessage = (e: MessageEvent) => {
+    if (e.source !== window.parent || e.origin !== targetOrigin || e.data?.type !== 'subterraneum:garden' || e.data.expeditionId !== ticketId) return;
+    const garden = readLinkedGarden(e.data.garden);
+    if (garden) onGarden(garden, typeof e.data.text === 'string' ? e.data.text.slice(0, 300) : '');
+  };
+  window.addEventListener('message', onMessage);
+  post();
+  const timer = window.setInterval(post, GARDEN_MS);
+  return { send: post, stop: () => { window.removeEventListener('message', onMessage); window.clearInterval(timer); } };
 }

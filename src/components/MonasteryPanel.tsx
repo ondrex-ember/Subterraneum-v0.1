@@ -1,13 +1,14 @@
 import {survivalNeeded} from '../game/survival';
 import { FACILITIES,FUEL_LABEL,FUEL_SECONDS,HOME_FUEL_MAX,JOB_DEFS,canStartJob,type FacilityId,type HomeAction,type FuelId,type LocalJobId } from '../game/monasteryData';
-import {HERBS,HERB_IDS,growSeconds,troughIndex,troughReadyIn,troughStage} from '../game/winterGarden';
+import {HERBS,HERB_IDS,PREPARATIONS,PREPARATION_IDS,gardenTime,preparationStock,troughGrow,troughIndex,troughReadyIn,troughStage} from '../game/winterGarden';
 import type {GameState} from '../game/types';
-const time=(s:number)=>s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
+const time=(s:number)=>s>=172800?Math.ceil(s/86400)+' d':s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
 export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onClose:()=>void}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
  const btn=(label:string,action:HomeAction,disabled=false)=><button type="button" className="fc08-action" key={label} disabled={disabled} onClick={()=>onAction(action)}>{label}</button>;
  const garden=home.garden,trough=id==='trough'?garden?.troughs[troughIndex(state.x,state.y)??-1]:undefined;
- const stage=trough&&troughStage(trough,home.time),kept=HERB_IDS.filter(k=>garden?.herbs[k]);
+ const now=gardenTime(home),stage=trough&&troughStage(trough,now),grown=!trough||stage==='empty'||stage==='dry'?0:Math.round(100-troughReadyIn(trough,now)/troughGrow(trough)*100);
+ const unbuilt=garden?.linked&&!garden.built,prep=garden?.prep,kept=HERB_IDS.filter(k=>garden?.herbs[k]);
  const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100||state.world.generatorVersion===2&&survivalNeeded(state);
  return <div className="fc08-panel" role="dialog" aria-label={f.label} data-testid="facility-panel">
    <div className="fc08-panel-head"><div><small>{f.latin}</small><strong>{f.label}</strong></div><button type="button" onClick={onClose} className="fc08-close" aria-label="Zavřít">×</button></div>
@@ -33,22 +34,30 @@ export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:F
    {id==='incense'&&<div className="fc08-actions">{btn(home.incenseUntil>home.time?'Kadidlo doutná':'Zapálit kadidlo ('+home.stock.incense+')',{kind:'incense'},home.incenseUntil>home.time||home.stock.incense===0)}</div>}
    {id==='shelves'&&<small>Větve {home.stock.stick} · Kulatina {home.stock.log} · Uhel {home.stock.charcoal} · Dřevo {home.stock.wood}</small>}
    {id==='pantry'&&<small>Oves {home.stock.oats} · Sůl {home.stock.salt} · Nasolené maso {home.stock.saltedPork} · Mandle {home.stock.almond}</small>}
-   {garden&&trough&&<>
-     {trough.herb&&<><div className="fc08-meter"><span>{HERBS[trough.herb].label}</span><b>{stage==='ripe'?'Zralé':stage==='dry'?'Čeká na vodu':'Zbývá '+time(troughReadyIn(trough,home.time))}</b></div>
-     <div className="fc08-progress" role="progressbar" aria-label="Růst" aria-valuenow={stage==='dry'?0:Math.round(100-troughReadyIn(trough,home.time)/growSeconds(trough.herb)*100)}><i style={{width:(stage==='dry'?0:100-troughReadyIn(trough,home.time)/growSeconds(trough.herb)*100)+'%'}}/></div></>}
+   {garden&&(trough||id==='herbShelf')&&unbuilt&&<small>{garden.built===undefined?'Čeká se na zprávu ze Scriptoria.':'Truhlíky jsou prázdné a okny táhne. Ve Scriptoriu prozkoumej a postav Herbularius II.'}</small>}
+   {garden&&trough&&!unbuilt&&<>
+     {trough.herb&&<><div className="fc08-meter"><span>{HERBS[trough.herb].label}</span><b>{stage==='ripe'?'Zralé':stage==='dry'?'Čeká na vodu':'Zbývá '+time(troughReadyIn(trough,now))}</b></div>
+     <div className="fc08-progress" role="progressbar" aria-label="Růst" aria-valuenow={grown}><i style={{width:grown+'%'}}/></div></>}
      <div className="fc08-actions">
        {stage==='empty'&&HERB_IDS.filter(k=>garden.seeds[k]).map(k=>btn('Zasít: '+HERBS[k].label+' ('+garden.seeds[k]+')',{kind:'sow',herb:k}))}
        {stage==='dry'&&btn('Zalít',{kind:'water'})}
        {stage==='ripe'&&btn('Sklidit',{kind:'harvest'})}
      </div>
-     {stage==='empty'&&!HERB_IDS.some(k=>garden.seeds[k])&&<small>Nemáš žádná semínka. Každá sklizeň jedno vrátí.</small>}
-     <small>{kept.length?'Sklizeno: '+kept.map(k=>HERBS[k].label+' '+garden.herbs[k]+'×').join(' · '):'Zatím nic sklizeného.'}</small>
-     <small>Sklizeň zůstává tady v klášteře, do batohu ani do Scriptoria se zatím nepřenáší.</small>
+     {stage==='empty'&&!HERB_IDS.some(k=>garden.seeds[k])&&<small>{garden.linked?'Ve Scriptoriu nemáš žádná semínka bylin.':'Nemáš žádná semínka. Každá sklizeň jedno vrátí.'}</small>}
+     {garden.linked?<small>{stage==='empty'?'Zasít tady znamená bez hnojiva, sklizeň bude menší. Pohnojit jde ve Scriptoriu.':'Truhlíky i sklizeň patří Scriptoriu, do batohu nic nepřibude.'}</small>:<><small>{kept.length?'Sklizeno: '+kept.map(k=>HERBS[k].label+' '+garden.herbs[k]+'×').join(' · '):'Zatím nic sklizeného.'}</small>
+     <small>Sklizeň zůstává tady v klášteře, do batohu se nepřenáší.</small></>}
+   </>}
+   {id==='herbShelf'&&garden&&prep&&!unbuilt&&<>
+     <div className="fc08-meter"><span>Obvaz na cestu</span><b>{prep.done?'Připravený, je v batohu':'Bylina nebo mast + hadr'}</b></div>
+     {!prep.done&&<><div className="fc08-actions">{PREPARATION_IDS.filter(k=>preparationStock(garden,k)>0).map(k=>btn(PREPARATIONS[k]+' ('+preparationStock(garden,k)+')',{kind:'prepare',from:k},prep.rags<1))}</div>
+       {!PREPARATION_IDS.some(k=>preparationStock(garden,k)>0)&&<small>{garden.linked?'Chybí řebříček, jitrocel nebo mast na rány.':'Chybí řebříček nebo jitrocel. Sklidíš je z truhlíků.'}</small>}
+       <small>Čisté hadry: {prep.rags}{prep.rags<1&&garden.linked?'. Najdeš je při sběru nebo úklidu dvora.':''}</small></>}
+     <small>Na jednu výpravu jen jeden.</small>
    </>}
    {jobs.map(k=>{const d=JOB_DEFS[k],j=home.jobs.find(j=>j.id===k&&!j.collected);
       return <div key={k} className="fc08-job"><div><b>{d.label}</b><small>{j?(j.readyAt>home.time?'Zbývá '+time(j.readyAt-home.time):'Připraveno'):'Délka '+time(d.duration)+' · hotovo '+home.stock[d.output]}</small></div>
       {j?btn('Odebrat',{kind:'collect',job:k},j.readyAt>home.time):btn('Připravit',{kind:'start',job:k},!canStartJob(home,k))}</div>;
    })}
-   {(id==='bench'||id==='hearth'||id==='incense'||id==='trough'||jobs.length>0)&&<div className="fc08-wait"><small>Čas místnosti: {time(home.time)} · lokální výprava</small><div className="fc08-actions">{btn('Počkat 1 min',{kind:'wait',seconds:60})}{btn('Počkat 1 h',{kind:'wait',seconds:3600})}</div></div>}
+   {(id==='bench'||id==='hearth'||id==='incense'||id==='trough'&&!garden?.linked||jobs.length>0)&&<div className="fc08-wait"><small>Čas místnosti: {time(home.time)} · lokální výprava</small><div className="fc08-actions">{btn('Počkat 1 min',{kind:'wait',seconds:60})}{btn('Počkat 1 h',{kind:'wait',seconds:3600})}</div></div>}
  </div>;
 }

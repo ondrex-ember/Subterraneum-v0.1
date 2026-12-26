@@ -2,6 +2,7 @@ import type { GameState } from './types';
 import {ITEM_IDS,isGear,itemDef,type GearSlot,type ItemId} from './itemCatalog';
 import {canWear,carriedItems,changeBag,refreshMember} from './inventory';
 import {CAVE_PICKAXE} from './world/caveData';
+import {createLinkedGarden} from './winterGarden';
 /** The most antimony one expedition may hold and bring out. Not a reward authorization. */
 export const ANTIMONY_LIMIT=2;
 export const RESULT_SCHEMA='subterra-expedition-result/1' as const;
@@ -67,6 +68,7 @@ export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState
  const next=structuredClone(state);next.expeditionId=launch.ticketId;
  next.launch={ticketId:launch.ticketId,companionId:launch.companionId,metallurgiaRara:launch.metallurgiaRara===true};
  for(const id of ['iron_pickaxe','stone_pickaxe','worn_iron_pickaxe'] as const)if((launch.tools[id]??0)>0)next.bag[id]=1;
+ next.monastery.garden=createLinkedGarden();
  if(launch.supplies)for(const id of ['torch_resin','bread'] as const)changeBag(next,id,launch.supplies[id]-(next.bag[id]??0));
  const found=new Set<string>(launch.found??[]);
  for(const c of next.containers)c.items=c.items.filter(i=>!found.has(i.item));

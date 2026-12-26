@@ -5,7 +5,7 @@ import {gothicFloorAO,gothicWallAO,gothicVaultAO} from './gothicPolish';
 import { CELL_SIZE,createGothicGroinVaultGeometry,createSoftMistTexture,createContactShadowTexture } from './gothicVaultGeo';
 import type { FloorMap } from './types';
 import type { MonasteryState } from './monasteryData';
-import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,troughStage} from './winterGarden';
+import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine'}
 export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number,viewerY?:number)=>void;dispose:()=>void}
@@ -358,7 +358,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // Closed door to the refectory at the end, a shelf with pots at the other.
   const end=group(stat,x1-.02,0,zN+1.5,-Math.PI/2);box(end,darkWood,1.8,2.75,.12,0,1.37,.04);for(let i=0;i<5;i++)box(end,oak,.33,2.65,.10,(i-2)*.345,1.35,.10);
   for(const y of [.6,1.95])box(end,iron,1.6,.09,.08,0,y,.17);ring(end,iron,.11,.03,.58,1.2,.21);pointed(end,carved,0,2.05,.16,2.0,.95,.11);
-  const pots=station(x0+.05,zS-3,Math.PI/2);shelf(pots,0,1.55,0,2.2);sprite(pots,'jug',-.62,1.62,.30,.55);sprite(pots,'pitcher',.05,1.62,.30,.46);sprite(pots,'jug',.66,1.62,.30,.48);
+  const pots=station(x0+.05,zN+1.5,Math.PI/2);shelf(pots,0,1.55,0,2.2);sprite(pots,'jug',-.62,1.62,.30,.55);sprite(pots,'pitcher',.05,1.62,.30,.46);sprite(pots,'jug',.66,1.62,.30,.48);
   for(let i=0;i<3;i++)sprite(pots,'herbs',(i-1)*.62,2.15,.22,.78);
   for(const x of [x0+7.5,x0+13.5])sconce(station(x,zN+.08),0,2.18,.10);
   for(const l of lights.slice(firstLight))corridorLights.push({light:l,base:l.baseIntensity});
@@ -397,7 +397,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // Only the five nearest lamps are lit and walls do not stop them: the corridor takes its share only with somebody in it.
   for(const l of corridorLights)l.light.baseIntensity=viewerY>=TROUGH_Y-2?l.base:0;
   troughs.forEach((t,i)=>{
-   const bed=s.garden?.troughs[i],stage=bed?troughStage(bed,s.time):'empty';
+   const bed=s.garden?.troughs[i],stage=bed?troughStage(bed,gardenTime(s)):'empty';
    const name=stage==='growing'||stage==='ripe'?bed!.herb+'-'+stage:stage==='sprout'?'sprout':'';
    if(name===t.shown)return;t.shown=name;
    const a=art?.garden[name],h=(a?.height??60)*.0078;

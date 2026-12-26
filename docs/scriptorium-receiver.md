@@ -18,6 +18,14 @@ Scriptorium otevře dungeon v rámu a vše předá adresou:
 
 Pravidla výsledku: antimonit 0–2 na výpravu (`scatterAntimony`), při prohře propadají nálezy i nalezené groše.
 
+## Truhlíky (26. 12. 2026)
+
+Zimní zahrada patří Scriptoriu (stavba Herbularius II, `GameState.garden` od 17. záhonu). Dungeon nic nepočítá, jen se ptá:
+
+- `{ type: 'subterraneum:garden', expeditionId, action? }` pošle při načtení, každých 5 sekund a po každé práci. `action` je `{ kind: 'sow' | 'water' | 'harvest', trough: 0-4, herb? }` nebo `{ kind: 'prepare', from }`.
+- Scriptorium práci udělá podle svých pravidel (semínka, voda, motyka, výnos) a vrátí `{ type: 'subterraneum:garden', expeditionId, text, garden: { built, troughs: [{ herb, since, grow }], seeds, prep: { done, rags, from } } }`. `since` je začátek růstu v sekundách, u suchého záhonu `null`; `grow` je celá doba růstu v sekundách.
+- Proto se po návratu nic nevyrovnává a záhony platí i po prohře nebo vzdané výpravě. Obvaz si Scriptorium pamatuje v otevřené výpravě (`prepared`), dungeon ho dá do batohu jednou, jakmile se to dozví.
+
 ## Původní návrh příjemce
 
 1. Před startem založit záznam `expeditionId: UUID` (unikátní), stav `issued`, ID uložené hry Scriptoria, skutečné ID pronajatého žoldnéře (nikoli laického bratra Havla), skutečný seed/verzi, výchozí výbavu a zavazadlo, snímek povolených odměn a technologie. Zamknout/reservovat zapůjčené předměty, případné náklady a dostupnost postavy. Náklady a povolené částky schválit zvlášť. Pro rozhraní host → Subterra je připravený `applyLinkedLaunch`: přijímá ID lístku, ID společníka, informaci o metalurgii a krumpáč. Není zapojen do žádné neověřené URL. Budoucí transport zvolit po ověření skutečné integrace (stejný origin nebo striktní origin + nonce při postMessage).

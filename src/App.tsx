@@ -36,6 +36,7 @@ import {
   moveParty,
   performCombatAction,
   performHomeAction,
+  receiveLinkedGarden,
   relightTorch,
   extinguishTorch,
   throwExplorationSmoke,
@@ -50,7 +51,8 @@ import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
-import { readLinkedExpedition, startResultHandover } from './game/scriptoriumLink';
+import { readLinkedExpedition, startGardenLink, startResultHandover } from './game/scriptoriumLink';
+import { troughIndex } from './game/winterGarden';
 import { ViewportAnimState } from './game/viewportAnimState';
 import {combatVisualMoments,readRollBadge} from './game/combatPresentation';
 import { GameState } from './game/types';
@@ -393,9 +395,24 @@ function Game() {
     commit(prev,toggleChalkMark(prev),{kind:'chalk'});
   },[commit]);
 
+  // The troughs of a linked expedition stand in Scriptorium: ask there, show the answer
+  const gardenLink = useRef<ReturnType<typeof startGardenLink> | null>(null);
+  useEffect(() => {
+    if (!linked) return;
+    const link = gardenLink.current = startGardenLink(linked.launch.ticketId, (garden, text) => {
+      const prev = stateRef.current;
+      if (prev.expeditionId === linked.launch.ticketId) commit(prev, receiveLinkedGarden(prev, garden, text));
+    });
+    return () => link.stop();
+  }, [commit]);
+
   const handleHomeAction = useCallback((action: HomeAction) => {
     void audioRef.current?.unlock();
     const prev = stateRef.current;
+    if (prev.monastery.garden?.linked && (action.kind === 'sow' || action.kind === 'water' || action.kind === 'harvest' || action.kind === 'prepare')) {
+      gardenLink.current?.send({ ...action, trough: troughIndex(prev.x, prev.y) ?? undefined });
+      return;
+    }
     commit(prev, performHomeAction(prev, action), { kind: 'home', action });
   }, [commit]);
 

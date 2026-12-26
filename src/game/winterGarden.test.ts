@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
-import {createMonasteryVisit,getContextualInteractLabel,interactDungeon,moveParty,performHomeAction,turnParty} from './engine';
-import {HERBS,HERB_IDS,HERB_YIELD,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,createWinterGarden,growSeconds,troughStage,validWinterGarden} from './winterGarden';
+import {createMonasteryVisit,getContextualInteractLabel,interactDungeon,moveParty,performHomeAction,receiveLinkedGarden,turnParty} from './engine';
+import {HERBS,HERB_IDS,HERB_YIELD,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,createLinkedGarden,createWinterGarden,growSeconds,readLinkedGarden,troughStage,validWinterGarden} from './winterGarden';
 import {createMonasteryFloor,currentMonasteryRoom,installWinterGarden} from './monasteryData';
 import {catPlacement,reconcileFriendlyCat} from './friendlyCat';
 import {loadExpeditionState,serializeExpedition,STORAGE_KEY} from './saveState';
@@ -64,4 +64,28 @@ test('Felis takes the window sill, not the inside of a trough',()=>{
  const s=at(2),c=s.friendlyCat!;assert.deepEqual([c.x,c.y],[s.x,s.y]);
  const p=catPlacement(s,c);assert.ok(p.lift!>.9);assert.deepEqual([Math.floor(p.x),Math.floor(p.y)],[c.x,c.y]);
  assert.equal(catPlacement({...s,dir:0},c).lift,undefined);
+});
+test('One bandage per expedition from a harvested herb and a rag',()=>{
+ let s=createMonasteryVisit();s.x=7;s.y=7;s.dir=3;s=interactDungeon(s).state;assert.equal(s.activeInscription?.facility,'herbShelf');
+ const had=s.bag.bandage??0;assert.equal(performHomeAction(s,{kind:'prepare',from:'yarrow'}),s); // nothing harvested yet
+ s.monastery.garden!.herbs.yarrow=2;
+ assert.equal(performHomeAction(s,{kind:'prepare',from:'mast_universalni'}),s);
+ s=performHomeAction(s,{kind:'prepare',from:'yarrow'});
+ assert.equal(s.bag.bandage,had+1);assert.equal(s.monastery.garden!.herbs.yarrow,1);assert.equal(s.monastery.garden!.prep!.rags,1);
+ assert.equal(performHomeAction(s,{kind:'prepare',from:'yarrow'}),s);
+});
+test('Troughs of Scriptorium are only shown here; what it sends is checked and the bandage comes once',()=>{
+ const now=Math.floor(Date.now()/1000),sent={built:true,troughs:[{herb:'sage',since:now-500,grow:400},{herb:'mint',since:null,grow:100},{herb:'yarrow',since:now-10,grow:1000},{herb:'__proto__',since:1},'x'],seeds:{mint:3,tomato:9,sage:-1},prep:{done:false,rags:4,from:{plantain:2,gold:5}}};
+ const g=readLinkedGarden(sent)!;assert.ok(validWinterGarden(g));
+ assert.deepEqual(g.troughs.map(t=>troughStage(t,now)),['ripe','dry','sprout','empty','empty']);
+ assert.deepEqual(g.seeds,{mint:3});assert.deepEqual(g.prep,{done:false,rags:4,from:{plantain:2}});
+ for(const bad of [null,5,{},{troughs:'no'}])assert.equal(readLinkedGarden(bad),null);
+ let s=at(0);s.monastery.garden=createLinkedGarden();
+ assert.equal(performHomeAction(s,{kind:'harvest'}),s);
+ s=receiveLinkedGarden(s,g);assert.equal(getContextualInteractLabel(s),'Šalvěj · ke sklizni');
+ assert.equal(performHomeAction(s,{kind:'harvest'}),s);assert.equal(receiveLinkedGarden(s,structuredClone(g)),s);
+ const had=s.bag.bandage??0,done={...g,prep:{...g.prep!,done:true}};
+ s=receiveLinkedGarden(s,done,'Obvaz je připravený.');assert.equal(s.bag.bandage,had+1);
+ s=receiveLinkedGarden(s,done,'Podruhé ne.');assert.equal(s.bag.bandage,had+1);
+ assert.equal((JSON.parse(serializeExpedition(s)) as GameState).monastery.garden!.linked,true);
 });

@@ -2,7 +2,7 @@ import {createWinterGarden,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,type GardenActio
 import type { Direction, DungeonTile, FloorMap, GameState, TileNote } from './types';
 
 export const MONASTERY_FLOOR=-1 as const;
-export type FacilityId='hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'refectoryDoor';
+export type FacilityId='hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'refectoryDoor'|'herbShelf';
 export type FuelId='stick'|'log'|'charcoal'|'wood';
 export const FUEL_SECONDS:Record<FuelId,number>={stick:3600,log:14400,charcoal:28800,wood:7200};
 export const FUEL_LABEL:Record<FuelId,string>={stick:'Větev',log:'Kulatina',charcoal:'Uhel',wood:'Dřevo'};
@@ -25,6 +25,7 @@ export const FACILITIES:Record<FacilityId,{label:string;latin:string;description
   cheese:{label:'Sýrárna',latin:'CASEARIUM',description:'Police pro zrající bochníky sýra, samostatný systém Casearium. Je zde jen návštěvnická ukázka; produkce a dozrávání zůstávají ve Scriptoriu.'},
   pantry:{label:'Přípravný stůl a zásoby',latin:'PROMPTUARIUM',description:'Dřevěná deska, keramika, koše s chlebem, cibulí a solí. Všechny položky patří pouze lokálnímu prototypu.'},
   trough:{label:'Truhlík s bylinami',latin:'HIBERNACULUM',description:'Dubový truhlík pod oknem na jih. Bratři sem kdysi na podzim odstavili pár nádob a zjistili, že bylinám se tu daří i v zimě.'},
+  herbShelf:{label:'Police bylináře',latin:'ARMARIUM HERBARUM',description:'Džbány, svazky sušených bylin a čisté hadry. Před cestou dolů si tu můžeš připravit jeden obvaz navíc.'},
   refectoryDoor:{label:'Dveře do refektáře',latin:'REFECTORIUM',description:'Dubové dveře na konci chodby. Refektář je zatím zavřený. Zpátky se dostaneš dveřmi do kuchyně.'},
 };
 export type LocalJobId='tea'|'coffee'|'porridge'|'smoked'|'cured'|'almond';
@@ -69,6 +70,7 @@ export function createMonasteryFloor():FloorMap {
  // The troughs hang on the wall as well: the squares under the windows stay walkable.
  for(let i=0;i<TROUGH_COUNT;i++)tiles[TROUGH_Y][TROUGH_FIRST_X+i].wallFacility={face:2,facility:'trough'};
  tiles[7][11].wallFacility={face:1,facility:'refectoryDoor'};
+ tiles[7][7].wallFacility={face:3,facility:'herbShelf'};
  return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně a zimní zahrada',era:'L. P. 1465 · Večer',isOutdoors:false,width:13,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry};
 }
 export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'foculus'|'coquina'|'hibernaculum'|null{
@@ -77,8 +79,9 @@ export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'foc
 /** Expeditions saved with the older, smaller floor get the corridor and its troughs; nothing else on it ever changes. */
 export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>){
   const old=state.floors[MONASTERY_FLOOR],fresh=createMonasteryFloor();
-  if(old.height<fresh.height)state.floors[MONASTERY_FLOOR]=fresh;
+  if(old.height<fresh.height||!old.tiles[7][7].wallFacility)state.floors[MONASTERY_FLOOR]=fresh;
   state.monastery.garden??=createWinterGarden(state.monastery.time);
+  if(!state.monastery.garden.linked)state.monastery.garden.prep??={done:false,rags:2,from:{}};
 }
 export function advanceMonastery(home:MonasteryState,seconds:number){
   const n=Math.max(0,Math.floor(seconds));
