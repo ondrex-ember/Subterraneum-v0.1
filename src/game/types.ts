@@ -12,6 +12,8 @@ export interface WorldState {
   changes:Record<string,Record<number,Partial<DungeonTile>>>;
   explored:Record<string,string>;
   defeated:string[];
+  /** Sparse exploration positions, independent of generator version and combat RNG. */
+  roaming?:Record<string,EnemyRoamDelta>;
 }
 
 export type TileKind =
@@ -100,6 +102,10 @@ export interface EnemyIntent {
   targetsWeakest?: boolean;
 }
 
+export interface EnemyInvestigation { x:number; y:number; remaining:number; }
+export interface EnemyRoam { homeX:number; homeY:number; investigation?:EnemyInvestigation; }
+export interface EnemyRoamDelta { x:number; y:number; investigation?:EnemyInvestigation; }
+
 export interface DungeonEnemy {
   id: string;
   name: string;
@@ -129,6 +135,8 @@ export interface DungeonEnemy {
   aiTurns?: number;
   lastActionWasAttack?: boolean;
   overrideIntent?: EnemyIntent | null;
+  /** Optional for existing saves. Home is captured before the first exploration move. */
+  roam?: EnemyRoam;
 }
 
 export type ContainerIconKind = 'corpse' | 'dropped_pack' | 'ash_pile';

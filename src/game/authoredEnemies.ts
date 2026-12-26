@@ -1,11 +1,18 @@
 /** Art Pass 03 · authored pixel-art billboards, independent of the rules engine.
- * Frames share a common coordinate system and a six-pixel transparent bottom margin.
+ * Frames share a common coordinate system and a small transparent bottom margin.
  * Every character falls back independently to the original procedural sprite.
  */
 import * as THREE from 'three';
-import type { EnemySpriteId } from './types';
+import type { EnemySpriteId,DungeonEnemy } from './types';
 import { loadLocalTexture } from './localArtLoader';
 
+/** Renderer-only variants: the simulation still sees the original enemy sprite
+ * and archetype, so damage, behavior in combat and rewards are unchanged. */
+export type EnemyArtId=EnemySpriteId|'miner'|'cave_dog'|'miner_wraith';
+export function enemyArtId(enemy:Pick<DungeonEnemy,'floor'|'sprite'>):EnemyArtId{
+ if(enemy.floor!==3)return enemy.sprite;
+ return enemy.sprite==='smuggler'?'miner':enemy.sprite==='wolf'?'cave_dog':enemy.sprite==='wraith'?'miner_wraith':enemy.sprite;
+}
 const sprites = {
   smuggler: {
     idle: new URL('../assets/subterraneum/characters/smuggler-idle.png', import.meta.url).href,
@@ -22,6 +29,36 @@ const sprites = {
     attack: new URL('../assets/subterraneum/characters/wraith-attack.png', import.meta.url).href,
     width:336, height:390, idleBodyHeight:490*0.75,
   },
+  giant_rat: {
+    idle: new URL('../assets/subterraneum/characters/giant-rat-idle.png', import.meta.url).href,
+    attack: new URL('../assets/subterraneum/characters/giant-rat-attack.png', import.meta.url).href,
+    width:132, height:98, idleBodyHeight:91, footMargin:2,
+  },
+  giant_snake: {
+    idle: new URL('../assets/subterraneum/characters/giant-snake-idle.png', import.meta.url).href,
+    attack: new URL('../assets/subterraneum/characters/giant-snake-attack.png', import.meta.url).href,
+    width:128, height:100, idleBodyHeight:83, footMargin:2,
+  },
+  giant_toad: {
+    idle: new URL('../assets/subterraneum/characters/giant-toad-idle.png', import.meta.url).href,
+    attack: new URL('../assets/subterraneum/characters/giant-toad-attack.png', import.meta.url).href,
+    width:140, height:96, idleBodyHeight:76, footMargin:2,
+  },
+  miner: {
+    idle: new URL('../assets/subterraneum/characters/miner-idle.png', import.meta.url).href,
+    attack: new URL('../assets/subterraneum/characters/miner-attack.png', import.meta.url).href,
+    width:108, height:142, idleBodyHeight:111, footMargin:2,
+  },
+  cave_dog: {
+    idle: new URL('../assets/subterraneum/characters/cave-dog-idle.png', import.meta.url).href,
+    attack: new URL('../assets/subterraneum/characters/cave-dog-attack.png', import.meta.url).href,
+    width:138, height:116, idleBodyHeight:94, footMargin:2,
+  },
+  miner_wraith: {
+    idle: new URL('../assets/subterraneum/characters/miner-wraith-idle.png', import.meta.url).href,
+    attack: new URL('../assets/subterraneum/characters/miner-wraith-attack.png', import.meta.url).href,
+    width:126, height:142, idleBodyHeight:129, footMargin:2,
+  },
 } as const;
 
 export interface EnemyFrameSet {
@@ -33,9 +70,13 @@ export interface EnemyFrameSet {
   authored?: boolean;
 }
 
-export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as (keyof typeof sprites)[];
+export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as EnemyArtId[];
+export const AUTHORED_ENEMY_LABELS:Record<EnemyArtId,string>={
+ smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
+ miner:'kopáč',cave_dog:'podzemní pes',miner_wraith:'přízrak horníka',
+};
 
-export async function loadAuthoredEnemySet(id: EnemySpriteId): Promise<EnemyFrameSet> {
+export async function loadAuthoredEnemySet(id: EnemyArtId): Promise<EnemyFrameSet> {
   if (!Object.hasOwn(sprites,id)) throw new Error('No authored frame pair: '+id);
   const d = sprites[id as keyof typeof sprites];
   const results = await Promise.allSettled([d.idle,d.attack].map(url=>loadLocalTexture(url)));
@@ -60,7 +101,7 @@ export async function loadAuthoredEnemySet(id: EnemySpriteId): Promise<EnemyFram
     // Same detailed artwork used at very low emission to keep dimly lit silhouettes legible.
     emissiveFrames:textures,
     aspect:d.width/d.height,
-    footRatio:(d.height-6)/d.height,
+    footRatio:(d.height-('footMargin' in d?d.footMargin:6))/d.height,
     heightScale:d.height/d.idleBodyHeight,
     authored:true,
   };
@@ -74,4 +115,12 @@ export function enemyAttackMotion(elapsed: number) {
   const strike=elapsed<0.24 ? 0 : elapsed<0.46 ? Math.sin((elapsed-0.24)/0.22*Math.PI) : 0;
   const recovery=elapsed<0.5?1:Math.max(0,1-(elapsed-0.5)/0.26);
   return { attacking:elapsed<0.52, lunge:strike, lean:0.06*recovery };
+}
+
+
+/** Visual-only interpolation for a single already committed step on the map. */
+export function enemyWalkMotion(elapsed:number,duration=.29){
+ const t=Number.isFinite(elapsed)?Math.max(0,Math.min(1,elapsed/duration)):1;
+ const travel=t*t*(3-2*t);
+ return {travel,moving:t<1&&elapsed>=0,stride:t<1?Math.sin(t*Math.PI):0};
 }

@@ -55,7 +55,7 @@ import { AuthoredProps, loadPropSurfaces } from './authoredProps';
 import { torchAppearance } from './torchAppearance';
 import { FoliageBatch, FoliageKind, FoliagePlacement, FoliageSet, buildFoliageBatches, faceFoliage, loadCryptSurfaces, loadOutdoorSurfaces, loadFoliageSet, loadTwilightSky, waterOffsets } from './authoredEnvironment';
 import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createCrescentGeometry, createAbandonedPickaxe } from './environmentGeometry';
-import { AUTHORED_ENEMY_IDS, EnemyFrameSet, enemyAttackMotion, loadAuthoredEnemySet } from './authoredEnemies';
+import { AUTHORED_ENEMY_IDS, AUTHORED_ENEMY_LABELS, EnemyArtId, EnemyFrameSet, enemyArtId, enemyAttackMotion, enemyWalkMotion, loadAuthoredEnemySet } from './authoredEnemies';
 import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextures';
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
 import { ViewportAnimState } from './viewportAnimState';
@@ -79,6 +79,8 @@ interface WorldLightAnchor {
 interface EnemyBillboardNode {
   id: string;
   spriteId: EnemySpriteId;
+  artId: EnemyArtId;
+  walkFromX:number; walkFromZ:number; walkToX:number; walkToZ:number; walkStartedAt:number;
   group: THREE.Group;
   bodyMesh: THREE.Mesh;
   bodyMat: THREE.MeshStandardMaterial;
@@ -201,7 +203,7 @@ export class Dungeon3DRenderer {
   private readonly contactShadowTex: THREE.CanvasTexture | null;
 
   // Sprite frame textures (smuggler, wolf, wraith)
-  private readonly spriteSets: Record<EnemySpriteId, SpriteFrameSet>;
+  private readonly spriteSets: Record<EnemyArtId, SpriteFrameSet>;
 
   // Lighting rig
   private readonly hemiLight: THREE.HemisphereLight;
@@ -472,7 +474,7 @@ export class Dungeon3DRenderer {
     if (this.contactShadowTex) this.ownedTextures.push(this.contactShadowTex);
 
     // Native pixel-art animated enemy frame textures + glowing eye emissive maps
-    this.spriteSets = {
+    const nativeSprites:Record<EnemySpriteId,SpriteFrameSet> = {
       smuggler: this.buildSpriteFrameSet(buildNativeSmugglerSprite(), false),
       wolf: this.buildSpriteFrameSet(buildNativeWolfSprite(), true),
       wraith: this.buildSpriteFrameSet(buildNativeWraithSprite(), true),
@@ -480,6 +482,7 @@ export class Dungeon3DRenderer {
       giant_snake: this.buildSpriteFrameSet(buildNativeGiantSnakeSprite(),true),
       giant_toad: this.buildSpriteFrameSet(buildNativeGiantToadSprite(),true),
     };
+    this.spriteSets={...nativeSprites,miner:nativeSprites.smuggler,cave_dog:nativeSprites.wolf,miner_wraith:nativeSprites.wraith};
 
     // Lighting rig: cool monastery shadow ambient + dynamic right-hand torch + pooled world sconces
     this.hemiLight = new THREE.HemisphereLight(0x465d91, 0x161426, 0.42);
@@ -1062,10 +1065,10 @@ export class Dungeon3DRenderer {
         this.spriteSets[id]=art;
         this.ownedTextures.push(...art.colorFrames);
         for (const [key,node] of this.enemyNodes) {
-          if (node.spriteId===id) this.removeEnemyNode(key,node);
+          if (node.artId===id) this.removeEnemyNode(key,node);
         }
       } catch {
-        if (!this.disposed) {this.artFailures.add('Nepřítel: '+({smuggler:'Vít',wolf:'vlk',wraith:'přízrak'}[id]));console.warn('Subterraneum: fallback enemy art retained: '+id);}
+        if (!this.disposed) {this.artFailures.add('Nepřítel: '+AUTHORED_ENEMY_LABELS[id]);console.warn('Subterraneum: fallback enemy art retained: '+id);}
       }
     }));
   }
@@ -1092,7 +1095,7 @@ export class Dungeon3DRenderer {
         this.enemyNodes.set(enemy.id, node);
         matteTree(node.group);this.enemyGroup.add(node.group);
       }
-      const set = this.spriteSets[enemy.sprite];
+      const set = this.spriteSets[node.artId];
       if (node.deathStartedAt !== null) {
         node.deathStartedAt=null;
         node.bodyMat.transparent=false;
@@ -1110,8 +1113,17 @@ export class Dungeon3DRenderer {
       const motion=enemyAttackMotion(timeSec-node.attackStartedAt);
       const measuredHit = isActive && state.lastFx?.target==='enemy' ? anim.hitFlash : 0;
       const recoil = measuredHit*0.14;
-      const ex = (enemy.x + 0.5) * CELL_SIZE;
-      const ez = (enemy.y + 0.5) * CELL_SIZE;
+      const targetX=(enemy.x+.5)*CELL_SIZE,targetZ=(enemy.y+.5)*CELL_SIZE;
+      if(targetX!==node.walkToX||targetZ!==node.walkToZ){
+        const previous=enemyWalkMotion(timeSec-node.walkStartedAt).travel;
+        const oneTile=Math.abs(targetX-node.walkToX)+Math.abs(targetZ-node.walkToZ)===CELL_SIZE;
+        node.walkFromX=oneTile?node.walkFromX+(node.walkToX-node.walkFromX)*previous:targetX;
+        node.walkFromZ=oneTile?node.walkFromZ+(node.walkToZ-node.walkFromZ)*previous:targetZ;
+        node.walkToX=targetX;node.walkToZ=targetZ;node.walkStartedAt=oneTile?timeSec:-Infinity;
+      }
+      const walking=enemyWalkMotion(timeSec-node.walkStartedAt);
+      const ex=node.walkFromX+(node.walkToX-node.walkFromX)*walking.travel;
+      const ez=node.walkFromZ+(node.walkToZ-node.walkFromZ)*walking.travel;
       const hoverY = enemy.sprite === 'wraith' ? 0.14 + Math.sin(timeSec * 2.5) * 0.07 : 0;
       const dx = ex-camPos.x;
       const dz = ez-camPos.z;
@@ -1122,16 +1134,19 @@ export class Dungeon3DRenderer {
         : 0;
       const displacement=recoil-lunge;
       node.group.position.set(ex+dx/dist*displacement,0,ez+dz/dist*displacement);
-      node.bodyMesh.position.y=hoverY+(isActive&&enemy.sprite==='giant_toad'?motion.lunge*.34:0);
+      const walkLift=!isActive&&walking.moving
+        ? walking.stride*(enemy.sprite==='giant_toad'?.14:enemy.sprite==='giant_snake'||enemy.sprite==='wraith'?0:.035):0;
+      node.bodyMesh.position.y=hoverY+walkLift+(isActive&&enemy.sprite==='giant_toad'?motion.lunge*.34:0);
       node.bodyMesh.rotation.y=Math.atan2(camPos.x-ex,camPos.z-ez);
       node.bodyMesh.rotation.z=set.authored && measuredHit>0.01 ? Math.sin(measuredHit*Math.PI)*0.065 : 0;
       node.bodyMesh.scale.set(1,1,1);
       const breathing=Math.sin(timeSec*(enemy.sprite==='wolf'?3.0:2.6)+enemy.x+enemy.y);
       if(set.authored) {
         // Grounded gentle breathing. The origin remains exactly on the feet.
-        node.bodyMesh.scale.set(1+breathing*0.005,1+breathing*0.009+(isActive?motion.lean:0),1);
+        node.bodyMesh.scale.set(1+breathing*0.005+(!isActive&&walking.moving&&enemy.sprite==='giant_snake'?walking.stride*.045:0),1+breathing*0.009+(isActive?motion.lean:0),1);
+        if(!isActive&&walking.moving&&enemy.sprite!=='wraith')node.bodyMesh.rotation.z=Math.sin(walking.travel*Math.PI*2)*.018;
       }
-      const frameIdx=animal?(isActive&&motion.attacking?2:Math.sin(timeSec*3.1+enemy.x+enemy.y)>.65?1:0):set.authored ? (isActive&&motion.attacking?1:0) : ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
+      const frameIdx=set.authored?(isActive&&motion.attacking?1:0):animal?(isActive&&motion.attacking?2:Math.sin(timeSec*3.1+enemy.x+enemy.y)>.65?1:0): ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
       const nextColor=set.colorFrames[frameIdx];
       const nextEmissive=set.emissiveFrames[frameIdx];
       if(node.bodyMat.map!==nextColor) {
@@ -1157,7 +1172,7 @@ export class Dungeon3DRenderer {
     for(const [id,node] of this.enemyNodes) {
       if(aliveIds.has(id)) continue;
       const enemy=state.enemies.find(e=>e.id===id);
-      if(enemy?.defeated && enemy.floor===state.floor && (this.spriteSets[node.spriteId].authored||isAnimalEnemy(node.spriteId))) {
+      if(enemy?.defeated && enemy.floor===state.floor && (this.spriteSets[node.artId].authored||isAnimalEnemy(node.spriteId))) {
         if(node.deathStartedAt===null) {
           node.deathStartedAt=timeSec;
           node.bodyMat.transparent=true;
@@ -1179,7 +1194,7 @@ export class Dungeon3DRenderer {
   }
 
   private createEnemyNode(enemy: DungeonEnemy): EnemyBillboardNode {
-    const set = this.spriteSets[enemy.sprite];
+    const artId=enemyArtId(enemy),set=this.spriteSets[artId];
     // Physically realistic heights relative to 2.65m Gothic wall height!
     const baseH = (enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:1.82) * (set.heightScale??1);
     const baseW = baseH * set.aspect;
@@ -1221,7 +1236,9 @@ export class Dungeon3DRenderer {
 
     const group = new THREE.Group();
     group.add(shadowMesh, bodyMesh);
-    return { id: enemy.id, spriteId: enemy.sprite, group, bodyMesh, bodyMat, shadowMesh, baseH, lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
+    const x=(enemy.x+.5)*CELL_SIZE,z=(enemy.y+.5)*CELL_SIZE;
+    return { id: enemy.id, spriteId: enemy.sprite, artId, walkFromX:x,walkFromZ:z,walkToX:x,walkToZ:z,walkStartedAt:-Infinity,
+      group, bodyMesh, bodyMat, shadowMesh, baseH, lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
   }
 
   /** Builds 4-frame crisp pixel-art DataTextures + emissive eye-glint DataTextures */

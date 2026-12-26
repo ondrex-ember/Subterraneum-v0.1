@@ -1,5 +1,5 @@
 import type { GameState,WorldState } from './types';
-import {createWorld,installBreachWall,installCavePickaxe,syncWorldEnemies,getTile} from './world/worldStore';
+import {createWorld,installBreachWall,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin} from './world/worldStore';
 import {ITEM_IDS} from './itemCatalog';
 import {isSupportedGeneratorVersion} from './world/generateChunk';
 import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './expeditionResult';
@@ -24,9 +24,22 @@ function validTile(t:unknown,partial=false):boolean{
  if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
  return true;
 }
+function validInvestigation(v:unknown):boolean{
+ return record(v)&&int(v.x)&&int(v.y)&&int(v.remaining)&&v.remaining>=1&&v.remaining<=3;
+}
+function validRoam(v:unknown):boolean{
+ return record(v)&&int(v.homeX)&&int(v.homeY)&&(v.investigation===undefined||validInvestigation(v.investigation));
+}
 function validWorld(w:unknown):w is WorldState{
  if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||!isSupportedGeneratorVersion(w.generatorVersion)||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
  if(!Object.entries(w.explored).every(([k,v])=>coordKey.test(k)&&typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)))return false;
+ if(w.roaming!==undefined){
+  if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{
+   const origin=generatedEnemyOrigin(id);
+   return !!origin&&record(m)&&int(m.x)&&int(m.y)&&Math.abs(m.x-origin.x)+Math.abs(m.y-origin.y)<=3&&
+    (m.investigation===undefined||validInvestigation(m.investigation));
+  }))return false;
+ }
  if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wa]:-?\d+,-?\d+:\d+$/.test(id)))return false;
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
@@ -39,7 +52,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  }
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
- if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)))return false;
+ if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=3)))return false;
  if(!s.containers.every((c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items)))return false;
  if(version===6&&!preWorld&&(!validWorld(s.world)||!int(s.breachAttempts)||s.breachAttempts<0||s.breachAttempts>3||typeof s.objectiveReached!=='boolean'||typeof s.expeditionStarted!=='boolean'))return false;
  if(s.floor!==3){const m=s.floors[s.floor];if(s.x<0||s.y<0||s.x>=m.width||s.y>=m.height)return false;}
@@ -62,7 +75,7 @@ export function migrateV5(parsed:unknown):GameState{return upgradeWorld(parsed,5
 const isPreWorldV6=(s:unknown)=>record(s)&&s.stateVersion===6&&!Object.hasOwn(s,'world')&&typeof s.expeditionId==='string'&&record(s.startedWith)&&validBase(s,6,true);
 export function serializeExpedition(state:GameState):string{
  // Generated tiles never enter the serialized graph. Pristine generated foes are reconstructible;
- // keep active combat or wounded foes in the current window as the only enemy deltas.
+ // keep active combat or wounded foes in the current window; exploration positions are sparse world.roaming deltas.
  const enemies=state.enemies.filter(e=>e.floor!==3||!e.defeated&&(e.id===state.activeEnemyId||e.hp!==e.maxHp||e.intentIndex!==0||e.conditions.length>0||e.moraleState!=='steady'));
  return JSON.stringify({...state,enemies});
 }

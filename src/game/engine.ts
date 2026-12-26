@@ -35,6 +35,7 @@ import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
 import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot} from './world/worldStore';
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
+import {advanceEnemyExploration} from './enemyRoaming';
 import {
   ContainerIconKind,
   ContainerItem,
@@ -451,8 +452,13 @@ export function moveParty(
     }
   }
 
-  // Whoever comes within reach of an enemy is attacked, from any side
-  const adjacent = findAdjacentEnemy(next);
+  // Preserve the original contact rule. Already adjacent enemies engage before
+  // any walking AI; otherwise each nearby foe receives at most one map step.
+  let adjacent = findAdjacentEnemy(next);
+  if(!adjacent){
+    advanceEnemyExploration(next,'step');
+    adjacent=findAdjacentEnemy(next);
+  }
   if (adjacent) {
     engageEnemy(next, adjacent, roll, `Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`);
   }
@@ -942,6 +948,11 @@ export function interactDungeon(
           : 'Paklíč se smekl a zlomil (-4 % louč, -2 Klid). Můžeš zkusit sílu nebo najít klíč v západním výklenku.',
         `${useSil ? 'SIL' : 'OBR'} d20: ${d20}+${mod}=${total} vs DC ${dc}`
       );
+      // Only a failed lock attempt produces this investigation event. It does
+      // not increment player steps or spend combat RNG except real initiative.
+      const reaction=advanceEnemyExploration(next,'lock_noise');
+      if(reaction.heardNoise)appendLog(next,'warning','Zašramotání zámku někdo zaslechl. Z chodby se ozývají kroky.');
+      if(reaction.approaching)engageEnemy(next,reaction.approaching,roll,`Hluk přilákal protivníka: ${reaction.approaching.name}!`);
       return { state: next, sound: 'fail' };
     }
   }

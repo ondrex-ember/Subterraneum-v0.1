@@ -1,4 +1,4 @@
-import type { DungeonEnemy,DungeonTile,FloorMap,GameState,LocationId,WorldState } from '../types';
+import type { DungeonEnemy,DungeonTile,EnemyInvestigation,FloorMap,GameState,LocationId,WorldState } from '../types';
 import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
 import {address,chunkOf,chunkKey,CHUNK} from './coords';
 import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
@@ -56,6 +56,24 @@ export function neighborhood(x:number,y:number):{cx:number;cy:number;key:string}
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)result.push({cx:cx+dx,cy:cy+dy,key:chunkKey(cx+dx,cy+dy)});
  return result;
 }
+/** The generator identity remains a spawn identity, never a current position.
+ * IDs stay byte-for-byte identical across previous generator versions. */
+export function generatedEnemyOrigin(id:string):{x:number;y:number}|null{
+ const m=/^[wa]:(-?\d+),(-?\d+):(\d+)$/.exec(id);if(!m)return null;
+ const cx=Number(m[1]),cy=Number(m[2]),i=Number(m[3]),x=cx*CHUNK+i%CHUNK,y=cy*CHUNK+Math.floor(i/CHUNK);
+ return Number.isSafeInteger(i)&&i>=0&&i<CHUNK*CHUNK&&Number.isSafeInteger(x)&&Number.isSafeInteger(y)?{x,y}:null;
+}
+/** Only displaced live enemies or pending investigations need a persistent
+ * generated record. Other combat state retains the original window behavior. */
+export function rememberEnemyRoam(state:GameState,e:DungeonEnemy,home:{x:number;y:number},investigation?:EnemyInvestigation):void{
+ if(e.floor!==3||!generatedEnemyOrigin(e.id))return;
+ if(e.x===home.x&&e.y===home.y&&!investigation){
+  if(state.world.roaming)delete state.world.roaming[e.id];
+  return;
+ }
+ const roaming=state.world.roaming??(state.world.roaming={});
+ roaming[e.id]={x:e.x,y:e.y,...(investigation?{investigation:{...investigation}}:{})};
+}
 /** Active simulated foes are exactly 3x3 around the party. Combat locks movement. */
 export function syncWorldEnemies(state:GameState):void{
  const fixed=state.enemies.filter(e=>e.floor!==3);
@@ -67,7 +85,13 @@ export function syncWorldEnemies(state:GameState):void{
   for(const enemy of chunkEnemies(state.world.seed,state.world.generatorVersion,cx,cy,getChunk(state.world,cx,cy).tiles)){
    const existing=active.get(enemy.id);
    if(defeated.has(enemy.id)){if(existing?.defeated)current.push(existing);continue;}
-   current.push(existing??enemy);
+   if(existing){current.push(existing);continue;}
+   const memory=state.world.roaming?.[enemy.id];
+   if(memory){
+    enemy.roam={homeX:enemy.x,homeY:enemy.y,...(memory.investigation?{investigation:{...memory.investigation}}:{})};
+    enemy.x=memory.x;enemy.y=memory.y;
+   }
+   current.push(enemy);
   }
  }
  // Keep the combatant if a restored combat state sits just beyond the normal window.
@@ -76,7 +100,10 @@ export function syncWorldEnemies(state:GameState):void{
  state.enemies=[...fixed,...current];
 }
 export function markDefeated(state:GameState,enemy:DungeonEnemy){
- if(enemy.floor===3&&!state.world.defeated.includes(enemy.id))state.world.defeated.push(enemy.id);
+ if(enemy.floor===3){
+  if(!state.world.defeated.includes(enemy.id))state.world.defeated.push(enemy.id);
+  if(state.world.roaming)delete state.world.roaming[enemy.id];
+ }
 }
 export function worldLootClaims(state:GameState):number{
  let n=0;for(const chunk of Object.values(state.world.changes))for(const patch of Object.values(chunk))if(patch.loot?.collected)n++;
