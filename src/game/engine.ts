@@ -1209,7 +1209,14 @@ function grantEnemyResolutionRewards(
     state.containers.push(buildEnemyContainer(enemy, resolution));
   }
 
-  const xp = enemy.floor===3&&state.world.defeated.length>12?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
+  // Unrewarded generated animals have their own persistent ID namespace and do not consume the old XP cap.
+  if (enemy.floor===3 && enemy.id.startsWith('a:')) {
+    appendLog(state, 'narrative', resolution==='killed' ?
+      `Porazili jste: ${enemy.name}. Bez odměny a kořisti.` :
+      `${enemy.name} mizí v podzemí. Bez odměny.`);
+    return;
+  }
+  const xp = enemy.floor===3&&state.world.defeated.filter(id=>id.startsWith('w:')).length>12?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
   grantXp(state, xp);
 
   if (resolution === 'killed') {

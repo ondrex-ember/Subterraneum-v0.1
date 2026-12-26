@@ -27,7 +27,7 @@ function validTile(t:unknown,partial=false):boolean{
 function validWorld(w:unknown):w is WorldState{
  if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||!isSupportedGeneratorVersion(w.generatorVersion)||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
  if(!Object.entries(w.explored).every(([k,v])=>coordKey.test(k)&&typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)))return false;
- if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^w:-?\d+,-?\d+:\d+$/.test(id)))return false;
+ if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wa]:-?\d+,-?\d+:\d+$/.test(id)))return false;
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
 function validBase(s:unknown,version:number,preWorld=false):s is GameState{

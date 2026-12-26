@@ -1,4 +1,4 @@
-import type { DungeonTile,DungeonEnemy } from '../types';
+import type { DungeonTile,DungeonEnemy,AnimalEnemySpriteId } from '../types';
 import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
 import {worldLayout} from './worldLayout';
 const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
@@ -16,7 +16,10 @@ export function populateChunk(seed:number,version:number,cx:number,cy:number,til
 }
 export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tiles:readonly DungeonTile[]):DungeonEnemy[]{
  if(caveChunk(cx,cy))return [];
- if(version===2)return chunkEnemiesV2(seed,cx,cy,tiles);
+ if(version===2){
+  const existing=chunkEnemiesV2(seed,cx,cy,tiles);
+  return [...existing,...chunkAnimals(seed,cx,cy,tiles,existing)];
+ }
  const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
  if(rng()<.24)return [];
  const depth=distance(cx,cy);
@@ -71,4 +74,38 @@ function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTi
   });
  }
  return results;
+}
+
+/** Independent spawn stream: previous v2 guards, tiles and their identities remain unchanged. */
+const ANIMAL_PROFILES:Record<AnimalEnemySpriteId,{name:string;subtitle:string;hp:number;ac:number;atk:number;sil:number;obr:number;odo:number;morale:number;quick:string;heavy:string}> = {
+ giant_rat:{name:'Velká krysa',subtitle:'Obrovský podzemní hlodavec',hp:11,ac:12,atk:3,sil:10,obr:15,odo:10,morale:10,quick:'Kousnutí',heavy:'Prudký výpad'},
+ giant_snake:{name:'Velký had',subtitle:'Had z temných puklin',hp:16,ac:13,atk:3,sil:13,obr:15,odo:12,morale:11,quick:'Bleskové kousnutí',heavy:'Útok ze svinutí'},
+ giant_toad:{name:'Velká ropucha',subtitle:'Obyvatel mokrých dutin',hp:21,ac:10,atk:2,sil:15,obr:8,odo:15,morale:12,quick:'Výpad tlamou',heavy:'Mohutný skok'},
+};
+function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[]):DungeonEnemy[]{
+ const layout=worldLayout(seed,cx,cy);
+ if(caveChunk(cx,cy)||layout==='chapel'||layout==='camp'||layout==='forge')return [];
+ const rng=rng32(hash32(seed,2,cx,cy,0x616e696d));
+ const chance=layout==='cistern'||layout==='fissure'?.7:layout==='mine'||layout==='ossuary'?.46:.34;
+ if(rng()>=chance)return [];
+ const type:AnimalEnemySpriteId=layout==='cistern'?'giant_toad':layout==='fissure'?(rng()<.58?'giant_snake':'giant_toad'):layout==='mine'||layout==='ossuary'?'giant_rat':rng()<.55?'giant_rat':'giant_snake';
+ const p=ANIMAL_PROFILES[type],depth=distance(cx,cy);
+ const candidates=tiles.flatMap((t,i)=>{
+  const x=i%CHUNK,y=i/CHUNK|0;
+  if(t.kind!=='floor'||t.loot||t.note||x<3||x>12||y<3||y>12)return [];
+  if(!VECTORS.every(([dx,dy])=>tiles[tileIndex(x+dx,y+dy)].kind==='floor'))return [];
+  // Leave guards and their immediate attack approaches clear.
+  if(existing.some(e=>Math.abs(e.x-cx*CHUNK-x)+Math.abs(e.y-cy*CHUNK-y)<3))return [];
+  const nearWater=VECTORS.some(([dx,dy])=>tiles[tileIndex(x+dx*2,y+dy*2)]?.kind==='water');
+  return [{i,rank:rng()+(type==='giant_toad'&&nearWater?1:0)}];
+ }).sort((a,b)=>b.rank-a.rank);
+ if(!candidates.length)return [];
+ const i=candidates[0].i,hp=p.hp+Math.min(8,depth);
+ return [{id:'a:'+cx+','+cy+':'+i,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name:p.name,subtitle:p.subtitle,sprite:type,
+  hp,maxHp:hp,ac:p.ac,atkBonus:p.atk,xpReward:0,loot:[],moraleState:'steady',
+  dnd:{archetype:'beast',abilities:{sil:p.sil,obr:p.obr,odo:p.odo,int:2,mou:10,cha:5},moraleDc:p.morale,fleeHpRatio:.25,resistances:[],vulnerabilities:[]},
+  conditions:[],intentIndex:0,intents:[
+   {kind:'quick',label:p.quick,damageRange:[2,4],detail:'Rychlý útok zblízka'},
+   {kind:'heavy',label:p.heavy,damageRange:[3,5],detail:'Kryj družinu'},
+  ],defeated:false}];
 }

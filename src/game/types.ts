@@ -40,7 +40,9 @@ export type TileKind =
   | 'monastery_down'
   | 'foculus_up';
 
-export type EnemySpriteId = 'smuggler' | 'wolf' | 'wraith';
+export type AnimalEnemySpriteId = 'giant_rat' | 'giant_snake' | 'giant_toad';
+export type EnemySpriteId = 'smuggler' | 'wolf' | 'wraith' | AnimalEnemySpriteId;
+export const isAnimalEnemy = (sprite: EnemySpriteId): sprite is AnimalEnemySpriteId => sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad';
 
 export type EnemyCondition =
   | 'unbalanced'

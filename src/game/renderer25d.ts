@@ -24,6 +24,7 @@ import {
   buildNativeSmugglerSprite,
   buildNativeWolfSprite,
   buildNativeWraithSprite,
+  buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
 } from './nativePixelSprites';
 import {
   buildPixelAtlas,
@@ -168,7 +169,7 @@ function collectFloorLightsAndSconces(
 export class Dungeon25DRenderer {
   private atlas: PixelAtlas;
   private lut: Uint32Array;
-  private enemySprites: Partial<Record<'smuggler' | 'wraith' | 'wolf', PixelSprite>> = {};
+  private enemySprites: Partial<Record<import('./types').EnemySpriteId, PixelSprite>> = {};
   private cam: SmoothCamera | null = null;
   private moving = false;
 
@@ -192,6 +193,9 @@ export class Dungeon25DRenderer {
       smuggler: buildNativeSmugglerSprite(),
       wraith: buildNativeWraithSprite(),
       wolf: buildNativeWolfSprite(),
+      giant_rat: buildNativeGiantRatSprite(),
+      giant_snake: buildNativeGiantSnakeSprite(),
+      giant_toad: buildNativeGiantToadSprite(),
     };
   }
 
@@ -1106,7 +1110,7 @@ export class Dungeon25DRenderer {
         distSq,
         sprite: sp,
         worldHeight:
-          (enemy.sprite === 'wolf' ? 0.44 : enemy.sprite === 'wraith' ? 0.72 : 0.68) + pulse,
+          (enemy.sprite === 'wolf' ? 0.44 : enemy.sprite === 'wraith' ? 0.72 : enemy.sprite==='giant_rat'?.43:enemy.sprite==='giant_snake'?.63:enemy.sprite==='giant_toad'?.49:0.68) + pulse,
         isEnemy: true,
         enemy,
         castShadow: true,
@@ -1229,7 +1233,7 @@ export class Dungeon25DRenderer {
       let framePixels = sp.pixels;
       if (sp.frames && sp.frames.length > 1) {
         const fps = b.isEnemy ? (b.enemy?.sprite === 'wolf' ? 5.5 : 4.2) : 6.0;
-        const idx = Math.floor(timeSec * fps + b.x * 2) % sp.frames.length;
+        const idx = ((Math.floor(timeSec * fps + b.x * 2) % sp.frames.length)+sp.frames.length)%sp.frames.length;
         framePixels = sp.frames[idx];
       }
 

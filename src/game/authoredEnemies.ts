@@ -33,10 +33,11 @@ export interface EnemyFrameSet {
   authored?: boolean;
 }
 
-export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as EnemySpriteId[];
+export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as (keyof typeof sprites)[];
 
 export async function loadAuthoredEnemySet(id: EnemySpriteId): Promise<EnemyFrameSet> {
-  const d = sprites[id];
+  if (!Object.hasOwn(sprites,id)) throw new Error('No authored frame pair: '+id);
+  const d = sprites[id as keyof typeof sprites];
   const results = await Promise.allSettled([d.idle,d.attack].map(url=>loadLocalTexture(url)));
   const textures = results.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
   if (textures.length!==2) {

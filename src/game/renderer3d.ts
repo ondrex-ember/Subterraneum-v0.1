@@ -46,6 +46,7 @@ import {
   buildNativeSmugglerSprite,
   buildNativeWolfSprite,
   buildNativeWraithSprite,
+  buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
 } from './nativePixelSprites';
 import { PALETTE_U32 } from './pixelPalette';
 import { ART_MATERIAL_SIZE, loadAuthoredMaterials, markSecretStone, mirrorMaterial, jointedRibMaterial } from './authoredMaterials';
@@ -57,7 +58,7 @@ import { AUTHORED_ENEMY_IDS, EnemyFrameSet, enemyAttackMotion, loadAuthoredEnemy
 import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextures';
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
 import { ViewportAnimState } from './viewportAnimState';
-import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer } from './types';
+import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnimalEnemy } from './types';
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
@@ -467,6 +468,9 @@ export class Dungeon3DRenderer {
       smuggler: this.buildSpriteFrameSet(buildNativeSmugglerSprite(), false),
       wolf: this.buildSpriteFrameSet(buildNativeWolfSprite(), true),
       wraith: this.buildSpriteFrameSet(buildNativeWraithSprite(), true),
+      giant_rat: this.buildSpriteFrameSet(buildNativeGiantRatSprite(),true),
+      giant_snake: this.buildSpriteFrameSet(buildNativeGiantSnakeSprite(),true),
+      giant_toad: this.buildSpriteFrameSet(buildNativeGiantToadSprite(),true),
     };
 
     // Lighting rig: cool monastery shadow ambient + dynamic right-hand torch + pooled world sconces
@@ -1092,12 +1096,13 @@ export class Dungeon3DRenderer {
       const dx = ex-camPos.x;
       const dz = ez-camPos.z;
       const dist = Math.max(0.01,Math.hypot(dx,dz));
-      const lunge = set.authored && isActive
-        ? motion.lunge*(enemy.sprite==='wolf'?0.38:enemy.sprite==='wraith'?0.22:0.27)
+      const animal=isAnimalEnemy(enemy.sprite);
+      const lunge = (set.authored||animal) && isActive
+        ? motion.lunge*(enemy.sprite==='wolf'?0.38:enemy.sprite==='wraith'?0.22:enemy.sprite==='giant_toad'?.50:animal?.36:0.27)
         : 0;
       const displacement=recoil-lunge;
       node.group.position.set(ex+dx/dist*displacement,0,ez+dz/dist*displacement);
-      node.bodyMesh.position.y=hoverY;
+      node.bodyMesh.position.y=hoverY+(isActive&&enemy.sprite==='giant_toad'?motion.lunge*.34:0);
       node.bodyMesh.rotation.y=Math.atan2(camPos.x-ex,camPos.z-ez);
       node.bodyMesh.rotation.z=set.authored && measuredHit>0.01 ? Math.sin(measuredHit*Math.PI)*0.065 : 0;
       node.bodyMesh.scale.set(1,1,1);
@@ -1106,7 +1111,7 @@ export class Dungeon3DRenderer {
         // Grounded gentle breathing. The origin remains exactly on the feet.
         node.bodyMesh.scale.set(1+breathing*0.005,1+breathing*0.009+(isActive?motion.lean:0),1);
       }
-      const frameIdx=set.authored ? (isActive&&motion.attacking?1:0) : ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
+      const frameIdx=animal?(isActive&&motion.attacking?2:Math.sin(timeSec*3.1+enemy.x+enemy.y)>.65?1:0):set.authored ? (isActive&&motion.attacking?1:0) : ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
       const nextColor=set.colorFrames[frameIdx];
       const nextEmissive=set.emissiveFrames[frameIdx];
       if(node.bodyMat.map!==nextColor) {
@@ -1132,7 +1137,7 @@ export class Dungeon3DRenderer {
     for(const [id,node] of this.enemyNodes) {
       if(aliveIds.has(id)) continue;
       const enemy=state.enemies.find(e=>e.id===id);
-      if(enemy?.defeated && enemy.floor===state.floor && this.spriteSets[node.spriteId].authored) {
+      if(enemy?.defeated && enemy.floor===state.floor && (this.spriteSets[node.spriteId].authored||isAnimalEnemy(node.spriteId))) {
         if(node.deathStartedAt===null) {
           node.deathStartedAt=timeSec;
           node.bodyMat.transparent=true;
@@ -1156,7 +1161,7 @@ export class Dungeon3DRenderer {
   private createEnemyNode(enemy: DungeonEnemy): EnemyBillboardNode {
     const set = this.spriteSets[enemy.sprite];
     // Physically realistic heights relative to 2.65m Gothic wall height!
-    const baseH = (enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : 1.82) * (set.heightScale??1);
+    const baseH = (enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:1.82) * (set.heightScale??1);
     const baseW = baseH * set.aspect;
 
     // Shift geometry up so local y = 0 sits EXACTLY at footBottomY (zero floating!)
@@ -1180,7 +1185,7 @@ export class Dungeon3DRenderer {
     bodyMesh.castShadow = !this.isSoftwareGl;
 
     // Soft radial contact shadow disc pinned directly on floor at y = 0.015
-    const shW = enemy.sprite === 'wolf' ? baseW * 0.92 : baseW * 0.78;
+    const shW = (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.92 : baseW * 0.78;
     const shD = enemy.sprite === 'wolf' ? 0.95 : 0.86;
     const shGeo = new THREE.PlaneGeometry(shW, shD);
     shGeo.rotateX(-Math.PI / 2);

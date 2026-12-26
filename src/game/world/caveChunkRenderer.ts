@@ -5,10 +5,12 @@ import {getTile,neighborhood} from './worldStore';
 import {LANDMARKS} from './caveData';
 import {worldLayout,isRoom,roomAnchor,LAYOUT_NAMES} from './worldLayout';
 import {CaveLifeRenderer,type LifeAnchor,type LifeNode} from './caveLife';
+import {ecologyAnchors} from './caveEcology';
+import {CaveEcologyRenderer,type EcologyNode} from './caveEcologyRenderer';
 import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01} from './caveAppearance';
 
 export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
-interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null}
+interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null}
 type Point=[number,number,number];
 type Surface='floor'|'roof'|'wall'|'water'|'ledge';
 const S=TILE_METERS,NOISE=0x9ca7;
@@ -65,6 +67,7 @@ export class CaveChunkRenderer{
  readonly root=new THREE.Group();
  private readonly nodes=new Map<string,Node>();
  private readonly lifeRenderer=new CaveLifeRenderer();
+ private readonly ecologyRenderer=new CaveEcologyRenderer();
  private readonly rockTex=makeRockTexture();
  private readonly waterTex=makeWaterTexture();
  private readonly rockMat=new THREE.MeshStandardMaterial({vertexColors:true,map:this.rockTex,bumpMap:this.rockTex,bumpScale:.30,roughness:.96,metalness:0,side:THREE.DoubleSide});
@@ -88,13 +91,13 @@ export class CaveChunkRenderer{
  private lastBuilt=0;
  get count(){return this.nodes.size;}
  get lights(){return Array.from(this.nodes.values()).flatMap(n=>n.lights);}
- get diagnostics(){return {chunks:this.count,meshBuilds:this.lastBuilt,keys:[...this.nodes.keys()],ambientLife:[...this.nodes.values()].reduce((n,c)=>n+(c.life?.count??0),0)};}
+ get diagnostics(){return {chunks:this.count,meshBuilds:this.lastBuilt,keys:[...this.nodes.keys()],ambientLife:[...this.nodes.values()].reduce((n,c)=>n+(c.life?.count??0),0),ecology:[...this.nodes.values()].reduce((n,c)=>n+(c.ecology?.count??0),0)};}
  constructor(){this.root.name='Subterra/chunks';}
  ready(state:GameState,x:number,y:number):boolean{
   return this.worldId===`${state.world.seed}:${state.world.generatorVersion}`&&this.nodes.has(chunkKey(chunkOf(x),chunkOf(y)));
  }
  private free(key:string){const n=this.nodes.get(key);if(!n)return;
-  this.root.remove(n.group);n.life?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
+  this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
  }
  clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';}
  /** One complete chunk build per invocation/frame. Water and stone use two material
@@ -117,10 +120,10 @@ export class CaveChunkRenderer{
    const node=this.build(state,c.cx,c.cy,sig);this.free(c.key);this.nodes.set(c.key,node);this.root.add(node.group);this.lastBuilt++;break;
   }
   // Update only nearby chunk animation; the same shared instance buffers are reused.
-  for(const node of this.nodes.values())if(node.life){
+  for(const node of this.nodes.values())if(node.life||node.ecology){
    const minX=node.cx*CHUNK,maxX=minX+CHUNK,minY=node.cy*CHUNK,maxY=minY+CHUNK;
    const dx=Math.max(minX-state.x,0,state.x-maxX),dy=Math.max(minY-state.y,0,state.y-maxY);
-   if(dx*dx+dy*dy<=144)node.life.update(timeSec);
+   if(dx*dx+dy*dy<=144){node.life?.update(timeSec);node.ecology?.update(timeSec);}
   }
  }
  private build(state:GameState,cx:number,cy:number,sig:string):Node{
@@ -438,11 +441,14 @@ export class CaveChunkRenderer{
   batch(lamps,this.brassGeo,this.markerLightMat,'lantern wicks');
   batch(fungus,this.fungusGeo,this.fungusMat,'cave fungi');batch(fabric,this.markerGeo,this.fabricMat,'bedrolls and cloth');
   const lifeNode=this.lifeRenderer.create(group,lifeAnchors);group.userData.lifeAnchors=lifeAnchors.length;
+  const flora=ecologyAnchors(seed,version,cx,cy,tileAt,roof);
+  const ecology=this.ecologyRenderer.create(group,flora);
+  group.userData.ecology=flora.map(a=>a.kind);
   group.userData.waterVertices=waterCount;
   group.userData.gallery=authored&&(style==='entry'||style==='hall');
-  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode};
+  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode,ecology};
  }
- dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.rockTex.dispose();this.waterTex.dispose();this.lifeRenderer.dispose();
+ dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.rockTex.dispose();this.waterTex.dispose();this.lifeRenderer.dispose();this.ecologyRenderer.dispose();
   for(const g of [this.stalagmiteGeo,this.rubbleGeo,this.markerGeo,this.brassGeo,this.mineralGeo,this.fungusGeo])g.dispose();
   for(const m of [this.rockMat,this.waterMat,this.rockPropMat,this.markerMat,this.ironMat,this.mineralMat,this.chalkMat,this.markerLightMat,this.fungusMat,this.fabricMat])m.dispose();
  }

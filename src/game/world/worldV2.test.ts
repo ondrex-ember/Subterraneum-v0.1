@@ -40,17 +40,17 @@ test('five authored landmarks and three first exit topologies are discoverable; 
   if(l==='cistern')assert.ok(c.tiles.filter(t=>t.kind==='water').length>10);
  }
 });
-test('version 2 habitats use real existing enemy archetypes and never award valuables',()=>{
+test('version 2 habitats preserve previous enemy archetypes and add unrewarded new animals',()=>{
  const sprites=new Set<string>();let camp=0;
  for(let y=-12;y<=12;y++)for(let x=-12;x<=12;x++){
   const c=generateChunk(seed,2,x,y),e=chunkEnemies(seed,2,x,y,c.tiles);
   assert.deepEqual(e,chunkEnemies(seed,2,x,y,c.tiles));
   if(!caveChunk(x,y)&&worldLayout(seed,x,y)==='chapel')assert.equal(e.length,0);
   if(!caveChunk(x,y)&&worldLayout(seed,x,y)==='camp')camp+=e.length;
-  for(const enemy of e){sprites.add(enemy.sprite);assert.deepEqual(enemy.loot,[]);assert.match(enemy.id,/^w:-?\d+,-?\d+:\d+$/);assert.equal(enemy.floor,3);}
+  for(const enemy of e){sprites.add(enemy.sprite);assert.deepEqual(enemy.loot,[]);assert.match(enemy.id,/^[wa]:-?\d+,-?\d+:\d+$/);if(enemy.id.startsWith('a:'))assert.equal(enemy.xpReward,0);assert.equal(enemy.floor,3);}
   for(const t of c.tiles)if(t.loot)for(const item of t.loot.items)assert.ok(['torch_resin','bandage','bread'].includes(item.item));
  }
- assert.deepEqual([...sprites].sort(),['smuggler','wolf','wraith']);assert.ok(camp>0);assert.equal(WORLD_LOOT_CAP,8);
+ assert.deepEqual([...sprites].sort(),['giant_rat','giant_snake','giant_toad','smuggler','wolf','wraith']);assert.ok(camp>0);assert.equal(WORLD_LOOT_CAP,8);
 });
 test('old version 1 saves stay version 1 with sparse patches, defeated enemy and exact map after reload; v2 persists too',()=>{
  const store=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)}};

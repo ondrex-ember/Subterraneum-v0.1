@@ -27,7 +27,7 @@ export function footstep(s:GameState):SoundId {
 }
 function creature(kind:EnemySpriteId):SoundId{
   // Revenant: cloth and breath, not a mystical chord. Smuggler: clothing / breath.
-  return kind==='wolf'?'wolf':kind==='wraith'?'breath':'cloth';
+  return kind==='wolf'?'wolf':kind==='wraith'||kind==='giant_snake'?'breath':'cloth';
 }
 /** Pure projection of confirmed game actions. No mutation, RNG, XP sound or guessed success. */
 export function deriveAudioCues(before:GameState,after:GameState,action:AudioAction):SoundCue[]{
@@ -112,7 +112,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if(enemyAttacked){
       const offset=.44;
       const enemyKind=foe.sprite;
-      add(enemyKind==='wolf'?'wolf':enemyKind==='wraith'?'breath':'flailSwing',{delay:offset,position,gain:.78});
+      add(enemyKind==='wolf'?'wolf':enemyKind==='wraith'||enemyKind==='giant_snake'?'breath':enemyKind==='giant_rat'||enemyKind==='giant_toad'?'cloth':'flailSwing',{delay:offset,position,gain:.78});
       const damaged=after.party.player.hp<before.party.player.hp||after.party.havel.hp<before.party.havel.hp||
         !!(after.lastFx?.id!==before.lastFx?.id&&after.lastFx?.target!=='enemy'&&after.lastFx?.hitFlash);
       const shield=before.party.havel.guarding||action.action==='havel_guard';

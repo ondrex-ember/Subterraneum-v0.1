@@ -759,3 +759,91 @@ export function buildNativeWraithSprite(): PixelSprite {
     footBottomY: detectFootRow(frames[0], W, H),
   };
 }
+
+/** V6.3 cave animals. Four original, high-pixel-density silhouettes with grounded
+ * feet/coils. Palette and frame contract match the existing native creatures. */
+export function buildNativeGiantRatSprite(): PixelSprite {
+ const W=104,H=66;
+ const frames=[0,1,2,3].map(f=>{
+  const g=createPainter(W,H),c=f===2?3:0,headX=f===2?21:26;
+  const fur=(x:number,y:number,nx:number,ny:number)=>{
+   const n=(x*17+y*29+x*y)%17;
+   return P(ny>.48?6:ny<-.45?(n<5?10:9):n<3?10:n>13?7:8);
+  };
+  // Long, tapering, scaly hairless tail; bent ground contact and subtle idle sweep.
+  const tail:[[number,number],...Array<[number,number]>]=[[67,37],[82,44],[93,50],[97,55-f],[91,59-f],[83,59-f]];
+  for(let i=0;i<tail.length-1;i++){
+   const [x,y]=tail[i],[a,b]=tail[i+1];g.taperedLimb(x,y,2.8-i*.36,a,b,2.5-i*.38,(px,py,t,side)=>P((px+py)%4===0?32:side<0?33:7));
+  }
+  // Opposite limbs, then broad humped body and visible muscled fore/hind legs.
+  g.taperedLimb(45,40,5,39,56,2,()=>P(6));g.ellipse(36,58,8,2,()=>P(7));
+  g.taperedLimb(67,40,6,73,55,2.5,()=>P(6));g.ellipse(73,58,7,2,()=>P(7));
+  g.ellipse(54,34+c,24,17,fur);g.ellipse(65,36+c,15,14,fur);g.ellipse(38,36+c,14,12,fur);
+  g.taperedLimb(39,44+c,6,31,56,2.6,(x,y,t,side)=>P(side<0?10:7));g.ellipse(28,58,8,2.5,()=>P(9));
+  g.ellipse(62,43+c,11,10,fur);g.taperedLimb(66,48,5,57,56,2.8,()=>P(8));g.ellipse(55,58,8,2.5,()=>P(9));
+  // Ragged ears and tapering rodent head, nose, jaw, whiskers.
+  g.ellipse(headX+10,23+c,9,10,(x,y,nx,ny)=>P(ny<-.5?9:7));
+  g.ellipse(headX+10,22+c,5,6,(x,y,nx,ny)=>P(ny<-.4?35:32));
+  g.ellipse(headX+1,36+c,14,10,fur);g.poly([[headX+1,31+c],[headX-16,38+c],[headX-19,42+c],[headX-4,46+c],[headX+10,42+c]],(x,y)=>P(y<37+c?9:y>42+c?7:8));
+  g.ellipse(headX-18,41+c,3,2.5,()=>P(30));g.ellipse(headX-1,34+c,3.8,2.8,()=>P(30));g.px(headX-1,34+c,P(17));g.px(headX,33+c,P(12));
+  if(f===2){g.poly([[headX-15,44+c],[headX-3,43+c],[headX-9,51+c]],()=>P(13));g.line(headX-13,45+c,headX-11,49+c,P(12),2);}
+  else g.line(headX-14,44+c,headX-8,43+c,P(6));
+  for(let n=0;n<3;n++){g.line(headX-13,42+c+n,headX-23,36+c+n*5,P(10));}
+  for(let j=0;j<44;j++){const x=37+(j*13)%37,y=23+(j*7)%21;if(g.get(x,y)!==0)g.line(x,y,x+2,y+((j%3)-1),P(j%4===0?10:7));}
+  for(const x of [25,28,31,51,54,57])g.line(x,58,x-2,60,P(11));
+  return g.outline(P(0));
+ });
+ return {w:W,h:H,pixels:frames[0],frames,footBottomY:detectFootRow(frames[0],W,H)};
+}
+export function buildNativeGiantSnakeSprite(): PixelSprite {
+ const W=102,H=91;
+ const frames=[0,1,2,3].map(f=>{
+  const g=createPainter(W,H),s=f===2?8:f===1?2:0;
+  const scale=(x:number,y:number,t:number,side:number)=>P(side>.45?19:side<-.4?23:((x+Math.floor(y/2)*3)%9<2?21:22));
+  // Overlapping coiled body with visible mottled scales, then rising S-neck.
+  const coil=(cx:number,cy:number,rx:number,ry:number,r:number)=>{
+   let prev:[number,number]=[cx+rx,cy];
+   for(let j=1;j<=36;j++){
+    const a=j/36*Math.PI*2,next:[number,number]=[cx+Math.cos(a)*rx,cy+Math.sin(a)*ry];
+    g.taperedLimb(...prev,r,...next,r,scale);prev=next;
+   }
+  };
+  coil(54,70,37,11,7);coil(46,66,23,9,7);
+  g.taperedLimb(68,73,7,83,76,5,scale);g.taperedLimb(83,76,5,94,80,2,scale);g.taperedLimb(94,80,2,98,79,1,scale);
+  const pts:[number,number,number][]=[[49,65,8],[42,53,8],[52,42,7],[64,29,7],[61-s,20+s*.4,6],[48-s,19+s*.6,7]];
+  for(let i=0;i<pts.length-1;i++){const [x,y,r]=pts[i],[a,b,k]=pts[i+1];g.taperedLimb(x,y,r,a,b,k,scale);}
+  g.ellipse(43-s,21+s*.6,14,8,(x,y,nx,ny)=>P(ny<-.4?23:ny>.55?20:(x+y)%5===0?21:22));
+  g.poly([[34-s,16+s*.6],[23-s,21+s*.6],[26-s,27+s*.6],[43-s,29+s*.6],[53-s,22+s*.6]],(x,y)=>P(y<23+s*.6?22:21));
+  g.ellipse(34-s,20+s*.6,3,2.7,()=>P(30));g.px(33-s,20+s*.6,P(17));g.px(34-s,19+s*.6,P(12));
+  g.px(24-s,22+s*.6,P(30));
+  if(f===2){g.poly([[24-s,25+s*.6],[43-s,26+s*.6],[29-s,39+s*.6]],()=>P(13));g.line(25-s,27+s*.6,27-s,33+s*.6,P(12),2);g.line(33-s,28+s*.6,33-s,33+s*.6,P(12));}
+  else {g.line(24-s,26+s*.6,40-s,27+s*.6,P(19));if(f===1){g.line(24-s,25,17-s,27,P(14));g.line(17-s,27,13-s,24,P(14));g.line(17-s,27,12-s,28,P(14));}}
+  return g.outline(P(0));
+ });
+ return {w:W,h:H,pixels:frames[0],frames,footBottomY:detectFootRow(frames[0],W,H)};
+}
+export function buildNativeGiantToadSprite(): PixelSprite {
+ const W=104,H=79;
+ const frames=[0,1,2,3].map(f=>{
+  const g=createPainter(W,H),c=f===2?-6:f===1?2:0;
+  const skin=(x:number,y:number,nx:number,ny:number)=>P(ny>.52?7:ny<-.4?((x+y)%7===0?11:10):(x*7+y*13)%11<2?21:9);
+  // Wide crouching toad, folded muscular legs and long spread toes.
+  g.ellipse(77,47+c,19,17,skin);g.ellipse(26,48+c,19,16,skin);
+  g.taperedLimb(81,50+c,7,88,64,3,()=>P(7));g.ellipse(86,65,11,3,()=>P(8));
+  g.taperedLimb(25,51+c,7,14,65,3,()=>P(7));g.ellipse(14,66,11,3,()=>P(9));
+  g.ellipse(52,41+c,35,25,skin);
+  g.ellipse(52,39+c,29,22,(x,y,nx,ny)=>P(ny>.53?9:ny<-.3?10:((x*13+y*7)%11<2?21:8)));
+  g.ellipse(52,49+c,23,15,(x,y,nx,ny)=>P(ny>.55?10:9));
+  g.ellipse(35,25+c,11,12,skin);g.ellipse(69,25+c,11,12,skin);
+  for(const x of [35,69]){g.ellipse(x,25+c,7,5,()=>P(30));g.ellipse(x,25+c,5.3,3.5,(a,b,nx,ny)=>P(ny<-.1?17:10));g.line(x,23+c,x+1,27+c,P(30),2);g.px(x-2,23+c,P(12));}
+  g.ellipse(52,39+c,21,10,skin);
+  g.px(46,34+c,P(7));g.px(58,34+c,P(7));
+  if(f===2){g.ellipse(52,46+c,19,8,(x,y,nx,ny)=>P(ny>.4?14:13));g.ellipse(52,50+c,12,3,()=>P(14));}
+  else g.line(32,45+c,72,45+c,P(6),2);
+  // Bumpy wart clusters with one light-facing pixel and dark underside.
+  for(let i=0;i<45;i++){const x=22+(i*19)%62,y=28+c+(i*13)%26;if(g.get(x,y)!==0 && (y<36+c||x<34||x>70||y>49+c)){g.ellipse(x,y,1.8+i%2,1.55,(a,b,nx,ny)=>P(ny<-.15?11:7));}}
+  for(const side of [-1,1]){let x=52+side*25;g.taperedLimb(x,48+c,6,x+side*5,65,3.3,(x,y,t,side)=>skin(x,y,side,t-.5));for(let n=0;n<4;n++){g.line(x+side*5,65,x+side*(4+n*3),70-n%2,P(10),2);}}
+  return g.outline(P(0));
+ });
+ return {w:W,h:H,pixels:frames[0],frames,footBottomY:detectFootRow(frames[0],W,H)};
+}
