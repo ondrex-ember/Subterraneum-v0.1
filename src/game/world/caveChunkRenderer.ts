@@ -228,7 +228,7 @@ export class CaveChunkRenderer{
  /** One complete chunk build per invocation/frame. Floor, wall, roof and water use
   * at most four material groups on the SAME merged mesh; props remain instanced.
   */
- update(state:GameState,timeSec=0):void{
+ update(state:GameState,timeSec=0,camX?:number,camZ?:number):void{
   if(this.disposed)return;
   const id=`${state.world.seed}:${state.world.generatorVersion}`;
   if(this.worldId!==id){this.clear();this.worldId=id;}
@@ -245,11 +245,12 @@ export class CaveChunkRenderer{
    const node=this.build(state,c.cx,c.cy,sig);this.free(c.key);this.nodes.set(c.key,node);this.root.add(node.group);this.lastBuilt++;break;
   }
   this.waterTex.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);
+  const viewX=camX??(state.x+.5)*S,viewZ=camZ??(state.y+.5)*S;
   // Update only nearby chunk animation; the same shared instance buffers are reused.
   for(const node of this.nodes.values())if(node.life||node.ecology){
    const minX=node.cx*CHUNK,maxX=minX+CHUNK,minY=node.cy*CHUNK,maxY=minY+CHUNK;
    const dx=Math.max(minX-state.x,0,state.x-maxX),dy=Math.max(minY-state.y,0,state.y-maxY);
-   if(dx*dx+dy*dy<=144){node.life?.update(timeSec);node.ecology?.update(timeSec);}
+   if(dx*dx+dy*dy<=144){node.life?.update(timeSec,viewX,viewZ);node.ecology?.update(timeSec,viewX,viewZ);}
   }
  }
  private build(state:GameState,cx:number,cy:number,sig:string):Node{
@@ -326,10 +327,11 @@ export class CaveChunkRenderer{
   const life=(kind:LifeAnchor['kind'],x:number,y:number,z:number,phase:number)=>lifeAnchors.push({kind,x:x-ox,y,z:z-oz,phase});
   const cloth=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rot=0)=>place(fabric,x,y,z,w/.8,h/.55,d/.55,rot,0,tint);
   const campfire=(x:number,z:number,phase:number)=>{
-   for(let i=0;i<9;i++){const a=i/9*Math.PI*2;place(rubble,x+Math.cos(a)*.47,.15,z+Math.sin(a)*.47,.55,.49,.59,a,0,0x645c51);}
+   for(let i=0;i<9;i++){const a=i/9*Math.PI*2;place(rubble,x+Math.cos(a)*.47,.15,z+Math.sin(a)*.47,.55,.49,.59,a,0,0x9c8e7d);}
    box(timber,x,.13,z,.16,.15,.78,.70);box(timber,x,.14,z,.16,.15,.78,-.75);
    life('fire',x,.18,z,phase);lights.push({x,y:.60,z,color:0xff9a47,baseIntensity:14,distance:17,phase,kind:'sconce'});
   };
+
   const stool=(x:number,z:number)=>{
    groundShadow(x,z,.96,.90);
    box(timber,x,.49,z,.55,.12,.48);

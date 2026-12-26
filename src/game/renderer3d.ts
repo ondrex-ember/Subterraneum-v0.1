@@ -869,9 +869,8 @@ export class Dungeon3DRenderer {
   /** Main per-frame 3D update + WebGL render pass */
   public render(state: GameState, timeSec: number, dt: number, anim: ViewportAnimState): void {
     if (this.disposed || state.mode === 'title') return;
-
-    const floorMap=getLocationInfo(state);
-    if(state.floor===3){
+    const floorMap = getLocationInfo(state);
+      if(state.floor===3){
       if(!this.caveRenderer){
         this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;this.breachVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
@@ -880,8 +879,9 @@ export class Dungeon3DRenderer {
         this.scene.background=new THREE.Color(0x0c131d);this.scene.fog=new THREE.FogExp2(0x0c131d,0.072);
         this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
       }
-      this.caveRenderer.update(state,timeSec);this.worldLights=this.caveRenderer.lights;
-    }else{
+      this.caveRenderer.update(state,timeSec,this.camera.position.x,this.camera.position.z);this.worldLights=this.caveRenderer.lights;
+    }
+    else{
       if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;this.camera.far=85;this.camera.updateProjectionMatrix();this.lastLevelSignature='';}
       const map=state.floors[state.floor];
       const sig=this.computeLevelSignature(state.floor,map);
