@@ -1,11 +1,12 @@
 import type {CaveFire,GameState} from './types';
+import {bagCount} from './inventory';
 import {CHUNK,chunkOf,VECTORS,caveChunk} from './world/coords';
 import {tileAt} from './world/worldStore';
 import {chunkForage} from './world/caveForage';
 import {worldLayout,isRoom,roomAnchor} from './world/worldLayout';
 
 export const FIRE_INTERACT_LABEL='Oheň a ohniště';
-export const FIRE_RULES={fire:{initial:60,refuel:30,capacity:90,radius:2},hearth:{initial:100,refuel:45,capacity:140,radius:3}} as const;
+export const FIRE_RULES={fire:{initial:60,refuel:30,capacity:90,radius:2},hearth:{initial:100,refuel:45,capacity:140,radius:3},camp:{initial:100,refuel:45,capacity:140,radius:3}} as const;
 export const FIRE_LIMIT=128;
 export const caveFireEnabled=(s:GameState)=>s.floor===3&&s.world.generatorVersion===2;
 export const fireKey=(x:number,y:number)=>x+','+y;
@@ -59,9 +60,24 @@ export function effectiveLight(s:GameState):number{
  const f=nearbyLitFire(s);
  if(!f)return s.torchFuel;
  const d=Math.abs(f.x-s.x)+Math.abs(f.y-s.y);
- return Math.max(s.torchFuel,(f.stage==='hearth'?85:67)-d*16);
+ return Math.max(s.torchFuel,(f.stage==='fire'?67:85)-d*16);
 }
 export function nearBuiltFlame(s:GameState):boolean{
  if(!caveFireEnabled(s))return false;
  return Object.values(s.world.fires??{}).some(f=>Math.abs(f.x-s.x)+Math.abs(f.y-s.y)<=1&&fireRemaining(s,f)>0&&seesFire(s,f));
+}
+
+export const CAMP_REST_FUEL=20;
+export const CAMP_REST_CALM=35;
+export const campMeal=(s:GameState)=>bagCount(s,'cooked_meat')>0?'cooked_meat' as const:bagCount(s,'bread')>0?'bread' as const:undefined;
+/** Rest is quiet, requires a live camp, a ration, fuel and a living wounded
+ * party or low Calm. The roll itself happens only in the engine. */
+export function campRestBlocker(s:GameState):string|null{
+ if(!caveFireEnabled(s)||s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription)return 'Teď nelze odpočívat';
+ const f=fireInReach(s);if(!f||f.stage!=='camp')return 'Nejdřív vybuduj tábořiště';
+ if(fireRemaining(s,f)<CAMP_REST_FUEL)return 'Přilož dřevo – odpočinek stojí 20 kroků paliva';
+ if(!campMeal(s))return 'Chybí porce pečeného masa nebo chléb';
+ if(s.party.player.hp<=0||s.party.havel.hp<=0)return 'Nejdřív pomoz padlému na nohy';
+ if(s.party.player.hp>=s.party.player.maxHp&&s.party.havel.hp>=s.party.havel.maxHp&&s.calm>=100)return 'Družina je odpočatá';
+ return null;
 }

@@ -225,10 +225,11 @@ export const Automap: React.FC<AutomapProps> = ({
           {floor.id===3&&fires.filter(f=>floor.explored[f.y-oy]?.[f.x-ox]).map(f=>{
             const x=pad+(f.x-ox)*cell+cell/2,y=pad+(f.y-oy)*cell+cell/2;
             return <g key={f.x+','+f.y} transform={`translate(${x},${y})`}>
-              <title>{f.stage==='hearth'?'Ohniště':'Oheň'} · {f.lit?'hoří':'vyhaslé'}</title>
+              <title>{f.stage==='camp'?'Tábořiště':f.stage==='hearth'?'Ohniště':'Oheň'} · {f.lit?'hoří':'vyhaslé'}</title>
               <path d="M -5 5 L 5 5 L 4 2 L 1 3 L -4 1 Z" fill="#604a35"/>
               <path d="M -3 1 Q -5 -2 -1 -6 L 0 -2 L 3 -5 Q 6 -1 3 2 Z" stroke="#67472d" strokeWidth=".7" fill={f.lit?'#df8a34':'#817c68'}/>
-              {f.stage==='hearth'&&<ellipse cy="4" rx="6" ry="3" fill="none" stroke="#544a3b" strokeWidth="1.2"/>}
+              {f.stage!=='fire'&&<ellipse cy="4" rx="6" ry="3" fill="none" stroke="#544a3b" strokeWidth="1.2"/>}
+              {f.stage==='camp'&&<path d="M -7 0 L -4 -6 L -1 0 Z" fill="#b69862" stroke="#544a3b" strokeWidth=".8"/>}
             </g>;
           })}
           {/* Awareness marks are only shown for genuinely visible actors. */}

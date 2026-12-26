@@ -213,6 +213,7 @@ export class Dungeon3DRenderer {
   private readonly clutterAtlas=new DungeonSpriteAtlas();
   private readonly impactCards=this.clutterAtlas.batch(Array.from({length:10},()=> 'stone_dust' as const));
   private readonly impactDummy=new THREE.Object3D();
+  private readonly projectileCard=this.clutterAtlas.batch(['cave_stone']);
   private readonly trailCards=this.clutterAtlas.batch(Array.from({length:28},()=> 'bone' as const));
   private readonly smokeCards=this.clutterAtlas.batch(Array.from({length:6},()=> 'smoke_clump' as const),false,true);
   private trailState:GameState|null=null;
@@ -477,7 +478,8 @@ export class Dungeon3DRenderer {
     this.floorPlaneGeo = new THREE.PlaneGeometry(CELL_SIZE, CELL_SIZE);
     this.floorPlaneGeo.rotateX(-Math.PI / 2);
     this.ownedMaterials.push(...this.clutterAtlas.materials);this.ownedTextures.push(this.clutterAtlas.texture);
-    this.ownedGeometries.push(this.aoWallGeo,this.impactCards.geometry,this.trailCards.geometry,this.smokeCards.geometry);
+    this.ownedGeometries.push(this.aoWallGeo,this.impactCards.geometry,this.trailCards.geometry,this.smokeCards.geometry,this.projectileCard.geometry);
+    this.projectileCard.visible=false;this.projectileCard.frustumCulled=false;this.scene.add(this.projectileCard);
     this.impactCards.visible=false;this.impactCards.frustumCulled=false;this.impactCards.name='Combat contact particles';this.scene.add(this.impactCards);
     // Smoke is the one translucent layer: the ordinary prop and combat
     // atlas materials remain opaque cutouts. A shared emissive cutout here
@@ -1039,6 +1041,7 @@ export class Dungeon3DRenderer {
     // 7. Sync & animate grounded pixel-art enemy billboards + Deadbody Box props
     this.updateEnemies(state, timeSec, anim);
     this.updateImpactCards(state,anim);
+    this.updateSlingProjectile(state,anim);
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
 
@@ -1110,6 +1113,16 @@ export class Dungeon3DRenderer {
       d.scale.setScalar((.60+i%3*.12)*(.7+s.remaining*.16));d.updateMatrix();m.setMatrixAt(i,d.matrix);
     }
     m.instanceMatrix.needsUpdate=true;
+  }
+  private updateSlingProjectile(state:GameState,anim:ViewportAnimState):void{
+    const p=anim.projectile,m=this.projectileCard;
+    m.visible=!!p&&p.life>0&&p.floor===state.floor&&p.fromX===state.x&&p.fromY===state.y;
+    if(!m.visible||!p)return;
+    const t=.07+.93*(1-p.life),d=this.impactDummy;
+    const x=(p.fromX+.5+(p.toX-p.fromX)*t)*CELL_SIZE,z=(p.fromY+.5+(p.toY-p.fromY)*t)*CELL_SIZE;
+    d.position.set(x,1.31-.60*t+Math.sin(t*Math.PI)*.34,z);
+    d.rotation.set(0,Math.atan2(this.camera.position.x-x,this.camera.position.z-z),t*11);
+    d.scale.setScalar(.23);d.updateMatrix();m.setMatrixAt(0,d.matrix);m.instanceMatrix.needsUpdate=true;
   }
   private updateImpactCards(state:GameState,anim:ViewportAnimState):void {
     const p=anim.impact,m=this.impactCards;
@@ -2507,7 +2520,7 @@ export class Dungeon3DRenderer {
     disposeOwnedChildren(this.weaponContainer);
     this.authoredProps.dispose();
 
-    this.impactCards.dispose();this.trailCards.dispose();this.smokeCards.dispose();this.trailState=null;
+    this.projectileCard.dispose();this.impactCards.dispose();this.trailCards.dispose();this.smokeCards.dispose();this.trailState=null;
     for (const g of this.ownedGeometries) g.dispose();
     for (const m of this.ownedMaterials) m.dispose();
     for (const t of this.ownedTextures) t.dispose();

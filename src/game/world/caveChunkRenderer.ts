@@ -446,12 +446,18 @@ export class CaveChunkRenderer{
   const builtFires=firesInChunk(state,cx,cy);
   for(const f of builtFires){
    const x=(f.x+.5)*S,z=(f.y+.5)*S,lit=fireRemaining(state,f)>0,phase=unit(f.x,17,f.y)*6.28;
-   const bed:DungeonSprite=f.stage==='hearth'?(lit?'hearth_bed_lit':'hearth_bed'):(lit?'fire_bed_lit':'fire_bed');
-   const size=f.stage==='hearth'?1.56:1.28;
+   const bed:DungeonSprite=f.stage!=='fire'?(lit?'hearth_bed_lit':'hearth_bed'):(lit?'fire_bed_lit':'fire_bed');
+   const size=f.stage!=='fire'?1.50:1.28;
    clutter.push({kind:bed,x:x-ox,y:.035,z:z-oz,w:size,h:size,yaw:phase,flat:true});
+   if(f.stage==='camp'){
+    // All equipment remains inside the tile and has no collision.
+    clutter.push({kind:'camp_bedroll',x:x-ox-.88,y:.040,z:z-oz+.40,w:1.05,h:.58,yaw:Math.PI/2,flat:true});
+    clutter.push({kind:'camp_bedroll',x:x-ox+.88,y:.041,z:z-oz+.37,w:1.05,h:.58,yaw:Math.PI/2,flat:true});
+    clutter.push({kind:'camp_bundle',x:x-ox+.65,y:.035,z:z-oz-.78,w:.57,h:.45,yaw:.15,flat:true});
+   }
    if(lit){
     life('focus_fire',x,.11,z,phase);
-    lights.push({x,y:.75,z,color:0xffa45d,baseIntensity:f.stage==='hearth'?12:9,distance:f.stage==='hearth'?11:8,phase,kind:'sconce'});
+    lights.push({x,y:.75,z,color:0xffa45d,baseIntensity:f.stage!=='fire'?12:9,distance:f.stage!=='fire'?11:8,phase,kind:'sconce'});
    }
   }
   group.userData.focusFires=builtFires.map(f=>({x:f.x,y:f.y,stage:f.stage,lit:fireRemaining(state,f)>0}));

@@ -1,5 +1,5 @@
 /** Original pixel paintings. Same palette and pixel scale in cave and bag. */
-export type ForageArt='torch_simple'|'torch_tallow'|'torch_ember'|'flint_steel'|'harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass'|'toad_carcass'|'raw_meat'|'cooked_meat'|'cave_bone'|'cave_stone'|'harvest_stones'|'fire_bed'|'hearth_bed'|'fire_bed_lit'|'hearth_bed_lit'|'focus_fire'|'focus_fire_alt';
+export type ForageArt='torch_simple'|'torch_tallow'|'torch_ember'|'flint_steel'|'harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass'|'toad_carcass'|'raw_meat'|'cooked_meat'|'cave_bone'|'cave_stone'|'harvest_stones'|'fire_bed'|'hearth_bed'|'fire_bed_lit'|'hearth_bed_lit'|'focus_fire'|'focus_fire_alt'|'animal_hide'|'sling'|'sling_hand'|'camp_bedroll'|'camp_bundle';
 type XY=readonly [number,number];
 export function foragePixels(kind:ForageArt):Uint8Array{
  const n=32,out=new Uint8Array(n*n*4);
@@ -68,6 +68,48 @@ export function foragePixels(kind:ForageArt):Uint8Array{
   poly([[6,16],[8,11],[14,8],[20,9],[25,13],[25,17],[18,18],[13,22],[8,20]],0xe4c6a0);
   path([[10,9],[14,10],[17,13],[23,14]],0xf8dfb6,2);path([[9,23],[15,21],[19,18],[24,20]],0x9b785e,2);
   for(let i=0;i<14;i++){const x=8+rnd(i*3)*16,y=10+rnd(i*3+1)*12;dot(x,y,i%3?0xd4b68f:0xa98b70);}
+ }else if(kind==='animal_hide'){
+  // Ragged tanned pelt, turned back at one corner; muted umber and ash.
+  const contour:XY[]=[[3,7],[8,4],[12,7],[20,5],[25,3],[29,8],[25,13],[27,21],[29,26],[23,28],[18,25],[10,27],[5,30],[3,24],[6,19],[3,14]];
+  poly(contour,0x443028);poly([[5,8],[9,6],[12,9],[20,7],[25,5],[27,9],[23,14],[25,20],[27,25],[23,26],[18,23],[10,25],[6,28],[5,24],[8,19],[5,14]],0x94714e);
+  poly([[7,10],[13,11],[21,8],[24,10],[21,17],[24,22],[17,22],[12,24],[8,21],[9,17]],0xb28c60);
+  for(let i=0;i<75;i++){const x=7+rnd(i*2)*18,y=9+rnd(i*2+1)*15;dot(x,y,[0x805939,0x9d754e,0xc39c70,0xb08a5d][i%4]);}
+  path([[6,9],[9,7],[13,9],[20,7],[25,5]],0xd0ad7f);path([[5,24],[8,26],[12,24],[17,24]],0x5c4230);
+ }else if(kind==='sling'||kind==='sling_hand'){
+  const hand=kind==='sling_hand';
+  // Period staff sling: a wooden shaft, braided leather cords and pouch.
+  root([[9,29],[12,22],[15,14],[18,4]],4);
+  path([[17,5],[20,8],[25,11],[28,15]],0x493023,2);
+  path([[17,4],[20,7],[25,10],[28,14]],0xc5a274);
+  path([[18,5],[19,12],[23,15]],0x806041,2);
+  poly([[22,13],[25,12],[29,14],[30,18],[26,20],[22,17]],0x4a2d21);
+  poly([[23,14],[26,13],[29,15],[29,17],[26,18],[23,16]],0x916343);
+  path([[23,14],[26,13],[29,15]],0xc49b67);
+  ellipse(26,15,2,2,0x89857a);dot(25,14,0xb8b3a5);
+  for(let i=0;i<3;i++){line([15+i,8-i],[19+i,9-i],0x725336);}
+  if(hand){
+   poly([[3,31],[3,27],[6,23],[8,20],[11,19],[14,20],[16,23],[16,27],[17,30],[16,31]],0x2d251e);
+   poly([[4,30],[5,26],[8,23],[11,21],[14,22],[15,26],[13,29],[14,31]],0x856b49);
+   path([[6,26],[10,24],[14,24]],0xb39361,2);path([[7,28],[11,26],[14,26]],0x5e4931,2);
+   line([4,30],[13,30],0x47372c,2);
+  }
+ }else if(kind==='camp_bedroll'){
+  // Flat, worn bedroll: seams, patches, banding. Rendered only at own camp.
+  poly([[2,6],[27,4],[30,8],[29,25],[25,28],[3,29],[1,25]],0x4b3928);
+  poly([[3,7],[26,5],[28,9],[27,25],[24,26],[4,28],[2,24]],0x997d54);
+  poly([[4,9],[25,7],[26,23],[23,25],[5,26],[4,23]],0xb4a07a);
+  rect(4,8,7,17,0x84704e);rect(6,9,4,15,0xc6b58c);
+  for(let y=10;y<25;y+=3)line([13,y],[25,y-1],0x9a8868);
+  for(let i=0;i<36;i++){const x=12+rnd(i*2)*14,y=9+rnd(i*2+1)*15;dot(x,y,i%3?0xab9673:0x806e53);}
+  path([[11,8],[11,24]],0x634831,2);path([[12,8],[12,24]],0x94734e);
+  path([[24,7],[24,24]],0x654b32,2);path([[25,7],[25,24]],0x94734e);
+  rect(16,12,5,4,0x8e7c5c);line([16,12],[20,12],0xc0ad86);
+ }else if(kind==='camp_bundle'){
+  poly([[4,13],[9,6],[22,5],[28,10],[29,24],[25,28],[7,28],[3,23]],0x4c382a);
+  poly([[5,14],[10,8],[21,7],[26,11],[27,24],[23,26],[8,26],[5,22]],0x947351);
+  path([[10,9],[10,25]],0x573f2e,3);path([[22,8],[23,25]],0x573f2e,3);
+  path([[11,8],[11,25]],0xb59465);path([[22,8],[23,25]],0xb59465);rect(14,14,5,5,0xc09f75);
+  for(let i=0;i<32;i++){const x=8+rnd(i*2)*16,y=10+rnd(i*2+1)*14;dot(x,y,i%3?0x896749:0xa7885d);}
  }else if(kind==='fire_bed'||kind==='hearth_bed'||kind==='fire_bed_lit'||kind==='hearth_bed_lit'){
   const hearth=kind.startsWith('hearth'),lit=kind.endsWith('_lit');
   ellipse(16,16,hearth?14:11,hearth?13:10,0x44332a);

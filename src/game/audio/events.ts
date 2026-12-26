@@ -23,6 +23,8 @@ export type AudioAction=
   | {kind:'chalk'}
   | {kind:'bandage_oob'}
   | {kind:'gear'}
+  | {kind:'sling';result:'hit'|'crit'|'miss';target:{id:string;x:number;y:number;distance:number}}
+  | {kind:'camp_rest'}
   | {kind:'container_take';tookLoot:boolean}
   | {kind:'home';action:HomeAction};
 const cell=(s:GameState)=>getTile(s,s.x,s.y);
@@ -222,6 +224,23 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     else if(a.kind==='rest')add('cloth',{gain:.42,position:pos});
   }else if(action.kind==='bandage_oob'){
     if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandageWrap',{...near(-.08,2)});
+  }else if(action.kind==='sling'){
+    if(bagCount(after,'cave_stone')<bagCount(before,'cave_stone')){
+      const foe=before.enemies.find(e=>e.id===action.target.id),now=after.enemies.find(e=>e.id===action.target.id);
+      const position={x:action.target.x,y:action.target.y,z:.8},contact=.19+action.target.distance*.035;
+      // Existing leather/cloth and swish Foley layered with a positional
+      // physical impact. Creature reaction follows actual resolved damage.
+      add('cloth',{...near(-.23,1),gain:.35});add('weaponMiss',{...near(-.18,2),delay:.055,gain:.62});
+      if(action.result==='miss')add('bump',{position:{...position,z:.2},delay:contact,gain:.57});
+      else if(foe){
+        const voice=enemySounds(foe);
+        add(foe.sprite==='fire_guardian'?'metalParryClose':foe.dnd.archetype==='undead'?'spiritClose':'bodyBluntClose',{position,delay:contact,gain:.87,priority:2});
+        if(now?.defeated){add(voice.death,{position,delay:contact+.085,gain:1.04,priority:2});add(voice.fall,{position:{...position,z:.18},delay:contact+.29,gain:1.05,priority:2});}
+        else if(now&&now.hp<foe.hp)add(voice.pain,{position,delay:contact+.07,gain:.9,priority:2});
+      }
+    }
+  }else if(action.kind==='camp_rest'){
+    add('cloth',{...near(0,1),gain:.45});add('rummage',{...near(.12,1),delay:.18,gain:.42});
   }else if(action.kind==='gear'){
     const a=fireInReach(after),b=fireInReach(before);
     if(a&&(!b||a.stage!==b.stage||a.burnUntil!==b.burnUntil)){
@@ -241,7 +260,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
   }
   // Real map walking, including successful gate actions and combat reinforcements.
-  if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'){
+  if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'){
     for(const [index,moving] of roamingEnemies(before,after).entries()){
       const watery=getTile(after,moving.x,moving.y)?.kind==='water',walls=acousticObstruction(after,moving);
       if(walls&&Math.hypot(moving.x-after.x,moving.y-after.y)>6)continue;
@@ -251,7 +270,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
     }
   }
-  const newcomer=!before.activeEnemyId&&(action.kind==='move'||action.kind==='interact'||action.kind==='smoke_oob')
+  const newcomer=!before.activeEnemyId&&(action.kind==='move'||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='sling'||action.kind==='camp_rest')
     ?after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy:undefined;
   if(newcomer&&newcomer.floor===after.floor){
     const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;

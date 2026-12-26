@@ -7,7 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {foragePixels,type ForageArt} from './forageArt';
 import {DETAIL_SPRITES,detailPixels,type DetailSprite} from './dungeonDetails';
 
-export const DUNGEON_SPRITES=['mushroom','glow_mushroom','root','flower','moss','lichen','firefly','frog','snake','spider','beetle','centipede','bat','bat_fold','rat','drop','fire','fire_alt','dripstone','rubble','bone','broken_jar','rotten_boards','wax','web',...DETAIL_SPRITES,'harvest_root','dry_moss','resin_root','rat_carcass','snake_carcass','wolf_carcass','toad_carcass','harvest_stones','fire_bed','hearth_bed','fire_bed_lit','hearth_bed_lit','focus_fire','focus_fire_alt'] as const;
+export const DUNGEON_SPRITES=['mushroom','glow_mushroom','root','flower','moss','lichen','firefly','frog','snake','spider','beetle','centipede','bat','bat_fold','rat','drop','fire','fire_alt','dripstone','rubble','bone','broken_jar','rotten_boards','wax','web',...DETAIL_SPRITES,'harvest_root','dry_moss','resin_root','rat_carcass','snake_carcass','wolf_carcass','toad_carcass','harvest_stones','fire_bed','hearth_bed','fire_bed_lit','hearth_bed_lit','focus_fire','focus_fire_alt','camp_bedroll','camp_bundle','cave_stone'] as const;
 export type DungeonSprite=typeof DUNGEON_SPRITES[number];
 const S=32,COLS=8,ROWS=Math.ceil(DUNGEON_SPRITES.length/COLS),CELL=64,W=CELL*COLS,H=CELL*ROWS;
 export const DUNGEON_ATLAS_LAYOUT={cell:CELL,cols:COLS,rows:ROWS,width:W,height:H} as const;
@@ -148,7 +148,7 @@ export function dungeonSpritePixels(){
  bytes=new Uint8Array(W*H*4);
  const detailed=['bone','broken_jar','rotten_boards','wax','web','rubble',...DETAIL_SPRITES] as const;
  DUNGEON_SPRITES.forEach((kind,i)=>{
-  const high=detailed.includes(kind as typeof detailed[number]),p=['harvest_root','dry_moss','resin_root','rat_carcass','snake_carcass','wolf_carcass','toad_carcass','harvest_stones','fire_bed','hearth_bed','fire_bed_lit','hearth_bed_lit','focus_fire','focus_fire_alt'].includes(kind)?foragePixels(kind as ForageArt):high?detailPixels(kind as DetailSprite|'bone'|'broken_jar'|'rotten_boards'|'wax'|'web'|'rubble'):paint(kind);
+  const high=detailed.includes(kind as typeof detailed[number]),p=['harvest_root','dry_moss','resin_root','rat_carcass','snake_carcass','wolf_carcass','toad_carcass','harvest_stones','fire_bed','hearth_bed','fire_bed_lit','hearth_bed_lit','focus_fire','focus_fire_alt','camp_bedroll','camp_bundle','cave_stone'].includes(kind)?foragePixels(kind as ForageArt):high?detailPixels(kind as DetailSprite|'bone'|'broken_jar'|'rotten_boards'|'wax'|'web'|'rubble'):paint(kind);
   const x=(i%COLS)*CELL,y=Math.floor(i/COLS)*CELL;
   for(let row=0;row<CELL;row++)for(let col=0;col<CELL;col++){
    const j=high?(row*CELL+col)*4:((row>>1)*S+(col>>1))*4;

@@ -72,9 +72,14 @@ export function chunkForage(state:GameState,cx:number,cy:number):ForageAnchor[]{
 }
 /** Three stable visual stages, evaluated from movement clock, not frame time.
  * Old Victus depletion records gradually renew after Lumen is installed. */
+/** Piles replenish deterministically in 10–15 successful cave movements.
+ * Other ingredients retain the exact Lumen renewal intervals. */
+export function forageDuration(state:GameState,node:ForageAnchor):number{
+ return node.kind==='harvest_stones'?10+hash32(state.world.seed,node.tx,node.ty,0x73746f6e)%6:FORAGE_RENEWAL[node.kind];
+}
 export function forageGrowth(state:GameState,kind:ForageKind,tile:DungeonTile|Partial<DungeonTile>|undefined):0|0.45|1{
  if(!tile?.forageTaken)return 1;
- if(kind==='harvest_stones')return 0;
+ if(kind==='harvest_stones')return (state.world.forageClock??0)>=(tile.forageReadyAt??15)?1:0;
  const duration=FORAGE_RENEWAL[kind],ready=tile.forageReadyAt??duration;
  const remaining=ready-(state.world.forageClock??0);
  return remaining<=0?1:remaining<=duration/2?.45:0;

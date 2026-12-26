@@ -1,4 +1,5 @@
-import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL} from './caveFire';
+import {slingBlocker,slingTarget} from './slingSystem';
+import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM} from './caveFire';
 import { createInitialContainers, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
@@ -36,10 +37,10 @@ import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
 import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot,rememberEnemyRoam} from './world/worldStore';
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
-import {forageInReach,FORAGE_RENEWAL} from './world/caveForage';
+import {forageInReach,forageDuration} from './world/caveForage';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
-import {advanceEnemyExploration,openingSurprise,markEnemyEngaged,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
+import {advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound} from './audio/combatTrace';
 import {
   ContainerIconKind,
@@ -290,9 +291,10 @@ function engageEnemy(
   enemy: DungeonEnemy,
   roll: RollFn,
   approachText: string,
-  partyApproached=true
+  partyApproached=true,
+  forcedSurprise?:'enemy'
 ): void {
-  const surprise=openingSurprise(state,enemy,partyApproached);
+  const surprise=forcedSurprise??openingSurprise(state,enemy,partyApproached);
   markEnemyEngaged(state,enemy);
   delete state.explorationSmoke;
   state.dir = directionFromTo(state.x, state.y, enemy.x, enemy.y, state.dir);
@@ -318,7 +320,8 @@ function engageEnemy(
   };
 
   if(surprise==='party')appendLog(state,'combo','Přepad ze stínu! Družina má výhodu na iniciativu.');
-  if(surprise==='enemy')appendLog(state,'warning','Had číhal stočený v úkrytu. Pasivní Postřeh nestačil (DC 13); had má výhodu na iniciativu.');
+  if(forcedSurprise==='enemy')appendLog(state,'warning','Přepadení tábořiště! Útočník má výhodu na iniciativu.');
+  else if(surprise==='enemy')appendLog(state,'warning','Had číhal stočený v úkrytu. Pasivní Postřeh nestačil (DC 13); had má výhodu na iniciativu.');
   appendLog(
     state,
     'combat',
@@ -478,8 +481,8 @@ export function moveParty(
 }
 
 /** Read only actual state transitions; never report precise hidden positions. */
-function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn):void{
- const reaction=advanceEnemyExploration(state,trigger);
+function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn,shotTargetId?:string):void{
+ const reaction=advanceEnemyExploration(state,trigger,shotTargetId);
  const events=explorationSignals(state);
  for(const e of events.filter(e=>e.kind==='suspicious'||e.kind==='alerted')){
   const foe=state.enemies.find(a=>a.id===e.enemyId);
@@ -490,6 +493,65 @@ function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn):void
  if(reaction.heardNoise&&!events.some(e=>e.kind==='suspicious'))appendLog(state,'warning','Hluk někdo zaslechl. Z chodby se ozývají kroky.');
  const adjacent=reaction.approaching??findAdjacentEnemy(state);
  if(adjacent)engageEnemy(state,adjacent,roll,trigger==='step'?`Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`:`Hluk přilákal protivníka: ${adjacent.name}!`,false);
+}
+export type SlingResult={state:GameState;outcome:'hit'|'crit'|'miss'|'blocked';target?:{id:string;x:number;y:number;distance:number};damage?:number};
+/** Havel uses a carried sling before contact. No remote melee turns or
+ * special reward path: lethal hits share the original corpse resolver. */
+export function fireSling(state:GameState,customRoll?:RollFn,chunkReady?:(x:number,y:number)=>boolean):SlingResult{
+ if(slingBlocker(state))return {state,outcome:'blocked'};
+ const aimed=slingTarget(state)!;
+ if(chunkReady&&!chunkReady(aimed.enemy.x,aimed.enemy.y))return {state,outcome:'blocked'};
+ const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===aimed.enemy.id)!;
+ const target={id:enemy.id,x:enemy.x,y:enemy.y,distance:aimed.distance};
+ const calm=getCalmModifiers(next.calm),disadv=effectiveLight(next)<=25||calm.disadvantage||next.visionCloudedTurns>0;
+ const mode=resolveRollMode(false,disadv),d20=rollD20Mode(roll,mode).value;
+ const bonus=next.party.havel.stats.obr+2+calm.attackBonus-(aimed.distance===4?2:0),total=d20+bonus;
+ const badge=`${formatRollModeTag(mode)} d20: ${d20}${bonus>=0?'+':''}${bonus}=${total} vs AC ${enemy.ac}`.trim();
+ changeBag(next,'cave_stone',-1);
+ let outcome:SlingResult['outcome']='miss',damage=0;
+ if(d20!==1&&(d20===20||total>=enemy.ac)){
+  const raw=roll(4)+Math.max(0,next.party.havel.stats.obr)+(d20===20?roll(4):0);
+  // A stone is mundane physical damage, sharing the existing steel resistance.
+  damage=computeDamageAgainstEnemy(raw,enemy,'steel').damage;
+  enemy.hp=Math.max(0,enemy.hp-damage);
+  outcome=d20===20?'crit':'hit';
+  appendLog(next,'combat',`Havel zasáhl prakem: ${enemy.name} za ${damage} HP.`,badge);
+  if(enemy.hp<=0)grantEnemyResolutionRewards(next,enemy,'killed');else rememberRangedWound(next,enemy);
+ }else appendLog(next,'roll',`Kámen minul cíl: ${enemy.name}.`,badge);
+ // Every shot, also a miss, provokes the living target and advances nearby
+ // enemies exactly once. The existing contact rule resolves initiative only
+ // when an enemy actually reaches a neighbouring square.
+ if(!enemy.defeated)markEnemyEngaged(next,enemy);
+ advanceMap(next,'shot',roll,enemy.defeated?undefined:enemy.id);
+ ageExplorationSmoke(next);
+ return {state:next,outcome,target,damage};
+}
+/** A camp rest pays the ration and fuel before the risk check. A failed
+ * safety roll brings an actual reachable enemy to contact; no fictitious spawn. */
+export function restAtCamp(state:GameState,customRoll?:RollFn):GameState{
+ if(campRestBlocker(state))return state;
+ const next=cloneState(state),f=fireInReach(next)!,roll=resolveRollFn(next,customRoll);
+ changeBag(next,campMeal(next)!,-1);
+ f.burnUntil-=CAMP_REST_FUEL;next.world.fires![fireKey(f.x,f.y)]=f;
+ const threats=campThreats(next);
+ if(threats.length){
+  const first=threats[0],dc=Math.min(15,5+threats.length*2+(first.path.length<=1?3:0));
+  const d20=roll(20),badge=`d20: ${d20}+0=${d20} vs DC ${dc}`;
+  if(first.path.length===0||d20<dc){
+   const foe=approachCamp(next,first);
+   if(foe){
+    appendLog(next,'warning','Odpočinek byl přerušen. Zásoby a palivo jsou spotřebovány.',badge);
+    engageEnemy(next,foe,roll,`Tábořiště přepadl ${foe.name}!`,false,'enemy');
+    return next;
+   }
+  }
+  appendLog(next,'roll','Hod bezpečí: tábořiště zůstalo nerušené.',badge);
+ }else appendLog(next,'narrative','Tábořiště je klidné. Odpočinek proběhl bez napadení.');
+ next.party.player.hp=next.party.player.maxHp;next.party.havel.hp=next.party.havel.maxHp;
+ next.calm=Math.min(100,next.calm+CAMP_REST_CALM);
+ next.visionCloudedTurns=0;
+ appendLog(next,'narrative',`Družina odpočinula. Plné zdraví, Klid +${next.calm-state.calm}.`);
+ return next;
 }
 function facingHomeFacility(state:GameState){
   if(state.floor!==MONASTERY_FLOOR)return undefined;
@@ -1074,7 +1136,7 @@ export function interactDungeon(
     if(!fitsInBag(next,[{item:forage.item,amount:forage.amount}])){
       appendLog(next,'warning',BAG_FULL);return {state:next,sound:'fail'};
     }
-    patchTile(next,forage.tx,forage.ty,{forageTaken:true,...(forage.kind==='harvest_stones'?{}:{forageReadyAt:(next.world.forageClock??0)+FORAGE_RENEWAL[forage.kind]})});
+    patchTile(next,forage.tx,forage.ty,{forageTaken:true,forageReadyAt:(next.world.forageClock??0)+forageDuration(next,forage)});
     gainItems(next,[{item:forage.item,amount:forage.amount}]);
     appendLog(next,'loot',`Sebráno: ${itemName(forage.item)} × ${forage.amount}.`);
     return {state:next,sound:'loot'};
@@ -1265,6 +1327,7 @@ function grantEnemyResolutionRewards(
   resolution: 'killed' | 'spared' | 'fled'
 ): void {
   if (enemy.defeated) return;
+  const wasEngaged=state.activeEnemyId===enemy.id;
   enemy.defeated = true;
   markDefeated(state,enemy);
   if (resolution === 'spared') enemy.spared = true;
@@ -1277,7 +1340,7 @@ function grantEnemyResolutionRewards(
   state.party.player.guarding = false;
   state.party.havel.guarding = false;
   state.visionCloudedTurns = 0;
-  liftHavel(state);
+  if(wasEngaged)liftHavel(state);
 
   // Spawn interactable Deadbody Box / Dropped Pack / Ash Pile on the enemy's tile!
   const fireLoot=enemy.floor===3&&enemy.sprite==='fire_guardian'&&resolution==='killed';
@@ -1291,7 +1354,7 @@ function grantEnemyResolutionRewards(
   // Animals still give no XP or money, even when they leave a crafting ingredient.
   if (enemy.floor===3 && enemy.id.startsWith('a:')) {
     appendLog(state, 'narrative', resolution==='killed' ?
-      `Porazili jste: ${enemy.name}. ${animalLoot?'Z těla lze získat maso, kosti a případně tuk — [F].':'Bez odměny a kořisti.'}` :
+      `Porazili jste: ${enemy.name}. ${animalLoot?'Z těla lze získat maso, kosti, případně tuk a kůži — [F].':'Bez odměny a kořisti.'}` :
       `${enemy.name} mizí v podzemí. Bez odměny.`);
     return;
   }
@@ -1302,7 +1365,7 @@ function grantEnemyResolutionRewards(
     appendLog(
       state,
       'loot',
-      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':animalLoot?'Z těla lze získat maso, kosti a případně tuk — [F].':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
+      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':animalLoot?'Z těla lze získat maso, kosti, případně tuk a kůži — [F].':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
     );
   } else if (resolution === 'spared') {
     state.calm = Math.min(100, state.calm + 8);
@@ -1508,6 +1571,7 @@ export function performCombatAction(
     // Smoke clears, fear passes and the enemy finds his feet: nothing carries over to the next clash
     for (const cond of ['blinded', 'frightened', 'unbalanced'] as EnemyCondition[]) removeEnemyCondition(enemy, cond);
     liftHavel(next);
+    if(enemy.roam?.rangedWound&&enemy.hp>0)rememberRangedWound(next,enemy);
 
     const retreatTile = findSafeRetreatTile(next, enemy,chunkReady);
     if (retreatTile) {

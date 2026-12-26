@@ -8,7 +8,7 @@ export type FloorId = -1 | 0 | 1 | 2; // -1 = Foculus/Coquina, 0 = Chronicon Sur
 
 export type LocationId = FloorId | 3;
 
-export type CaveFire={x:number;y:number;stage:'fire'|'hearth';burnUntil:number};
+export type CaveFire={x:number;y:number;stage:'fire'|'hearth'|'camp';burnUntil:number};
 
 export interface WorldState {
   seed:number; generatorVersion:number; breached:boolean;
@@ -120,7 +120,7 @@ export interface EnemyAid {x:number;y:number;remaining:number;}
 export interface EnemyRoamMemory {
   investigation?:EnemyInvestigation; awareness?:EnemyAwareness;
   aid?:EnemyAid; calledForAid?:true;
-  retreat?:{x:number;y:number}; retreatWound?:true;
+  retreat?:{x:number;y:number}; retreatWound?:true; rangedWound?:true;
 }
 export interface EnemyRoam extends EnemyRoamMemory { homeX:number; homeY:number; }
 export interface EnemyRoamDelta extends EnemyRoamMemory { x:number; y:number; hp?:number; }

@@ -67,16 +67,16 @@ export function generatedEnemyOrigin(id:string):{x:number;y:number}|null{
  * generated record. Other combat state retains the original window behavior. */
 export function rememberEnemyRoam(state:GameState,e:DungeonEnemy,home:{x:number;y:number},investigation?:EnemyInvestigation):void{
  if(e.floor!==3||!generatedEnemyOrigin(e.id))return;
- const {awareness,aid,calledForAid,retreat,retreatWound}=e.roam??{};
+ const {awareness,aid,calledForAid,retreat,retreatWound,rangedWound}=e.roam??{};
  const memory:EnemyRoamMemory={...(investigation?{investigation:{...investigation}}:{}),
   ...(awareness?{awareness:structuredClone(awareness)}:{}),...(aid?{aid:{...aid}}:{}),
-  ...(calledForAid?{calledForAid:true}:{}),...(retreat?{retreat:{...retreat}}:{}),...(retreatWound?{retreatWound:true}:{})};
+  ...(calledForAid?{calledForAid:true}:{}),...(retreat?{retreat:{...retreat}}:{}),...(retreatWound?{retreatWound:true}:{}),...(rangedWound?{rangedWound:true}:{})};
  if(e.x===home.x&&e.y===home.y&&!Object.keys(memory).length){
   if(state.world.roaming)delete state.world.roaming[e.id];
   return;
  }
  const roaming=state.world.roaming??(state.world.roaming={});
- roaming[e.id]={x:e.x,y:e.y,...memory,...(retreatWound?{hp:e.hp}:{})};
+ roaming[e.id]={x:e.x,y:e.y,...memory,...(retreatWound||rangedWound?{hp:e.hp}:{})};
 }
 /** Active simulated foes are exactly 3x3 around the party. Combat locks movement. */
 export function syncWorldEnemies(state:GameState):void{
@@ -100,7 +100,7 @@ export function syncWorldEnemies(state:GameState):void{
     const {x,y,hp,...persistent}=memory;
     enemy.roam={homeX:enemy.x,homeY:enemy.y,...structuredClone(persistent)};
     enemy.x=x;enemy.y=y;
-    if(memory.retreatWound&&hp!==undefined){enemy.hp=Math.max(1,Math.min(enemy.maxHp,hp));enemy.moraleState='shaken';}
+    if((memory.retreatWound||memory.rangedWound)&&hp!==undefined){enemy.hp=Math.max(1,Math.min(enemy.maxHp,hp));if(memory.retreatWound)enemy.moraleState='shaken';}
    }
    current.push(enemy);
   }

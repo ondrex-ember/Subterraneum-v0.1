@@ -7,6 +7,7 @@ export interface ViewportAnimState {
   turnPulse: number;
   shake: number;
   hitFlash: number;
-  weaponSwing: { kind: 'flail' | 'dagger' | 'staff' | 'guard'; life: number } | null;
+  weaponSwing: { kind: 'flail' | 'dagger' | 'staff' | 'guard' | 'sling'; life: number } | null;
+  projectile?:{floor:number;fromX:number;fromY:number;toX:number;toY:number;life:number}|null;
   floatingText: { text: string; tone: 'hit' | 'crit' | 'combo' | 'miss' | 'heal' | 'fear'; life: number } | null;
 }

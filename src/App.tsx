@@ -1,5 +1,5 @@
 import {FIRE_INTERACT_LABEL} from './game/caveFire';
-import {performFireAction} from './game/caveFireActions';
+import {performFireAction,type FireAction} from './game/caveFireActions';
 import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
@@ -19,6 +19,7 @@ import { NOCTURNA_SCORE } from './game/audio/score';
 import type { HomeAction } from './game/monasteryData';
 import {
   closeContainer,
+  fireSling,
   CombatActionId,
   createInitialGameState,
   createMonasteryVisit,
@@ -45,7 +46,7 @@ import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditio
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
 import { readLinkedExpedition, startResultHandover } from './game/scriptoriumLink';
 import { ViewportAnimState } from './game/viewportAnimState';
-import {combatVisualMoments} from './game/combatPresentation';
+import {combatVisualMoments,readRollBadge} from './game/combatPresentation';
 import { GameState } from './game/types';
 
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
@@ -322,6 +323,26 @@ function Game() {
     commit(prev,res.state,{kind:'combat',action,result:res.sound});
   },[commit,playFx]);
 
+  const handleSling = useCallback(()=>{
+    void audioRef.current?.unlock();
+    const before=stateRef.current,res=fireSling(before,undefined,chunkReadyRef.current);
+    if(res.state===before||!res.target||res.outcome==='blocked')return;
+    const target=res.target,after=res.state,animation=animRef.current;
+    animation.weaponSwing={kind:'sling',life:1};
+    animation.projectile={floor:before.floor,fromX:before.x,fromY:before.y,toX:target.x,toY:target.y,life:1};
+    const shotLog=after.logs.find(l=>l.id>=before.nextLogId&&l.rollBadge?.includes('vs AC')&&(l.text.includes('prakem')||l.text.includes('Kámen minul')));
+    const dice=readRollBadge(shotLog?.rollBadge,shotLog?.id??before.nextLogId);
+    window.setTimeout(()=>{
+      const now=stateRef.current;if(now.seed!==after.seed||now.expeditionId!==after.expeditionId||now.x!==after.x||now.y!==after.y||now.floor!==after.floor||now.nextLogId!==after.nextLogId)return;
+      const anim=animRef.current,foe=before.enemies.find(e=>e.id===target.id);
+      anim.floatingText={text:res.outcome==='miss'?'Mimo!':`-${res.damage} HP`,tone:res.outcome==='miss'?'miss':res.outcome==='crit'?'crit':'hit',life:1};
+      if(dice)anim.dice=dice;
+      if(res.outcome!=='miss')anim.impact={kind:foe?.dnd.archetype==='undead'?'spirit':foe?.sprite==='fire_guardian'?'glance':'blood',target:'enemy',enemyId:target.id,id:shotLog?.id??before.nextLogId,life:1,strong:res.outcome==='crit'};
+    },320);
+    if(after.activeEnemyId)playFx(before,after);
+    commit(before,after,{kind:'sling',result:res.outcome,target});
+  },[commit,playFx]);
+
   const handleRelightTorch = useCallback(() => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
@@ -387,6 +408,14 @@ function Game() {
     const prev = stateRef.current;
     commit(prev, change(prev), { kind: 'gear' });
   }, [commit]);
+
+  const handleFireAction=useCallback((action:FireAction)=>{
+    void audioRef.current?.unlock();
+    const before=stateRef.current,after=performFireAction(before,action);
+    if(after===before)return;
+    if(after.activeEnemyId){setBook(null);playFx(before,after);}
+    commit(before,after,action==='rest'?{kind:'camp_rest'}:{kind:'gear'});
+  },[commit,playFx]);
 
   const toggleMute = useCallback(() => {
     changeAudioSettings({...settingsRef.current,muted:!settingsRef.current.muted});
@@ -498,6 +527,8 @@ function Game() {
       } else if (k === 'f' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         handleInteract('default');
+      } else if(k==='r'){
+        e.preventDefault();handleSling();
       } else if (k === 't') {
         handleRelightTorch();
       } else if (k === 'z') {
@@ -521,7 +552,7 @@ function Game() {
     handleTurn,
     handleInteract,
     handleCombat,
-    handleRelightTorch,
+    handleRelightTorch,handleSling,
     handleExtinguish,handleSmokeOob,
     handleChalk,
     handleOutOfCombatBandage,
@@ -742,7 +773,7 @@ function Game() {
           onUnequip={(member, slot) => changeGear((s) => unequipItem(s, member, slot))}
           onUse={(id) => changeGear((s) => useItem(s, id))}
           onCraftTorch={() => changeGear(craftTorch)}
-          onFire={(action)=>changeGear(s=>performFireAction(s,action))}
+          onFire={handleFireAction}
           onCraftSurvival={(id) => changeGear((s) => craftSurvival(s,id))}
           onDrop={(id) => changeGear((s) => dropItem(s, id))}
           onQuick={(index, id) => changeGear((s) => setQuickSlot(s, index, id))}
@@ -757,6 +788,7 @@ function Game() {
         onTorch={handleRelightTorch}
         onExtinguish={handleExtinguish}
         onSmoke={handleSmokeOob}
+        onSling={handleSling}
         onChalk={handleChalk}
         onBandage={handleOutOfCombatBandage}
         onBook={openBook}

@@ -175,7 +175,7 @@ export class DungeonAudio {
       if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
       if(scene.builtFire){
        const f=scene.builtFire,def=SOUND_CATALOG.torchBed,file=def.files[0];
-       desired.set('built-fire:'+f.x+','+f.y,{signature:file,bus:def.bus,gain:def.gain*(f.stage==='hearth'?.95:.76),position:{x:f.x,y:f.y,z:.35},fade:.45,load:()=>bank.load(file)});
+       desired.set('built-fire:'+f.x+','+f.y,{signature:file,bus:def.bus,gain:def.gain*(f.stage!=='fire'?.95:.76),position:{x:f.x,y:f.y,z:.35},fade:.45,load:()=>bank.load(file)});
       }
     }
     const stems=scene.mode==='title'?[]:((scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[]);

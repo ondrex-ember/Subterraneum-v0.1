@@ -10,7 +10,7 @@ export const ENEMY_ROAM={beastTerritory:2,guardTerritory:3,wraithTerritory:2,cha
  beastSense:3,noiseSense:5,darkSense:5,brightFuel:60,localRadius:9,investigationSteps:3,warningTurns:2,lostTurns:4,
  pickNoise:3,forceNoise:7,breachNoise:7,aidRange:6} as const;
 type Point={x:number;y:number};
-export type ExplorationTrigger='step'|'lock_noise'|'force_noise'|'pick_noise'|'breach_noise'|'door_noise'|'smoke';
+export type ExplorationTrigger='step'|'lock_noise'|'force_noise'|'pick_noise'|'breach_noise'|'door_noise'|'smoke'|'shot';
 export type ExplorationSignal={kind:'suspicious'|'alerted'|'aid'|'retreat';enemyId:string;x:number;y:number};
 const traces=new WeakMap<GameState,ExplorationSignal[]>();
 function signal(state:GameState,e:DungeonEnemy,kind:ExplorationSignal['kind']){
@@ -116,7 +116,7 @@ function moveActor(state:GameState,e:DungeonEnemy,roam:EnemyRoam,p:Point,occupie
  const a=roam.awareness!;a.facing=face(e,p);occupied.delete(key(e));e.x=p.x;e.y=p.y;occupied.add(key(e));
 }
 function noiseFor(s:GameState,t:ExplorationTrigger):number{
- return t==='step'?partyNoiseRadius(s):t==='pick_noise'?ENEMY_ROAM.pickNoise:t==='force_noise'?ENEMY_ROAM.forceNoise:t==='breach_noise'?ENEMY_ROAM.breachNoise:t==='door_noise'||t==='smoke'?2:ENEMY_ROAM.noiseSense;
+ return t==='step'?partyNoiseRadius(s):t==='pick_noise'?ENEMY_ROAM.pickNoise:t==='force_noise'?ENEMY_ROAM.forceNoise:t==='breach_noise'?ENEMY_ROAM.breachNoise:t==='door_noise'||t==='smoke'?2:t==='shot'?4:ENEMY_ROAM.noiseSense;
 }
 /** Contact uses the existing initiative resolver. Only its first roll may have
  * advantage; all existing attack actions, odds and cost of darkness remain intact. */
@@ -151,7 +151,7 @@ function patrolGoal(state:GameState,e:DungeonEnemy,home:Point,containers:Set<str
 }
 /** One map tick, sorted nearest-first. A successful step or a meaningful real
  * noise, never a camera turn, UI click or wall bump. */
-export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigger):{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}{
+export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigger,shotTargetId?:string):{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}{
  const result:{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}={moves:0,heardNoise:false};
  if(state.mode!=='playing'||state.activeEnemyId||state.floor===-1)return result;
  const party={x:state.x,y:state.y},indoors=!getLocationInfo(state).isOutdoors;
@@ -164,17 +164,24 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
    .sort((a,b)=>heardDistance(state,a,party,7)-heardDistance(state,b,party,7)||a.id.localeCompare(b.id))[0]?.id:undefined;
  for(const e of candidates){
   const archetype=kindOf(e),roam=memory(e,state),a=roam.awareness!,home={x:roam.homeX,y:roam.homeY};
-  if(trigger!=='step'&&archetype!=='humanoid'&&trigger!=='smoke')continue;
+  const shotTarget=trigger==='shot'&&e.id===shotTargetId;
+  if(!shotTarget&&trigger!=='step'&&archetype!=='humanoid'&&trigger!=='smoke')continue;
   if(trigger==='breach_noise'&&e.id!==breachTarget)continue;
-  if(trigger!=='step'&&trigger!=='smoke'&&heardDistance(state,e,party,noiseFor(state,trigger))>noiseFor(state,trigger))continue;
-  const radius=roam.aid||archetype==='humanoid'&&(a.level!=='unaware'||roam.retreatWound)?ENEMY_ROAM.chaseTerritory:radiusOf(e);
+  if(!shotTarget&&trigger!=='step'&&trigger!=='smoke'&&heardDistance(state,e,party,noiseFor(state,trigger))>noiseFor(state,trigger))continue;
+  const radius=shotTarget||roam.aid||archetype==='humanoid'&&(a.level!=='unaware'||roam.retreatWound)?ENEMY_ROAM.chaseTerritory:radiusOf(e);
   const walk=walkFor(state,e,occupied,containers);
   const choices=neighbors(e).filter(p=>dist(p,home)<=Math.max(radius,dist(e,home))&&walk(p));
   const sensed=(to:Point,limit:number)=>routeDistance(e,to,limit,walk);
   const visible=!obscured&&(indoors?effectiveLight(state)>=50&&dist(e,party)<=5:dist(e,party)<=4&&facingParty(state,e))&&enemySight(state,e,party);
   const hears=heardDistance(state,e,party,noiseFor(state,trigger))<=noiseFor(state,trigger);
   let move:Point|undefined;
-  if(roam.retreat){
+  if(shotTarget){
+   setLevel(state,e,a,'alerted');a.last={...party};a.lost=0;a.warning=0;a.facing=face(e,party);
+   delete roam.retreat;delete roam.investigation;delete roam.aid;
+   // Being fired at is direct provocation, including a coiled snake or an
+   // illuminated apparition; no enemy takes a melee swing at range.
+   move=bestStep(e,party,9,choices,walk);
+  }else if(roam.retreat){
    move=choices.find(p=>dist(p,roam.retreat!)===0);
    delete roam.retreat;a.level='suspicious';a.warning=2;a.lost=0;
   }else if(roam.aid){
@@ -321,4 +328,39 @@ export function retreatLivingHumanoid(state:GameState,e:DungeonEnemy):boolean{
 export function visibleEnemyIds(state:GameState):Set<string>{
  const range=smokeHidesParty(state)?2:getLocationInfo(state).isOutdoors?5:effectiveLight(state)===0?1:effectiveLight(state)<=25?3:6;
  return new Set(localEnemies(state).filter(e=>e.id===state.activeEnemyId||dist(e,state)<=range&&enemySight(state,state,e)).map(e=>e.id));
+}
+
+/** Store a ranged wound in sparse world data, independently of retreating humans. */
+export function rememberRangedWound(state:GameState,e:DungeonEnemy):void{const roam=memory(e,state);roam.rangedWound=true;persist(state,e,roam);}
+
+/** Real camp threats only: paths to a neighbouring tile, max six steps from
+ * enemy home, no passage through walls, closed doors, other enemies or loot. */
+export interface CampThreat {enemyId:string;path:Point[]}
+export function campThreats(state:GameState):CampThreat[]{
+ const active=localEnemies(state),occupied=new Set(active.map(key)),containers=containerKeys(state);
+ const results:CampThreat[]=[];
+ for(const e of active){
+  if(dist(e,state)>6)continue;
+  const home=homeOf(e),walk=walkFor(state,e,occupied,containers);
+  const seen=new Set([key(e)]),queue:{p:Point;path:Point[]}[]=[{p:e,path:[]}];
+  for(let i=0;i<queue.length;i++){
+   const {p,path}=queue[i];
+   if(dist(p,state)===1){results.push({enemyId:e.id,path});break;}
+   if(path.length>=5)continue;
+   for(const n of neighbors(p)){
+    if(seen.has(key(n))||dist(n,home)>ENEMY_ROAM.chaseTerritory||!walk(n))continue;
+    seen.add(key(n));queue.push({p:n,path:[...path,n]});
+   }
+  }
+ }
+ return results.sort((a,b)=>a.path.length-b.path.length||a.enemyId.localeCompare(b.enemyId));
+}
+/** Move the selected existing threat along the vetted path during the rest
+ * interval, then use the normal contact-combat resolver in engine. */
+export function approachCamp(state:GameState,threat:CampThreat):DungeonEnemy|undefined{
+ const e=localEnemies(state).find(e=>e.id===threat.enemyId);if(!e)return;
+ const checked=campThreats(state).find(t=>t.enemyId===e.id);if(!checked)return;
+ const occupied=new Set(localEnemies(state).map(key)),roam=memory(e,state);
+ for(const p of checked.path)moveActor(state,e,roam,p,occupied);
+ persist(state,e,roam);return e;
 }

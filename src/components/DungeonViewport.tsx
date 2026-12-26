@@ -87,6 +87,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const stopped=Math.min(frameDt,anim.hitStop??0);
       anim.hitStop=Math.max(0,(anim.hitStop??0)-frameDt);
       const dt=frameDt-stopped;visualTime+=dt;
+      if(anim.projectile){anim.projectile.life-=dt*2.9;if(anim.projectile.life<=0)anim.projectile=null;}
       if(anim.impact){anim.impact.life-=dt*2.35;if(anim.impact.life<=0)anim.impact=null;}
       if(anim.dice){anim.dice.life-=Math.max(0,rawDt);if(anim.dice.life<=0)anim.dice=null;}
       if(impactRef.current){const i=anim.impact;impactRef.current.style.opacity=i&&i.target!=='enemy'?String(Math.min(.64,i.life*.8)): '0';impactRef.current.dataset.kind=i?.kind??'hurt';}

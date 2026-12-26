@@ -704,3 +704,6 @@
 .focus-fire-status meter::-webkit-meter-optimum-value{background:#a95726}
 .subterra-stealth-controls:has([data-testid=open-fire]){grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:600px){.pb09-book{max-height:100dvh}}
+
+.subterra-stealth-controls:has([data-testid=shoot-sling]){grid-template-columns:repeat(2,minmax(0,1fr))}
+.subterra-stealth-controls [data-testid=shoot-sling]:enabled{border-color:#b78b4b;color:#f0d7a4}

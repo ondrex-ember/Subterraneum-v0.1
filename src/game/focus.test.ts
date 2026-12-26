@@ -5,7 +5,7 @@ import {firePlacementBlocker,fireInReach,fireRemaining,effectiveLight,FIRE_INTER
 import {fireActionBlocker,performFireAction} from './caveFireActions';
 import {useItem,useBlocker} from './partyActions';
 import {generatedAnimalLoot} from './survivalRecipes';
-import {chunkForage,forageAt} from './world/caveForage';
+import {chunkForage,forageAt,forageDuration} from './world/caveForage';
 import {getTile,patchTile,clearChunkCache} from './world/worldStore';
 import {VECTORS,chunkOf} from './world/coords';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
@@ -67,20 +67,20 @@ test('focus: food heals living party to floor(80%) only; no waste or forced redu
  a.floor=2;a.bag.bread=1;a.party.player.hp=a.party.player.maxHp-1;assert.equal(useItem(a,'bread').party.player.hp,a.party.player.maxHp);
 });
 test('focus: animal loot defined exactly, remains local to expedition',()=>{
- assert.deepEqual(generatedAnimalLoot('giant_rat'),[{item:'animal_fat',amount:1},{item:'raw_meat',amount:1},{item:'cave_bone',amount:1}]);
- assert.deepEqual(generatedAnimalLoot('giant_snake'),generatedAnimalLoot('giant_rat'));
+ assert.deepEqual(generatedAnimalLoot('giant_rat'),[{item:'animal_fat',amount:1},{item:'raw_meat',amount:1},{item:'cave_bone',amount:1},{item:'animal_hide',amount:1}]);
+ assert.deepEqual(generatedAnimalLoot('giant_snake'),generatedAnimalLoot('giant_rat').filter(i=>i.item!=='animal_hide'));
  assert.deepEqual(generatedAnimalLoot('giant_toad'),[{item:'raw_meat',amount:1},{item:'cave_bone',amount:1}]);
  assert.ok(generatedAnimalLoot('wolf').every(i=>i.amount===2));assert.deepEqual(generatedAnimalLoot('smuggler'),[]);
  let s=applyLinkedLaunch(createInitialGameState(1465,true),{ticketId:'focus',companionId:'h',metallurgiaRara:false,tools:{}});
  s.bag={raw_meat:1,cooked_meat:1,cave_bone:1,cave_stone:4};s.mode='gameover';s.outcome='returned';const r=buildExpeditionResult(s)!;
  for(const id of ['raw_meat','cooked_meat','cave_bone','cave_stone'] as const){assert.equal(r.carried.bag[id],undefined);assert.equal(r.items?.[id],undefined);}
 });
-test('focus: stone pile provides four stones, cannot respawn even after 10000 moves',()=>{
+test('focus: stone pile provides four stones, renews after 10–15 steps',()=>{
  let s=setup();s.bag={};
  const n=chunkForage(s,0,-1).find(n=>n.kind==='harvest_stones')!;
  s.x=n.tx;s.y=n.ty;s.dir=0;const res=interactDungeon(s);assert.equal(res.sound,'loot');
- s=res.state;assert.equal(bagCount(s,'cave_stone'),4);s.world.forageClock=10000;
- assert.equal(forageAt(s,n.tx,n.ty),undefined);
+ s=res.state;assert.equal(bagCount(s,'cave_stone'),4);const wait=forageDuration(s,n);assert.ok(wait>=10&&wait<=15);s.world.forageClock=wait-1;
+ assert.equal(forageAt(s,n.tx,n.ty),undefined);s.world.forageClock=wait;assert.ok(forageAt(s,n.tx,n.ty));
 });
 test('focus: save reload and chunk meshes distinguish ash, flame and hearth; no per-tick rebuild',()=>{
  const storage=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)}};

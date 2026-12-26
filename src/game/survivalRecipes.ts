@@ -6,6 +6,7 @@ import type {EnemySpriteId,LootEntry} from './types';
 type Ingredient={item:ItemId;amount:number};
 export const SURVIVAL_RECIPES={
  stick:{label:'Opracovat kořen',ingredients:[{item:'cave_root',amount:1}],result:{item:'wooden_stick',amount:1}},
+ sling:{label:'Vyrobit prak',ingredients:[{item:'animal_hide',amount:1},{item:'wooden_stick',amount:1}],result:{item:'sling',amount:1}},
  tallow:{label:'Zpracovat tuk na lůj',ingredients:[{item:'animal_fat',amount:1}],result:{item:'tallow',amount:1}},
  resin_torch:{label:'Složit louč (smola)',ingredients:[{item:'wooden_stick',amount:1},{item:'dry_moss',amount:1},{item:'pine_resin',amount:1}],result:{item:'torch_resin',amount:1}},
  simple_torch:{label:'Složit nouzovou louč',ingredients:[{item:'wooden_stick',amount:1},{item:'dry_moss',amount:1}],result:{item:'torch_simple',amount:1}},
@@ -18,5 +19,5 @@ export const SURVIVAL_RECIPE_IDS=Object.keys(SURVIVAL_RECIPES) as SurvivalRecipe
 export function generatedAnimalLoot(sprite:EnemySpriteId):LootEntry[]{
  const n=sprite==='wolf'?2:sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad'?1:0;
  if(!n)return [];
- return [...(sprite==='giant_toad'?[]:[{item:'animal_fat' as const,amount:n}]),{item:'raw_meat',amount:n},{item:'cave_bone',amount:n}];
+ return [...(sprite==='giant_toad'?[]:[{item:'animal_fat' as const,amount:n}]),{item:'raw_meat',amount:n},{item:'cave_bone',amount:n},...(sprite==='wolf'||sprite==='giant_rat'?[{item:'animal_hide' as const,amount:n}]:[])];
 }

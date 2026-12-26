@@ -12,6 +12,7 @@ const SPRITE_URLS = {
   flail: new URL('../assets/subterraneum/props/flail-hand.png', import.meta.url).href,
   dagger: new URL('../assets/subterraneum/props/dagger-hand.png', import.meta.url).href,
   staff: new URL('../assets/subterraneum/props/staff-hand.png', import.meta.url).href,
+  sling: new URL('../assets/subterraneum/props/sling-hand.png', import.meta.url).href,
   guard: new URL('../assets/subterraneum/props/shield-hand.png', import.meta.url).href,
   flameA: new URL('../assets/subterraneum/effects/flame-a.png', import.meta.url).href,
   flameB: new URL('../assets/subterraneum/effects/flame-b.png', import.meta.url).href,
@@ -217,10 +218,10 @@ export class AuthoredProps {
     const weaponSize=Math.min(height*(frame==='guard'?0.85:0.81),width*(tight?0.92:0.66));
     const lift=frame==='guard'?Math.sin(Math.min(1,p*1.6)*Math.PI*0.5):arc;
     const shieldBounce=frame==='guard'&&shieldContact?(anim.impact?.life??0)*.05:0;
-    const swingX=frame==='flail'?arc*halfW*0.48:frame==='dagger'?arc*halfW*0.24:frame==='staff'?arc*halfW*0.40:halfW*0.12;
+    const swingX=frame==='flail'?arc*halfW*0.48:frame==='dagger'?arc*halfW*0.24:frame==='staff'?arc*halfW*0.40:frame==='sling'?arc*halfW*.30:halfW*0.12;
     this.weapon.scale.set(weaponSize*(1+0.05*arc),weaponSize*(1+0.05*arc),1);
     this.weapon.position.set(-halfW+weaponSize*0.40+swingX,-halfH+weaponSize*0.36+lift*halfH*0.29-shieldBounce,-z);
-    this.weapon.rotation.z=frame==='flail'?0.30-0.60*p:frame==='dagger'?-0.12+0.25*arc:frame==='staff'?0.12-0.75*arc:0;
+    this.weapon.rotation.z=frame==='flail'?0.30-0.60*p:frame==='dagger'?-0.12+0.25*arc:frame==='staff'?0.12-0.75*arc:frame==='sling'?0.58-1.10*p:0;
   }
 
   public createWorldFlame(): THREE.Sprite | null {

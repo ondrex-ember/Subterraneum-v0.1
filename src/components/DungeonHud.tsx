@@ -1,3 +1,4 @@
+import {slingBlocker,slingTarget} from '../game/slingSystem';
 import {caveFireEnabled,fireRemaining} from '../game/caveFire';
 import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
 import {getMapView} from '../game/world/worldStore';
@@ -27,6 +28,7 @@ interface HudProps {
   onTorch: () => void;
   onExtinguish:()=>void;
   onSmoke:()=>void;
+  onSling:()=>void;
   onChalk: () => void;
   onBandage: () => void;
   onBook: (tab: BookTab, member?: MemberId) => void;
@@ -93,7 +95,7 @@ function Vital({
   );
 }
 
-export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,onSmoke,onChalk, onBandage, onBook}: HudProps) {
+export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,onSmoke,onSling,onChalk, onBandage, onBook}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
@@ -165,6 +167,7 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,
             <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
             <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
             {caveFireEnabled(game)&&<button type="button" data-testid="open-fire" onClick={()=>onBook('fire')}><ItemIcon name="torch"/> Oheň</button>}
+            {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!!slingBlocker(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`Střelit prakem, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}
             <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
           </div>}
         </div>
