@@ -736,3 +736,19 @@
 .superstes-food-row button:disabled{opacity:.55;cursor:not-allowed}
 .superstes-fire-needs{padding:7px 8px;border:1px solid #9a805d80;background:#c0a37622}
 @media (max-width:1023px){.superstes-need{padding:3px 5px 4px}.superstes-needs{margin-top:-2px;gap:6px}.superstes-need-track{margin-top:2px}}
+
+/* Ranged exploration strip: compact enough to retain navigation on mobile. */
+.subterra-ranged-panel {
+  flex:0 0 auto; display:grid; gap:4px; padding:7px 10px;
+  background:linear-gradient(180deg,#211710,#16110d);
+  border-top:1px solid #81613c; color:#e5d3b3; font-size:12px; line-height:1.25;
+}
+.subterra-ranged-heading,.subterra-ranged-actions { display:flex; align-items:center; gap:8px; }
+.subterra-ranged-heading strong { display:flex; align-items:center; gap:5px; color:#eac48b; font-family:var(--font-display); }
+.subterra-ranged-heading strong img { width:20px; height:20px; image-rendering:pixelated; }
+.subterra-ranged-heading span { margin-left:auto; color:#bba88b; }
+.subterra-ranged-panel button { border:1px solid #765638; padding:5px 10px; min-height:32px; color:#edca92; background:#302218; }
+.subterra-ranged-panel button:disabled { opacity:.45; }
+.subterra-ranged-panel button:focus-visible { outline:2px solid #ebc78e; }
+.subterra-ranged-actions button { flex:1; }
+.subterra-ranged-hint { color:#d5b79a; }

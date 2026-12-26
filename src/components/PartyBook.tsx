@@ -1,3 +1,4 @@
+import {canPrepareSling,isSlingReady} from '../game/slingSystem';
 import {FOOD_PROFILES,isFood,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty,type FoodId} from '../game/survival';
 import {CaveFirePanel} from './CaveFirePanel';
 import {caveFireEnabled,effectiveLight} from '../game/caveFire';
@@ -23,6 +24,7 @@ export interface PartyBookActions {
   onFire: (action:FireAction)=>void;
   onCraftSurvival: (id:SurvivalRecipeId) => void;
   onDrop: (id: ItemId) => void;
+  onSlingReady: (ready:boolean)=>void;
   onQuick: (index: number, id: ItemId) => void;
 }
 
@@ -267,6 +269,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
           <strong>{itemName(current)}</strong>
           <p>{[def.desc.cs, itemEffects(current)].filter(Boolean).join(' ')}</p>
           <div className="pb09-actions">
+            {current==='sling'&&<button type="button" data-primary="true" disabled={!canPrepareSling(state)} onClick={()=>actions.onSlingReady(!isSlingReady(state))}>{isSlingReady(state)?'Schovat prak':'Připravit prak'}<small>Havel · střelba na dálku [R]</small></button>}
             {wearers.map((m) => (
               <button key={m.id} type="button" data-primary="true" disabled={locked} onClick={() => actions.onEquip(m.id, current)}>
                 Nasadit: {m.name}

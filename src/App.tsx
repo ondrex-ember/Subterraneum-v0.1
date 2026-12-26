@@ -1,3 +1,5 @@
+import {canPrepareSling,setSlingReady} from './game/slingSystem';
+import {RangedPanel} from './components/RangedPanel';
 import {FIRE_INTERACT_LABEL} from './game/caveFire';
 import {performFireAction,type FireAction} from './game/caveFireActions';
 import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
@@ -20,6 +22,7 @@ import type { HomeAction } from './game/monasteryData';
 import {
   closeContainer,
   fireSling,
+  waitRanged,
   CombatActionId,
   createInitialGameState,
   createMonasteryVisit,
@@ -323,10 +326,23 @@ function Game() {
     commit(prev,res.state,{kind:'combat',action,result:res.sound});
   },[commit,playFx]);
 
+  const handlePrepareSling=useCallback((ready:boolean)=>{
+    const before=stateRef.current;
+    const after=setSlingReady(before,ready);
+    if(ready&&canPrepareSling(before))setBook(null);
+    commit(before,after,after!==before?{kind:'gear'}:undefined);
+  },[commit]);
+  const handleRangedWait=useCallback(()=>{
+    void audioRef.current?.unlock();
+    const before=stateRef.current,after=waitRanged(before);
+    if(after.activeEnemyId)playFx(before,after);
+    commit(before,after,{kind:'ranged_wait'});
+  },[commit,playFx]);
+
   const handleSling = useCallback(()=>{
     void audioRef.current?.unlock();
     const before=stateRef.current,res=fireSling(before,undefined,chunkReadyRef.current);
-    if(res.state===before||!res.target||res.outcome==='blocked')return;
+    if(res.state===before||!res.target||res.outcome==='blocked'){if(canPrepareSling(before))handlePrepareSling(true);return;}
     const target=res.target,after=res.state,animation=animRef.current;
     animation.weaponSwing={kind:'sling',life:1};
     animation.projectile={floor:before.floor,fromX:before.x,fromY:before.y,toX:target.x,toY:target.y,life:1};
@@ -341,7 +357,7 @@ function Game() {
     },320);
     if(after.activeEnemyId)playFx(before,after);
     commit(before,after,{kind:'sling',result:res.outcome,target});
-  },[commit,playFx]);
+  },[commit,playFx,handlePrepareSling]);
 
   const handleRelightTorch = useCallback(() => {
     void audioRef.current?.unlock();
@@ -529,6 +545,8 @@ function Game() {
         handleInteract('default');
       } else if(k==='r'){
         e.preventDefault();handleSling();
+      } else if(k==='v'){
+        e.preventDefault();handleRangedWait();
       } else if (k === 't') {
         handleRelightTorch();
       } else if (k === 'z') {
@@ -552,7 +570,7 @@ function Game() {
     handleTurn,
     handleInteract,
     handleCombat,
-    handleRelightTorch,handleSling,
+    handleRelightTorch,handleSling,handleRangedWait,
     handleExtinguish,handleSmokeOob,
     handleChalk,
     handleOutOfCombatBandage,
@@ -746,6 +764,7 @@ function Game() {
         </div>
 
         {/* Seamless In-Corridor Combat Strip */}
+        {!activeEnemy&&<RangedPanel state={game} onShoot={handleSling} onWait={handleRangedWait} onReady={handlePrepareSling}/> }
         {activeEnemy && (
           <CombatPanel state={game} enemy={activeEnemy} onAction={handleCombat} />
         )}
@@ -775,6 +794,7 @@ function Game() {
           onCraftTorch={() => changeGear(craftTorch)}
           onFire={handleFireAction}
           onCraftSurvival={(id) => changeGear((s) => craftSurvival(s,id))}
+          onSlingReady={handlePrepareSling}
           onDrop={(id) => changeGear((s) => dropItem(s, id))}
           onQuick={(index, id) => changeGear((s) => setQuickSlot(s, index, id))}
         />

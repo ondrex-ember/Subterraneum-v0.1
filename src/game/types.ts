@@ -343,6 +343,9 @@ export interface GameState {
   containers: WorldContainer[];
   activeContainerId: string | null;
   activeEnemyId: string | null;
+  /** Optional exploration-only ranged tool and currently visible opponent. */
+  slingReady?: true;
+  rangedEnemyId?: string;
   initiative: CombatInitiativeState | null;
   combatTurn: 'party' | 'enemy';
   actedThisRound: {

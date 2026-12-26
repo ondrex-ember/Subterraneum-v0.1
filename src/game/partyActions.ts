@@ -113,6 +113,7 @@ export function dropItem(state: GameState, id: ItemId): GameState {
     next.containers.push(pack);
   }
   changeBag(next, id, -1);
+  if(id==='sling'&&!bagCount(next,'sling'))delete next.slingReady;
   const same = pack.items.find((i) => i.item === id);
   if (same) same.amount += 1;
   else pack.items.push({ id: `${packId}_${id}`, item: id, amount: 1 });

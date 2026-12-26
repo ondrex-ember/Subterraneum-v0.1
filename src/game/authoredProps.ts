@@ -170,7 +170,7 @@ export class AuthoredProps {
   /** Layout in the current camera frustum rather than hard-coded world X.
    * Sleeve artwork deliberately crosses the lower corners instead of floating.
    */
-  public update(outdoors:boolean, appearance:TorchAppearance, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, guarding=false, ambient=.22):void {
+  public update(outdoors:boolean, appearance:TorchAppearance, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, guarding=false, ambient=.22, slingReady=false):void {
     if (!this.ready || !this.torchBody || !this.fire || !this.weapon || !this.sprites) return;
     const {fuel,gas}=appearance, motion=torchFlicker(appearance,timeSec);
     const z=0.90;
@@ -204,7 +204,8 @@ export class AuthoredProps {
     if(this.worldFireMat)this.worldFireMat.map=this.flameFrames[Math.floor(timeSec*9)%this.flameFrames.length];
 
     const shieldContact=anim.impact?.target!=='enemy'&&(anim.impact?.kind==='block'||anim.impact?.kind==='glance');
-    const sw=anim.weaponSwing??(engaged&&(guarding||shieldContact)?{kind:'guard' as const,life:.22}:null);
+    const readyPose=slingReady&&!engaged&&!anim.weaponSwing;
+    const sw=anim.weaponSwing??(engaged&&(guarding||shieldContact)?{kind:'guard' as const,life:.22}:readyPose?{kind:'sling' as const,life:1}:null);
     this.weapon.visible=!!sw;
     if(!sw)return;
     const p=1-Math.max(0,Math.min(1,sw.life));
@@ -215,13 +216,13 @@ export class AuthoredProps {
     const weaponLight=Math.min(1,ambient+appearance.heat*.86);
     if(outdoors)this.weapon.material.color.setHex(0xffffff);
     else this.weapon.material.color.setRGB(weaponLight,weaponLight*(gas?1:0.91),weaponLight*(gas?1:.80));
-    const weaponSize=Math.min(height*(frame==='guard'?0.85:0.81),width*(tight?0.92:0.66));
+    const weaponSize=Math.min(height*(readyPose ? .48 :frame==='guard'?0.85:0.81),width*(tight?0.92:0.66));
     const lift=frame==='guard'?Math.sin(Math.min(1,p*1.6)*Math.PI*0.5):arc;
     const shieldBounce=frame==='guard'&&shieldContact?(anim.impact?.life??0)*.05:0;
     const swingX=frame==='flail'?arc*halfW*0.48:frame==='dagger'?arc*halfW*0.24:frame==='staff'?arc*halfW*0.40:frame==='sling'?arc*halfW*.30:halfW*0.12;
     this.weapon.scale.set(weaponSize*(1+0.05*arc),weaponSize*(1+0.05*arc),1);
     this.weapon.position.set(-halfW+weaponSize*0.40+swingX,-halfH+weaponSize*0.36+lift*halfH*0.29-shieldBounce,-z);
-    this.weapon.rotation.z=frame==='flail'?0.30-0.60*p:frame==='dagger'?-0.12+0.25*arc:frame==='staff'?0.12-0.75*arc:frame==='sling'?0.58-1.10*p:0;
+    this.weapon.rotation.z=frame==='flail'?0.30-0.60*p:frame==='dagger'?-0.12+0.25*arc:frame==='staff'?0.12-0.75*arc:frame==='sling'?(readyPose ? .12 :0.58-1.10*p):0;
   }
 
   public createWorldFlame(): THREE.Sprite | null {

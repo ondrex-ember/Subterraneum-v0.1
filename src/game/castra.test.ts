@@ -1,14 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createInitialGameState,fireSling,restAtCamp,revealAround,interactDungeon} from './engine';
+import {createInitialGameState,fireSling,waitRanged,restAtCamp,revealAround,interactDungeon} from './engine';
 import {firePlacementBlocker,fireInReach,fireRemaining,fireKey,CAMP_REST_FUEL,CAMP_REST_CALM,campRestBlocker} from './caveFire';
 import {performFireAction} from './caveFireActions';
-import {slingBlocker,slingTarget} from './slingSystem';
+import {slingBlocker,slingTarget,canPrepareSling,isSlingReady,setSlingReady,rangedOpponent} from './slingSystem';
 import {campThreats,gridDistance} from './enemyRoaming';
 import {chunkEnemies} from './world/populate';
 import {getTile,getChunk,syncWorldEnemies,patchTile,clearChunkCache} from './world/worldStore';
 import {VECTORS,caveChunk,chunkOf} from './world/coords';
-import {craftSurvival} from './partyActions';
+import {craftSurvival,dropItem} from './partyActions';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {chunkForage,forageAt,forageDuration} from './world/caveForage';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
@@ -142,4 +142,40 @@ test('Castra: camp state renders and reloads, art transparent',()=>{
  try{let s=safeCamp(),f=fireInReach(s)!;assert.ok(saveExpeditionState(s));s=loadExpeditionState()!;assert.equal(fireInReach(s)?.stage,'camp');r.update(s,1);const node=r.root.getObjectByName('Cave '+chunkOf(f.x)+','+chunkOf(f.y))!;assert.equal(node.userData.focusFires[0].stage,'camp');}
  finally{r.dispose();delete (globalThis as any).window;}
  for(const kind of ['animal_hide','sling','sling_hand','camp_bedroll','camp_bundle'] as const){const pixels=foragePixels(kind),solid=pixels.filter((v,i)=>i%4===3&&v>0).length;assert.ok(solid>60&&solid<900,kind);}
+});
+
+test('Funditor: a crafted sling can be prepared without ammo, has no turn cost and does not replace the flail',()=>{
+ const s=quiet();s.bag={sling:1};const a=setSlingReady(s,true);
+ assert.ok(canPrepareSling(s));assert.ok(isSlingReady(a));assert.equal(slingBlocker(a),'Chybí kámen');
+ assert.equal(a.steps,s.steps);assert.equal(a.rngState,s.rngState);assert.equal(a.torchFuel,s.torchFuel);assert.equal(a.party.havel.gear.weapon,s.party.havel.gear.weapon);
+ assert.equal(setSlingReady(a,true),a);assert.ok(!isSlingReady(setSlingReady(a,false)));
+ patchTile(a,a.x,a.y,{kind:'floor'});const dropped=dropItem(a,'sling');assert.equal(dropped.slingReady,undefined);assert.equal(dropped.bag.sling,undefined);
+ assert.ok(!canPrepareSling({...a,floor:2}));assert.ok(!isSlingReady({...a,activeEnemyId:'a'}));
+});
+test('Funditor: forward diagonal target can be hit, solid tile and an intervening actor stop the shot',()=>{
+ const {s,e}=shooter(3);const [dx,dy]=VECTORS[s.dir],side=[-dy,dx];
+ // A real local target in a small open firing lane, 2 forward and 1 across.
+ for(let f=0;f<=3;f++)for(let r=-1;r<=1;r++)patchTile(s,s.x+dx*f+side[0]*r,s.y+dy*f+side[1]*r,{kind:'floor'});
+ e.x=s.x+dx*2+side[0];e.y=s.y+dy*2+side[1];
+ assert.equal(slingTarget(s)?.enemy.id,e.id);assert.equal(slingTarget(s)?.distance,3);
+ const blocked=structuredClone(s);patchTile(blocked,s.x+dx,s.y+dy,{kind:'door_locked'});
+ assert.equal(slingTarget(blocked),undefined);
+ const occupied=structuredClone(s);occupied.enemies.push({...structuredClone(e),id:'interceptor',x:s.x+dx,y:s.y+dy});
+ assert.equal(slingTarget(occupied),undefined);
+});
+test('Funditor: actual ranged encounter, miss, wait and contact with no stone cost for waiting',()=>{
+ const {s,e}=shooter(4);e.hp=e.maxHp=25;
+ const shot=fireSling(s,()=>1).state;
+ assert.equal(shot.rangedEnemyId,e.id);assert.equal(rangedOpponent(shot)?.distance,3);assert.equal(shot.activeEnemyId,null);assert.ok(isSlingReady(shot));
+ const w=waitRanged(shot,hi);assert.equal(rangedOpponent(w)?.distance,2);assert.equal(w.bag.cave_stone,7);assert.equal(w.steps,s.steps);assert.equal(w.world.forageClock,s.world.forageClock);assert.ok(w.torchFuel<shot.torchFuel);
+ const contact=waitRanged(w,hi);assert.equal(contact.activeEnemyId,e.id);assert.equal(contact.rangedEnemyId,undefined);assert.equal(contact.slingReady,undefined);
+ assert.equal(waitRanged(contact,hi),contact);
+});
+test('Funditor: hidden opponent is not exposed and old save retains a compatible prepared sling',()=>{
+ const {s,e}=shooter(4);e.hp=e.maxHp=25;const shot=fireSling(s,()=>1).state;
+ assert.equal(rangedOpponent({...shot,torchFuel:0}),undefined);
+ const [dx,dy]=VECTORS[s.dir];const hidden=structuredClone(shot);patchTile(hidden,s.x+dx,s.y+dy,{kind:'wall'});assert.equal(rangedOpponent(hidden),undefined);
+ const backing=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>backing.get(k)??null,setItem:(k:string,v:string)=>backing.set(k,v),removeItem:(k:string)=>backing.delete(k)}};
+ try{assert.ok(saveExpeditionState(shot));const restored=loadExpeditionState()!;assert.equal(restored.rangedEnemyId,e.id);assert.ok(isSlingReady(restored));assert.equal(rangedOpponent(restored)?.distance,3);}
+ finally{delete (globalThis as any).window;}
 });

@@ -1,3 +1,4 @@
+import {isSlingReady} from './slingSystem';
 import {CAVE_PICKAXE} from './world/caveData';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
 import {getTile,getLocationInfo} from './world/worldStore';
@@ -926,7 +927,7 @@ export class Dungeon3DRenderer {
         nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
     }
     const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):.52;
-    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient);
+    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
     if (state.floor === -1) {
       this.torchRig.visible = false;
       this.torchLight.visible=false;this.torchLight.intensity = 0;

@@ -24,6 +24,7 @@ export type AudioAction=
   | {kind:'bandage_oob'}
   | {kind:'gear'}
   | {kind:'sling';result:'hit'|'crit'|'miss';target:{id:string;x:number;y:number;distance:number}}
+  | {kind:'ranged_wait'}
   | {kind:'camp_rest'}
   | {kind:'container_take';tookLoot:boolean}
   | {kind:'home';action:HomeAction};
@@ -260,7 +261,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
   }
   // Real map walking, including successful gate actions and combat reinforcements.
-  if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'){
+  if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait'){
     for(const [index,moving] of roamingEnemies(before,after).entries()){
       const watery=getTile(after,moving.x,moving.y)?.kind==='water',walls=acousticObstruction(after,moving);
       if(walls&&Math.hypot(moving.x-after.x,moving.y-after.y)>6)continue;
@@ -270,7 +271,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
     }
   }
-  const newcomer=!before.activeEnemyId&&(action.kind==='move'||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='sling'||action.kind==='camp_rest')
+  const newcomer=!before.activeEnemyId&&(action.kind==='move'||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait')
     ?after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy:undefined;
   if(newcomer&&newcomer.floor===after.floor){
     const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;

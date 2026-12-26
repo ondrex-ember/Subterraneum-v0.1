@@ -1,5 +1,5 @@
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
-import {slingBlocker,slingTarget} from './slingSystem';
+import {slingBlocker,slingTarget,rangedOpponent} from './slingSystem';
 import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM} from './caveFire';
 import { createInitialContainers, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
@@ -300,6 +300,7 @@ function engageEnemy(
   markEnemyEngaged(state,enemy);
   delete state.explorationSmoke;
   state.dir = directionFromTo(state.x, state.y, enemy.x, enemy.y, state.dir);
+  delete state.slingReady;delete state.rangedEnemyId;
   state.activeEnemyId = enemy.id;
   state.activeContainerId = null;
   state.activeInscription = null;
@@ -416,7 +417,7 @@ export function moveParty(
     return {state:next,moved:true};
   }
   if(next.floor===3&&targetTile?.kind==='breach_return'){
-    delete next.explorationSmoke;next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=BREACH.returnDir;
+    delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=BREACH.returnDir;
     syncWorldEnemies(next);revealAround(next,2,next.x,next.y);
     appendLog(next,'narrative','Prolezl jsi zpět do Zatopené krypty.');
     return {state:next,moved:true};
@@ -488,7 +489,7 @@ function survivalEffort(state:GameState,kind:SurvivalEffort):void{
 /** Read only actual state transitions; never report precise hidden positions. */
 function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn,shotTargetId?:string):void{
  if(trigger!=='step')survivalEffort(state,trigger==='shot'?'shot':trigger==='force_noise'||trigger==='breach_noise'?'force':'light');
- const reaction=advanceEnemyExploration(state,trigger,shotTargetId);
+ const reaction=advanceEnemyExploration(state,trigger,shotTargetId??(trigger==='step'?rangedOpponent(state)?.enemy.id:undefined));
  const events=explorationSignals(state);
  for(const e of events.filter(e=>e.kind==='suspicious'||e.kind==='alerted')){
   const foe=state.enemies.find(a=>a.id===e.enemyId);
@@ -499,6 +500,19 @@ function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn,shotT
  if(reaction.heardNoise&&!events.some(e=>e.kind==='suspicious'))appendLog(state,'warning','Hluk někdo zaslechl. Z chodby se ozývají kroky.');
  const adjacent=reaction.approaching??findAdjacentEnemy(state);
  if(adjacent)engageEnemy(state,adjacent,roll,trigger==='step'?`Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`:`Hluk přilákal protivníka: ${adjacent.name}!`,false);
+ if(!rangedOpponent(state))delete state.rangedEnemyId;
+}
+/** Wait for one exploration turn without moving or regenerating forage. */
+export function waitRanged(state:GameState,customRoll?:RollFn):GameState{
+ const foe=rangedOpponent(state);
+ if(!foe||state.mode!=='playing'||state.activeContainerId||state.activeInscription)return state;
+ const next=cloneState(state),roll=resolveRollFn(next,customRoll),wasLit=next.torchFuel>0;
+ appendLog(next,'narrative','Družina vyčkává. Protivník může postoupit.');
+ burnTorch(next);survivalEffort(next,'light');
+ if(effectiveLight(next)===0){next.calm=Math.max(0,next.calm-6);if(wasLit)appendLog(next,'warning','Pochodeň dohořela!');}
+ advanceMap(next,'step',roll,foe.enemy.id);ageExplorationSmoke(next);
+ if(!rangedOpponent(next))delete next.rangedEnemyId;
+ return next;
 }
 export type SlingResult={state:GameState;outcome:'hit'|'crit'|'miss'|'blocked';target?:{id:string;x:number;y:number;distance:number};damage?:number};
 /** Havel uses a carried sling before contact. No remote melee turns or
@@ -527,7 +541,8 @@ export function fireSling(state:GameState,customRoll?:RollFn,chunkReady?:(x:numb
  // Every shot, also a miss, provokes the living target and advances nearby
  // enemies exactly once. The existing contact rule resolves initiative only
  // when an enemy actually reaches a neighbouring square.
- if(!enemy.defeated)markEnemyEngaged(next,enemy);
+ next.slingReady=true;
+ if(!enemy.defeated){markEnemyEngaged(next,enemy);next.rangedEnemyId=enemy.id;}else delete next.rangedEnemyId;
  advanceMap(next,'shot',roll,enemy.defeated?undefined:enemy.id);
  ageExplorationSmoke(next);
  return {state:next,outcome,target,damage};

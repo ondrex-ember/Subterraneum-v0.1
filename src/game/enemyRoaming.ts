@@ -164,7 +164,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
    .sort((a,b)=>heardDistance(state,a,party,7)-heardDistance(state,b,party,7)||a.id.localeCompare(b.id))[0]?.id:undefined;
  for(const e of candidates){
   const archetype=kindOf(e),roam=memory(e,state),a=roam.awareness!,home={x:roam.homeX,y:roam.homeY};
-  const shotTarget=trigger==='shot'&&e.id===shotTargetId;
+  const shotTarget=(trigger==='shot'||trigger==='step')&&e.id===shotTargetId;
   if(!shotTarget&&trigger!=='step'&&archetype!=='humanoid'&&trigger!=='smoke')continue;
   if(trigger==='breach_noise'&&e.id!==breachTarget)continue;
   if(!shotTarget&&trigger!=='step'&&trigger!=='smoke'&&heardDistance(state,e,party,noiseFor(state,trigger))>noiseFor(state,trigger))continue;

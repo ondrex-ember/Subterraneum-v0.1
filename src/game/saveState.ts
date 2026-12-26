@@ -1,3 +1,4 @@
+import {canPrepareSling,rangedOpponent} from './slingSystem';
 import {STARVATION_INTERVAL} from './survival';
 import {FIRE_LIMIT,FIRE_RULES,fireKey} from './caveFire';
 import type { GameState,WorldState } from './types';
@@ -76,6 +77,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
   const percent=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100&&Number.isInteger(n*4);
   if(!record(v)||!percent(v.hunger)||!percent(v.fatigue)||!int(v.starvationTicks)||v.starvationTicks<0||v.starvationTicks>=STARVATION_INTERVAL||v.hunger<100&&v.starvationTicks!==0)return false;
  }
+ if(s.slingReady!==undefined&&s.slingReady!==true||s.rangedEnemyId!==undefined&&(typeof s.rangedEnemyId!=='string'||s.rangedEnemyId.length>200))return false;
  if(s.torchKind!==undefined&&!isTorch(s.torchKind))return false;
  if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return false;
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
@@ -148,7 +150,7 @@ export function loadExpeditionState():GameState|null{
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
   if(s.mode!=='gameover')installCavePickaxe(s);
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
-  s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;issue=null;return s;
+  s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return s;
  }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}
 }
 /** Explicit request to clear valid active save only; archived or corrupt results are not removed. */
