@@ -363,6 +363,21 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(const x of [x0+7.5,x0+13.5])sconce(station(x,zN+.08),0,2.18,.10);
   for(const l of lights.slice(firstLight))corridorLights.push({light:l,base:l.baseIntensity});
  }
+ // The chest at the west wall. Until there is one, only the paler square it once left on the floor.
+ const chest=group(dyn,2.98,0,7.5,Math.PI/2),chestMark=group(dyn,3.08,0,7.5,Math.PI/2);
+ const paler=new THREE.MeshBasicMaterial({color:0xbfae90,transparent:true,opacity:.15,depthWrite:false});extra.push(paler);
+ plane(chestMark,paler,1.72,.86,0,.014,.62,-Math.PI/2);
+ plane(chest,shadowMat,2.2,1.5,0,.012,.62,-Math.PI/2);
+ for(const s of [-1,1])for(const z of [.30,.94])box(chest,darkWood,.13,.12,.13,s*.70,.06,z);
+ box(chest,oak,1.62,.56,.80,0,.40,.62);
+ const lid=cyl(chest,oak,.40,.40,1.62,0,.68,.62,12);lid.rotation.z=Math.PI/2;lid.scale.set(.72,1,1);
+ box(chest,trim,1.68,.06,.86,0,.67,.62);box(chest,trim,1.68,.07,.86,0,.15,.62);
+ for(const x of [-.52,0,.52]){
+  box(chest,iron,.09,.58,.03,x,.40,1.03);
+  const band=ring(chest,iron,.408,.022,x,.68,.62);band.rotation.y=Math.PI/2;band.scale.set(1,.72,1);
+ }
+ box(chest,iron,.24,.22,.05,0,.60,1.05);ring(chest,copper,.055,.014,0,.55,1.085);
+ for(const s of [-1,1]){const r=ring(chest,iron,.09,.018,s*.83,.42,.62);r.rotation.y=Math.PI/2;}
  // Wall lights have actual world positions; warm at masonry, cool window backfill.
  for(const a of [[3.09,7.5,Math.PI/2],[17.91,7.5,-Math.PI/2],[3.09,11.3,Math.PI/2],[17.91,15.9,-Math.PI/2],[21.09,7.5,Math.PI/2],[35.91,7.5,-Math.PI/2],[21.09,16.3,Math.PI/2],[35.91,16.3,-Math.PI/2],[7.15,17.89,Math.PI],[13.88,17.89,Math.PI],[24,17.89,Math.PI]]){
    const p=station(a[0],a[1],a[2]);sconce(p,0,2.18,.10);
@@ -403,6 +418,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    const a=art?.garden[name],h=(a?.height??60)*.0078;
    t.sprites.forEach((q,k)=>{q.visible=name!=='';if(!name)return;q.material=plantMat(name);const n=h*(.90+((k*7+i*3)%5)*.05);q.scale.set(n*(a?a.width/a.height:.7)*(k%3===1?-1:1),n,1);});
   });
+  const places=s.chest?.places??0;chest.visible=places>0;chestMark.visible=!places;chest.scale.setScalar(places>24?1.18:1);
   fire.visible=s.fuel>0;hearthLight.baseIntensity=s.fuel>0?17:0;candle.visible=s.candleLit;candleLight.baseIntensity=s.candleLit?2.1:0;
   shutters[0].rotation.y=s.windowOpen?-1.50:0;shutters[1].rotation.y=s.windowOpen?1.50:0;winLight.baseIntensity=s.windowOpen?5.8:.35;
   southPivot.rotation.y=Math.PI+(s.gardenWindowOpen!==false?-1.52:0);gardenLight.baseIntensity=s.gardenWindowOpen!==false?5.0:3.4;

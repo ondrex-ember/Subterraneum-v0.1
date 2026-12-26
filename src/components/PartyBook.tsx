@@ -12,9 +12,11 @@ import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, previewGear } from '../ga
 import { GEAR_SLOTS, GearSlot, isGear, ITEM_IDS, ItemCategory, itemDef, ItemId, itemName, MemberId } from '../game/itemCatalog';
 import { GameState, PartyMember } from '../game/types';
 import { ItemIcon } from './ItemIcon';
+import {CatBook,type CatActions} from './FriendlyCatPanel';
+import {localFriendlyCat} from '../game/friendlyCat';
 import {SURVIVAL_RECIPES,SURVIVAL_RECIPE_IDS,type SurvivalRecipeId} from '../game/survivalRecipes';
 
-export type BookTab = 'sheet' | 'gear' | 'bag' | 'fire';
+export type BookTab = 'sheet' | 'gear' | 'bag' | 'cat' | 'fire';
 
 export interface PartyBookActions {
   onEquip: (member: MemberId, id: ItemId) => void;
@@ -26,6 +28,7 @@ export interface PartyBookActions {
   onDrop: (id: ItemId) => void;
   onSlingReady: (ready:boolean)=>void;
   onQuick: (index: number, id: ItemId) => void;
+  cat: CatActions;
 }
 
 interface PartyBookProps extends PartyBookActions {
@@ -43,6 +46,7 @@ const portraits: Record<MemberId, string> = {
 };
 const TABS: { id: BookTab; label: string }[] = [
   { id: 'bag', label: 'Batoh' },
+  { id: 'cat', label: 'Kočka' },
   { id: 'gear', label: 'Výbava' },
   { id: 'sheet', label: 'Postava' },
   { id: 'fire', label: 'Oheň' },
@@ -306,13 +310,13 @@ export const PartyBook: React.FC<PartyBookProps> = ({ state, member, tab, onMemb
       <div className="pb09-book" role="dialog" aria-modal="true" aria-label="Kniha družiny" data-testid="party-book" onClick={(e) => e.stopPropagation()}>
         <header>
           <div className="pb09-tabs" role="tablist">
-            {TABS.filter(t=>t.id!=='fire'||caveFireEnabled(state)).map((t) => (
+            {TABS.filter(t=>(t.id!=='fire'||caveFireEnabled(state))&&(t.id!=='cat'||localFriendlyCat(state))).map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => onTab(t.id)}>{t.label}</button>
             ))}
           </div>
           <button type="button" className="pb09-close" aria-label="Zavřít knihu" onClick={onClose}><X size={18} /></button>
         </header>
-        {tab !== 'bag' && tab!=='fire' && (
+        {tab !== 'bag' && tab!=='fire' && tab!=='cat' && (
           <div className="pb09-members">
             {(['player', 'havel'] as MemberId[]).map((id) => (
               <button key={id} type="button" aria-pressed={member === id} onClick={() => onMember(id)}>
@@ -327,6 +331,7 @@ export const PartyBook: React.FC<PartyBookProps> = ({ state, member, tab, onMemb
           {tab === 'sheet' && <Sheet state={state} m={m} />}
           {tab === 'gear' && <Gear state={state} m={m} locked={locked} actions={actions} />}
           {tab==='fire'&&<CaveFirePanel state={state} onAction={actions.onFire}/>}
+          {tab === 'cat' && <CatBook state={state} actions={actions.cat} />}
           {tab === 'bag' && <Bag state={state} locked={locked} actions={actions} />}
         </div>
       </div>

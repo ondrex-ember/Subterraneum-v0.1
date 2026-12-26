@@ -177,6 +177,7 @@ export const Automap: React.FC<AutomapProps> = ({
                   )}
 
                   {tile.wallFacility?.face===2&&<g><title>{FACILITIES[tile.wallFacility.facility].label}</title><line x1={px+2} y1={py+cell-1} x2={px+cell-3} y2={py+cell-1} stroke="#517b7c" strokeWidth="2.7"/></g>}
+                  {tile.wallFacility?.facility==='chest'&&<g><title>{FACILITIES.chest.label}</title><rect x={px+2} y={py+5} width={4} height={cell-11} fill="#8a5a2c" stroke="#4a3520" strokeWidth="1"/></g>}
                   {tile.facility && (
                     <g>
                       <title>{tile.note?.title}</title>

@@ -26,6 +26,18 @@ Zimní zahrada patří Scriptoriu (stavba Herbularius II, `GameState.garden` od 
 - Scriptorium práci udělá podle svých pravidel (semínka, voda, motyka, výnos) a vrátí `{ type: 'subterraneum:garden', expeditionId, text, garden: { built, troughs: [{ herb, since, grow }], seeds, prep: { done, rags, from } } }`. `since` je začátek růstu v sekundách, u suchého záhonu `null`; `grow` je celá doba růstu v sekundách.
 - Proto se po návratu nic nevyrovnává a záhony platí i po prohře nebo vzdané výpravě. Obvaz si Scriptorium pamatuje v otevřené výpravě (`prepared`), dungeon ho dá do batohu jednou, jakmile se to dozví.
 
+## Kočka a truhla (26. 12. 2026)
+
+Stav drží Scriptorium (`GameState.cat.subterra`, `GameState.subterraneum.chest`). Dolů jde adresou, zpět ve výsledku výpravy. Samostatná hra má totéž v `localStorage` pod `subterraneum_home_v1`.
+
+- `catname=<jméno>&coat=<black|brownTabby|greyTabby|gingerTabby>`: kočka adoptovaná ve Scriptoriu. Jde s družinou od začátku.
+- `cat=<pouto 0-1000>,<úroveň 1-5>,<playful|hunting|offended|mystic>,<0|1 péče už dnes byla>&scrolls=<svitky>&lore=<přečtené nápisy>`: jen s výzkumem `tech_cura_felium`. Bez něj má kočka jméno a barvu, ale ne Pouto ani kapsu.
+- `chest=<místa 0|24|48>&stored=<předmět>.<počet>,…`: truhla ve Foculu. `0` = truhla je pryč, obsah lze jen vybrat. Bez parametru truhla není. O to, co v ní leží z přídělu (3 obvazy, 2 šišky, 2 paklíče), se příděl zmenší.
+- Výsledek nese `cat: { deed, whisper, care, lore, scrolls, level }`. Dungeon jen hlásí, co se stalo; body počítá Scriptorium (8 + 6 + 3 + 3, nejvýš 20 za výpravu). Úroveň zvedne, jen když sedí Pouto i svitek.
+- Výsledek nese `chest: { <předmět>: <počet> }`, co zůstalo dole. Věci, které Scriptorium zná, jsou i z truhly v `items`.
+- Při prohře smí být v `items` přírůstek jen z truhly a z kočičí kapsy (jedno místo za úroveň).
+- Vše je nepovinné. Stará a nová verze obou her spolu fungují, jen bez kočky a truhly.
+
 ## Původní návrh příjemce
 
 1. Před startem založit záznam `expeditionId: UUID` (unikátní), stav `issued`, ID uložené hry Scriptoria, skutečné ID pronajatého žoldnéře (nikoli laického bratra Havla), skutečný seed/verzi, výchozí výbavu a zavazadlo, snímek povolených odměn a technologie. Zamknout/reservovat zapůjčené předměty, případné náklady a dostupnost postavy. Náklady a povolené částky schválit zvlášť. Pro rozhraní host → Subterra je připravený `applyLinkedLaunch`: přijímá ID lístku, ID společníka, informaci o metalurgii a krumpáč. Není zapojen do žádné neověřené URL. Budoucí transport zvolit po ověření skutečné integrace (stejný origin nebo striktní origin + nonce při postMessage).

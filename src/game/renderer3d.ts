@@ -1,4 +1,5 @@
 import {FriendlyCatModel} from './friendlyCatModel';
+import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
 import {CAVE_PICKAXE,BREACH} from './world/caveData';
 import {createBreachVisual} from './breachVisual';
@@ -167,10 +168,12 @@ export class Dungeon3DRenderer {
   private readonly exteriorRoof=exteriorRoofMaterial();
   private hatchRaycaster = new THREE.Raycaster();
   private readonly catModel=new FriendlyCatModel();
+  private catPetted:boolean|null=null;
   private readonly catRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
+  private chestGlance = 0;
 
   private readonly atlas: PixelAtlas;
   private readonly propMats: SharedPropMaterials;
@@ -828,6 +831,9 @@ export class Dungeon3DRenderer {
     this.renderer.setSize(targetW, targetH, false);
   }
 
+  /** She arches her back and blinks slowly right when the player clicks on her. */
+  public petCat():void{this.catModel.pet();}
+
   /** True mesh picking, not a clickable rectangle in front of other hotspots. */
   public isPointOnCat(nx:number,ny:number,state:GameState):boolean{
     const c=localFriendlyCat(state);
@@ -959,7 +965,10 @@ export class Dungeon3DRenderer {
     const lookAngle = this.cam.angle + anim.turnPulse * 0.14;
     const dirX = Math.cos(lookAngle);
     const dirZ = Math.sin(lookAngle);
-    _vLook.set(worldX + dirX * 4, eyeY - 0.04, worldZ + dirZ * 4);
+    // The chest stands at the feet: the view bends down to it
+    const atChest=!!state.monastery.chest?.places&&state.floor===-1&&getTile(state,state.x,state.y)?.wallFacility?.facility==='chest'&&getTile(state,state.x,state.y)?.wallFacility?.face===state.dir;
+    this.chestGlance+=((atChest?1:0)-this.chestGlance)*Math.min(1,dt*5);
+    _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7, worldZ + dirZ * 4);
     this.camera.lookAt(_vLook);
 
     // 3. Atmospheric lighting, fog & first-person torch flicker
@@ -1112,7 +1121,8 @@ export class Dungeon3DRenderer {
     this.updateSlingProjectile(state,anim);
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
-    this.catModel.update(state,timeSec,dt);
+    this.catModel.update(state,timeSec,dt);dressCat(this.catModel.root,state.catBond?.coat??'black');
+    const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
 
     if(state.floor===2 && this.cryptArtReady){
       const o=waterOffsets(timeSec);

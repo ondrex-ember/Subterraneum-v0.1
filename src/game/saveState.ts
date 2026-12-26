@@ -1,5 +1,6 @@
 import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
+import {validCatBond,validStock} from './catBond';
 import {validWinterGarden} from './winterGarden';
 import {canPrepareSling,rangedOpponent} from './slingSystem';
 import {STARVATION_INTERVAL} from './survival';
@@ -84,6 +85,8 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  if(s.torchKind!==undefined&&!isTorch(s.torchKind))return false;
  if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return false;
  if(record(s.monastery)&&s.monastery.garden!==undefined&&!validWinterGarden(s.monastery.garden))return false;
+ if(s.catBond!==undefined&&!validCatBond(s.catBond))return false;
+ if(record(s.monastery)&&s.monastery.chest!==undefined&&(!record(s.monastery.chest)||!int(s.monastery.chest.places)||s.monastery.chest.places<0||!validStock(s.monastery.chest.items)))return false;
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
  if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return false;

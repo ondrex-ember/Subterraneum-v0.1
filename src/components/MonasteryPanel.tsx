@@ -2,8 +2,9 @@ import {survivalNeeded} from '../game/survival';
 import { FACILITIES,FUEL_LABEL,FUEL_SECONDS,HOME_FUEL_MAX,JOB_DEFS,canStartJob,type FacilityId,type HomeAction,type FuelId,type LocalJobId } from '../game/monasteryData';
 import {HERBS,HERB_IDS,PREPARATIONS,PREPARATION_IDS,gardenTime,preparationStock,troughGrow,troughIndex,troughReadyIn,troughStage} from '../game/winterGarden';
 import type {GameState} from '../game/types';
+import {StoreTransfer,type MoveItem} from './StoreTransfer';
 const time=(s:number)=>s>=172800?Math.ceil(s/86400)+' d':s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
-export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onClose:()=>void}){
+export function MonasteryPanel({state,id,onAction,onMove,onClose}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
  const btn=(label:string,action:HomeAction,disabled=false)=><button type="button" className="fc08-action" key={label} disabled={disabled} onClick={()=>onAction(action)}>{label}</button>;
  const garden=home.garden,trough=id==='trough'?garden?.troughs[troughIndex(state.x,state.y)??-1]:undefined;
@@ -12,7 +13,10 @@ export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:F
  const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100||state.world.generatorVersion===2&&survivalNeeded(state);
  return <div className="fc08-panel" role="dialog" aria-label={f.label} data-testid="facility-panel">
    <div className="fc08-panel-head"><div><small>{f.latin}</small><strong>{f.label}</strong></div><button type="button" onClick={onClose} className="fc08-close" aria-label="Zavřít">×</button></div>
-   <p>{f.description}</p>
+   {id==='chest'&&!home.chest?.places?<p>Dlažba je tu světlejší, jako by na ní léta stála truhla. {state.launch?'Nová přibude, až si ve Scriptoriu vyrobíš Malou truhlu (Výroba: ingot, kování, 6 fošen, 2 kůže, 2 provazy) nebo koupíš Velkou.':'Teď je tu prázdno.'}</p>:<p>{f.description}</p>}
+   {id==='chest'&&home.chest&&(home.chest.places>0||Object.keys(home.chest.items).length>0)&&<>
+    <StoreTransfer state={state} which="chest" onMove={onMove}/>
+    <small>{state.launch?'Výbava, smolné louče, chléb a antimonit odejdou po výpravě do zásob Scriptoria. Věci z jeskyně, obvazy, šišky a paklíče tu zůstanou.':'Věci z jeskyně, obvazy, šišky a paklíče tu počkají na další výpravu.'} Zdarma dostaneš příště jen to, co tu chybí do 3 obvazů, 2 šišek a 2 paklíčů.</small></>}
    {id==='hearth'&&<>
      <div className="fc08-meter"><span>{home.fuel>0?'Krb hoří':'Krb vyhasl'}</span><b>{time(home.fuel)} / 24 h</b></div>
      <div className="fc08-progress" role="progressbar" aria-label="Palivo krbu" aria-valuenow={Math.round(home.fuel/HOME_FUEL_MAX*100)}><i style={{width:home.fuel/HOME_FUEL_MAX*100+'%'}}/></div>

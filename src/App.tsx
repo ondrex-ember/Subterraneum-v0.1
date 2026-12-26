@@ -1,5 +1,9 @@
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
-import {FriendlyCatButton,FriendlyCatInfo} from './components/FriendlyCatPanel';
+import {answerWhisper,feedCat,readScroll,strokeCat,witnessCat} from './game/catBond';
+import {moveIn,rememberHome} from './game/homeKeep';
+import {leftOutside,moveStock} from './game/stores';
+import type {MoveItem} from './components/StoreTransfer';
+import {FriendlyCatButton,FriendlyCatInfo,type CatActions} from './components/FriendlyCatPanel';
 import {BREACH_COLLAPSE_SECONDS,BREACH_HIT_SECONDS} from './game/breachVisual';
 import {canPrepareSling,setSlingReady} from './game/slingSystem';
 import {RangedPanel} from './components/RangedPanel';
@@ -83,7 +87,7 @@ export default function App() {
 
 function Game() {
   const [seed, setSeed] = useState<number>(linked?.seed ?? 1465);
-  const [game, setGame] = useState<GameState>(() => {
+  const [game, setGame] = useState<GameState>(() => moveIn((() => {
     if (linked) {
       const saved = loadExpeditionState();
       if (saved?.expeditionId === linked.launch.ticketId) return saved;
@@ -96,7 +100,7 @@ function Game() {
     }
     if(startMode==='monastery')return {...createMonasteryVisit(1465),expeditionId:newExpeditionId()};
     return {...createInitialGameState(1465,startMode==='autostart'),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
-  });
+  })()));
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
   const [audioActive, setAudioActive] = useState(false);
   const muted = audioSettings.muted;
@@ -176,7 +180,8 @@ function Game() {
 
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
-    next=reconcileFriendlyCat(next,before);
+    next=witnessCat(moveIn(reconcileFriendlyCat(next,before)),before);
+    if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
     if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
     stateRef.current=next;
@@ -207,8 +212,9 @@ function Game() {
   },[commit]);
 
   const continueRun = useCallback(() => {
-    const saved = loadExpeditionState();
-    if (!saved) return;
+    const loaded = loadExpeditionState();
+    if (!loaded) return;
+    const saved = moveIn(loaded);
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(saved);
@@ -221,7 +227,7 @@ function Game() {
 
   const startMonastery = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur();
-    const fresh = {...createMonasteryVisit(seed),expeditionId:newExpeditionId()};
+    const fresh = moveIn({...createMonasteryVisit(seed),expeditionId:newExpeditionId()});
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(fresh);
     stateRef.current = fresh;
@@ -233,7 +239,7 @@ function Game() {
     (document.activeElement as HTMLElement | null)?.blur();
     const s = nextSeed ?? seed;
     setSeed(s);
-    const fresh = {...createInitialGameState(s, true),expeditionId:newExpeditionId()};
+    const fresh = moveIn({...createInitialGameState(s, true),expeditionId:newExpeditionId()});
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(fresh);
     stateRef.current = fresh;
@@ -452,6 +458,19 @@ function Game() {
     const prev = stateRef.current;
     commit(prev, change(prev), { kind: 'gear' });
   }, [commit]);
+
+  const changeCat = useCallback((change: (state: GameState) => GameState) => {
+    const prev = stateRef.current;
+    commit(prev, change(prev));
+  }, [commit]);
+  const moveItem: MoveItem = (which, id, amount, into) => changeCat((s) => moveStock(s, which, id, amount, into));
+  const catActions: CatActions = {
+    onWhisper: (answer) => changeCat((s) => answerWhisper(s, answer)),
+    onStroke: () => changeCat(strokeCat),
+    onFeed: (id) => changeCat((s) => feedCat(s, id)),
+    onRead: () => changeCat(readScroll),
+    onMove: moveItem,
+  };
 
   const handleFireAction=useCallback((action:FireAction)=>{
     void audioRef.current?.unlock();
@@ -736,7 +755,7 @@ function Game() {
             </button>
           </div>
 
-          {canInspectCat&&<FriendlyCatButton onClick={()=>setCatInfo(true)}/>}
+          {canInspectCat&&<FriendlyCatButton state={game} onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
           {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus) && (
             <div className="ap03-context absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3">
@@ -748,6 +767,7 @@ function Game() {
                 [F] {interactLabel}
               </button>}
               {atFoculus&&<button type="button" data-testid="end-expedition" className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2]" onClick={()=>{if(leaving)commit(stateRef.current,finishExpeditionReturn(stateRef.current));setLeavingAt(leaving?null:game.steps);}}>{leaving?'Opravdu ukončit výpravu?':'Ukončit výpravu · návrat živý'}</button>}
+              {atFoculus&&leaving&&leftOutside(game).length>0&&<p className="store-warning" role="status">Bez uložení do truhly přijdou vniveč: {leftOutside(game).join(', ')}.</p>}
               {canForceLockedDoor && (
                 <button
                   type="button"
@@ -766,6 +786,7 @@ function Game() {
               state={game}
               id={game.activeInscription.facility}
               onAction={handleHomeAction}
+              onMove={moveItem}
               onClose={() => setGame((p) => ({ ...p, activeInscription: null }))}
             />
           )}
@@ -835,6 +856,7 @@ function Game() {
           onSlingReady={handlePrepareSling}
           onDrop={(id) => changeGear((s) => dropItem(s, id))}
           onQuick={(index, id) => changeGear((s) => setQuickSlot(s, index, id))}
+          cat={catActions}
         />
       )}
 
@@ -852,7 +874,7 @@ function Game() {
         onBook={openBook}
       />
 
-      {catInfo&&canInspectCat&&cat&&<FriendlyCatInfo cat={cat} onClose={()=>setCatInfo(false)}/>}
+      {catInfo&&canInspectCat&&<FriendlyCatInfo state={game} actions={catActions} onClose={()=>setCatInfo(false)}/>}
 
       {/* ── PAUSE MODAL ───────────────────────────────────────────────────── */}
       {game.mode === 'paused' && (

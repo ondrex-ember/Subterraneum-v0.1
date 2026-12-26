@@ -639,6 +639,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   const facility = facingHomeFacility(state);
   const trough = facility === 'trough' ? state.monastery.garden?.troughs[troughIndex(state.x, state.y) ?? -1] : undefined;
   if (trough) return troughLabel(trough, gardenTime(state.monastery));
+  if (facility === 'chest' && !state.monastery.chest?.places) return 'Světlý obdélník na dlažbě';
   if (facility) return FACILITIES[facility].label;
 
   if (here?.kind === 'hatch_up') return 'Vylézt žebříkem nahoru do křovin (Chronicon)';

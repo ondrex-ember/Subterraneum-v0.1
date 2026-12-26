@@ -161,7 +161,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if(renderer.isPointOnCat(x/rect.width,y/rect.height,stateRef.current)){
-      onCatInteract();return;
+      renderer.petCat();onCatInteract();return;
     }
     if (renderer.isPointInHotspot(x, y, stateRef.current)) {
       interactRef.current();

@@ -1,4 +1,5 @@
 import type {FriendlyCat} from './friendlyCat';
+import type {CatBond} from './catBond';
 import type {TorchItemId} from './torchSystem';
 import type { GearSlot, ItemId } from './itemCatalog';
 import type { FacilityId, MonasteryState } from './monasteryData';
@@ -330,6 +331,8 @@ export interface GameState {
   monastery: MonasteryState;
   /** Optional, independent friendly entity; old saves default to Foculus. */
   friendlyCat?: FriendlyCat;
+  /** Her level, whisper and pocket; installed by homeKeep.ts or by a linked launch. */
+  catBond?: CatBond;
   /** Shared bag of the party. The only place where carried items are counted. */
   bag: Partial<Record<ItemId, number>>;
   /** What the Scribe has at hand in a fight. */

@@ -3,6 +3,9 @@ import {ITEM_IDS,isGear,itemDef,type GearSlot,type ItemId} from './itemCatalog';
 import {canWear,carriedItems,changeBag,refreshMember} from './inventory';
 import {CAVE_PICKAXE} from './world/caveData';
 import {createLinkedGarden} from './winterGarden';
+import {joinCat,strayCat,whisperDone,type CatBond,type CatLevel,type ScrollId} from './catBond';
+import {callCat,chestKept} from './homeKeep';
+import {openChest,pocketSaved,staysBelow,storeItems,type HomeChest,type Stock} from './stores';
 /** The most antimony one expedition may hold and bring out. Not a reward authorization. */
 export const ANTIMONY_LIMIT=2;
 export const RESULT_SCHEMA='subterra-expedition-result/1' as const;
@@ -23,6 +26,10 @@ export interface ExpeditionResult{
  carried:{grose:number; bag:Partial<Record<ItemId,number>>; gear:GameState['party']['player']['gear'][]};
  condition:{playerHp:number; companionHp:number; injuryDays:number};
  trust:'unverified-local';
+ /** What the cat learned; missing when there is no bond with her. Also from a defeat. */
+ cat?:{deed:boolean;whisper:boolean;care:boolean;lore:string[];scrolls:ScrollId[];level:CatLevel};
+ /** What waits in the chest for the next expedition. Its other content is counted in `items`. */
+ chest?:Stock;
 }
 export function newExpeditionId():string{
  // Not part of either simulation RNG. One identity per actual expedition, not per map seed.
@@ -32,15 +39,20 @@ export function buildExpeditionResult(state:GameState):ExpeditionResult|null{
  if(state.mode!=='gameover'||!state.outcome||!state.expeditionId)return null;
  const bag:Partial<Record<ItemId,number>>={};
  for(const id of ITEM_IDS){if(state.launch&&itemDef(id).localOnly)continue;const n=state.bag[id];if(n&&Number.isSafeInteger(n)&&n>0)bag[id]=n;}
- const kept=(delta:number)=>state.outcome==='defeat'?Math.min(delta,0):delta;
+ // The pocket and the chest are carried as well. A defeat takes what was found, except for the chest and what the cat saved.
+ const chest=Object.fromEntries(Object.entries(storeItems(state,'chest')).filter(([id])=>!staysBelow(id as ItemId))) as Stock;
+ const saved=pocketSaved(state),sum=(...all:Stock[])=>(id:ItemId)=>all.reduce((n,x)=>n+(x[id]??0),0);
+ const kept=(delta:number,safe=0)=>state.outcome==='defeat'?Math.min(delta,safe):delta;
  const items:Partial<Record<ItemId,number>>|null=state.startedWith?{}:null;
- if(items&&state.startedWith){const now=carriedItems(state);for(const id of ITEM_IDS){if(state.launch&&itemDef(id).localOnly)continue;let n=kept((now[id]??0)-(state.startedWith.items[id]??0));if(id==='antimony')n=Math.min(n,ANTIMONY_LIMIT);if(n)items[id]=n;}}
+ if(items&&state.startedWith){const now=sum(carriedItems(state),storeItems(state,'pocket'),chest),safe=sum(saved,chest);for(const id of ITEM_IDS){if(state.launch&&itemDef(id).localOnly)continue;let n=kept(now(id)-(state.startedWith.items[id]??0),safe(id));if(id==='antimony')n=Math.min(n,ANTIMONY_LIMIT);if(n)items[id]=n;}}
  return {schema:RESULT_SCHEMA,v:1,items,grose:state.startedWith?kept(state.grose-state.startedWith.grose):null,xp:state.launch?.xpAtHome?state.party.player.xp:null,injuryDays:state.injuryDays,expeditionId:state.expeditionId,seed:state.seed,generatorVersion:state.world.generatorVersion,
   outcome:state.outcome,steps:state.steps,breached:state.world.breached,
   resolvedGuardians:state.enemies.filter(e=>(e.guardsObjective==='carbunculus'||e.guardian===true)&&e.defeated).length,
   launch:state.launch??null,carried:{grose:state.grose,bag,gear:[{...state.party.player.gear},{...state.party.havel.gear}]},
-  condition:{playerHp:state.party.player.hp,companionHp:state.party.havel.hp,injuryDays:state.injuryDays},trust:'unverified-local'};
+  condition:{playerHp:state.party.player.hp,companionHp:state.party.havel.hp,injuryDays:state.injuryDays},trust:'unverified-local',
+  ...(state.catBond&&!state.catBond.locked&&{cat:catResult(state.catBond)}),...(state.monastery.chest&&{chest:chestKept(state)})};
 }
+const catResult=(b:CatBond)=>({deed:!!b.trip.deed,whisper:whisperDone(b),care:!!b.trip.care,lore:[...b.lore],scrolls:[...b.scrolls],level:b.level});
 /** A body as Scriptorium raised it: health and own AC without gear, level, XP missing to its next step. */
 export interface LinkedBody{hp:number; ac:number; level:1|2|3; next:number; sil?:number; obr?:number;}
 export interface LinkedLaunch{
@@ -58,6 +70,9 @@ export interface LinkedLaunch{
  bodies?:{player:LinkedBody; havel:LinkedBody};
  /** Stats of the scribe raised by 1 for his life in the monastery. */
  life?:LifeStat[];
+ /** The cat adopted in Scriptorium; without Cura Felium only her name and coat. */
+ cat?:Pick<CatBond,'name'|'coat'>&{bond?:Pick<CatBond,'bond'|'level'|'scrolls'|'lore'|'mood'>&{care:boolean}};
+ chest?:HomeChest;
 }
 export const LIFE_STATS=['odo','duv','vul','cha'] as const;
 export type LifeStat=typeof LIFE_STATS[number];
@@ -90,7 +105,11 @@ export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState
   const {player,havel}=next.party,m=launch.scribe?.includes(id)||!canWear(havel,id)?player:havel;
   if(isGear(id)&&canWear(m,id)){m.gear[itemDef(id).category as GearSlot]=id;refreshMember(m);}
  }
+ if(launch.chest)openChest(next,launch.chest);
  next.startedWith={items:carriedItems(next),grose:next.grose};
+ if(launch.cat?.bond)joinCat(next,{...launch.cat.bond,name:launch.cat.name,coat:launch.cat.coat});
+ else next.catBond={...strayCat(),...(launch.cat&&{name:launch.cat.name,coat:launch.cat.coat})};
+ if(launch.cat)callCat(next);
  return next;
 }
 export function downloadResult(result:{expeditionId:string}):void{
