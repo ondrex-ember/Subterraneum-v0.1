@@ -1,8 +1,10 @@
+import {MusicaTransport,scoreSnapshot,type MusicSnapshot} from './audio/musicaSynth';
+import {musicPosition} from './audio/musicaScore';
 import {nearbyLitFire} from './caveFire';
 import type {CaveFire} from './types';
 /** Sonus v0.7: sample-based, diegetic Web Audio orchestration.
  * Pure event mapping is in audio/events.ts; mixer, bank and score extension are independent.
- * No generated reward tones, synthetic drone, fake heartbeat or automatic music. */
+ * MUSICA adds a separate original soundtrack on the existing music bus. */
 import type { GameState } from './types';
 import { AudioSettings, AudioBus, MusicScene, MusicScore, MusicStem, SOUND_CATALOG, SoundId, normalizeSettings } from './audio/catalog';
 import type { SoundCue, SoundPosition } from './audio/events';
@@ -15,6 +17,8 @@ type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyI
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
 const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed'};
+const MUSIC_PREF='scriptorium.subterraneum.musica.v1';
+function readMusicEnabled(){try{return localStorage.getItem(MUSIC_PREF)!=='off';}catch{return true;}}
 const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt'};
 
 export class DungeonAudio {
@@ -30,6 +34,9 @@ export class DungeonAudio {
   private resumeJob:Promise<boolean>|null=null;
   private slots=new Map<string,LoopSlot>();
   private score:MusicScore={};
+  private musica:MusicaTransport|null=null;
+  private musicOffset=0;
+  private musicEnabled=readMusicEnabled();
   private generation=0;
   private nextToken=0;
   private hidden=false;
@@ -41,7 +48,31 @@ export class DungeonAudio {
   constructor(settings:AudioSettings){this.settings=normalizeSettings(settings);}
   get muted(){return this.settings.muted;}
   get unlocked(){return this.ctx?.state==='running';}
-  get musicConfigured(){return Object.values(this.score).some(stems=>Boolean(stems?.length));}
+  get musicConfigured(){return true;}
+  musicSnapshot():MusicSnapshot {
+    return scoreSnapshot(this.musicEnabled,!!this.musica?.playing,this.musica?.position??this.musicOffset,this.unlocked);
+  }
+  setMusicEnabled(enabled:boolean):void{
+    this.musicEnabled=enabled;
+    try{localStorage.setItem(MUSIC_PREF,enabled?'on':'off');}catch{}
+    this.updateGate();this.reconcileMusic();
+  }
+  seekMusic(seconds:number):void{
+    this.musicOffset=musicPosition(seconds);this.musica?.seek(this.musicOffset);
+  }
+  private reconcileMusic(){
+    const mode=this.scene?.mode;
+    const active=this.musicEnabled&&!this.settings.muted&&!this.hidden&&!this.disposed&&
+      (mode==='title'||mode==='playing'||mode==='paused')&&this.ctx?.state==='running';
+    if(active&&this.ctx&&this.mixer&&!this.musica){
+      try{this.musica=new MusicaTransport(this.ctx,this.mixer.musicInput);this.musica.seek(this.musicOffset);}
+      catch{/* optional music must not block gameplay or foley */}
+    }
+    if(this.musica){
+      this.musica.setLevel(mode==='title'?1.32:mode==='paused'?1.15:mode==='playing'&&!!this.scene?.activeEnemyId ? .64 : 1.05);
+      this.musica.setActive(!!active);
+    }
+  }
   private get running(){return !!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title')&&!this.hidden&&!this.settings.muted&&!this.disposed;}
   /** Invoke only from a real click/tap/key event. One context throughout a run/session. */
   unlock():Promise<boolean>{
@@ -57,12 +88,12 @@ export class DungeonAudio {
         this.bank.preload();
       }catch{this.unsupported=true;this.mixer?.dispose();void this.ctx?.close().catch(()=>{});this.ctx=null;return Promise.resolve(false);}
     }
-    if(this.ctx.state==='running'){this.reconcile();return Promise.resolve(true);}
+    if(this.ctx.state==='running'){this.reconcile();this.reconcileMusic();return Promise.resolve(true);}
     if(this.resumeJob)return this.resumeJob;
     const context=this.ctx;
     this.resumeJob=context.resume().then(()=>{
       const ok=!this.disposed&&context.state==='running';
-      if(ok)this.reconcile();
+      if(ok){this.reconcile();this.reconcileMusic();}
       return ok;
     }).catch(()=>false).finally(()=>{this.resumeJob=null;});
     return this.resumeJob;
@@ -73,12 +104,14 @@ export class DungeonAudio {
     this.mixer?.applySettings(this.settings);this.updateGate();
     if(!wasMuted&&this.settings.muted)this.cancelScene(.04);
     else this.reconcile();
+    this.reconcileMusic();
   }
   setHidden(hidden:boolean):void{
     if(this.hidden===hidden)return;
     this.hidden=hidden;this.updateGate();
     if(hidden)this.cancelScene(.04);
-    else if(this.ctx&&!this.settings.muted){
+    this.reconcileMusic();
+    if(!hidden&&this.ctx&&!this.settings.muted){
       // Previously unlocked context can resume on return; if the browser blocks it,
       // the next actual gesture will try again.
       void this.unlock();
@@ -91,7 +124,7 @@ export class DungeonAudio {
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
     if(titleBoundary)this.cancelScene(.08);
     else if(changed){this.generation++;this.mixer?.stopShots(.045);}
-    this.writeScene();
+    this.writeScene();this.reconcileMusic();
     if(!this.running){
       if(previous?.mode==='playing'||previous?.mode==='title'||changed)this.cancelScene(state.mode==='gameover'?.13:.04);
       return;
@@ -102,7 +135,7 @@ export class DungeonAudio {
     this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
   }
   private updateGate():void{
-    this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title'||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
+    this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title'||(this.scene.mode==='paused'&&this.musicEnabled)||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
   }
   private writeScene():void{
     this.updateGate();
@@ -210,13 +243,13 @@ export class DungeonAudio {
   }
   diagnostics(){
     return {context:this.unsupported?'unsupported':this.ctx?.state??'not-started',scene:this.scene?.floor??null,
-      active:this.running,hidden:this.hidden,settings:{...this.settings},scoreConfigured:this.musicConfigured,
+      active:this.running,hidden:this.hidden,settings:{...this.settings},scoreConfigured:this.musicConfigured,music:{...this.musicSnapshot(),voices:this.musica?.voices??0},
       samples:this.bank?.diagnostics()??null,loops:[...this.slots].filter(([,v])=>v.voice).map(([k,v])=>({key:k,clip:v.signature})),played:this.count,recent:[...this.seen],
       mixer:this.mixer?.diagnostics()??null};
   }
   dispose():void{
     if(this.disposed)return;
-    this.disposed=true;this.cancelScene(.005);this.mixer?.dispose();
+    this.disposed=true;this.musica?.dispose();this.musica=null;this.cancelScene(.005);this.mixer?.dispose();
     if(this.ctx)void this.ctx.close().catch(()=>{});
     this.ctx=null;this.mixer=null;this.bank=null;
   }

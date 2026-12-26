@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Dices, Flame, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, BookOpen, Dices, Flame, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { ItemIcon } from './ItemIcon';
 import { TitleTorchBackdrop } from './TitleTorchBackdrop';
-import scriptoriumLogo from '../assets/subterraneum/interface/scriptorium-logo.png';
 
 interface TitleScreenProps {
   seed: number;
@@ -15,6 +14,8 @@ interface TitleScreenProps {
   onStart: () => void;
   onMonastery: () => void;
   onRerollSeed: () => void;
+  musicPlayer:React.ReactNode;
+  archive:React.ReactNode;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -28,6 +29,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStart,
   onMonastery,
   onRerollSeed,
+  musicPlayer,archive,
 }) => {
   // A new run overwrites the saved one, so it takes a second press.
   const [confirming, setConfirming] = useState<'start' | 'monastery' | null>(null);
@@ -83,7 +85,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div className="ap05-title-content">
         <header className="ap05-title-header">
           <div className="ap05-brand">
-            <img className="ap05-brand-logo" src={scriptoriumLogo} alt="" draggable={false} />
+            <BookOpen strokeWidth={1.45} size={20} />
             <span>Scriptorium</span>
           </div>
 
@@ -194,6 +196,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </section>
 
         <footer className="ap05-title-footer">
+          <div className="ap05-title-footer-main">
+          {musicPlayer}
           <div className="ap05-title-controls">
             <span>
               <kbd>W</kbd> <kbd>S</kbd> Pohyb
@@ -217,7 +221,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <kbd>Esc</kbd> Pauza
             </span>
           </div>
-          <span className="ap05-title-version">Foculus · v0.8.2</span>
+          </div>
+          <div className="ap05-title-footer-meta">{archive}<span className="ap05-title-version">Foculus · v0.8.2</span></div>
         </footer>
       </div>
     </main>

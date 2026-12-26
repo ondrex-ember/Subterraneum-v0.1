@@ -778,3 +778,51 @@
 .felis-stats dd{margin:0;color:#f3e5c5;font-weight:600;font-size:14px}
 .felis-panel p{margin:13px 0 0;font-size:12px;color:#b8ab94;line-height:1.5}
 @media(max-width:640px){.felis-access{bottom:51px;left:8px;padding:1px 5px 1px 1px}.felis-access .felis-portrait{width:32px;height:32px}}
+
+/* MUSICA · compact Web Audio soundtrack, title archive never overlaps the version. */
+.ap05-title-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:14px;min-width:0}
+.ap05-title-footer-main{min-width:0;display:grid;gap:12px;justify-items:start}
+.ap05-title-footer-meta{display:flex;flex-direction:column;align-items:flex-end;gap:10px;justify-self:end}
+.ap05-title-archive{position:relative;color:#e5d6b7;font:11px/1.3 var(--font-display)}
+.ap05-title-archive summary{cursor:pointer;white-space:nowrap;list-style:none;border:1px solid #aa8b585e;background:#18120fe8;padding:8px 11px;color:#dfc99e}
+.ap05-title-archive summary::before{content:'▸';margin-right:6px;color:#c5a059}
+.ap05-title-archive[open] summary::before{content:'▾'}
+.ap05-title-archive summary::-webkit-details-marker{display:none}
+.ap05-title-archive-list{position:absolute;right:0;bottom:calc(100% + 5px);z-index:5;min-width:240px;max-width:calc(100vw - 42px);max-height:min(37vh,320px);overflow:auto;border:1px solid #aa8b58;background:#201910f7;box-shadow:0 6px 26px #000b;padding:5px}
+.ap05-title-archive-list button{display:block;width:100%;text-align:left;padding:9px 10px;color:#e6d9c0;border-bottom:1px solid #a48a5530;font:11px/1.4 var(--font-body);cursor:pointer}
+.ap05-title-archive-list button:hover{background:#45301c}
+.musica-player{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;text-align:left;gap:9px;min-width:0;width:min(100%,414px);border:1px solid #a78a5669;background:linear-gradient(115deg,#251b13ec,#15100be8);padding:8px 10px;color:#e1cba5;box-shadow:0 3px 20px #0005}
+.musica-play{display:grid;place-items:center;min-height:36px;width:36px;background:#50331e;border:1px solid #bf9c5e;color:#ffe4a8;cursor:pointer}
+.musica-play:hover,.musica-restart:hover{background:#6b4828;color:#fff4d8}
+.musica-track{display:grid;gap:3px;min-width:0}
+.musica-track-name{display:flex;gap:5px;align-items:center;min-width:0;font:600 11px/1.2 var(--font-display);white-space:nowrap}
+.musica-track-name svg{flex:none;color:#b49a67}
+.musica-track-name strong{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.musica-time{margin-left:auto;font:10px var(--font-mono);white-space:nowrap;color:#c6b28b}
+.musica-movement{font:10px/1.2 var(--font-body);color:#ab9e85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.musica-player input[type=range]{width:100%;height:13px;margin:0;accent-color:#c49c59;cursor:pointer}
+.musica-tools{display:grid;gap:5px;justify-items:end;width:63px}
+.musica-restart{display:grid;place-items:center;width:27px;height:24px;border:1px solid #a78a5655;color:#d9c498;cursor:pointer}
+.musica-volume{display:flex;align-items:center;gap:3px;width:63px;color:#b49a67}
+.musica-volume svg{flex:none}
+.musica-volume input{min-width:0;flex:1}
+.musica-pause-dialog{max-height:calc(100dvh - 32px);overflow:auto}
+.musica-pause-dialog .musica-player{margin:14px 0 5px;width:100%}
+@media(max-width:680px) and (orientation:portrait){
+ .ap05-title-footer{grid-template-columns:minmax(0,1fr);gap:8px}
+ .ap05-title-footer-main{gap:0;justify-items:stretch}
+ .ap05-title-footer-meta{width:100%;flex-direction:row;align-items:center;justify-content:space-between;gap:7px}
+ .ap05-title-footer-meta>.ap05-title-version{margin-left:auto}
+ .ap05-title-archive-list{right:auto;left:0}
+ .ap05-title-archive summary{padding:7px 8px}
+ .musica-player{width:100%;padding:6px 8px;grid-template-columns:33px minmax(0,1fr) auto;gap:7px}
+ .musica-play{width:33px;min-height:33px}
+ .musica-tools,.musica-volume{width:54px}
+ .ap05-title-content{gap:12px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ .ap05-title-footer{display:grid;gap:8px}
+ .ap05-title-controls{display:none}
+ .ap05-title-footer-meta{gap:4px}
+ .ap05-title-footer-main .musica-player{padding:5px 8px}
+}

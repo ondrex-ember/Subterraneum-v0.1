@@ -108,6 +108,8 @@ export class AudioMixer {
     this.owned=[this.master,this.audibleGate,this.limiter,safety,this.analyser,...Object.values(this.buses),this.ambienceFilter,...Object.values(this.nearBuses),this.nearRoom,...Object.values(this.roomSend),...this.rooms];
     this.applySettings(this.settings,true);
   }
+  /** The original soundtrack has its own stereo graph, sharing the existing music fader and limiter. */
+  get musicInput():AudioNode{return this.buses.music;}
   applySettings(settings:AudioSettings,immediate=false):void {
     this.settings=normalizeSettings(settings);
     const t=this.ctx.currentTime;

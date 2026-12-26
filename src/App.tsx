@@ -11,6 +11,7 @@ import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
 import { DungeonViewport } from './components/DungeonViewport';
 import { TitleScreen } from './components/TitleScreen';
+import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
@@ -20,7 +21,6 @@ import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
 import { AudioAction, deriveAudioCues } from './game/audio/events';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
-import { NOCTURNA_SCORE } from './game/audio/score';
 import type { HomeAction } from './game/monasteryData';
 import {
   closeContainer,
@@ -148,7 +148,6 @@ function Game() {
   const audioRef = useRef<DungeonAudio | null>(null);
   if (!audioRef.current) {
     audioRef.current = new DungeonAudio(audioSettings);
-    audioRef.current.setMusicScore(NOCTURNA_SCORE);
   }
 
   // Sync game state machine to document.body.dataset.state & auto-save active expeditions
@@ -483,7 +482,7 @@ function Game() {
       const cur = stateRef.current;
 
       if (cur.mode === 'title') {
-        if (e.target instanceof HTMLElement && e.target.closest('button,input,select,textarea,a')) return;
+        if (e.target instanceof HTMLElement && e.target.closest('button,input,select,textarea,a,summary')) return;
         if (e.key.toLowerCase() === 'm') {
           e.preventDefault();
           toggleMute();
@@ -630,9 +629,11 @@ function Game() {
         onStart={startGame}
         onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
+        musicPlayer={<MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>}
+        archive={results.length>0?<details className="ap05-title-archive" data-testid="expedition-archive"><summary>Archiv výprav ({results.length})</summary><div className="ap05-title-archive-list">{[...results].reverse().map(r=><button key={r.expeditionId} type="button" onClick={()=>downloadResult(r)}>{r.expeditionId.slice(0,8)} · {r.outcome} · {r.steps??'—'} kroků · JSON</button>)}</div></details>:null}
       />
       {(getSaveIssue()||saveWarning)&&<div role="alert" className="fixed bottom-2 left-2 right-2 z-50 bg-[#391f16] p-3 text-[#f4e6ca] text-xs">{getSaveIssue()??saveWarning}</div>}
-      {results.length>0&&<details className="fixed bottom-4 right-3 z-40 max-h-[45vh] overflow-auto max-w-[90vw] bg-[#211910] border border-[#c5a059] p-3 text-[#f4e6ca] text-xs"><summary>Archiv výprav ({results.length})</summary>{[...results].reverse().map(r=><button key={r.expeditionId} type="button" className="block p-2 underline" onClick={()=>downloadResult(r)}>{r.expeditionId.slice(0,8)} · {r.outcome} · {r.steps??'—'} kroků · JSON</button>)}</details>}
+      
       </>
     );
   }
@@ -856,7 +857,7 @@ function Game() {
       {/* ── PAUSE MODAL ───────────────────────────────────────────────────── */}
       {game.mode === 'paused' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="ap05-dialog w-full max-w-sm border border-[#c5a059] bg-[#1a1410] p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-label="Pozastaveno">
+          <div className="ap05-dialog musica-pause-dialog w-full max-w-sm border border-[#c5a059] bg-[#1a1410] p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-label="Pozastaveno">
             <h2 className="font-display text-xl font-semibold tracking-wider text-[#f4e6ca] uppercase">
               Pozastaveno
             </h2>
@@ -864,6 +865,7 @@ function Game() {
               {currentFloor.name} · Kroků: <span className="font-mono-num">{game.steps}</span> ·
               Tajemství: <span className="font-mono-num">{game.secretsFound}/{game.totalSecrets}</span>
             </p>
+            <MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>
             <AudioSettingsPanel settings={audioSettings} onChange={changeAudioSettings} musicConfigured={audioRef.current.musicConfigured} />
             <div className="mt-4 flex flex-col gap-2.5">
               <button
