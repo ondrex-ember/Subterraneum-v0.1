@@ -103,8 +103,20 @@ export interface EnemyIntent {
 }
 
 export interface EnemyInvestigation { x:number; y:number; remaining:number; }
-export interface EnemyRoam { homeX:number; homeY:number; investigation?:EnemyInvestigation; }
-export interface EnemyRoamDelta { x:number; y:number; investigation?:EnemyInvestigation; }
+export type AwarenessLevel='unaware'|'suspicious'|'alerted';
+export interface EnemyAwareness {
+  level:AwarenessLevel; facing:Direction;
+  /** Remaining warning turns, unseen turns and last sensed point. */
+  warning:number; lost:number; last?:{x:number;y:number};
+}
+export interface EnemyAid {x:number;y:number;remaining:number;}
+export interface EnemyRoamMemory {
+  investigation?:EnemyInvestigation; awareness?:EnemyAwareness;
+  aid?:EnemyAid; calledForAid?:true;
+  retreat?:{x:number;y:number}; retreatWound?:true;
+}
+export interface EnemyRoam extends EnemyRoamMemory { homeX:number; homeY:number; }
+export interface EnemyRoamDelta extends EnemyRoamMemory { x:number; y:number; hp?:number; }
 
 export interface DungeonEnemy {
   id: string;
@@ -195,6 +207,8 @@ export interface DungeonTile {
   note?: TileNote;
   loot?: TileLoot;
   lockDc?: number;
+  /** Opened once, then closed without locking. Uses existing grate geometry. */
+  doorUnlocked?:true;
   secretDc?: number;
   chalkMark?: boolean;
   procedural?: boolean;
@@ -288,6 +302,8 @@ export interface GameState {
   torchFuel: number; // 0..100
   calm: number; // 0..100 (Morale / Bázeň)
   visionCloudedTurns: number;
+  /** Short-lived exploration smoke, separate from the combat condition. */
+  explorationSmoke?:{floor:LocationId;x:number;y:number;remaining:number};
   grose: number;
   secretsFound: number;
   totalSecrets: number;

@@ -1,6 +1,7 @@
 import React from 'react';
 import type {MapView} from '../game/world/worldStore';
 import { Direction, DungeonEnemy, WorldContainer } from '../game/types';
+import {awarenessOf} from '../game/enemyRoaming';
 
 interface AutomapProps {
   floor: MapView;
@@ -8,6 +9,7 @@ interface AutomapProps {
   playerY: number;
   dir: Direction;
   enemies: DungeonEnemy[];
+  visibleEnemies?:ReadonlySet<string>;
   containers?: WorldContainer[];
   seed: number;
 }
@@ -25,6 +27,7 @@ export const Automap: React.FC<AutomapProps> = ({
   playerY,
   dir,
   enemies,
+  visibleEnemies,
   containers = [],
   seed,
 }) => {
@@ -217,20 +220,19 @@ export const Automap: React.FC<AutomapProps> = ({
               );
             })}
 
-          {/* Visible enemies on explored tiles */}
+          {/* Awareness marks are only shown for genuinely visible actors. */}
           {enemies
-            .filter((e) => !e.defeated && e.floor === floor.id && floor.explored[e.y-oy]?.[e.x-ox])
-            .map((e) => (
-              <circle
-                key={e.id}
-                cx={pad + (e.x-ox) * cell + cell / 2 - 0.5}
-                cy={pad + (e.y-oy) * cell + cell / 2 - 0.5}
-                r="4"
-                fill="#8c2d25"
-                stroke="#f5e6cc"
-                strokeWidth="1"
-              />
-            ))}
+            .filter(e=>!e.defeated&&e.hp>0&&e.floor===floor.id&&(visibleEnemies?visibleEnemies.has(e.id):floor.explored[e.y-oy]?.[e.x-ox])&&e.x>=ox&&e.x<ox+floor.width&&e.y>=oy&&e.y<oy+floor.height)
+            .map(e=>{
+              const a=awarenessOf(e,{seed}),cx=pad+(e.x-ox)*cell+cell/2-.5,cy=pad+(e.y-oy)*cell+cell/2-.5;
+              const color=a.level==='alerted'?'#942b24':a.level==='suspicious'?'#bb842a':'#69594a';
+              return <g key={e.id} transform={`translate(${cx} ${cy})`} data-awareness={a.level}>
+                <title>{e.name} · {a.level==='alerted'?'Pronásleduje':a.level==='suspicious'?'Zpozorněl':'Netuší o tobě'}</title>
+                {e.dnd.archetype==='humanoid'&&<path d="M0 -7 L-2 -3 L2 -3 Z" fill={color} transform={`rotate(${DIR_ROTATION[a.facing]})`}/>}
+                <circle r="4.8" fill={color} stroke="#f5e6cc" strokeWidth="1"/>
+                {a.level!=='unaware'&&<text x="0" y="2.8" fill="#fff3db" fontSize="7.5" fontWeight="bold" textAnchor="middle">{a.level==='suspicious'?'?':'!'}</text>}
+              </g>;
+            })}
 
           {/* Directional Player Arrow */}
           <g
@@ -244,6 +246,7 @@ export const Automap: React.FC<AutomapProps> = ({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-[#5e4730]">
         <span>{floor.id===3?`Souřadnice ${playerX}, ${playerY}`:'▲ Nahoru · ▼ Dolů'}</span>
         <span>{floor.id === -1 ? '● Stanice · × Křída' : '◆ Kořist · × Křída'}</span>
+        {floor.id!==-1&&<span className="w-full">? Zpozorněl · ! Pronásleduje · šipka směr hlídky</span>}
       </div>
     </div>
   );

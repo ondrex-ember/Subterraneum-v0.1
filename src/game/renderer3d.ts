@@ -55,6 +55,7 @@ import { AuthoredProps, loadPropSurfaces } from './authoredProps';
 import { torchAppearance } from './torchAppearance';
 import {fireMotion,enemyVisualState} from './atmosphereStyle';
 import {combatSoundTrace} from './audio/combatTrace';
+import {enemyTracks} from './enemyTracks';
 import { FoliageBatch, FoliageKind, FoliagePlacement, FoliageSet, buildFoliageBatches, faceFoliage, loadCryptSurfaces, loadOutdoorSurfaces, loadFoliageSet, loadTwilightSky, waterOffsets } from './authoredEnvironment';
 import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createCrescentGeometry, createAbandonedPickaxe } from './environmentGeometry';
 import { AUTHORED_ENEMY_IDS, AUTHORED_ENEMY_LABELS, EnemyArtId, EnemyFrameSet, enemyArtId, enemyAttackMotion, enemyWalkMotion, loadAuthoredEnemySet } from './authoredEnemies';
@@ -207,6 +208,9 @@ export class Dungeon3DRenderer {
   private readonly clutterAtlas=new DungeonSpriteAtlas();
   private readonly impactCards=this.clutterAtlas.batch(Array.from({length:10},()=> 'stone_dust' as const));
   private readonly impactDummy=new THREE.Object3D();
+  private readonly trailCards=this.clutterAtlas.batch(Array.from({length:28},()=> 'bone' as const));
+  private readonly smokeCards=this.clutterAtlas.batch(Array.from({length:6},()=> 'smoke_clump' as const),false,true);
+  private trailState:GameState|null=null;
 
   // Shared particle/effect textures
   private readonly mistTex: THREE.CanvasTexture | null;
@@ -464,8 +468,18 @@ export class Dungeon3DRenderer {
     this.floorPlaneGeo = new THREE.PlaneGeometry(CELL_SIZE, CELL_SIZE);
     this.floorPlaneGeo.rotateX(-Math.PI / 2);
     this.ownedMaterials.push(...this.clutterAtlas.materials);this.ownedTextures.push(this.clutterAtlas.texture);
-    this.ownedGeometries.push(this.aoWallGeo,this.impactCards.geometry);
+    this.ownedGeometries.push(this.aoWallGeo,this.impactCards.geometry,this.trailCards.geometry,this.smokeCards.geometry);
     this.impactCards.visible=false;this.impactCards.frustumCulled=false;this.impactCards.name='Combat contact particles';this.scene.add(this.impactCards);
+    // Smoke is the one translucent layer: the ordinary prop and combat
+    // atlas materials remain opaque cutouts. A shared emissive cutout here
+    // would look like white cardboard even in total darkness.
+    const sourceSmoke=this.smokeCards.material as THREE.MeshBasicMaterial;
+    const smokeMaterial=sourceSmoke.clone();smokeMaterial.onBeforeCompile=sourceSmoke.onBeforeCompile;
+    smokeMaterial.customProgramCacheKey=sourceSmoke.customProgramCacheKey;smokeMaterial.transparent=true;
+    smokeMaterial.depthWrite=false;smokeMaterial.alphaTest=.07;smokeMaterial.opacity=.28;
+    this.smokeCards.material=smokeMaterial;this.ownedMaterials.push(smokeMaterial);
+    this.trailCards.visible=this.smokeCards.visible=false;this.trailCards.frustumCulled=this.smokeCards.frustumCulled=false;
+    this.trailCards.name='Actual enemy territory clues';this.smokeCards.name='Exploration smoke';this.scene.add(this.trailCards,this.smokeCards);
     gothicVaultAO(this.vaultWebGeo,CELL_SIZE,CELL_SIZE);
     this.ownedGeometries.push(
       this.vaultWebGeo,
@@ -985,6 +999,7 @@ export class Dungeon3DRenderer {
     // 7. Sync & animate grounded pixel-art enemy billboards + Deadbody Box props
     this.updateEnemies(state, timeSec, anim);
     this.updateImpactCards(state,anim);
+    this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
 
     if(state.floor===2 && this.cryptArtReady){
@@ -1031,6 +1046,31 @@ export class Dungeon3DRenderer {
 
   /** Ten cutout particles pooled in one draw. No physics or logical positions
    * are changed, and no particle exists on an unresolved action. */
+  private updateExplorationCards(state:GameState,t:number):void{
+    if(this.trailState!==state){
+      this.trailState=state;
+      const m=this.trailCards,tracks=enemyTracks(state),cell=m.geometry.getAttribute('atlasCell'),d=this.impactDummy;
+      m.visible=tracks.length>0;m.count=tracks.length;
+      tracks.forEach((p,i)=>{
+        d.position.set((p.x+.5)*CELL_SIZE+p.ox,.028,(p.y+.5)*CELL_SIZE+p.oz);
+        d.rotation.set(-Math.PI/2,0,p.yaw);d.scale.set(p.size,p.size*.73,1);d.updateMatrix();m.setMatrixAt(i,d.matrix);cell.setXY(i,...spriteCell(p.kind));
+      });
+      m.instanceMatrix.needsUpdate=true;cell.needsUpdate=true;
+    }
+    const s=state.explorationSmoke,m=this.smokeCards;
+    m.visible=!!s&&s.floor===state.floor&&s.remaining>0;
+    if(!m.visible||!s)return;
+    const material=m.material as THREE.MeshBasicMaterial;
+    material.color.set(state.torchFuel>0?0x9b8e79:0x5d6570);
+    material.opacity=(state.torchFuel>0?.36:.24)*(.64+.18*s.remaining);
+    for(let i=0;i<6;i++){
+      const d=this.impactDummy,a=i*2.39996+t*.22,x=(s.x+.5)*CELL_SIZE+Math.cos(a)*(.65+i%2*.29),z=(s.y+.5)*CELL_SIZE+Math.sin(a)*(.65+i%2*.29);
+      d.position.set(x,.36+i*.14+Math.sin(t*1.1+i)*.10,z);
+      d.rotation.set(0,Math.atan2(this.camera.position.x-x,this.camera.position.z-z),Math.sin(t*.6+i)*.18);
+      d.scale.setScalar((.60+i%3*.12)*(.7+s.remaining*.16));d.updateMatrix();m.setMatrixAt(i,d.matrix);
+    }
+    m.instanceMatrix.needsUpdate=true;
+  }
   private updateImpactCards(state:GameState,anim:ViewportAnimState):void {
     const p=anim.impact,m=this.impactCards;
     if(!p||p.life<=0||p.kind==='hurt'||p.kind==='curse'){m.visible=false;return;}
@@ -2383,7 +2423,7 @@ export class Dungeon3DRenderer {
     disposeOwnedChildren(this.weaponContainer);
     this.authoredProps.dispose();
 
-    this.impactCards.dispose();
+    this.impactCards.dispose();this.trailCards.dispose();this.smokeCards.dispose();this.trailState=null;
     for (const g of this.ownedGeometries) g.dispose();
     for (const m of this.ownedMaterials) m.dispose();
     for (const t of this.ownedTextures) t.dispose();

@@ -8,6 +8,7 @@ import {itemDef} from '../itemCatalog';
 import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
 import {enemySounds,enemySoundId,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
 import {acousticObstruction,occlusionProfile,somaticStress} from './acoustics';
+import {explorationSignals} from '../enemyRoaming';
 export interface SoundPosition {x:number;y:number;z?:number;}
 export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;lowpass?:number;}
 export type AudioAction=
@@ -16,6 +17,7 @@ export type AudioAction=
   | {kind:'interact';result:'none'|'door'|'secret'|'stairs'|'loot'|'fail'}
   | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
   | {kind:'torch'}
+  | {kind:'smoke_oob'}
   | {kind:'chalk'}
   | {kind:'bandage_oob'}
   | {kind:'gear'}
@@ -59,7 +61,7 @@ function enemyAttackCues(add:AddCue,attack:EnemyAttackSoundEvent,offset:number,a
   }
 }
 function roamingEnemies(before:GameState,after:GameState):DungeonEnemy[]{
-  if(before.floor!==after.floor||before.activeEnemyId)return [];
+  if(before.floor!==after.floor)return [];
   const previous=new Map(before.enemies.map(e=>[e.id,e]));
   // All actually moved enemies in hearing range, including the one that has
   // just entered combat, are spatial audio sources. Newly streamed actors
@@ -222,29 +224,39 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if(before.bag!==after.bag)add('cloth',{gain:.6});
   }else if(action.kind==='container_take'){
     add(action.tookLoot?'rummage':'cloth',{gain:.62});
+  }else if(action.kind==='smoke_oob'){
+    if(bagCount(after,'smoke_pellet')<bagCount(before,'smoke_pellet'))add('smokeThrow',{...near(.09,2)});
   }else if(action.kind==='torch'){
     if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin'))add('torchIgniteClose',{...near(.34,2)});
   }else if(action.kind==='chalk'){
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
   }
-  if((action.kind==='move'||action.kind==='interact')&&!before.activeEnemyId){
-    if((action.kind==='move'&&action.moved)||(action.kind==='interact'&&action.result==='fail')){
-      for(const [index,moving] of roamingEnemies(before,after).entries()){
-        const watery=getTile(after,moving.x,moving.y)?.kind==='water';
-        const walls=acousticObstruction(after,moving);
-        if(walls&&Math.hypot(moving.x-after.x,moving.y-after.y)>6)continue;
-        const obstruction=occlusionProfile(walls);
-        const delay=(action.kind==='interact' ? .20 : .055)+Math.min(.18,index*.035);
-        const position={x:moving.x,y:moving.y,z:.20};
-        add(enemySounds(moving).step,{delay,position,gain:.96*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
-        if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
-      }
+  // Real map walking, including successful gate actions and combat reinforcements.
+  if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'){
+    for(const [index,moving] of roamingEnemies(before,after).entries()){
+      const watery=getTile(after,moving.x,moving.y)?.kind==='water',walls=acousticObstruction(after,moving);
+      if(walls&&Math.hypot(moving.x-after.x,moving.y-after.y)>6)continue;
+      const obstruction=occlusionProfile(walls),delay=(action.kind==='combat' ? .74 : action.kind==='interact' ? .20 : .055)+Math.min(.18,index*.035);
+      const position={x:moving.x,y:moving.y,z:.20};
+      add(enemySounds(moving).step,{delay,position,gain:.96*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
+      if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
     }
-    const newcomer=after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy;
-    if(newcomer&&newcomer.floor===after.floor){
-      const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;
-      add(enemySounds(newcomer).alert,{delay:offset,position:{x:newcomer.x,y:newcomer.y},gain:1.12,priority:2});
-      if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,offset+.28,true);
+  }
+  const newcomer=!before.activeEnemyId&&(action.kind==='move'||action.kind==='interact'||action.kind==='smoke_oob')
+    ?after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy:undefined;
+  if(newcomer&&newcomer.floor===after.floor){
+    const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;
+    add(enemySounds(newcomer).alert,{delay:offset,position:{x:newcomer.x,y:newcomer.y},gain:1.12,priority:2});
+    if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,offset+.28,true);
+  }
+  if(before.floor===after.floor){
+    for(const e of explorationSignals(after)){
+      const foe=after.enemies.find(o=>o.id===e.enemyId);
+      if(!foe||e.enemyId===newcomer?.id||Math.abs(e.x-after.x)+Math.abs(e.y-after.y)>8)continue;
+      if(e.kind==='retreat')continue; // actual retreat steps have already been mapped
+      if(e.kind==='aid'&&trace.enemyAttack?.enemy.id===e.enemyId&&trace.enemyAttack.intent==='howl')continue;
+      const o=occlusionProfile(acousticObstruction(after,e));
+      add(enemySounds(foe).alert,{position:{x:e.x,y:e.y,z:.85},gain:(e.kind==='suspicious' ? .78 : 1.0)*o.gain,lowpass:o.lowpass,delay:action.kind==='combat' ? .8 : .12,priority:2});
     }
   }
   if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0&&after.floor!==-1)add('extinguish',{delay:.15,pan:.42});

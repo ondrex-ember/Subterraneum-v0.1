@@ -26,7 +26,10 @@ test('settings safely default and clamp invalid values',()=>{
 });
 test('real steps, pivot and no-op movements',()=>{
   const s=fresh(),r=moveParty(s,'forward');
-  assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'move',moved:r.moved})),['stepStone']);
+  const cues=deriveAudioCues(s,r.state,{kind:'move',moved:r.moved});
+  assert.deepEqual(ids(cues),['stepStone','vitAlert']);
+  assert.ok(cues[1].position);assert.equal(r.state.enemies.find(e=>e.id==='smuggler_vit')?.roam?.awareness?.level,'suspicious');
+  assert.equal(r.state.activeEnemyId,null);
   const turned=turnParty(s,1);
   assert.deepEqual(ids(deriveAudioCues(s,turned,{kind:'turn'})),['pivot']);
   assert.deepEqual(deriveAudioCues(s,s,{kind:'turn'}),[]);

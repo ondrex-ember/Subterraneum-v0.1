@@ -4,7 +4,8 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight,
 import { Automap } from './Automap';
 import { ItemIcon, ItemIconName } from './ItemIcon';
 import { getCalmModifiers } from '../game/dndRules';
-import { canRelight } from '../game/engine';
+import { canRelight,canExtinguishTorch,canThrowExplorationSmoke } from '../game/engine';
+import {visibleEnemyIds,partyNoiseRadius} from '../game/enemyRoaming';
 import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import type { BookTab } from './PartyBook';
@@ -22,6 +23,8 @@ interface HudProps {
   onTurn: (delta: -1 | 1) => void;
   onMove: (move: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => void;
   onTorch: () => void;
+  onExtinguish:()=>void;
+  onSmoke:()=>void;
   onChalk: () => void;
   onBandage: () => void;
   onBook: (tab: BookTab, member?: MemberId) => void;
@@ -86,7 +89,7 @@ function Vital({
   );
 }
 
-export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBandage, onBook}: HudProps) {
+export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,onSmoke,onChalk, onBandage, onBook}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
@@ -143,10 +146,6 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBa
           </div>
           <button type="button" className="pb09-open" data-testid="open-bag" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh a výbava <small>{bagPlacesUsed(game)}/{BAG_PLACES} [I]</small></button>
         </section>
-        <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
-          <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} containers={game.containers} seed={game.floor===3?game.world.seed:game.seed}/>
-        </section>
         <div className="ap03-navigation">
           <div className="ap03-moves" role="group" aria-label="Pohyb v podzemí">
             {moveButtons.map(({label,key,Icon,action})=><button key={label} type="button" title={`${label}${key?' ['+key+']':''}`} aria-label={label} disabled={combat} onClick={action} data-primary={key==='W'?'true':undefined}><Icon strokeWidth={1.7} size={19}/>{key&&<small>{key}</small>}</button>)}
@@ -156,7 +155,16 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onChalk, onBa
             <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
             <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({bagCount(game,'bandage')})</button>
           </div>
+          {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
+            <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; zbytek paliva se ztratí [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
+            <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
+            <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
+          </div>}
         </div>
+        <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
+          <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
+          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} seed={game.floor===3?game.world.seed:game.seed}/>
+        </section>
         <section className={detail('chronicle')} id="ap03-chronicle-panel" aria-label="Kronika výpravy">
           <div className="ap03-panel-heading"><h2>Kronika výpravy</h2>{close('Kronika')}</div>
           <div className="ap03-chronicle">

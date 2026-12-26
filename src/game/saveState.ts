@@ -22,13 +22,26 @@ function validTile(t:unknown,partial=false):boolean{
  if(t.loot!==undefined){const l=t.loot;if(!record(l)||typeof l.id!=='string'||typeof l.label!=='string'||typeof l.collected!=='boolean'||!Array.isArray(l.items)||!l.items.every((i:unknown)=>record(i)&&knownItems.has(i.item)&&int(i.amount)&&i.amount>0))return false;}
  if(t.note!==undefined&&(!record(t.note)||typeof t.note.title!=='string'||typeof t.note.body!=='string'))return false;
  if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
+ if(t.doorUnlocked!==undefined&&t.doorUnlocked!==true)return false;
  return true;
 }
 function validInvestigation(v:unknown):boolean{
  return record(v)&&int(v.x)&&int(v.y)&&int(v.remaining)&&v.remaining>=1&&v.remaining<=3;
 }
+const point=(v:unknown):v is {x:number;y:number}=>record(v)&&int(v.x)&&int(v.y);
+const near=(v:unknown,origin:{x:number;y:number},radius:number)=>point(v)&&Math.abs(v.x-origin.x)+Math.abs(v.y-origin.y)<=radius;
+function validMemory(v:Record<string,any>,origin:{x:number;y:number}):boolean{
+ if(v.investigation!==undefined&&(!validInvestigation(v.investigation)||!near(v.investigation,origin,15)))return false;
+ if(v.awareness!==undefined){
+  const a=v.awareness;
+  if(!record(a)||!['unaware','suspicious','alerted'].includes(a.level)||![0,1,2,3].includes(a.facing)||!int(a.warning)||a.warning<0||a.warning>2||!int(a.lost)||a.lost<0||a.lost>4||a.last!==undefined&&!near(a.last,origin,17))return false;
+ }
+ if(v.aid!==undefined&&(!near(v.aid,origin,14)||!int(v.aid.remaining)||v.aid.remaining<0||v.aid.remaining>2))return false;
+ if(v.calledForAid!==undefined&&v.calledForAid!==true||v.retreatWound!==undefined&&v.retreatWound!==true)return false;
+ return v.retreat===undefined||near(v.retreat,origin,6);
+}
 function validRoam(v:unknown):boolean{
- return record(v)&&int(v.homeX)&&int(v.homeY)&&(v.investigation===undefined||validInvestigation(v.investigation));
+ return record(v)&&int(v.homeX)&&int(v.homeY)&&validMemory(v,{x:v.homeX,y:v.homeY});
 }
 function validWorld(w:unknown):w is WorldState{
  if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||!isSupportedGeneratorVersion(w.generatorVersion)||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
@@ -36,8 +49,8 @@ function validWorld(w:unknown):w is WorldState{
  if(w.roaming!==undefined){
   if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{
    const origin=generatedEnemyOrigin(id);
-   return !!origin&&record(m)&&int(m.x)&&int(m.y)&&Math.abs(m.x-origin.x)+Math.abs(m.y-origin.y)<=3&&
-    (m.investigation===undefined||validInvestigation(m.investigation));
+   return !!origin&&record(m)&&int(m.x)&&int(m.y)&&Math.abs(m.x-origin.x)+Math.abs(m.y-origin.y)<=6&&validMemory(m,origin)&&
+    (m.hp===undefined||m.retreatWound===true&&int(m.hp)&&m.hp>0&&m.hp<=10000);
   }))return false;
  }
  if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wa]:-?\d+,-?\d+:\d+$/.test(id)))return false;
@@ -52,7 +65,8 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  }
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
- if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=3)))return false;
+ if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return false;
+ if(s.explorationSmoke!==undefined){const c=s.explorationSmoke;if(!record(c)||!int(c.x)||!int(c.y)||![1,2,3].includes(c.floor)||!int(c.remaining)||c.remaining<1||c.remaining>3)return false;}
  if(!s.containers.every((c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items)))return false;
  if(version===6&&!preWorld&&(!validWorld(s.world)||!int(s.breachAttempts)||s.breachAttempts<0||s.breachAttempts>3||typeof s.objectiveReached!=='boolean'||typeof s.expeditionStarted!=='boolean'))return false;
  if(s.floor!==3){const m=s.floors[s.floor];if(s.x<0||s.y<0||s.x>=m.width||s.y>=m.height)return false;}

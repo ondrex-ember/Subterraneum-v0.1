@@ -33,9 +33,9 @@ import {
 import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
 import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
-import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot} from './world/worldStore';
+import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot,rememberEnemyRoam} from './world/worldStore';
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
-import {advanceEnemyExploration} from './enemyRoaming';
+import {advanceEnemyExploration,openingSurprise,markEnemyEngaged,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound} from './audio/combatTrace';
 import {
   ContainerIconKind,
@@ -284,8 +284,12 @@ function engageEnemy(
   state: GameState,
   enemy: DungeonEnemy,
   roll: RollFn,
-  approachText: string
+  approachText: string,
+  partyApproached=true
 ): void {
+  const surprise=openingSurprise(state,enemy,partyApproached);
+  markEnemyEngaged(state,enemy);
+  delete state.explorationSmoke;
   state.dir = directionFromTo(state.x, state.y, enemy.x, enemy.y, state.dir);
   state.activeEnemyId = enemy.id;
   state.activeContainerId = null;
@@ -297,8 +301,8 @@ function engageEnemy(
 
   const partyInitMod = Math.max(state.party.player.stats.obr, state.party.havel.stats.obr);
   const enemyInitMod = abilityMod(enemy.dnd.abilities.obr);
-  const partyRoll = roll(20) + partyInitMod;
-  const enemyRoll = roll(20) + enemyInitMod;
+  const partyRoll = rollD20Mode(roll,surprise==='party'?'advantage':'normal').value + partyInitMod;
+  const enemyRoll = rollD20Mode(roll,surprise==='enemy'?'advantage':'normal').value + enemyInitMod;
   const order: ('party' | 'enemy')[] = partyRoll >= enemyRoll ? ['party', 'enemy'] : ['enemy', 'party'];
 
   state.initiative = {
@@ -308,6 +312,8 @@ function engageEnemy(
     order,
   };
 
+  if(surprise==='party')appendLog(state,'combo','Přepad ze stínu! Družina má výhodu na iniciativu.');
+  if(surprise==='enemy')appendLog(state,'warning','Had číhal stočený v úkrytu. Pasivní Postřeh nestačil (DC 13); had má výhodu na iniciativu.');
   appendLog(
     state,
     'combat',
@@ -361,6 +367,7 @@ export function moveParty(
   if(state.floor===3&&chunkReady&&!chunkReady(tx,ty))return {state,moved:false,bumpReason:'chunk_loading'};
   const targetTile = getTileAt(state, state.floor, tx, ty);
   const next = cloneState(state);
+  if(next.explorationSmoke?.floor!==next.floor)delete next.explorationSmoke;
   const roll = resolveRollFn(next, customRoll);
   next.activeInscription = null;
   next.activeContainerId = null;
@@ -368,7 +375,7 @@ export function moveParty(
   if (!isPassable(targetTile)) {
     const reason =
       targetTile?.kind === 'door_locked'
-        ? 'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
+        ? targetTile.doorUnlocked?'Mříž je přivřená. Otevři ji [F].':'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
         : targetTile?.kind === 'secret_wall'
         ? 'Zeď vypadá pevně, ale spára kolem kamene se lehce drolí… zkus ji prohledat [F].'
         : targetTile?.kind === 'breachable_wall'
@@ -392,13 +399,13 @@ export function moveParty(
   next.steps += 1;
   next.visionCloudedTurns = 0;
   if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
-    next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=CAVE_ENTRY.dir;
+    delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=CAVE_ENTRY.dir;
     syncWorldEnemies(next);revealAround(next,3,next.x,next.y);
     appendLog(next,'narrative','Prošel jsi průlomem do obrovské přírodní jeskyně. Za třemi průchody pokračuje nekonečná Subterra.');
     return {state:next,moved:true};
   }
   if(next.floor===3&&targetTile?.kind==='breach_return'){
-    next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=BREACH.returnDir;
+    delete next.explorationSmoke;next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=BREACH.returnDir;
     syncWorldEnemies(next);revealAround(next,2,next.x,next.y);
     appendLog(next,'narrative','Prolezl jsi zpět do Zatopené krypty.');
     return {state:next,moved:true};
@@ -425,7 +432,7 @@ export function moveParty(
   let steppedWater = false;
   if (targetTile?.kind === 'water') {
     steppedWater = true;
-    appendLog(next, 'narrative', 'Ledová spodní voda ti sahá po kotníky. Krok zní tišeji, ale podlaha klouže.');
+    appendLog(next, 'narrative', 'Ledová spodní voda ti sahá po kotníky. Šplouchání prozrazuje tvé kroky.');
   } else if (targetTile?.kind === 'gas') {
     const calmMod = getCalmModifiers(next.calm);
     const save = roll(20) + next.party.player.stats.odo + calmMod.saveBonus;
@@ -455,18 +462,28 @@ export function moveParty(
 
   // Preserve the original contact rule. Already adjacent enemies engage before
   // any walking AI; otherwise each nearby foe receives at most one map step.
-  let adjacent = findAdjacentEnemy(next);
-  if(!adjacent){
-    advanceEnemyExploration(next,'step');
-    adjacent=findAdjacentEnemy(next);
-  }
-  if (adjacent) {
-    engageEnemy(next, adjacent, roll, `Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`);
-  }
+  const adjacent = findAdjacentEnemy(next);
+  if(adjacent)engageEnemy(next, adjacent, roll, `Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`);
+  else advanceMap(next,'step',roll);
+  ageExplorationSmoke(next);
 
   return { state: next, moved: true, steppedWater };
 }
 
+/** Read only actual state transitions; never report precise hidden positions. */
+function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn):void{
+ const reaction=advanceEnemyExploration(state,trigger);
+ const events=explorationSignals(state);
+ for(const e of events.filter(e=>e.kind==='suspicious'||e.kind==='alerted')){
+  const foe=state.enemies.find(a=>a.id===e.enemyId);
+  if(foe?.dnd.archetype!=='humanoid')continue;
+  if(e.kind==='suspicious')appendLog(state,'warning','„Kdo je tam?“ Někdo zpozorněl. Z chodby se mohou ozvat kroky.');
+  else appendLog(state,'warning','Hlídka vyrazila za poslední známou stopou.');
+ }
+ if(reaction.heardNoise&&!events.some(e=>e.kind==='suspicious'))appendLog(state,'warning','Hluk někdo zaslechl. Z chodby se ozývají kroky.');
+ const adjacent=reaction.approaching??findAdjacentEnemy(state);
+ if(adjacent)engageEnemy(state,adjacent,roll,trigger==='step'?`Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`:`Hluk přilákal protivníka: ${adjacent.name}!`,false);
+}
 function facingHomeFacility(state:GameState){
   if(state.floor!==MONASTERY_FLOOR)return undefined;
   const here=getTileAt(state,state.floor,state.x,state.y);
@@ -509,7 +526,9 @@ export function getContextualInteractLabel(state: GameState): string | null {
   }
   if (here?.kind === 'inscription') return 'Přečíst latinský nápis';
 
+  if (front?.kind === 'door_open'&&!getEnemyAt(state,state.floor,frontPos.x,frontPos.y))return 'Přivřít odjištěnou mříž';
   if (front?.kind === 'door_locked') {
+    if(front.doorUnlocked)return 'Otevřít odjištěnou mříž';
     return bagCount(state, 'cellar_key') > 0
       ? 'Odemknout mříž klíčem'
       : 'Otevřít kovanou mříž (paklíč OBR / vypáčit SIL)';
@@ -775,7 +794,7 @@ export function interactDungeon(
   // The Moravian hatch at (1,3) leads to original cellar spawn (3,8), preserving entire party & expedition state.
   if (next.floor === MONASTERY_FLOOR && (here?.kind === 'hatch_down' || front?.kind === 'hatch_down')) {
     const dest = HOME_POS.cellar;
-    next.floor = 1;
+    delete next.explorationSmoke;next.floor = 1;
     next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
@@ -791,7 +810,7 @@ export function interactDungeon(
   }
   if (next.floor === 1 && here?.kind === 'foculus_up') {
     const dest = HOME_POS.hatch;
-    next.floor = MONASTERY_FLOOR;
+    delete next.explorationSmoke;next.floor = MONASTERY_FLOOR;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -802,7 +821,7 @@ export function interactDungeon(
   }
   if (next.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up')) {
     const dest = HOME_POS.entry;
-    next.floor = MONASTERY_FLOOR;
+    delete next.explorationSmoke;next.floor = MONASTERY_FLOOR;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -817,7 +836,7 @@ export function interactDungeon(
   }
   if (next.floor === MONASTERY_FLOOR && (here?.kind === 'monastery_down' || front?.kind === 'monastery_down')) {
     const dest = HOME_POS.garden;
-    next.floor = 0;
+    delete next.explorationSmoke;next.floor = 0;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -835,7 +854,7 @@ export function interactDungeon(
   // 1. Vertical transitions on current tile
   if (here?.kind === 'hatch_up' && next.floor === 1) {
     const dest = next.floors[0].entryFromBelow!;
-    next.floor = 0;
+    delete next.explorationSmoke;next.floor = 0;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -850,7 +869,7 @@ export function interactDungeon(
 
   if (here?.kind === 'hatch_down' && next.floor === 0) {
     const dest = next.floors[1].entryFromAbove!;
-    next.floor = 1;
+    delete next.explorationSmoke;next.floor = 1;
     next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
@@ -862,7 +881,7 @@ export function interactDungeon(
 
   if (here?.kind === 'stairs_down' && next.floor === 1) {
     const dest = next.floors[2].entryFromAbove!;
-    next.floor = 2;
+    delete next.explorationSmoke;next.floor = 2;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = dest.dir;
@@ -877,7 +896,7 @@ export function interactDungeon(
 
   if (here?.kind === 'stairs_up' && next.floor === 2) {
     const dest = next.floors[1].entryFromBelow!;
-    next.floor = 1;
+    delete next.explorationSmoke;next.floor = 1;
     next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
@@ -904,11 +923,25 @@ export function interactDungeon(
   }
 
   // 3. Front tile interactions
+  // Re-closing a previously opened gate never relocks it, grants XP or consumes a tool.
+  if(front?.kind==='door_open'&&!getEnemyAt(next,next.floor,frontPos.x,frontPos.y)){
+    patchTile(next,frontPos.x,frontPos.y,{kind:'door_locked',doorUnlocked:true});
+    appendLog(next,'narrative','Přivřel jsi odjištěnou mříž. Za mříží se pronásledovatel musí zastavit.');
+    advanceMap(next,'door_noise',roll);ageExplorationSmoke(next);
+    return {state:next,sound:'door'};
+  }
   if (front?.kind === 'door_locked') {
+    if(front.doorUnlocked){
+      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open',doorUnlocked:true});
+      appendLog(next,'narrative','Odjištěná mříž se otevřela.');
+      advanceMap(next,'door_noise',roll);ageExplorationSmoke(next);
+      return {state:next,sound:'door'};
+    }
     if (bagCount(next, 'cellar_key') > 0) {
-      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open'});
+      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open',doorUnlocked:true});
       grantXp(next, 20);
       appendLog(next, 'loot', 'Zrezivělý klíč zapadl do zámku — kovaná mříž se se skřípěním otevřela.');
+      advanceMap(next,'door_noise',roll);ageExplorationSmoke(next);
       return { state: next, sound: 'door' };
     }
     const dc = front.lockDc ?? 13;
@@ -919,7 +952,7 @@ export function interactDungeon(
     if (!useSil) changeBag(next, 'lockpick', -1);
 
     if (total >= dc) {
-      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open'});
+      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open',doorUnlocked:true});
       grantXp(next, 30);
       appendLog(
         next,
@@ -929,6 +962,7 @@ export function interactDungeon(
           : 'Jemný cvakot západky — paklíčem jsi mříž tiše odemkl.',
         `${useSil ? 'SIL' : 'OBR'} d20: ${d20}+${mod}=${total} vs DC ${dc}`
       );
+      advanceMap(next,useSil?'force_noise':'pick_noise',roll);ageExplorationSmoke(next);
       return { state: next, sound: 'door' };
     } else {
       // Failed lock attempt costs real time/torch/calm (and bruised shoulder on nat 1 force!)
@@ -949,11 +983,7 @@ export function interactDungeon(
           : 'Paklíč se smekl a zlomil (-4 % louč, -2 Klid). Můžeš zkusit sílu nebo najít klíč v západním výklenku.',
         `${useSil ? 'SIL' : 'OBR'} d20: ${d20}+${mod}=${total} vs DC ${dc}`
       );
-      // Only a failed lock attempt produces this investigation event. It does
-      // not increment player steps or spend combat RNG except real initiative.
-      const reaction=advanceEnemyExploration(next,'lock_noise');
-      if(reaction.heardNoise)appendLog(next,'warning','Zašramotání zámku někdo zaslechl. Z chodby se ozývají kroky.');
-      if(reaction.approaching)engageEnemy(next,reaction.approaching,roll,`Hluk přilákal protivníka: ${reaction.approaching.name}!`);
+      advanceMap(next,useSil?'force_noise':'pick_noise',roll);ageExplorationSmoke(next);
       return { state: next, sound: 'fail' };
     }
   }
@@ -1003,16 +1033,15 @@ export function interactDungeon(
       patchTile(next,frontPos.x,frontPos.y,{kind:'breach',note:{title:'Průlom do Subterry',body:'Vstup je volný; vejdi do průlomu.'}});
       next.world.breached=true;
       appendLog(next,'combo','Vápenec povolil! Za zdí se otevřel průlom do jeskyně.',pickaxe?'Krumpáč':next.breachAttempts===3?'Třetí pokus':`SIL d20: ${d20}+${mod} vs DC 14`);
+      advanceMap(next,'breach_noise',roll);ageExplorationSmoke(next);
       return {state:next,sound:'secret'};
     }
     next.torchFuel=Math.max(0,next.torchFuel-4);
     appendLog(next,'warning','Stěna drží. Úder se rozezněl kryptou (-4 % louč).',`SIL d20: ${d20}+${mod} vs DC 14`);
     const noise=roll(20)+next.party.player.stats.duv;
-    if(noise<12){
-      const foe=findAdjacentEnemy(next);
-      if(foe)engageEnemy(next,foe,roll,'Hluk přilákal nepřítele!');
-      else{next.calm=Math.max(0,next.calm-3);appendLog(next,'warning','Ozvěna úderu zneklidnila družinu (-3 Klid).',`Hluk DUV ${noise} vs DC 12`);}
-    }else appendLog(next,'roll','Hluk se ztratil ve skále.',`Hluk DUV ${noise} vs DC 12`);
+    advanceMap(next,'breach_noise',roll);ageExplorationSmoke(next);
+    if(noise<12&&!next.activeEnemyId){next.calm=Math.max(0,next.calm-3);appendLog(next,'warning','Ozvěna úderu zneklidnila družinu (-3 Klid).',`Hluk DUV ${noise} vs DC 12`);}
+    else if(noise>=12&&!next.activeEnemyId)appendLog(next,'roll','Družina zachovala klid navzdory ozvěně.',`Hluk DUV ${noise} vs DC 12`);
     return {state:next,sound:'fail'};
   }
   if(front?.kind==='sealed_deep'&&front.note){
@@ -1068,6 +1097,19 @@ export function relightTorch(state: GameState): GameState {
   return next;
 }
 
+export const canExtinguishTorch=(s:GameState)=>s.mode==='playing'&&s.floor>0&&!s.activeEnemyId&&s.torchFuel>0;
+export function extinguishTorch(state:GameState):GameState{
+ if(!canExtinguishTorch(state))return state;
+ const next=cloneState(state);next.torchFuel=0;appendLog(next,'narrative','Uhasil jsi louč. Zbytek paliva je ztracen, tma může skrýt další postup.');return next;
+}
+export const canThrowExplorationSmoke=(s:GameState)=>s.mode==='playing'&&s.floor>0&&!s.activeEnemyId&&(!s.explorationSmoke||s.explorationSmoke.floor!==s.floor)&&bagCount(s,'smoke_pellet')>0;
+export function throwExplorationSmoke(state:GameState,customRoll?:RollFn):GameState{
+ if(!canThrowExplorationSmoke(state))return state;
+ const next=cloneState(state);changeBag(next,'smoke_pellet',-1);
+ next.explorationSmoke={floor:next.floor,x:next.x,y:next.y,remaining:2};
+ appendLog(next,'narrative','Dým zahalil družinu na dva kroky. Hluk však stěnami nezmizí.');
+ advanceMap(next,'smoke',resolveRollFn(next,customRoll));return next;
+}
 export function toggleChalkMark(state: GameState): GameState {
   if (state.mode !== 'playing') return state;
   const next = cloneState(state);
@@ -1324,10 +1366,11 @@ function checkMoraleAfterPlayerAttack(
   if (enemy.moraleState === 'fleeing') return;
 
   const hpRatio = enemy.hp / enemy.maxHp;
+  const eligibleRetreat=enemy.floor===3&&enemy.dnd.archetype==='humanoid'&&hpRatio<=.35&&!enemy.guardian;
   const trigger: 'low_hp' | 'heavy_hit' | null =
     hpRatio <= enemy.dnd.fleeHpRatio
       ? 'low_hp'
-      : damageDealt >= Math.ceil(enemy.maxHp * 0.35) && hpRatio <= 0.65
+      : eligibleRetreat||damageDealt >= Math.ceil(enemy.maxHp * 0.35) && hpRatio <= 0.65
         ? 'heavy_hit'
         : null;
 
@@ -1336,25 +1379,26 @@ function checkMoraleAfterPlayerAttack(
   const check = evaluateEnemyMorale(enemy, trigger, roll);
   if (!check.checked || !check.broken) return;
 
-  enemy.moraleState = check.nextState;
-  enemy.overrideIntent = buildMoraleOverrideIntent(enemy, check.nextState);
+  const nextMorale=eligibleRetreat&&hasLivingRetreat(state,enemy)?'fleeing':check.nextState;
+  enemy.moraleState = nextMorale;
+  enemy.overrideIntent = buildMoraleOverrideIntent(enemy, nextMorale);
   const badge = `Morálka MOU d20: ${check.d20}${check.mod >= 0 ? '+' : ''}${check.mod}=${check.total} vs DC ${check.dc}`;
 
-  if (check.nextState === 'surrendering') {
+  if (nextMorale === 'surrendering') {
     appendLog(
       state,
       'combo',
       `${enemy.name} klesl na koleno a zvedá ruce! „Dost, mnichu — nech mě žít a dám ti svůj lup!“ ([6] Přijmout kapitulaci)`,
       badge
     );
-  } else if (check.nextState === 'fleeing') {
+  } else if (nextMorale === 'fleeing') {
     appendLog(
       state,
       'combo',
       `${enemy.name} ztratil odvahu (INT ${enemy.dnd.abilities.int}) — v příštím kole se pokusí prchnout!`,
       badge
     );
-  } else if (check.nextState === 'shaken') {
+  } else if (nextMorale === 'shaken') {
     appendLog(
       state,
       'roll',
@@ -1836,6 +1880,8 @@ export function performCombatAction(
     return { state: next, sound };
   }
 
+  if(enemy.roam?.retreatWound)rememberEnemyRoam(next,enemy,{x:enemy.roam.homeX,y:enemy.roam.homeY},enemy.roam.investigation);
+
   // If both party members acted, resolve enemy turn!
   if (partyRoundDone(next)) {
     resolveEnemyTurn(next, enemy, roll, false);
@@ -1863,11 +1909,26 @@ function resolveEnemyTurn(
   // Morale outcomes before attacking!
   if (!isOpportunityAttack && enemy.moraleState === 'fleeing') {
     enemy.lastActionWasAttack = false;
-    grantEnemyResolutionRewards(state, enemy, 'fled');
-    return;
+    if(enemy.dnd.archetype==='humanoid'&&!enemy.guardian&&!enemy.guardsObjective&&enemy.hp/enemy.maxHp<=.35){
+      if(retreatLivingHumanoid(state,enemy)){
+        const called=callForAid(state,enemy);
+        enemy.moraleState='shaken';enemy.overrideIntent=null;enemy.empoweredNextAttack=false;
+        for(const cond of ['blinded','frightened','unbalanced','guarded'] as EnemyCondition[])removeEnemyCondition(enemy,cond);
+        state.activeEnemyId=null;state.initiative=null;state.combatTurn='party';state.actedThisRound={player:false,havel:false};
+        state.party.player.guarding=false;state.party.havel.guarding=false;state.visionCloudedTurns=0;liftHavel(state);
+        appendLog(state,'warning',`${enemy.name} ustoupil do chodby a hledá úkryt. Je stále naživu, bez kořisti a zkušeností.`);
+        if(called)appendLog(state,'warning','Ustupující volá o pomoc! Někdo v okolí může přijít.');
+        return;
+      }
+      enemy.moraleState='surrendering';enemy.overrideIntent=buildMoraleOverrideIntent(enemy,'surrendering');
+      appendLog(state,'warning',`${enemy.name} nemá kudy uniknout a vzdává se.`);
+    }else{
+      grantEnemyResolutionRewards(state, enemy, 'fled');return;
+    }
   }
 
   if (!isOpportunityAttack && enemy.moraleState === 'surrendering') {
+    advanceCombatAid(state,enemy);
     enemy.lastActionWasAttack = false;
     state.party.player.guarding = false;
     state.party.havel.guarding = false;
@@ -1973,6 +2034,9 @@ function resolveEnemyTurn(
   }
 
   if (!isOpportunityAttack) {
+    if(state.party.player.hp>0)advanceCombatAid(state,enemy);
+    if(state.party.player.hp>0&&(enemy.sprite==='wolf'&&intent.kind==='howl'||enemy.sprite==='giant_rat')&&callForAid(state,enemy))
+      appendLog(state,'warning',`${enemy.name} volá dalšího tvora. Pokud je poblíž, začne se přibližovat za dvě kola.`);
     // Decrement prior clouded vision if this wasn't the turn that applied it
     if (!intent.cloudsVision && (state.visionCloudedTurns ?? 0) > 0) {
       state.visionCloudedTurns = Math.max(0, (state.visionCloudedTurns ?? 0) - 1);
@@ -1987,6 +2051,7 @@ function resolveEnemyTurn(
     if (state.initiative) state.initiative.round += 1;
   }
 
+  if(enemy.roam?.retreatWound&&!enemy.defeated)rememberEnemyRoam(state,enemy,{x:enemy.roam.homeX,y:enemy.roam.homeY},enemy.roam.investigation);
   if (state.party.havel.hp <= 0) rollDeathSave(state, roll);
   if (state.injuryDays > 0) return;
 
@@ -2068,7 +2133,7 @@ export function createMonasteryVisit(seed = 1465): GameState {
   const next = createInitialGameState(seed, true);
   next.expeditionStarted=false;
   const p = HOME_POS.preview;
-  next.floor = MONASTERY_FLOOR;
+  delete next.explorationSmoke;next.floor = MONASTERY_FLOOR;
   next.x = p.x;
   next.y = p.y;
   next.dir = p.dir;

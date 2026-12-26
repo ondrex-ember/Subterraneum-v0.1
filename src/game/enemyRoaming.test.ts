@@ -49,7 +49,7 @@ test('beasts do not see through walls, no actor can enter another actor, loot, s
  const other=foe(s,'humanoid',5,2);s.floors[1].tiles[2][5]={kind:'floor'};
  advanceEnemyExploration(s,'step');assert.notDeepEqual(xy(a),xy(other));
 });
-test('human has two stable patrol points; failed lock noise alone starts a bounded investigation',()=>{
+test('human has two stable patrol points; real lock noise starts a bounded investigation',()=>{
  const s=room();s.x=9;s.y=9;const e=foe(s,'humanoid',6,6);
  s.steps=2;advanceEnemyExploration(s,'step');const endpoint=xy(e);assert.equal(md(e,{x:6,y:6}),1);
  s.steps=4;advanceEnemyExploration(s,'step');assert.deepEqual(xy(e),[6,6]);
@@ -60,7 +60,7 @@ test('human has two stable patrol points; failed lock noise alone starts a bound
  const bad=interactDungeon(n,'force',()=>1);assert.equal(bad.sound,'fail');assert.equal(bad.state.steps,oldSteps);
  const g=bad.state.enemies.find(a=>a.id===guard.id)!;assert.deepEqual(xy(g),[5,3]);assert.equal(g.roam?.investigation?.remaining,2);
  assert.deepEqual(xy(bad.state.enemies.find(a=>a.id===rat.id)!),xy(rat));assert.ok(bad.state.logs.some(l=>l.text.includes('kroky')));
- const ok=interactDungeon(n,'force',()=>20);assert.equal(ok.sound,'door');assert.deepEqual(xy(ok.state.enemies[0]),xy(guard));
+ const ok=interactDungeon(n,'force',()=>20);assert.equal(ok.sound,'door');assert.deepEqual(xy(ok.state.enemies[0]),[5,3]);assert.equal(ok.state.enemies[0].roam?.investigation?.remaining,2);
  const pursuit=bad.state;pursuit.x=7;pursuit.y=5;pursuit.steps++;
  advanceEnemyExploration(pursuit,'step');assert.deepEqual(xy(g),[5,4]);assert.deepEqual(g.roam?.investigation&&[g.roam.investigation.x,g.roam.investigation.y],[5,5]);
 });

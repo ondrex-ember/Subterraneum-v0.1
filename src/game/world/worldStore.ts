@@ -1,4 +1,4 @@
-import type { DungeonEnemy,DungeonTile,EnemyInvestigation,FloorMap,GameState,LocationId,WorldState } from '../types';
+import type { DungeonEnemy,DungeonTile,EnemyInvestigation,EnemyRoamMemory,FloorMap,GameState,LocationId,WorldState } from '../types';
 import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
 import {address,chunkOf,chunkKey,CHUNK} from './coords';
 import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
@@ -67,12 +67,16 @@ export function generatedEnemyOrigin(id:string):{x:number;y:number}|null{
  * generated record. Other combat state retains the original window behavior. */
 export function rememberEnemyRoam(state:GameState,e:DungeonEnemy,home:{x:number;y:number},investigation?:EnemyInvestigation):void{
  if(e.floor!==3||!generatedEnemyOrigin(e.id))return;
- if(e.x===home.x&&e.y===home.y&&!investigation){
+ const {awareness,aid,calledForAid,retreat,retreatWound}=e.roam??{};
+ const memory:EnemyRoamMemory={...(investigation?{investigation:{...investigation}}:{}),
+  ...(awareness?{awareness:structuredClone(awareness)}:{}),...(aid?{aid:{...aid}}:{}),
+  ...(calledForAid?{calledForAid:true}:{}),...(retreat?{retreat:{...retreat}}:{}),...(retreatWound?{retreatWound:true}:{})};
+ if(e.x===home.x&&e.y===home.y&&!Object.keys(memory).length){
   if(state.world.roaming)delete state.world.roaming[e.id];
   return;
  }
  const roaming=state.world.roaming??(state.world.roaming={});
- roaming[e.id]={x:e.x,y:e.y,...(investigation?{investigation:{...investigation}}:{})};
+ roaming[e.id]={x:e.x,y:e.y,...memory,...(retreatWound?{hp:e.hp}:{})};
 }
 /** Active simulated foes are exactly 3x3 around the party. Combat locks movement. */
 export function syncWorldEnemies(state:GameState):void{
@@ -88,8 +92,10 @@ export function syncWorldEnemies(state:GameState):void{
    if(existing){current.push(existing);continue;}
    const memory=state.world.roaming?.[enemy.id];
    if(memory){
-    enemy.roam={homeX:enemy.x,homeY:enemy.y,...(memory.investigation?{investigation:{...memory.investigation}}:{})};
-    enemy.x=memory.x;enemy.y=memory.y;
+    const {x,y,hp,...persistent}=memory;
+    enemy.roam={homeX:enemy.x,homeY:enemy.y,...structuredClone(persistent)};
+    enemy.x=x;enemy.y=y;
+    if(memory.retreatWound&&hp!==undefined){enemy.hp=Math.max(1,Math.min(enemy.maxHp,hp));enemy.moraleState='shaken';}
    }
    current.push(enemy);
   }
