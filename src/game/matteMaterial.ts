@@ -37,6 +37,10 @@ export function makeMatte<T extends THREE.MeshStandardMaterial>(mat:T):T{
  hooks.set(mat,hook);mat.needsUpdate=true;
  return mat;
 }
+/** Register a shader extension that already calls the previous matte hook. */
+export function retainMatteHook(mat:THREE.MeshStandardMaterial):void{
+ hooks.set(mat,mat.onBeforeCompile);
+}
 export function matteTree(root:THREE.Object3D):void{
  root.traverse(obj=>{
   const m=(obj as THREE.Mesh).material;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {makeMatte} from '../matteMaterial';
+import {TorchWetReflection,wetRockMask} from '../torchWetReflection';
 import {createCaveSurface,createCaveWood} from './caveStoneArt';
 import {DungeonSpriteAtlas,type DungeonSprite} from '../dungeonSprites';
 import type {GameState} from '../types';
@@ -80,7 +81,8 @@ export class CaveChunkRenderer{
  get count(){return this.nodes.size;}
  get lights(){return Array.from(this.nodes.values()).flatMap(n=>n.lights);}
  get diagnostics(){return {chunks:this.count,meshBuilds:this.lastBuilt,keys:[...this.nodes.keys()],ambientLife:[...this.nodes.values()].reduce((n,c)=>n+(c.life?.count??0),0),ecology:[...this.nodes.values()].reduce((n,c)=>n+(c.ecology?.count??0),0)};}
- constructor(){this.root.name='Subterra/chunks';for(const mat of [this.rockPropMat,this.markerMat,this.ironMat,this.mineralMat,this.chalkMat,this.fungusMat,this.fabricMat])makeMatte(mat);}
+ constructor(reflection=new TorchWetReflection()){this.root.name='Subterra/chunks';
+  reflection.bind(this.rockMats[0],'dampRock');reflection.bind(this.rockMats[1],'dampRock');reflection.bind(this.waterMat,'caveWater');for(const mat of [this.rockPropMat,this.markerMat,this.ironMat,this.mineralMat,this.chalkMat,this.fungusMat,this.fabricMat])makeMatte(mat);}
  ready(state:GameState,x:number,y:number):boolean{
   return this.worldId===`${state.world.seed}:${state.world.generatorVersion}`&&this.nodes.has(chunkKey(chunkOf(x),chunkOf(y)));
  }
@@ -107,6 +109,7 @@ export class CaveChunkRenderer{
    if(this.nodes.get(c.key)?.signature===sig)continue;
    const node=this.build(state,c.cx,c.cy,sig);this.free(c.key);this.nodes.set(c.key,node);this.root.add(node.group);this.lastBuilt++;break;
   }
+  this.waterTex.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);
   // Update only nearby chunk animation; the same shared instance buffers are reused.
   for(const node of this.nodes.values())if(node.life||node.ecology){
    const minX=node.cx*CHUNK,maxX=minX+CHUNK,minY=node.cy*CHUNK,maxY=minY+CHUNK;
@@ -120,9 +123,9 @@ export class CaveChunkRenderer{
   const layout=version===2&&!authored?worldLayout(seed,cx,cy):null;
   const anchor=layout&&isRoom(layout)?roomAnchor(layout):null;
   group.userData.visualStyle=style;group.userData.visualLabel=layout?LAYOUT_NAMES[layout]:caveStyleName[style];group.userData.layout=layout;
-  const surface=()=>({positions:[] as number[],colors:[] as number[],uv:[] as number[]});
+  const surface=()=>({positions:[] as number[],colors:[] as number[],uv:[] as number[],wet:[] as number[]});
   const strata=[surface(),surface(),surface()];
-  const waterPos:number[]=[],waterColors:number[]=[],waterUv:number[]=[];
+  const waterPos:number[]=[],waterColors:number[]=[],waterUv:number[]=[],waterWet:number[]=[];
   const ox=cx*CHUNK*S,oz=cy*CHUNK*S,color=new THREE.Color();
   // Only 20×20 tile reads; avoids repeatedly touching the global LRU during mesh construction.
   const pad=2,side=CHUNK+2*pad,gridX=cx*CHUNK-pad,gridY=cy*CHUNK-pad;
@@ -139,20 +142,20 @@ export class CaveChunkRenderer{
    if(!p){p=visualProfile(seed,x/S,z/S,version);materialProfile.set(key,p);}return p;
   };
   const vertex=(v:Point,kind:Surface)=>{
-   const {positions,colors,uv}=strata[kind==='roof'?2:kind==='wall'||kind==='ledge'?1:0];
+   const {positions,colors,uv,wet}=strata[kind==='roof'?2:kind==='wall'||kind==='ledge'?1:0];
    positions.push(v[0]-ox,v[1],v[2]-oz);
    if(kind==='wall')uv.push((v[0]+v[2])*.17,v[1]*.17);else uv.push(v[0]*.17,v[2]*.17);
    const p=at(v[0],v[2]),rgb=kind==='water'?[65,94,98]:kind==='floor'?p.floor:kind==='roof'?p.roof:kind==='ledge'?p.wall:p.wall;
    const n=unit(v[0],v[1],v[2]),shade=caveContactShade(kind,v[0],v[1],v[2],open);
    color.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255,THREE.SRGBColorSpace).multiplyScalar((.94+n*.12)*shade);
-   colors.push(color.r,color.g,color.b);
+   colors.push(color.r,color.g,color.b);wet.push(wetRockMask(p.damp,kind,v[1]));
   };
   const face=(p:Point,q:Point,r:Point,s:Point,kind:Surface)=>{for(const v of [p,q,r,p,r,s])vertex(v,kind);};
   const top=(x:number,z:number):Point=>[x,roof(x,z),z];
   const waterTriangle=(p:Point,q:Point,r:Point,shallow:boolean)=>{
    for(const v of [p,q,r]){
     waterPos.push(v[0]-ox,v[1],v[2]-oz);waterUv.push(v[0]*.26,v[2]*.26);
-    const n=unit(v[0],0,v[2]);color.setHex(shallow?0x476d6f:0x467c85).multiplyScalar(.82+n*.32);waterColors.push(color.r,color.g,color.b);
+    const n=unit(v[0],0,v[2]);color.setHex(shallow?0x476d6f:0x467c85).multiplyScalar(.82+n*.32);waterColors.push(color.r,color.g,color.b);waterWet.push(shallow?.65:1);
    }
   };
   const waterQuad=(x0:number,z0:number,x1:number,z1:number)=>{
@@ -419,10 +422,11 @@ export class CaveChunkRenderer{
    }
   }
   const geo=new THREE.BufferGeometry(),waterCount=waterPos.length/3;
-  const buffers=[...strata,{positions:waterPos,colors:waterColors,uv:waterUv}];
-  const joined=(key:'positions'|'colors'|'uv')=>{const out=new Float32Array(buffers.reduce((n,b)=>n+b[key].length,0));let offset=0;for(const b of buffers){out.set(b[key],offset);offset+=b[key].length;}return out;};
+  const buffers=[...strata,{positions:waterPos,colors:waterColors,uv:waterUv,wet:waterWet}];
+  const joined=(key:'positions'|'colors'|'uv'|'wet')=>{const out=new Float32Array(buffers.reduce((n,b)=>n+b[key].length,0));let offset=0;for(const b of buffers){out.set(b[key],offset);offset+=b[key].length;}return out;};
   geo.setAttribute('position',new THREE.BufferAttribute(joined('positions'),3));geo.setAttribute('uv',new THREE.BufferAttribute(joined('uv'),2));geo.setAttribute('color',new THREE.BufferAttribute(joined('colors'),3));
   let offset=0;buffers.forEach((b,index)=>{const count=b.positions.length/3;if(count)geo.addGroup(offset,count,index);offset+=count;});
+  geo.setAttribute('torchWetness',new THREE.BufferAttribute(joined('wet'),1));
   geo.computeVertexNormals();geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,[...this.rockMats,this.waterMat]);mesh.name='merged cave rock';group.add(mesh);
   const batch=(b:Batch,geometry:THREE.BufferGeometry,material:THREE.Material,name:string)=>{

@@ -2,6 +2,7 @@
  * Only rendering. The original 3D models remain available as a failed-load fallback.
  */
 import * as THREE from 'three';
+import { torchFlicker,type TorchAppearance } from './torchAppearance';
 import type { ViewportAnimState } from './viewportAnimState';
 import { loadMaterialPixels } from './authoredMaterials';
 import { loadLocalTexture } from './localArtLoader';
@@ -77,6 +78,13 @@ export class AuthoredProps {
   private webMat: THREE.MeshBasicMaterial | null = null;
   private disposed = false;
   private readonly gasTint={value:0};
+  private readonly fuelTint={value:1};
+  private readonly handHeat={value:0};
+  private readonly handAmbient={value:.22};
+  private readonly handColor={value:new THREE.Color(0xffbb70)};
+  /** Camera-local origin of the drawn ember bed, shared with the light and sparks. */
+  readonly flameAnchor=new THREE.Vector3();
+  flameHeight=0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, onReady: () => void) {
     this.group.name = 'authored-viewmodels';
@@ -118,15 +126,29 @@ export class AuthoredProps {
     // Recolor only the existing hand-held flame in gas. Its alpha silhouette and
     // animation frames are retained; world sconce candles remain warm.
     this.fire.material.onBeforeCompile=(shader)=>{
-      shader.uniforms.ap05Gas=this.gasTint;
-      shader.fragmentShader='uniform float ap05Gas;\n'+shader.fragmentShader;
+      shader.uniforms.ap05Gas=this.gasTint;shader.uniforms.luxFuel=this.fuelTint;
+      shader.fragmentShader='uniform float ap05Gas; uniform float luxFuel;\n'+shader.fragmentShader;
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
         float energy=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
         vec3 blueFlame=vec3(energy*energy*.86,energy*.79+energy*energy*.16,energy);
-        diffuseColor.rgb=mix(diffuseColor.rgb,blueFlame,ap05Gas);`);
+        vec3 dying=diffuseColor.rgb*mix(vec3(1.0,.38,.21),vec3(1.0),smoothstep(.015,.38,luxFuel));
+        diffuseColor.rgb=mix(dying,blueFlame,ap05Gas);`);
     };
-    this.fire.material.customProgramCacheKey=()=> 'ap05-hand-flame';
+    this.fire.material.customProgramCacheKey=()=> 'lux-hand-flame-v1';
     this.torchBody = createOverlay(a.torch, 101);
+    this.torchBody.material.onBeforeCompile=shader=>{
+      shader.uniforms.luxHandHeat=this.handHeat;shader.uniforms.luxHandAmbient=this.handAmbient;shader.uniforms.luxHandColor=this.handColor;
+      shader.fragmentShader='uniform float luxHandHeat; uniform float luxHandAmbient; uniform vec3 luxHandColor;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        vec2 fromBasket=(vMapUv-vec2(.375,.76))*vec2(1.75,1.25);
+        float nearBasket=1.0/(1.0+9.0*dot(fromBasket,fromBasket));
+        float warmth=luxHandHeat*(.38+.96*nearBasket);
+        // Keep the existing painted texture. Its fire-facing iron, leather and
+        // fingers are warmed by the real flame, not uniformly tinted white.
+        diffuseColor.rgb*=vec3(luxHandAmbient*.87,luxHandAmbient*.94,luxHandAmbient)+luxHandColor*warmth;
+      `);
+    };
+    this.torchBody.material.customProgramCacheKey=()=> 'lux-hand-shading-v1';
     this.weapon = createOverlay(a.flail, 102);
 
     this.worldFireMat = new THREE.SpriteMaterial({
@@ -147,8 +169,9 @@ export class AuthoredProps {
   /** Layout in the current camera frustum rather than hard-coded world X.
    * Sleeve artwork deliberately crosses the lower corners instead of floating.
    */
-  public update(outdoors:boolean, fuel:number, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, gas=false, guarding=false):void {
+  public update(outdoors:boolean, appearance:TorchAppearance, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, guarding=false, ambient=.22):void {
     if (!this.ready || !this.torchBody || !this.fire || !this.weapon || !this.sprites) return;
+    const {fuel,gas}=appearance, motion=torchFlicker(appearance,timeSec);
     const z=0.90;
     const halfH=Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*0.5)*z;
     const halfW=halfH*this.camera.aspect;
@@ -161,18 +184,23 @@ export class AuthoredProps {
     this.torchBody.visible=!outdoors;
     this.fire.visible=!outdoors&&fuel>0;
     this.gasTint.value=gas?1:0;
-    this.torchBody.material.color.setHex(fuel===0?0x45413c:gas?0xa9b8cb:0xffffff);
+    this.fuelTint.value=fuel;this.handHeat.value=appearance.heat*motion.intensity;
+    this.handAmbient.value=ambient;this.handColor.value.setHex(appearance.color);
+    this.torchBody.material.color.setHex(0xffffff);
     this.torchBody.scale.set(size,size,1);
     this.torchBody.position.set(bx,by,-z);
     // In the authored torch cell the cage's ember bed is near pixel (145, 105).
     // Anchor the flame base there. The flame plane is painted behind the cage.
-    const flameSize=size*(0.16+0.36*Math.sqrt(fuel));
-    const pulse=0.97+Math.sin(timeSec*13.0)*0.045;
-    this.fire.scale.set(flameSize,flameSize*pulse,1);
-    this.fire.position.set(bx-size*0.115,by+size*0.245+flameSize*pulse*0.355,-z);
-    const idx=Math.floor(timeSec*9)%this.flameFrames.length;
+    const flameW=size*appearance.flameWidth*motion.width;
+    const flameH=size*appearance.flameHeight*motion.height;
+    this.flameAnchor.set(bx-size*.115,by+size*.245,-z);
+    this.flameHeight=flameH;
+    this.fire.scale.set(Math.max(.001,flameW),Math.max(.001,flameH),1);
+    this.fire.position.set(this.flameAnchor.x+motion.x*flameH*.5,this.flameAnchor.y+flameH*.355,-z);
+    this.fire.rotation.z=motion.x*2.6;
+    const idx=Math.floor(timeSec*(8+3*fuel))%this.flameFrames.length;
     this.fire.material.map=this.flameFrames[idx];
-    if(this.worldFireMat)this.worldFireMat.map=this.flameFrames[idx];
+    if(this.worldFireMat)this.worldFireMat.map=this.flameFrames[Math.floor(timeSec*9)%this.flameFrames.length];
 
     const shieldContact=anim.impact?.target!=='enemy'&&(anim.impact?.kind==='block'||anim.impact?.kind==='glance');
     const sw=anim.weaponSwing??(engaged&&(guarding||shieldContact)?{kind:'guard' as const,life:.22}:null);
@@ -182,6 +210,10 @@ export class AuthoredProps {
     const arc=Math.sin(p*Math.PI);
     const frame=sw.kind;
     this.weapon.material.map=this.sprites[frame];
+    // Weapon art participates in the same fading light, while preserving its painted palette.
+    const weaponLight=Math.min(1,ambient+appearance.heat*.86);
+    if(outdoors)this.weapon.material.color.setHex(0xffffff);
+    else this.weapon.material.color.setRGB(weaponLight,weaponLight*(gas?1:0.91),weaponLight*(gas?1:.80));
     const weaponSize=Math.min(height*(frame==='guard'?0.85:0.81),width*(tight?0.92:0.66));
     const lift=frame==='guard'?Math.sin(Math.min(1,p*1.6)*Math.PI*0.5):arc;
     const shieldBounce=frame==='guard'&&shieldContact?(anim.impact?.life??0)*.05:0;

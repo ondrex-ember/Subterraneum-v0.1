@@ -54,7 +54,8 @@ import {
 import { PALETTE_U32 } from './pixelPalette';
 import { ART_MATERIAL_SIZE, loadAuthoredMaterials, markSecretStone, mirrorMaterial, jointedRibMaterial } from './authoredMaterials';
 import { AuthoredProps, loadPropSurfaces } from './authoredProps';
-import { torchAppearance } from './torchAppearance';
+import { torchAppearance,torchFlicker } from './torchAppearance';
+import {TorchWetReflection} from './torchWetReflection';
 import {fireMotion,enemyVisualState} from './atmosphereStyle';
 import {combatSoundTrace} from './audio/combatTrace';
 import {enemyTracks} from './enemyTracks';
@@ -146,7 +147,7 @@ function hashTile(x: number, y: number, salt: number): number {
 
 /** Pre-allocated scratch vectors (zero per-frame GC allocations!) */
 const _vLook = new THREE.Vector3();
-const _torchTint=new THREE.Color(0xffc787),_sconceTint=new THREE.Color(0xffc17b);
+const _sconceTint=new THREE.Color(0xffc17b);
 const _vPos = new THREE.Vector3();
 const _vLightSort: { anchor: WorldLightAnchor; distSq: number }[] = [];
 
@@ -227,6 +228,7 @@ export class Dungeon3DRenderer {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly moonDirLight: THREE.DirectionalLight;
   private readonly torchLight: THREE.PointLight;
+  private readonly wetReflection=new TorchWetReflection();
   private readonly worldLightPool: THREE.PointLight[] = [];
 
   // First-person camera attachments (torch & combat weapons)
@@ -373,6 +375,8 @@ export class Dungeon3DRenderer {
     this.puddleMat.depthWrite=false;
     this.puddleMat.vertexColors=true;
     this.ownedMaterials.push(this.puddleMat);
+    this.wetReflection.bind(this.waterFloorMat,'water');
+    this.wetReflection.bind(this.puddleMat,'puddle');
 
     // Chalk X mark floor decal texture
     const chalkTex = this.buildChalkDecalTexture();
@@ -562,33 +566,32 @@ export class Dungeon3DRenderer {
     });
 
     // Subtle rising golden torch embers around corridor (kept clear of camera near plane!)
-    const emberCount = 24;
+    const emberCount = 9;
     const emberPositions = new Float32Array(emberCount * 3);
     this.emberSeeds = new Float32Array(emberCount * 3);
     for (let i = 0; i < emberCount; i++) {
-      const ang = (i / emberCount) * Math.PI * 2 + (i % 3) * 0.4;
-      const rad = 1.45 + (i % 5) * 0.65;
-      this.emberSeeds[i * 3] = Math.cos(ang) * rad;
-      this.emberSeeds[i * 3 + 1] = Math.random();
-      this.emberSeeds[i * 3 + 2] = Math.sin(ang) * rad;
+      this.emberSeeds[i*3]=Math.sin(i*2.39996);
+      this.emberSeeds[i*3+1]=(i*.618034)%1;
+      this.emberSeeds[i*3+2]=Math.cos(i*2.39996);
     }
     const emberGeo = new THREE.BufferGeometry();
     this.emberPosAttr = new THREE.BufferAttribute(emberPositions, 3);
     emberGeo.setAttribute('position', this.emberPosAttr);
+    emberGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(emberCount*3),3));
     this.ownedGeometries.push(emberGeo);
 
     const emberMat = new THREE.PointsMaterial({
-      color: 0xffb75e,
-      size: 0.022,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      color: 0xffffff,
+      size: 0.0065,vertexColors:true,
+      transparent:true,opacity:.91,depthWrite:false,depthTest:false,
+      fog:false,toneMapped:false,
+      blending: THREE.NormalBlending,
     });
     this.ownedMaterials.push(emberMat);
     this.emberPoints = new THREE.Points(emberGeo, emberMat);
     this.emberPoints.frustumCulled = false;
-    this.scene.add(this.emberPoints);
+    this.emberPoints.renderOrder=100.5;
+    this.camera.add(this.emberPoints);
 
     // Enemy & Deadbody Box containers
     this.enemyGroup = new THREE.Group();
@@ -736,9 +739,11 @@ export class Dungeon3DRenderer {
         this.waterFloorMat.metalness=0;
         this.waterFloorMat.emissive.setHex(0x173b40);this.waterFloorMat.emissiveIntensity=.13;
         this.waterFloorMat.needsUpdate=true;
+        this.wetReflection.bind(this.waterFloorMat,'water');
         this.puddleMat.copy(this.waterFloorMat);makeMatte(this.puddleMat);
         this.puddleMat.transparent=true;this.puddleMat.opacity=.76;this.puddleMat.depthWrite=false;this.puddleMat.vertexColors=true;
         this.puddleMat.needsUpdate=true;
+        this.wetReflection.bind(this.puddleMat,'puddle');
         bind(this.sealedDeepMat,art.iron,1.2,0xbac0c3,.74);
         this.sealedDeepMat.metalness=.39;this.sealedDeepMat.emissiveIntensity=.05;
         this.cryptArtReady=true;
@@ -872,7 +877,7 @@ export class Dungeon3DRenderer {
         this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
-        this.caveRenderer=new CaveChunkRenderer();this.scene.add(this.caveRenderer.root);
+        this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
         this.scene.background=new THREE.Color(0x080c10);this.scene.fog=new THREE.Fog(0x080c10,9,45);
         this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
       }
@@ -904,16 +909,25 @@ export class Dungeon3DRenderer {
     this.camera.lookAt(_vLook);
 
     // 3. Atmospheric lighting, fog & first-person torch flicker
-    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2);
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3);
     const fuel=appearance.fuel;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
     const tBobX = Math.cos(this.cam.bobPhase * 0.5) * 0.02 * this.cam.bobAmp + Math.sin(timeSec * 1.9) * 0.005;
     const tBobY = Math.abs(Math.sin(this.cam.bobPhase * 0.5)) * 0.022 * this.cam.bobAmp + Math.cos(timeSec * 2.4) * 0.005;
-    this.authoredProps.update(floorMap.isOutdoors || state.floor === -1, fuel, timeSec, tBobX, tBobY, anim, Boolean(state.activeEnemyId), appearance.gas,state.party.havel.guarding||state.party.player.guarding);
+    const indoor=!floorMap.isOutdoors&&state.floor!==-1;
+    // The local viewmodel also catches a nearby wall lamp if our own torch dies.
+    let nearbyGlow=0;
+    if(indoor)for(const a of this.worldLights){
+      const d2=(a.x-worldX)**2+(a.z-worldZ)**2;
+      if(d2<25&&enemySight(state,state,{x:Math.floor(a.x/CELL_SIZE),y:Math.floor(a.z/CELL_SIZE)}))
+        nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
+    }
+    const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):.52;
+    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient);
     if (state.floor === -1) {
       this.torchRig.visible = false;
-      this.torchLight.intensity = 0;
+      this.torchLight.visible=false;this.torchLight.intensity = 0;
       this.hemiLight.color.setHex(0xa6b6c8);
       this.hemiLight.groundColor.setHex(0x655a4d);
       this.hemiLight.intensity = 1.21;
@@ -924,9 +938,10 @@ export class Dungeon3DRenderer {
     } else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchRig.visible = false;
-      this.torchLight.intensity = this.groveArtReady ? 0.44 : 0.65;
+      this.torchLight.visible=true;this.torchLight.intensity = this.groveArtReady ? 0.44 : 0.65;
       this.torchLight.color.setHex(0x88b0e2);
       this.torchLight.distance = 8.5;
+      this.torchLight.position.set(.45,-.05,-.55);
       this.hemiLight.color.setHex(0x6386bd);
       this.hemiLight.groundColor.setHex(0x1f2b22);
       this.hemiLight.intensity = this.groveArtReady ? 0.74 : 0.92;
@@ -937,54 +952,73 @@ export class Dungeon3DRenderer {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
       this.torchRig.visible = !this.authoredProps.ready;
       const isCrypt = state.floor === 2 || state.floor===3;
-      const fire=fireMotion(timeSec);
-      this.torchLight.color.setHex(appearance.gas ? appearance.color : 0xffa042);
-      if(!appearance.gas)this.torchLight.color.lerp(_torchTint,fire.warmth*.35);
-      this.torchLight.intensity = appearance.light * (isCrypt ? 1.06 : 0.81) * fire.intensity;
-      this.torchLight.distance = 6.0 + fuel * 7.0;
+      const fire=torchFlicker(appearance,timeSec);
+      this.torchLight.color.setHex(appearance.color);
+      this.torchLight.intensity=appearance.light*(isCrypt?1.06:.86)*fire.intensity;
+      this.torchLight.distance=appearance.range;
+      // Disable the held light entirely when it dies. Existing ambient and fixed
+      // wall lamps do not depend on fuel, keeping the darkness navigable.
+      this.torchLight.visible=appearance.lit;
 
       this.hemiLight.color.setHex(state.floor===1?0x7895bb:isCrypt?0x88afc6:0x879bd8);
       this.hemiLight.groundColor.setHex(state.floor===1?0x25313e:isCrypt?0x314751:0x28334d);
       this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.72 : 0.40;
       this.moonDirLight.intensity = 0;
       
-      this.emberPoints.visible = fuel > 0.12 && !appearance.gas;
+      this.emberPoints.visible = appearance.sparks>0;
 
       // Animate the original right-hand 3D torch when used as a fallback.
       const torchX = Math.min(0.45, this.camera.aspect * 0.37);
       this.torchRig.position.set(torchX + tBobX, -0.42 - tBobY, -0.78);
-      this.torchLight.position.set(torchX+tBobX+fire.x,-.05+tBobY+fire.y,-.55+fire.z);
-
-      const flameScale = (0.58 + fuel * 0.52) * (0.9 + Math.sin(timeSec * 16.5) * 0.14);
+      const drawn=this.authoredProps.ready?this.authoredProps.flameAnchor:null;
+      const flameHeight=drawn?this.authoredProps.flameHeight:.18*appearance.flameHeight/.595;
+      const fx=drawn?drawn.x:torchX+tBobX,fy=drawn?drawn.y:-.20-tBobY,fz=drawn?drawn.z:-.78;
+      this.torchLight.position.set(fx+fire.x,fy+flameHeight*.24+fire.y,fz+fire.z);
+      const flameScale=appearance.flameHeight/.595*fire.height;
       const coal=this.torchRig.getObjectByName('torch_flame_part');
       if(coal)coal.visible=appearance.lit;
       if (this.torchOuterFlame) {
         this.torchOuterFlame.visible=appearance.lit;
-        this.torchOuterFlame.scale.set(0.86 + fuel * 0.18, flameScale, 0.86 + fuel * 0.18);
+        this.torchOuterFlame.scale.set(appearance.flameWidth/.54,flameScale,appearance.flameWidth/.54);
         this.torchOuterFlame.rotation.z = Math.sin(timeSec * 13.0) * 0.15;
       }
       if (this.torchInnerFlame) {
         this.torchInnerFlame.visible=appearance.lit;
-        this.torchInnerFlame.scale.set(0.88 + fuel * 0.18, flameScale * 0.96, 0.88 + fuel * 0.18);
+        this.torchInnerFlame.scale.set(appearance.flameWidth/.54,flameScale*.96,appearance.flameWidth/.54);
       }
 
-      // Update gentle drifting torch ember sparks in world space
-      const arr = this.emberPosAttr.array as Float32Array;
-      const count = arr.length / 3;
-      for (let i = 0; i < count; i++) {
-        const sx = this.emberSeeds[i * 3];
-        const sy = this.emberSeeds[i * 3 + 1];
-        const sz = this.emberSeeds[i * 3 + 2];
-        const cycle = (sy + timeSec * (0.14 + (i % 5) * 0.02)) % 1;
-        arr[i * 3] = worldX + sx + Math.sin(timeSec * 1.7 + i) * 0.22;
-        arr[i * 3 + 1] = 0.25 + cycle * 2.55;
-        arr[i * 3 + 2] = worldZ + sz + Math.cos(timeSec * 1.5 + i * 1.3) * 0.22;
+      // A tiny batch of sparks rises from the cage itself, not randomly around
+      // the corridor. Near extinction only a stray ember remains.
+      const arr=this.emberPosAttr.array as Float32Array;
+      const colors=this.emberPoints.geometry.getAttribute('color') as THREE.BufferAttribute;
+      const count=appearance.sparks;
+      this.emberPoints.geometry.setDrawRange(0,count);
+      for(let i=0;i<count;i++){
+        const sx=this.emberSeeds[i*3],sy=this.emberSeeds[i*3+1],sz=this.emberSeeds[i*3+2];
+        const age=(sy+timeSec*(.60+(i%4)*.11))%1;
+        arr[i*3]=fx+sx*(.014+age*.042)+Math.sin(timeSec*3.1+i)*age*.012;
+        arr[i*3+1]=fy+flameHeight*.18+age*(flameHeight*.94+.06);
+        arr[i*3+2]=fz+sz*.012;
+        colors.setXYZ(i,1-age*.66,.63-age*.48,.18-age*.14);
       }
-      this.emberPosAttr.needsUpdate = true;
+      this.emberPosAttr.needsUpdate=true;colors.needsUpdate=true;
     }
 
     // 4. Update 5 closest dynamic world lights (wall sconces, shrines, Carbunculus crimson glow)
     this.updatePooledWorldLights(worldX, worldZ, timeSec);
+    this.wetReflection.beginFrame(timeSec);
+    if(indoor){
+      this.wetReflection.setLight(0,this.torchLight);
+      // Reuse two existing lamps only when line of sight is open; no new
+      // point lights, shadow maps or rendering passes.
+      let slot=1;
+      for(let i=0;i<this.worldLightPool.length&&slot<3;i++){
+        const l=this.worldLightPool[i],a=_vLightSort[i]?.anchor;
+        if(!a||!l.visible||(a.kind!=='sconce'&&a.kind!=='shrine'))continue;
+        if(!enemySight(state,state,{x:Math.floor(a.x/CELL_SIZE),y:Math.floor(a.z/CELL_SIZE)}))continue;
+        this.wetReflection.setLight(slot++,l);
+      }
+    }
 
     // 5. Animate wall sconce & shrine flames + silky drifting 3D volumetric floor mist
     for (let i = 0; i < this.animatedFlames.length; i++) {
