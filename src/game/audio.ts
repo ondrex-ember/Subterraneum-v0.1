@@ -7,7 +7,6 @@ import type { SoundCue, SoundPosition } from './audio/events';
 import { SampleBank } from './audio/bank';
 import { AudioMixer, Voice } from './audio/mixer';
 import {cueVoiceOptions} from './audio/renderCue';
-import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} from './audio/acoustics';
 
 type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>;
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
@@ -20,10 +19,6 @@ export class DungeonAudio {
   private mixer:AudioMixer|null=null;
   private bank:SampleBank|null=null;
   private scene:Scene|null=null;
-  private acoustic:AcousticRoom|undefined;
-  private stress=0;
-  private lastState:GameState|null=null;
-  private eventCounter=0;
   private settings:AudioSettings;
   private resumeJob:Promise<boolean>|null=null;
   private slots=new Map<string,LoopSlot>();
@@ -38,8 +33,9 @@ export class DungeonAudio {
 
   constructor(settings:AudioSettings){this.settings=normalizeSettings(settings);}
   get muted(){return this.settings.muted;}
+  get unlocked(){return this.ctx?.state==='running';}
   get musicConfigured(){return Object.values(this.score).some(stems=>Boolean(stems?.length));}
-  private get running(){return !!this.scene&&this.scene.mode==='playing'&&!this.hidden&&!this.settings.muted&&!this.disposed;}
+  private get running(){return !!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title')&&!this.hidden&&!this.settings.muted&&!this.disposed;}
   /** Invoke only from a real click/tap/key event. One context throughout a run/session. */
   unlock():Promise<boolean>{
     if(this.disposed||this.settings.muted||this.unsupported||typeof window==='undefined')return Promise.resolve(false);
@@ -81,30 +77,28 @@ export class DungeonAudio {
       void this.unlock();
     }
   }
-  syncScene(state:GameState):void{
-    if(this.lastState!==state){this.acoustic=estimateRoomAcoustics(state);this.stress=somaticStress(state);this.lastState=state;}
+  syncScene(state:Scene):void{
     const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     if(changed){this.generation++;this.mixer?.stopShots(.045);}
     this.writeScene();
     if(!this.running){
-      if(previous?.mode==='playing'||changed)this.cancelScene(state.mode==='gameover'?.13:.04);
+      if(previous?.mode==='playing'||previous?.mode==='title'||changed)this.cancelScene(state.mode==='gameover'?.13:.04);
       return;
     }
     this.reconcile();
   }
-  resetScene(state:GameState):void{
-    this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
+  resetScene(state:Scene):void{
+    this.cancelScene(.045);this.scene=null;this.syncScene(state);
   }
   private updateGate():void{
-    this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
+    this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title'||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
   }
   private writeScene():void{
     this.updateGate();
     if(this.scene&&this.mixer){
-      this.mixer.setRoom(this.scene.floor,this.acoustic);
-      this.mixer.setSomatic(this.stress);
-      this.mixer.setCombat(!!this.scene.activeEnemyId);
+      this.mixer.setRoom(this.scene.mode==='title'?1:this.scene.floor);
+      this.mixer.setCombat(this.scene.mode==='playing'&&!!this.scene.activeEnemyId);
       this.mixer.setListener(this.scene.x,this.scene.y,this.scene.dir);
     }
   }
@@ -118,19 +112,20 @@ export class DungeonAudio {
   /** Render only committed physical events. Delays use the audio clock, not setTimeout.
    * Generation token prevents a preloaded late sound escaping a pause, mute or floor transition. */
   emit(cues:readonly SoundCue[],allowEnding=false):void{
-    if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!this.running&&!allowEnding))return;
+    const playing=this.running&&this.scene?.mode==='playing';
+    if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!playing&&!allowEnding))return;
     const epoch=this.generation, bank=this.bank, mixer=this.mixer, context=this.ctx;
     const ready=this.resumeJob??Promise.resolve(context.state==='running');
-    const ordinal=this.eventCounter++;const seed=this.scene?.seed??0;
     const requests=cues.map(cue=>({cue,file:bank.nextFile(cue.id)}));
     // Decode one committed action as a batch. A slow first-use sample must not
     // make its impact precede its attack cry or its body impact precede its fall.
     void Promise.all([ready,Promise.all(requests.map(r=>bank.load(r.file)))]).then(([unlocked,buffers])=>{
+      const stillPlaying=this.running&&this.scene?.mode==='playing';
       if(!unlocked||this.disposed||this.ctx!==context||epoch!==this.generation||this.settings.muted||this.hidden||
-        (!this.running&&!allowEnding)||context.state!=='running')return;
+        (!stillPlaying&&!allowEnding)||context.state!=='running')return;
       requests.forEach(({cue,file},index)=>{
         const buffer=buffers[index];if(!buffer)return;
-        const v=mixer.play(buffer,cueVoiceOptions(cue,audioVariation(seed,ordinal,index,cue.id)));
+        const v=mixer.play(buffer,cueVoiceOptions(cue,Math.random()));
         if(v){this.count++;this.seen.push({id:cue.id,file});if(this.seen.length>40)this.seen.shift();}
       });
     }).catch(()=>{/* audio failure must never block the game */});
@@ -149,7 +144,11 @@ export class DungeonAudio {
       const def=SOUND_CATALOG[id],file=def.files[0];
       desired.set(key,{signature:file,bus:def.bus,gain:def.gain*gain,pan,fade:key==='torch'?.30:1.0,load:()=>bank.load(file)});
     };
-    if(scene.floor===-1){
+    if(scene.mode==='title'){
+      // Title screen vaulted corridor: crackling wall torches on the right + quiet cellar air.
+      ambient('environment','cellarBed',.46);
+      ambient('torch','torchBed',.95,.32);
+    }else if(scene.floor===-1){
       ambient('environment','groveBed',(scene.monastery.windowOpen||scene.monastery.gardenWindowOpen!==false)?.23:.07);
       if(scene.monastery.fuel>0){
         const def=SOUND_CATALOG.torchBed,file=def.files[0];
@@ -159,10 +158,10 @@ export class DungeonAudio {
       const def=SOUND_CATALOG.torchBed,file=def.files[0];
       desired.set('cookfire',{signature:file,bus:def.bus,gain:def.gain*.58,position:{x:9,y:1,z:.55},fade:.6,load:()=>bank.load(file)});
     }else{
-      ambient('environment',bedIds[scene.floor],scene.floor>0&&scene.torchFuel<=0?1.18:1);
+      ambient('environment',bedIds[scene.floor],1);
       if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
     }
-    const stems=(scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[];
+    const stems=scene.mode==='title'?[]:((scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[]);
     for(const stem of stems.slice(0,4)){
       if(!stem?.id||!stem.url)continue;
       this.addMusic(desired,stem,bank);

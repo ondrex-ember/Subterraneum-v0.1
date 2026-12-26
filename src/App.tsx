@@ -41,7 +41,6 @@ import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditio
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
 import { readLinkedExpedition, startResultHandover } from './game/scriptoriumLink';
 import { ViewportAnimState } from './game/viewportAnimState';
-import {combatVisualMoments} from './game/combatPresentation';
 import { GameState } from './game/types';
 
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
@@ -85,6 +84,7 @@ function Game() {
     return {...createInitialGameState(1465,startMode==='autostart'),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
   });
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
+  const [audioActive, setAudioActive] = useState(false);
   const muted = audioSettings.muted;
   const settingsRef=useRef(audioSettings);
   const [saveWarning,setSaveWarning]=useState<string|null>(null);
@@ -169,11 +169,20 @@ function Game() {
     if(action)audioRef.current?.emit(deriveAudioCues(before,next,action),next.mode==='gameover');
     setGame(next);
   },[]);
+  const unlockAudio=useCallback(()=>{
+    void audioRef.current?.unlock().then((ok)=>setAudioActive(ok));
+  },[]);
+  useEffect(()=>{
+    if(game.mode!=='title'||muted)return;
+    const ua=(navigator as Navigator & {userActivation?:{hasBeenActive?:boolean}}).userActivation;
+    if(ua?.hasBeenActive)void audioRef.current?.unlock().then((ok)=>{if(ok)setAudioActive(true);});
+  },[game.mode,muted]);
   const changeAudioSettings=useCallback((settings:AudioSettings)=>{
     settingsRef.current=settings;
     audioRef.current?.setSettings(settings);
     setAudioSettings(settings);
-    if(!settings.muted)void audioRef.current?.unlock();
+    if(settings.muted)setAudioActive(false);
+    else void audioRef.current?.unlock().then((ok)=>setAudioActive(ok));
   },[]);
   const startGame = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -238,26 +247,22 @@ function Game() {
     if (next !== prev) {
       animRef.current.turnPulse = delta > 0 ? 1 : -1;
       animRef.current.floatingText=null;
-      animRef.current.weaponSwing=null;animRef.current.impact=null;animRef.current.dice=null;animRef.current.hitStop=0;
+      animRef.current.weaponSwing=null;
     }
     commit(prev,next,{kind:'turn'});
   },[commit]);
 
-  /** Timed presentation of the actual resolved events. This never delays the
-   * engine or the committed save. Discard delayed effects across floor/run changes. */
-  const playFx = useCallback((before:GameState,after:GameState,action?:CombatActionId)=>{
-    for(const moment of combatVisualMoments(before,after,action)){
-      window.setTimeout(()=>{
-        const current=stateRef.current;
-        if(current.seed!==after.seed||current.expeditionId!==after.expeditionId||current.floor!==after.floor||current.x!==after.x||current.y!==after.y||(current.activeEnemyId&&current.activeEnemyId!==after.activeEnemyId)||(current.mode!=='playing'&&current.mode!=='gameover')||current.nextLogId<after.nextLogId)return;
-        const anim=animRef.current,fx=moment.fx;
-        if(fx){anim.shake=Math.max(anim.shake,fx.shake);if(fx.hitFlash)anim.hitFlash=1;
-          anim.floatingText={text:fx.text,tone:fx.tone,life:1};}
-        if(moment.impact){anim.impact={...moment.impact};if(moment.impact.target==='enemy'&&moment.impact.kind!=='smoke')anim.hitFlash=Math.max(anim.hitFlash,.75);}
-        if(moment.dice)anim.dice={...moment.dice};
-        if(moment.hitStop)anim.hitStop=moment.hitStop;
-      },moment.delay*1000);
-    }
+  /** Own hit first, the enemy's answer after it, so neither number is lost. */
+  const playFx = useCallback((before: GameState, after: GameState) => {
+    const seen = new Set(before.recentFx.map((fx) => fx.id));
+    after.recentFx.filter((fx) => !seen.has(fx.id)).forEach((fx, i) => {
+      window.setTimeout(() => {
+        const anim = animRef.current;
+        anim.shake = Math.max(anim.shake, fx.shake);
+        if (fx.hitFlash) anim.hitFlash = 1;
+        anim.floatingText = { text: fx.text, tone: fx.tone, life: 1.0 };
+      }, i * 650);
+    });
   }, []);
 
   const handleMove = useCallback((kind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => {
@@ -267,7 +272,7 @@ function Game() {
     if (res.moved) {
       animRef.current.stepPulse = 1;
       animRef.current.floatingText=null;
-      animRef.current.weaponSwing=null;animRef.current.impact=null;animRef.current.dice=null;animRef.current.hitStop=0;
+      animRef.current.weaponSwing=null;
     } else if (res.bumpReason === 'combat_start') {
       animRef.current.shake = 6;
     } else if (res.bumpReason) {
@@ -284,26 +289,23 @@ function Game() {
     if (res.sound === 'stairs') {
       animRef.current.stepPulse = 1;
       animRef.current.floatingText=null;
-      animRef.current.weaponSwing=null;animRef.current.impact=null;animRef.current.dice=null;animRef.current.hitStop=0;
+      animRef.current.weaponSwing=null;
     } else if (res.sound === 'fail') {
       animRef.current.shake = 4;
     }
-    if(res.state.activeEnemyId||prev.activeEnemyId)playFx(prev,res.state);
     commit(prev,res.state,{kind:'interact',result:res.sound});
-  },[commit,playFx]);
+  },[commit]);
 
   const handleCombat = useCallback((action: CombatActionId) => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
     const res = performCombatAction(prev,action,undefined,chunkReadyRef.current);
     if (res.state === prev) return;
-    if(res.state.nextLogId>prev.nextLogId){
     const weapon = prev.party.havel.gear.weapon;
     if (action === 'havel_strike') animRef.current.weaponSwing = { kind: (weapon && itemDef(weapon).swing) || 'dagger', life: 1.0 };
     else if (action === 'scribe_trip') animRef.current.weaponSwing = { kind: 'staff', life: 1.0 };
     else if (action === 'havel_guard') animRef.current.weaponSwing = { kind: 'guard', life: 1.0 };
-    playFx(prev, res.state,action);
-    }
+    playFx(prev, res.state);
     commit(prev,res.state,{kind:'combat',action,result:res.sound});
   },[commit,playFx]);
 
@@ -385,6 +387,11 @@ function Game() {
 
       if (cur.mode === 'title') {
         if (e.target instanceof HTMLElement && e.target.closest('button,input,select,textarea,a')) return;
+        if (e.key.toLowerCase() === 'm') {
+          e.preventDefault();
+          toggleMute();
+          return;
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           startGame();
@@ -505,6 +512,10 @@ function Game() {
       <TitleScreen
         seed={seed}
         canContinue={saved!==null}
+        muted={muted}
+        audioActive={audioActive}
+        onToggleMute={toggleMute}
+        onUnlockAudio={unlockAudio}
         onContinue={continueRun}
         onStart={startGame}
         onMonastery={startMonastery}
