@@ -18,7 +18,7 @@ export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tile
  if(caveChunk(cx,cy))return [];
  if(version===2){
   const existing=chunkEnemiesV2(seed,cx,cy,tiles);
-  return [...existing,...chunkAnimals(seed,cx,cy,tiles,existing)];
+  return [...existing,...chunkAnimals(seed,cx,cy,tiles,existing),...chunkFireGuardian(seed,cx,cy,tiles,existing)];
  }
  const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
  if(rng()<.24)return [];
@@ -107,5 +107,29 @@ function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile
   conditions:[],intentIndex:0,intents:[
    {kind:'quick',label:p.quick,damageRange:[2,4],detail:'Rychlý útok zblízka'},
    {kind:'heavy',label:p.heavy,damageRange:[3,5],detail:'Kryj družinu'},
+  ],defeated:false}];
+}
+
+/** Ignis: independently seeded guardian in the abandoned forges. Existing spawns,
+ * tile topology, animal populations and legacy generator v1 are untouched. */
+function chunkFireGuardian(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[]):DungeonEnemy[]{
+ if(worldLayout(seed,cx,cy)!=='forge')return [];
+ const rng=rng32(hash32(seed,2,cx,cy,0x69676e69));
+ const candidates=tiles.flatMap((t,i)=>{
+  const x=i%CHUNK,y=i/CHUNK|0;
+  if(t.kind!=='floor'||t.loot||t.note||x<3||x>12||y<3||y>12)return [];
+  if(!VECTORS.every(([dx,dy])=>tiles[tileIndex(x+dx,y+dy)].kind==='floor'))return [];
+  if(existing.some(e=>Math.abs(e.x-cx*CHUNK-x)+Math.abs(e.y-cy*CHUNK-y)<3))return [];
+  return [i];
+ });
+ if(!candidates.length)return [];
+ const i=candidates[Math.floor(rng()*candidates.length)],hp=24+Math.min(8,distance(cx,cy));
+ return [{id:`f:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),
+  name:'Ohnivý strážce',subtitle:'Prokleté brnění opuštěné kovárny',sprite:'fire_guardian',hp,maxHp:hp,ac:13,atkBonus:3,
+  xpReward:10,loot:[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}],moraleState:'steady',
+  dnd:{archetype:'undead',abilities:{sil:15,obr:10,odo:14,int:13,mou:12,cha:8},moraleDc:11,fleeHpRatio:0,resistances:['fire'],vulnerabilities:[]},
+  conditions:[],intentIndex:0,intents:[
+   {kind:'quick',label:'Úder rozpáleným kladivem',damageRange:[3,5],detail:'Krátký výpad těžkým kladivem'},
+   {kind:'heavy',label:'Žhavý úder',damageRange:[4,7],detail:'Nápřah nad hlavou — kryj družinu nebo ho přeruš',disruptable:true},
   ],defeated:false}];
 }

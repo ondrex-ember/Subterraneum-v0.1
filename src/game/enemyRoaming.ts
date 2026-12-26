@@ -234,6 +234,14 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
      }else if(choices.length)move=choices[hash32(state.seed,state.steps,idHash(e.id),e.x,e.y)%choices.length];
     }
    }
+  }else if(e.sprite==='fire_guardian'){
+   // An animated suit of armor defends its forge even in full torchlight.
+   if(sensed(party,3)<=3&&!obscured){
+    setLevel(state,e,a,'alerted');a.last={...party};a.lost=0;move=bestStep(e,party,3,choices,walk);
+   }else{
+    a.level='unaware';delete a.last;a.lost=0;
+    if(dist(e,home)>0)move=bestStep(e,home,radius+1,choices,walk);
+   }
   }else if(archetype==='undead'){
    if(dark&&sensed(party,ENEMY_ROAM.darkSense)<=ENEMY_ROAM.darkSense){
     a.level='alerted';a.last={...party};a.lost=0;move=bestStep(e,party,ENEMY_ROAM.darkSense,choices,walk);

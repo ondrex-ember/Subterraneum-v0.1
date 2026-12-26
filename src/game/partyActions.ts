@@ -105,3 +105,20 @@ export function setQuickSlot(state: GameState, index: number, id: ItemId): GameS
   next.quick[index] = id;
   return next;
 }
+
+/** Calculate final capacity after consuming ingredients, not before. */
+export function craftTorchBlocker(state:GameState):string|null{
+ if(!quiet(state))return 'Výroba jen mimo boj';
+ if(state.floor<1)return 'Louč lze složit pouze v podzemí';
+ if(bagCount(state,'ember_coal')<1||bagCount(state,'charred_wood')<1)return 'Chybí uhlík nebo ohořelé dřevo';
+ const preview={...state,bag:{...state.bag}};
+ changeBag(preview,'ember_coal',-1);changeBag(preview,'charred_wood',-1);changeBag(preview,'torch_resin',1);
+ return bagPlacesUsed(preview)>BAG_PLACES?'V batohu není místo na louč':null;
+}
+export function craftTorch(state:GameState):GameState{
+ if(craftTorchBlocker(state))return state;
+ const next=cloneState(state);
+ changeBag(next,'ember_coal',-1);changeBag(next,'charred_wood',-1);changeBag(next,'torch_resin',1);
+ appendLog(next,'loot','Z žhavého uhlíku a ohořelého dřeva jsi složil 1 louč.');
+ return next;
+}

@@ -653,3 +653,9 @@
 .subterra-stealth-controls button:enabled:hover{background:#493624;border-color:#c49c62}
 .subterra-stealth-controls button:disabled{opacity:.42;cursor:default}
 .subterra-noise-label{grid-column:1/-1;font:10px/1.1 var(--font-body);color:#ab9678;text-align:right}
+
+/* Ignis — a small recipe inside the existing party book, not another menu. */
+.ignis-recipe{display:flex;align-items:center;justify-content:center;gap:clamp(4px,1.8vw,14px);margin:8px 0;color:#684326}
+.ignis-recipe>span{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;gap:3px}
+.ignis-recipe .ap05-icon{width:38px;height:38px}
+.ignis-recipe small{font-size:.72rem;white-space:nowrap;color:inherit}

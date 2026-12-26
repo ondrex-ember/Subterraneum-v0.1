@@ -847,3 +847,25 @@ export function buildNativeGiantToadSprite(): PixelSprite {
  });
  return {w:W,h:H,pixels:frames[0],frames,footBottomY:detectFootRow(frames[0],W,H)};
 }
+
+/** Emergency fallback only: dark horned plates and a glowing square hammer.
+ * The authored fire-guardian sprites replace this independently. */
+export function buildNativeFireGuardianSprite():PixelSprite{
+ const W=68,H=80;
+ const g=createPainter(W,H);
+ const plate=(x:number,y:number,rx:number,ry:number)=>g.ellipse(x,y,rx,ry,(x,y,nx,ny)=>P(nx<-.55||ny<-.7?16:nx>.7||ny>.65?30:14));
+ for(const side of [-1,1]){
+  const x=34+side*9;
+  g.taperedLimb(x,51,6,x+side*3,72,5,(_x,_y,_t,s)=>P(s<-.4?15:30));
+  g.ellipse(x+side*5,73,8,4,()=>P(31));plate(x+side*2,62,5,5);
+  g.taperedLimb(34+side*14,31,5,34+side*15,49,4,(_x,_y,_t,s)=>P(s<-.5?16:30));
+  plate(34+side*17,27,11,9);g.line(34+side*14,23,34+side*20,30,P(17),2);
+  g.line(34+side*8,15,34+side*12,8,P(30),5);g.line(34+side*12,8,34+side*8,3,P(30),4);
+ }
+ g.poly([[23,29],[45,29],[43,51],[25,51]],(x,y)=>P(x<27||y<33?15:30));
+ g.line(34,31,34,48,P(16),2);g.ellipse(34,18,9,13,()=>P(30));g.ellipse(34,19,5,8,()=>P(14));
+ g.line(31,17,37,17,P(18),2);g.line(34,17,34,24,P(17),1);
+ g.line(18,50,59,48,P(31),4);g.poly([[53,39],[65,39],[66,55],[53,55]],(x,y)=>P(y<42||x>62?16:30));
+ const pixels=g.outline();
+ return {w:W,h:H,pixels,frames:[pixels],footBottomY:detectFootRow(pixels,W,H)};
+}

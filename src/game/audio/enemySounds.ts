@@ -1,7 +1,7 @@
 import type {DungeonEnemy,EnemyIntentKind} from '../types';
 import type {SoundId} from './catalog';
 type EnemyIdentity=Pick<DungeonEnemy,'sprite'|'floor'>;
-export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith';
+export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith'|'fireguardian';
 interface EnemySoundProfile {
   alert:SoundId;attack:SoundId;pain:SoundId;death:SoundId;fall:SoundId;
   defense:SoundId;impact:SoundId;step:SoundId;lunge:SoundId;
@@ -11,6 +11,7 @@ interface EnemySoundProfile {
  * Several generated humans (guards, journeymen, miners) share the miner voice.
  */
 export const ENEMY_SOUNDS:Record<EnemySoundProfileId,EnemySoundProfile>={
+  fireguardian:{alert:'torchIgnition',attack:'torchFlourish',pain:'metalParryClose',death:'extinguish',fall:'humanFall',defense:'metalParryClose',impact:'bodyBluntClose',step:'enemyBootStep',lunge:'enemyBootLunge'},
   vit:{alert:'vitAlert',attack:'vitStrike',pain:'vitPain',death:'vitDeath',fall:'humanFall',defense:'metalParryClose',impact:'bodyBluntClose',step:'enemyBootStep',lunge:'enemyBootLunge'},
   miner:{alert:'minerAlert',attack:'minerStrike',pain:'minerPain',death:'minerDeath',fall:'humanFall',defense:'metalParryClose',impact:'bodyBluntClose',step:'enemyBootStep',lunge:'enemyBootLunge'},
   wolf:{alert:'wolfThreat',attack:'wolfLunge',pain:'wolfPain',death:'wolfDeath',fall:'animalFall',defense:'cloth',impact:'biteClose',step:'wolfPaws',lunge:'wolfPaws'},
@@ -23,6 +24,7 @@ export const ENEMY_SOUNDS:Record<EnemySoundProfileId,EnemySoundProfile>={
 };
 export function enemySoundId(e:EnemyIdentity):EnemySoundProfileId{
   switch(e.sprite){
+    case 'fire_guardian':return 'fireguardian';
     case 'smuggler':return e.floor===3?'miner':'vit';
     case 'wolf':return e.floor===3?'dog':'wolf';
     case 'wraith':return e.floor===3?'minerwraith':'wraith';
@@ -34,6 +36,7 @@ export function enemySoundId(e:EnemyIdentity):EnemySoundProfileId{
 export function enemySounds(e:EnemyIdentity):EnemySoundProfile{return ENEMY_SOUNDS[enemySoundId(e)];}
 export function enemyWeaponSwing(e:EnemyIdentity,intent:EnemyIntentKind):SoundId|undefined{
   const id=enemySoundId(e);
+  if(id==='fireguardian')return 'flailHeavySwing';
   if(id==='miner')return 'pickSwing';
   if(id==='vit')return intent==='quick'?'daggerSwing':'flailHeavySwing';
   if(id==='wraith'&&intent==='heavy')return 'flailHeavySwing';

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { getCalmModifiers } from '../game/dndRules';
-import { useBlocker } from '../game/partyActions';
+import { craftTorchBlocker, useBlocker } from '../game/partyActions';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, previewGear } from '../game/inventory';
 import { GEAR_SLOTS, GearSlot, isGear, ITEM_IDS, ItemCategory, itemDef, ItemId, itemName, MemberId } from '../game/itemCatalog';
 import { GameState, PartyMember } from '../game/types';
@@ -13,6 +13,7 @@ export interface PartyBookActions {
   onEquip: (member: MemberId, id: ItemId) => void;
   onUnequip: (member: MemberId, slot: GearSlot) => void;
   onUse: (id: ItemId) => void;
+  onCraftTorch: () => void;
   onDrop: (id: ItemId) => void;
   onQuick: (index: number, id: ItemId) => void;
 }
@@ -169,6 +170,8 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
   const carried = owned.filter((id) => itemDef(id).stack > 0);
   const shown = carried.filter((id) => FILTERS.find((f) => f.id === filter)!.test(itemDef(id).category));
   const used = bagPlacesUsed(state);
+  const coal=bagCount(state,'ember_coal'),wood=bagCount(state,'charred_wood');
+  const craftBlock=craftTorchBlocker(state);
   const current = selected && bagCount(state, selected) > 0 ? selected : null;
   const def = current ? itemDef(current) : null;
   const blocker = current && def?.usable ? useBlocker(state, current) : null;
@@ -183,6 +186,17 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
         </div>
         <span data-full={used >= BAG_PLACES ? 'true' : undefined}>Místa <b>{used}/{BAG_PLACES}</b></span>
       </div>
+      {(coal>0||wood>0)&&<section className="pb09-detail" data-testid="craft-torch">
+        <strong>Výroba louče</strong>
+        <div className="ignis-recipe">
+          <span><ItemIcon name="ember_coal"/><small>Uhlík {coal}/1</small></span>
+          <b>+</b>
+          <span><ItemIcon name="charred_wood"/><small>Dřevo {wood}/1</small></span>
+          <b>→</b>
+          <span><ItemIcon name="torch"/><small>1 louč</small></span>
+        </div>
+        <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(craftBlock)} onClick={actions.onCraftTorch}>Složit louč{craftBlock&&<small>{craftBlock}</small>}</button></div>
+      </section>}
       <div className="pb09-grid" data-testid="bag-grid">
         {shown.map((id) => (
           <button key={id} type="button" aria-pressed={current === id} aria-label={`${itemName(id)}, ${bagCount(state, id)} ks`} onClick={() => setSelected(id)}>

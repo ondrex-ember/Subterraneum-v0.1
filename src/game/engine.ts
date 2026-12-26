@@ -1198,8 +1198,8 @@ function buildEnemyContainer(
     amount: item === 'grose' && resolution === 'fled' ? Math.ceil(amount / 2) : amount,
   }));
 
-  // Always leave tactile flavor dust so every deadbody box feels physical
-  items.push({
+  // The guardian leaves exactly its two crafting materials.
+  if(enemy.sprite!=='fire_guardian')items.push({
     id: `${enemy.id}_dust`,
     item: 'dust',
     label:
@@ -1223,6 +1223,7 @@ function buildEnemyContainer(
     kind,
     label: `${titlePrefix}${enemy.name}`,
     subtitle:
+      enemy.sprite==='fire_guardian'?'V žhavém popelu zůstaly součásti louče.':
       resolution === 'killed'
         ? 'Prohledej tělo, než půjdeš dál.'
         : resolution === 'spared'
@@ -1259,7 +1260,8 @@ function grantEnemyResolutionRewards(
   liftHavel(state);
 
   // Spawn interactable Deadbody Box / Dropped Pack / Ash Pile on the enemy's tile!
-  if (enemy.floor!==3&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
+  const fireLoot=enemy.floor===3&&enemy.sprite==='fire_guardian'&&resolution==='killed';
+  if ((enemy.floor!==3||fireLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
     state.containers.push(buildEnemyContainer(enemy, resolution));
   }
 
@@ -1270,14 +1272,14 @@ function grantEnemyResolutionRewards(
       `${enemy.name} mizí v podzemí. Bez odměny.`);
     return;
   }
-  const xp = enemy.floor===3&&state.world.defeated.filter(id=>id.startsWith('w:')).length>12?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
+  const xp = enemy.floor===3&&state.world.defeated.filter(id=>id.startsWith('w:')||id.startsWith('f:')).length>12?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
   grantXp(state, xp);
 
   if (resolution === 'killed') {
     appendLog(
       state,
       'loot',
-      `${enemy.name} byl poražen! (+${xp} XP) ${enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
+      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
     );
   } else if (resolution === 'spared') {
     state.calm = Math.min(100, state.calm + 8);
@@ -1350,7 +1352,7 @@ function checkMoraleAfterPlayerAttack(
   damageDealt: number,
   roll: RollFn
 ): void {
-  if (enemy.hp <= 0 || enemy.defeated) return;
+  if (enemy.hp <= 0 || enemy.defeated || enemy.sprite==='fire_guardian') return;
 
   if (enemy.moraleState === 'surrendering') {
     enemy.moraleState = 'fleeing';
@@ -1847,6 +1849,7 @@ export function performCombatAction(
         appendLog(
           next,
           'combo',
+          enemy.sprite==='fire_guardian'? `„Exsurgat Deus!“ Prokleté brnění zapraskalo (-${dmg} HP, +10 Klid)!`:
           `„Exsurgat Deus!“ Svatý žalm rozrazil mlhu za ${dmg} HP, zlomil odolnost přízraku vůči oceli a vrátil +10 Klid!`,
           badge
         );
@@ -1899,7 +1902,7 @@ function resolveEnemyTurn(
   // Bleeding tick first (only on full enemy turn, not opportunity attack)
   if (!isOpportunityAttack && enemy.conditions.includes('bleeding')) {
     enemy.hp = Math.max(0, enemy.hp - 3);
-    appendLog(state, 'combat', `${enemy.name} krvácí (-3 HP).`);
+    appendLog(state, 'combat', enemy.sprite==='fire_guardian'?'Z prasklin Ohnivého strážce uniká žár (-3 HP).':`${enemy.name} krvácí (-3 HP).`);
     if (enemy.hp <= 0) {
       grantEnemyResolutionRewards(state, enemy, 'killed');
       return;

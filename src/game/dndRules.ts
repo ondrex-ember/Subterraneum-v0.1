@@ -233,6 +233,9 @@ export function computeDamageAgainstEnemy(
     enemy.conditions.includes('unbalanced') ||
     enemy.conditions.includes('blinded');
 
+  if (enemy.sprite==='fire_guardian'&&damageType==='fire'&&enemy.dnd.resistances.includes('fire')) {
+    return {damage:Math.max(1,Math.floor(base/2)),resisted:true,vulnerable:false};
+  }
   if (damageType === 'steel' && enemy.dnd.resistances.includes('steel') && !exposed) {
     return {
       damage: Math.max(1, Math.floor(base / 2)),
@@ -529,6 +532,8 @@ export function getTacticalActionMeta(enemy: DungeonEnemy, state: GameState): Ta
     icon: 'chronicle',
     highlight: !enemy.conditions.includes('exorcised'),
     tooltip:
-      'Latinský žalm (VUL/DUV vs MOU přízraku) · láme odolnost vůči oceli, zraňuje svatým žárem a vrací Klid.',
+      enemy.sprite==='fire_guardian'
+        ? 'Latinský žalm (VUL/DUV vs MOU strážce) · oslabuje prokleté brnění a vrací Klid.'
+        : 'Latinský žalm (VUL/DUV vs MOU přízraku) · láme odolnost vůči oceli, zraňuje svatým žárem a vrací Klid.',
   };
 }

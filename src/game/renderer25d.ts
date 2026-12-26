@@ -23,7 +23,7 @@ import {
 import {
   buildNativeSmugglerSprite,
   buildNativeWolfSprite,
-  buildNativeWraithSprite,
+  buildNativeWraithSprite,buildNativeFireGuardianSprite,
   buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
 } from './nativePixelSprites';
 import {
@@ -192,6 +192,7 @@ export class Dungeon25DRenderer {
     this.enemySprites = {
       smuggler: buildNativeSmugglerSprite(),
       wraith: buildNativeWraithSprite(),
+      fire_guardian: buildNativeFireGuardianSprite(),
       wolf: buildNativeWolfSprite(),
       giant_rat: buildNativeGiantRatSprite(),
       giant_snake: buildNativeGiantSnakeSprite(),

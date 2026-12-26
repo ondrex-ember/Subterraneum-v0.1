@@ -4,7 +4,7 @@ import type { ItemIconName } from '../components/ItemIcon';
 /** Single registry of everything that can lie in a bag, a body or an equipment slot.
  * `scriptorium: true` = the same ID exists in Scriptorium's ItemsDB.
  * Default texts are English; the game shows `cs`. */
-export type ItemCategory = 'weapon' | 'offhand' | 'armor' | 'relic' | 'consumable' | 'quest';
+export type ItemCategory = 'weapon' | 'offhand' | 'armor' | 'relic' | 'consumable' | 'quest' | 'material';
 export type GearSlot = 'weapon' | 'offhand' | 'armor' | 'relic';
 export type MemberId = 'player' | 'havel';
 /** Combat action an item performs from a belt slot. */
@@ -18,6 +18,8 @@ export interface ItemDef {
   /** Pieces per one place in the bag. */
   stack: number;
   scriptorium?: true;
+  /** Expedition-only ingredient; never sent as a new item ID to Scriptorium. */
+  localOnly?: true;
   /** Who may wear it. The Scribe sheds no blood, so no blade ever fits his hand. */
   wearers?: MemberId[];
   ac?: number;
@@ -42,6 +44,9 @@ export const ITEM_CATALOG = {
   iron_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Iron Pickaxe',cs:'Železný krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
   stone_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Stone Pickaxe',cs:'Kamenný krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
   worn_iron_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Worn Pickaxe',cs:'Opotřebený krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
+  // Materials for assembling a torch inside the dungeon.
+  ember_coal: { category:'material',icon:'ember_coal',stack:5,localOnly:true,name:{en:'Glowing Ember',cs:'Žhavý uhlík'},desc:{en:'A living ember. Combine with charred wood to make a torch.',cs:'Doutnající uhlík. S ohořelým dřevem z něj složíš louč.'} },
+  charred_wood: { category:'material',icon:'charred_wood',stack:5,localOnly:true,name:{en:'Charred Wood',cs:'Ohořelé dřevo'},desc:{en:'A scorched piece of wood for a torch.',cs:'Ohořelý kus dřeva, základ nové louče.'} },
   // Consumables
   torch_resin: { category: 'consumable', icon: 'torch', stack: 5, scriptorium: true, quick: 'player_torch', usable: true, name: { en: 'Torch (resin)', cs: 'Louč (smolná)' }, desc: { en: 'Full light and +10 Calm.', cs: 'Plné světlo a +10 Klidu.' } },
   bandage: { category: 'consumable', icon: 'bandage', stack: 5, quick: 'player_bandage', usable: true, name: { en: 'Herbal Bandage', cs: 'Bylinný obvaz' }, desc: { en: 'Heals the more wounded one; in a fight it gets the fallen mercenary back on his feet.', cs: 'Ošetří zraněnějšího; v boji postaví padlého žoldnéře na nohy.' } },

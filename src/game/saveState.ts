@@ -53,7 +53,7 @@ function validWorld(w:unknown):w is WorldState{
     (m.hp===undefined||m.retreatWound===true&&int(m.hp)&&m.hp>0&&m.hp<=10000);
   }))return false;
  }
- if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wa]:-?\d+,-?\d+:\d+$/.test(id)))return false;
+ if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[waf]:-?\d+,-?\d+:\d+$/.test(id)))return false;
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
 function validBase(s:unknown,version:number,preWorld=false):s is GameState{

@@ -8,12 +8,24 @@ import { loadLocalTexture } from './localArtLoader';
 
 /** Renderer-only variants: the simulation still sees the original enemy sprite
  * and archetype, so damage, behavior in combat and rewards are unchanged. */
-export type EnemyArtId=EnemySpriteId|'miner'|'cave_dog'|'miner_wraith';
-export function enemyArtId(enemy:Pick<DungeonEnemy,'floor'|'sprite'>):EnemyArtId{
+export type EnemyArtId=EnemySpriteId|'miner'|'cave_dog'|'miner_wraith'|'fire_guardian_olda';
+export function enemyArtId(enemy:Pick<DungeonEnemy,'floor'|'sprite'>&Partial<Pick<DungeonEnemy,'id'>>):EnemyArtId{
  if(enemy.floor!==3)return enemy.sprite;
+ // Olda's design guards the first authored forge; deeper forges have the realistic variant.
+ if(enemy.sprite==='fire_guardian'&&enemy.id?.startsWith('f:1,3:'))return 'fire_guardian_olda';
  return enemy.sprite==='smuggler'?'miner':enemy.sprite==='wolf'?'cave_dog':enemy.sprite==='wraith'?'miner_wraith':enemy.sprite;
 }
 const sprites = {
+  fire_guardian: {
+    idle:new URL('../assets/subterraneum/characters/fire-guardian-idle.png',import.meta.url).href,
+    attack:new URL('../assets/subterraneum/characters/fire-guardian-attack.png',import.meta.url).href,
+    width:156,height:184,idleBodyHeight:146,footMargin:2,
+  },
+  fire_guardian_olda: {
+    idle:new URL('../assets/subterraneum/characters/fire-guardian-olda-idle.png',import.meta.url).href,
+    attack:new URL('../assets/subterraneum/characters/fire-guardian-olda-attack.png',import.meta.url).href,
+    width:156,height:184,idleBodyHeight:146,footMargin:2,
+  },
   smuggler: {
     idle: new URL('../assets/subterraneum/characters/smuggler-idle.png', import.meta.url).href,
     attack: new URL('../assets/subterraneum/characters/smuggler-attack.png', import.meta.url).href,
@@ -73,6 +85,7 @@ export interface EnemyFrameSet {
 export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as EnemyArtId[];
 export const AUTHORED_ENEMY_LABELS:Record<EnemyArtId,string>={
  smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
+ fire_guardian:'Ohnivý strážce',fire_guardian_olda:'Ohnivý strážce (Olda)',
  miner:'kopáč',cave_dog:'podzemní pes',miner_wraith:'přízrak horníka',
 };
 

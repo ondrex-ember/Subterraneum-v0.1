@@ -15,14 +15,14 @@ test('enemy counterattack has a wind-up, lunge and recovery, then returns to idl
 import {AUTHORED_ENEMY_IDS,enemyArtId,enemyWalkMotion} from './authoredEnemies';
 import {existsSync} from 'node:fs';
 test('the six new authored sprite pairs exist and generated visual variants do not change static bosses',()=>{
- assert.equal(AUTHORED_ENEMY_IDS.length,9);
+ assert.equal(AUTHORED_ENEMY_IDS.length,11);
  assert.equal(enemyArtId({floor:1,sprite:'smuggler'}),'smuggler');
  assert.equal(enemyArtId({floor:2,sprite:'wraith'}),'wraith');
  assert.equal(enemyArtId({floor:0,sprite:'wolf'}),'wolf');
  assert.equal(enemyArtId({floor:3,sprite:'smuggler'}),'miner');
  assert.equal(enemyArtId({floor:3,sprite:'wraith'}),'miner_wraith');
  assert.equal(enemyArtId({floor:3,sprite:'wolf'}),'cave_dog');
- for(const name of ['giant-rat','giant-snake','giant-toad','miner','miner-wraith','cave-dog'])
+ for(const name of ['giant-rat','giant-snake','giant-toad','miner','miner-wraith','cave-dog','fire-guardian','fire-guardian-olda'])
   for(const pose of ['idle','attack'])assert.ok(existsSync(new URL('../assets/subterraneum/characters/'+name+'-'+pose+'.png',import.meta.url)));
 });
 test('visual walking interpolation is bounded and returns to idle without touching combat motion',()=>{

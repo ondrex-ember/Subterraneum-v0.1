@@ -30,10 +30,10 @@ export function newExpeditionId():string{
 export function buildExpeditionResult(state:GameState):ExpeditionResult|null{
  if(state.mode!=='gameover'||!state.outcome||!state.expeditionId)return null;
  const bag:Partial<Record<ItemId,number>>={};
- for(const id of ITEM_IDS){const n=state.bag[id];if(n&&Number.isSafeInteger(n)&&n>0)bag[id]=n;}
+ for(const id of ITEM_IDS){if(state.launch&&itemDef(id).localOnly)continue;const n=state.bag[id];if(n&&Number.isSafeInteger(n)&&n>0)bag[id]=n;}
  const kept=(delta:number)=>state.outcome==='defeat'?Math.min(delta,0):delta;
  const items:Partial<Record<ItemId,number>>|null=state.startedWith?{}:null;
- if(items&&state.startedWith){const now=carriedItems(state);for(const id of ITEM_IDS){let n=kept((now[id]??0)-(state.startedWith.items[id]??0));if(id==='antimony')n=Math.min(n,ANTIMONY_LIMIT);if(n)items[id]=n;}}
+ if(items&&state.startedWith){const now=carriedItems(state);for(const id of ITEM_IDS){if(state.launch&&itemDef(id).localOnly)continue;let n=kept((now[id]??0)-(state.startedWith.items[id]??0));if(id==='antimony')n=Math.min(n,ANTIMONY_LIMIT);if(n)items[id]=n;}}
  return {schema:RESULT_SCHEMA,v:1,items,grose:state.startedWith?kept(state.grose-state.startedWith.grose):null,xp:state.launch?.xpAtHome?state.party.player.xp:null,injuryDays:state.injuryDays,expeditionId:state.expeditionId,seed:state.seed,generatorVersion:state.world.generatorVersion,
   outcome:state.outcome,steps:state.steps,breached:state.world.breached,
   resolvedGuardians:state.enemies.filter(e=>(e.guardsObjective==='carbunculus'||e.guardian===true)&&e.defeated).length,

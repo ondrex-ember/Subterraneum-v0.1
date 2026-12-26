@@ -128,7 +128,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
             add('bodyBluntClose',{...near(-.04,2),delay:.22,gain:.40});
           }
         }else if(trace.enemyDefended){
-          if(foe.dnd.archetype==='humanoid')add(enemySounds(foe).defense,{...near(.06),delay:.16,gain:1.02});
+          if(foe.dnd.archetype==='humanoid'||foe.sprite==='fire_guardian')add(enemySounds(foe).defense,{...near(.06),delay:.16,gain:1.02});
           else{
             add('nearMissClose',{...near(.07,2),delay:.14,gain:.82});
             add(enemySounds(foe).step,{position,delay:.15,gain:.89,priority:1});

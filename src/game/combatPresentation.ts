@@ -33,7 +33,7 @@ export function combatVisualMoments(before:GameState,after:GameState,action?:Com
   if(incoming)kind=attack?.intent==='curse'?'curse':attack?.guarded?'glance':'hurt';
   else if(f.target==='enemy'){
    if(action==='player_smoke')kind='smoke';
-   else if(f.hitFlash)kind=foe?.dnd.archetype==='undead'?'spirit':'blood';
+   else if(f.hitFlash)kind=foe?.sprite==='fire_guardian'?'glance':foe?.dnd.archetype==='undead'?'spirit':'blood';
    else if(action==='scribe_trip'&&f.tone==='combo')kind='dust';
    else if(trace.enemyDefended&&f.tone==='miss'&&action==='havel_strike'&&foe?.dnd.archetype==='humanoid')kind='block';
    else if(action==='scribe_trip'&&f.tone==='miss')kind='dust';

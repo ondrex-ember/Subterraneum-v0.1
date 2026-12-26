@@ -63,6 +63,7 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
   const isExorcised = enemy.conditions.includes('exorcised');
   const steelResisted = enemy.dnd.resistances.includes('steel') && !isExorcised;
   const fearsFire = enemy.dnd.vulnerabilities.includes('fire');
+  const fireResisted=enemy.sprite==='fire_guardian'&&enemy.dnd.resistances.includes('fire');
   const comboReady = isUnbalanced || isBlinded;
   const havel = state.party.havel;
   const havelDone = state.actedThisRound.havel;
@@ -86,6 +87,7 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
     isExorcised ||
     steelResisted ||
     fearsFire ||
+    fireResisted ||
     Boolean(enemy.empoweredNextAttack) ||
     enemy.moraleState !== 'steady';
 
@@ -124,12 +126,13 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
               {enemy.moraleState === 'shaken' && <span data-morale="shaken">Zviklaný</span>}
               {enemy.empoweredNextAttack && <span data-trait="vuln">Posílen (+3 HP, Výh.)</span>}
               {steelResisted && <span data-trait="resist">Odolnost: Ocel</span>}
+              {fireResisted && <span data-trait="resist">Odolnost: Oheň</span>}
               {fearsFire && <span data-trait="vuln">Bojí se ohně</span>}
               {isExorcised && <span data-morale="surrender">Oslaben modlitbou</span>}
               {isUnbalanced && <span>Rozhozen</span>}
               {isBlinded && <span>Oslepen</span>}
               {isFrightened && <span>Vyděšen (Nevýh.)</span>}
-              {isBleeding && <span data-bleed="true">Krvácí −3/kolo</span>}
+              {isBleeding && <span data-bleed="true">{enemy.sprite==='fire_guardian'?'Uniká žár −3/kolo':'Krvácí −3/kolo'}</span>}
             </div>
           )}
         </div>

@@ -59,7 +59,7 @@ export function neighborhood(x:number,y:number):{cx:number;cy:number;key:string}
 /** The generator identity remains a spawn identity, never a current position.
  * IDs stay byte-for-byte identical across previous generator versions. */
 export function generatedEnemyOrigin(id:string):{x:number;y:number}|null{
- const m=/^[wa]:(-?\d+),(-?\d+):(\d+)$/.exec(id);if(!m)return null;
+ const m=/^[waf]:(-?\d+),(-?\d+):(\d+)$/.exec(id);if(!m)return null;
  const cx=Number(m[1]),cy=Number(m[2]),i=Number(m[3]),x=cx*CHUNK+i%CHUNK,y=cy*CHUNK+Math.floor(i/CHUNK);
  return Number.isSafeInteger(i)&&i>=0&&i<CHUNK*CHUNK&&Number.isSafeInteger(x)&&Number.isSafeInteger(y)?{x,y}:null;
 }
@@ -91,6 +91,11 @@ export function syncWorldEnemies(state:GameState):void{
    if(defeated.has(enemy.id)){if(existing?.defeated)current.push(existing);continue;}
    if(existing){current.push(existing);continue;}
    const memory=state.world.roaming?.[enemy.id];
+   if(enemy.sprite==='fire_guardian'&&!memory){
+    const same=(p:{x:number;y:number})=>p.x===enemy.x&&p.y===enemy.y;
+    if(same(state)||[...active.values(),...current].some(e=>!e.defeated&&same(e))||
+      Object.entries(state.world.roaming??{}).some(([id,p])=>id!==enemy.id&&same(p)))continue;
+   }
    if(memory){
     const {x,y,hp,...persistent}=memory;
     enemy.roam={homeX:enemy.x,homeY:enemy.y,...structuredClone(persistent)};
