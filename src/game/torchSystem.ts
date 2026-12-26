@@ -1,3 +1,4 @@
+import {nearBuiltFlame} from './caveFire';
 import type {GameState} from './types';
 import {bagCount,changeBag} from './inventory';
 import {chunkOf,caveChunk,CHUNK} from './world/coords';
@@ -40,6 +41,7 @@ function muralHash(x:number,y:number,salt:number){
  * Standing on or directly beside the source, not a light through a wall. */
 export function nearWorldFlame(s:GameState):boolean{
  if(s.floor<=0)return false;
+ if(nearBuiltFlame(s))return true;
  const around=[[0,0],[0,-1],[0,1],[-1,0],[1,0]];
  for(const [dx,dy] of around){
   const x=s.x+dx,y=s.y+dy,t=tileAt(s,s.floor,x,y);

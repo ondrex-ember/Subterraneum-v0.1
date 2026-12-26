@@ -1,3 +1,4 @@
+import {caveFireEnabled,fireRemaining} from '../game/caveFire';
 import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
 import {getMapView} from '../game/world/worldStore';
 import React, { useEffect, useState } from 'react';
@@ -163,12 +164,13 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,
           {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
             <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
             <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
+            {caveFireEnabled(game)&&<button type="button" data-testid="open-fire" onClick={()=>onBook('fire')}><ItemIcon name="torch"/> Oheň</button>}
             <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
           </div>}
         </div>
         <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} seed={game.floor===3?game.world.seed:game.seed}/>
+          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>
         </section>
         <section className={detail('chronicle')} id="ap03-chronicle-panel" aria-label="Kronika výpravy">
           <div className="ap03-panel-heading"><h2>Kronika výpravy</h2>{close('Kronika')}</div>

@@ -1,3 +1,4 @@
+import {effectiveLight} from './caveFire';
 /** Deterministic map AI. No attack, damage, loot or RNG calls here.
  * Only real exploration turns and the explicitly queued aid tick move actors. */
 import type {AwarenessLevel,Direction,DungeonEnemy,EnemyAwareness,EnemyRoam,GameState} from './types';
@@ -122,7 +123,7 @@ function noiseFor(s:GameState,t:ExplorationTrigger):number{
 export function openingSurprise(state:GameState,e:DungeonEnemy,partyApproached:boolean):'party'|'enemy'|null{
  if(e.sprite==='giant_snake'&&awarenessOf(e,state).level!=='alerted'&&10+state.party.player.stats.duv<13)return 'enemy';
  if(!partyApproached||e.dnd.archetype!=='humanoid'||awarenessOf(e,state).level!=='unaware'||facingParty(state,e))return null;
- const dim=!getLocationInfo(state).isOutdoors&&state.torchFuel<=25;
+ const dim=!getLocationInfo(state).isOutdoors&&effectiveLight(state)<=25;
  return (dim||smokeHidesParty(state))&&partyNoiseRadius(state)<=2?'party':null;
 }
 export function markEnemyEngaged(state:GameState,e:DungeonEnemy):void{
@@ -154,7 +155,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
  const result:{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}={moves:0,heardNoise:false};
  if(state.mode!=='playing'||state.activeEnemyId||state.floor===-1)return result;
  const party={x:state.x,y:state.y},indoors=!getLocationInfo(state).isOutdoors;
- const bright=indoors&&state.torchFuel>=ENEMY_ROAM.brightFuel,dark=indoors&&state.torchFuel===0;
+ const bright=indoors&&effectiveLight(state)>=ENEMY_ROAM.brightFuel,dark=indoors&&effectiveLight(state)===0;
  const obscured=smokeHidesParty(state),active=localEnemies(state),occupied=new Set(active.map(key)),containers=containerKeys(state);
  const candidates=active.filter(e=>dist(e,party)<=ENEMY_ROAM.localRadius||e.roam?.awareness?.level==='alerted'||e.roam?.aid||e.roam?.retreat)
   .sort((a,b)=>dist(a,party)-dist(b,party)||(a.id<b.id?-1:a.id>b.id?1:0));
@@ -170,7 +171,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
   const walk=walkFor(state,e,occupied,containers);
   const choices=neighbors(e).filter(p=>dist(p,home)<=Math.max(radius,dist(e,home))&&walk(p));
   const sensed=(to:Point,limit:number)=>routeDistance(e,to,limit,walk);
-  const visible=!obscured&&(indoors?state.torchFuel>=50&&dist(e,party)<=5:dist(e,party)<=4&&facingParty(state,e))&&enemySight(state,e,party);
+  const visible=!obscured&&(indoors?effectiveLight(state)>=50&&dist(e,party)<=5:dist(e,party)<=4&&facingParty(state,e))&&enemySight(state,e,party);
   const hears=heardDistance(state,e,party,noiseFor(state,trigger))<=noiseFor(state,trigger);
   let move:Point|undefined;
   if(roam.retreat){
@@ -318,6 +319,6 @@ export function retreatLivingHumanoid(state:GameState,e:DungeonEnemy):boolean{
 
 /** Visible map markers only: explored geometry is not omniscient live radar. */
 export function visibleEnemyIds(state:GameState):Set<string>{
- const range=smokeHidesParty(state)?2:getLocationInfo(state).isOutdoors?5:state.torchFuel===0?1:state.torchFuel<=25?3:6;
+ const range=smokeHidesParty(state)?2:getLocationInfo(state).isOutdoors?5:effectiveLight(state)===0?1:effectiveLight(state)<=25?3:6;
  return new Set(localEnemies(state).filter(e=>e.id===state.activeEnemyId||dist(e,state)<=range&&enemySight(state,state,e)).map(e=>e.id));
 }

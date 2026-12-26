@@ -1,3 +1,4 @@
+import {fireInReach,fireRemaining} from '../caveFire';
 import {torchCount} from '../torchSystem';
 import {getTile,getLocationInfo} from '../world/worldStore';
 import type { GameState, DungeonEnemy } from '../types';
@@ -222,7 +223,13 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   }else if(action.kind==='bandage_oob'){
     if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandageWrap',{...near(-.08,2)});
   }else if(action.kind==='gear'){
-    if(after.torchFuel>0&&(before.torchFuel===0||torchCount(after)<torchCount(before)))add('torchIgniteClose',{...near(.34,2)});
+    const a=fireInReach(after),b=fireInReach(before);
+    if(a&&(!b||a.stage!==b.stage||a.burnUntil!==b.burnUntil)){
+      const position={x:a.x,y:a.y,z:.2};
+      if(!b||!fireRemaining(before,b)&&fireRemaining(after,a))add('torchIgniteClose',{position,gain:.85});
+      else add('rummage',{position,gain:.65});
+    }
+    else if(after.torchFuel>0&&(before.torchFuel===0||torchCount(after)<torchCount(before)))add('torchIgniteClose',{...near(.34,2)});
     else if(before.bag!==after.bag)add('cloth',{gain:.6});
   }else if(action.kind==='container_take'){
     add(action.tookLoot?'rummage':'cloth',{gain:.62});

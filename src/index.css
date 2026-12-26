@@ -680,3 +680,27 @@
 /* Lumen: a deliberately extinguished torch retains muted reserve, not a live flame. */
 .ap03-vital-torch[data-banked="true"] .ap03-vital-track i{background:linear-gradient(90deg,#554838,#9d8b63)}
 .ap03-vital-torch[data-banked="true"] .ap03-vital-sub{color:#b6aa90}
+
+.focus-fire-panel{display:grid;gap:12px;padding:4px 2px;color:#43301e}
+.focus-fire-heading{display:flex;align-items:center;gap:12px;border-bottom:1px solid #6e523240;padding:4px 0 12px}
+.focus-fire-heading>.ap05-icon{width:44px;height:44px}
+.focus-fire-heading h3{font:600 19px/1.2 var(--font-display);color:#6e241b}
+.focus-fire-heading small,.focus-fire-note{color:#715a3f;font-size:12px}
+.focus-fire-status{display:grid;grid-template-columns:1fr auto;gap:5px 12px;padding:10px 12px;border:1px solid #92744666;background:#c9ae7940}
+.focus-fire-status meter,.focus-fire-status small{grid-column:1/-1;width:100%}
+.focus-fire-status meter{height:12px;accent-color:#a95726}
+.focus-fire-recipe{padding:10px 0;border-bottom:1px solid #6e523240;display:grid;gap:8px}
+.focus-fire-recipe h4{margin:0;font-size:14px}
+.focus-fire-cost{display:flex;gap:6px;flex-wrap:wrap}
+.focus-fire-cost span{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border:1px solid #6e523250;background:#f2e3bf80}
+.focus-fire-cost span[data-ready=false]{color:#8e392d;background:#bb70521c}
+.focus-fire-cost .ap05-icon{width:24px;height:24px}
+.focus-fire-recipe .pb09-actions{align-items:center}
+.focus-fire-panel button:disabled{opacity:.55;cursor:not-allowed}
+
+.pb09-scrim{grid-template-rows:minmax(0,1fr)}
+.pb09-book{min-height:0;max-height:calc(100dvh - 28px)}
+.pb09-book .focus-fire-heading{justify-content:flex-start;align-items:center;background:transparent}
+.focus-fire-status meter::-webkit-meter-optimum-value{background:#a95726}
+.subterra-stealth-controls:has([data-testid=open-fire]){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:600px){.pb09-book{max-height:100dvh}}

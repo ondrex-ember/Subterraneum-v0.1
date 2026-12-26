@@ -1,6 +1,6 @@
 import React from 'react';
 import type {MapView} from '../game/world/worldStore';
-import { Direction, DungeonEnemy, WorldContainer } from '../game/types';
+import { CaveFire, Direction, DungeonEnemy, WorldContainer } from '../game/types';
 import {awarenessOf} from '../game/enemyRoaming';
 
 interface AutomapProps {
@@ -11,6 +11,7 @@ interface AutomapProps {
   enemies: DungeonEnemy[];
   visibleEnemies?:ReadonlySet<string>;
   containers?: WorldContainer[];
+  fires?: (CaveFire&{lit:boolean})[];
   seed: number;
 }
 
@@ -29,6 +30,7 @@ export const Automap: React.FC<AutomapProps> = ({
   enemies,
   visibleEnemies,
   containers = [],
+  fires = [],
   seed,
 }) => {
   const ox=floor.originX??0,oy=floor.originY??0;
@@ -220,6 +222,15 @@ export const Automap: React.FC<AutomapProps> = ({
               );
             })}
 
+          {floor.id===3&&fires.filter(f=>floor.explored[f.y-oy]?.[f.x-ox]).map(f=>{
+            const x=pad+(f.x-ox)*cell+cell/2,y=pad+(f.y-oy)*cell+cell/2;
+            return <g key={f.x+','+f.y} transform={`translate(${x},${y})`}>
+              <title>{f.stage==='hearth'?'Ohniště':'Oheň'} · {f.lit?'hoří':'vyhaslé'}</title>
+              <path d="M -5 5 L 5 5 L 4 2 L 1 3 L -4 1 Z" fill="#604a35"/>
+              <path d="M -3 1 Q -5 -2 -1 -6 L 0 -2 L 3 -5 Q 6 -1 3 2 Z" stroke="#67472d" strokeWidth=".7" fill={f.lit?'#df8a34':'#817c68'}/>
+              {f.stage==='hearth'&&<ellipse cy="4" rx="6" ry="3" fill="none" stroke="#544a3b" strokeWidth="1.2"/>}
+            </g>;
+          })}
           {/* Awareness marks are only shown for genuinely visible actors. */}
           {enemies
             .filter(e=>!e.defeated&&e.hp>0&&e.floor===floor.id&&(visibleEnemies?visibleEnemies.has(e.id):floor.explored[e.y-oy]?.[e.x-ox])&&e.x>=ox&&e.x<ox+floor.width&&e.y>=oy&&e.y<oy+floor.height)

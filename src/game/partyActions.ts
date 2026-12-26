@@ -10,6 +10,7 @@ import {
 import { GearSlot, itemDef, ItemId, itemName, MemberId } from './itemCatalog';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, changeBag, refreshMember } from './inventory';
 import type { GameState } from './types';
+import {caveFireEnabled} from './caveFire';
 import {isTorch,torchBlocker} from './torchSystem';
 import {SURVIVAL_RECIPES,type SurvivalRecipeId} from './survivalRecipes';
 
@@ -51,18 +52,23 @@ export function useBlocker(state: GameState, id: ItemId): string | null {
   const wounded = player.hp < player.maxHp || havel.hp < havel.maxHp;
   if (isTorch(id)) return torchBlocker(state,id);
   if (id === 'bandage') return wounded || state.calm < 100 ? null : 'Nikdo není raněný';
+  if(id==='cooked_meat'||id==='bread'&&caveFireEnabled(state))return foodTarget(state)?null:'Nikdo nemůže získat další HP z jídla';
   return wounded ? null : 'Nikdo není raněný';
 }
 
+function foodCap(s:GameState,m:GameState['party']['player']){return caveFireEnabled(s)?Math.floor(m.maxHp*.8):m.maxHp;}
+function foodTarget(s:GameState){
+ return [s.party.player,s.party.havel].filter(m=>m.hp>0&&m.hp<foodCap(s,m)).sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0];
+}
 export function useItem(state: GameState, id: ItemId): GameState {
   if (!itemDef(id).usable || bagCount(state, id) < 1 || useBlocker(state, id)) return state;
   if (isTorch(id)) return relightTorch(state,id);
   if (id === 'bandage') return useBandageOutOfCombat(state);
   const next = cloneState(state);
-  const target = moreWounded(next);
-  changeBag(next, id, -1);
-  target.hp = Math.min(target.maxHp, target.hp + 5);
-  appendLog(next, 'narrative', `${target.name} snědl chléb (+5 HP).`);
+  const target = id==='bread'&&!caveFireEnabled(state)?moreWounded(next):foodTarget(next);if(!target)return state;
+  changeBag(next, id, -1);const before=target.hp;
+  target.hp = Math.min(foodCap(next,target), target.hp + (id==='cooked_meat'?8:5));
+  appendLog(next, 'narrative', id==='bread'&&!caveFireEnabled(state)?`${target.name} snědl chléb (+5 HP).`:`${target.name}: ${itemName(id)} (+${target.hp-before} HP).`);
   return next;
 }
 

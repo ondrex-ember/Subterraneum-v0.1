@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createInitialGameState,getContextualInteractLabel,interactDungeon,moveParty,performCombatAction,takeAllContainerItems,relightTorch} from './engine';
 import {craftSurvival,survivalRecipeBlocker} from './partyActions';
 import {bagCount,bagPlacesUsed} from './inventory';
-import {generatedFatLoot,SURVIVAL_RECIPES} from './survivalRecipes';
+import {generatedAnimalLoot,SURVIVAL_RECIPES} from './survivalRecipes';
 import {generateChunk} from './world/generateChunk';
 import {forageAnchors,chunkForage,forageAt} from './world/caveForage';
 import {syncWorldEnemies,worldLootClaims,clearChunkCache,getTile,patchTile} from './world/worldStore';
@@ -22,8 +22,8 @@ function setup(){
 test('all three first exits have reachable starter ingredients across 500 seeds; stable placement, untouched v1 and fixed cave',()=>{
  for(let z=0;z<500;z++)for(const [cx,cy,entry] of [[0,-1,tileIndex(8,15)],[2,0,tileIndex(0,8)],[1,2,tileIndex(8,0)]]){
   const c=generateChunk(z,2,cx,cy),a=forageAnchors(z,2,cx,cy,c.tiles);
-  assert.equal(a.length,3);assert.deepEqual(a,forageAnchors(z,2,cx,cy,c.tiles));
-  assert.deepEqual(a.map(n=>n.item).sort(),['cave_root','dry_moss','pine_resin']);
+  assert.equal(a.length,4);assert.deepEqual(a,forageAnchors(z,2,cx,cy,c.tiles));
+  assert.deepEqual(a.map(n=>n.item).sort(),['cave_root','cave_stone','dry_moss','pine_resin']);
   const q=[entry],d=new Int16Array(CHUNK*CHUNK).fill(-1);d[entry]=0;
   for(let i=0;i<q.length;i++){const j=q[i],x=j%CHUNK,y=j/CHUNK|0;for(const [dx,dy] of VECTORS){const nx=x+dx,ny=y+dy;if(nx<0||nx>=CHUNK||ny<0||ny>=CHUNK)continue;const k=tileIndex(nx,ny);if(d[k]<0&&!['wall','fixture'].includes(c.tiles[k].kind)){d[k]=d[j]+1;q.push(k);}}}
   for(const n of a){assert.ok(d[n.index]>=0&&d[n.index]<=12,`seed ${z}, distance ${d[n.index]}`);assert.equal(c.tiles[n.index].kind,'floor');assert.equal(c.tiles[n.index].loot,undefined);}
@@ -31,7 +31,7 @@ test('all three first exits have reachable starter ingredients across 500 seeds;
  for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){
   const c=generateChunk(seed,2,x,y),a=forageAnchors(seed,2,x,y,c.tiles);
   assert.equal(forageAnchors(seed,1,x,y,c.tiles).length,0);
-  assert.ok(a.length<=3);assert.equal(new Set(a.map(n=>n.index)).size,a.length);
+  assert.ok(a.length<=4);assert.equal(new Set(a.map(n=>n.index)).size,a.length);
   if(caveChunk(x,y))assert.deepEqual(a,[]);
  }
 });
@@ -44,13 +44,13 @@ test('use the production F action on roots/moss/resin; one-time collection, no X
   else{s.x=n.tx;s.y=n.ty;}
   assert.equal(getContextualInteractLabel(s),n.label);
   const next=interactDungeon(s);assert.equal(next.sound,'loot');
-  assert.equal(bagCount(next.state,n.item),1);s=next.state;
+  assert.equal(bagCount(next.state,n.item),n.amount);s=next.state;
   assert.equal(forageAt(s,n.tx,n.ty),undefined);assert.equal(forageAt({...s,floor:2},n.tx,n.ty),undefined);
   assert.equal(s.rngState,rng);assert.equal(s.party.player.xp,xp);assert.equal(s.steps,steps);assert.equal(worldLootClaims(s),0);
  }
  s=craftSurvival(s,'stick');assert.equal(s.bag.cave_root,undefined);assert.equal(s.bag.wooden_stick,1);
- s=craftSurvival(s,'resin_torch');assert.deepEqual(s.bag,{flint_steel:1,torch_resin:1});s=relightTorch(s);
- assert.equal(s.torchFuel,100);assert.deepEqual(s.bag,{flint_steel:1});
+ s=craftSurvival(s,'resin_torch');assert.deepEqual(s.bag,{flint_steel:1,torch_resin:1,cave_stone:4});s=relightTorch(s);
+ assert.equal(s.torchFuel,100);assert.deepEqual(s.bag,{flint_steel:1,cave_stone:4});
  for(const n of sites)assert.equal(forageAt(s,n.tx,n.ty),undefined);
 });
 test('full bag leaves resource, safe crafting at capacity, no duplicate or combat effect',()=>{
@@ -72,7 +72,7 @@ test('fat recipe works and local ingredients do not enter linked result',()=>{
  s.mode='gameover';s.outcome='returned';const result=buildExpeditionResult(s)!;
  assert.equal(result.items?.torch_resin,undefined);assert.equal(result.items?.torch_tallow,undefined);assert.equal(result.items?.animal_fat,undefined);assert.equal(result.carried.bag.pine_resin,undefined);
 });
-test('real fat loot from killed beasts, including old active save without loot; toad remains unrewarded',()=>{
+test('real fat loot from killed beasts, including old active save without loot; toad leaves meat and bone',()=>{
  const seen=new Map<string,DungeonEnemy>();
  for(let cy=-3;cy<=3;cy++)for(let cx=-3;cx<=3;cx++)for(const e of chunkEnemies(seed,2,cx,cy,generateChunk(seed,2,cx,cy).tiles))if(['giant_rat','giant_snake','giant_toad','wolf'].includes(e.sprite))seen.set(e.sprite,e);
  assert.equal(seen.size,4);
@@ -82,9 +82,9 @@ test('real fat loot from killed beasts, including old active save without loot; 
   const foe=s.enemies.find(a=>a.id===e.id)!;foe.hp=1;foe.loot=[];
   const engaged=moveParty(s,'forward',d=>d).state;assert.equal(engaged.activeEnemyId,e.id);
   const dead=performCombatAction(engaged,'havel_strike',d=>d).state;assert.ok(dead.world.defeated.includes(e.id));
-  const fat=generatedFatLoot(e.sprite),box=dead.containers.find(c=>c.sourceEnemyId===e.id);
+  const fat=generatedAnimalLoot(e.sprite),box=dead.containers.find(c=>c.sourceEnemyId===e.id);
   assert.equal(dead.grose,engaged.grose);assert.deepEqual(dead.bag,engaged.bag);
-  if(fat.length){assert.ok(box);assert.equal(box.kind,'corpse');assert.equal(box.corpseSprite,e.sprite);assert.deepEqual(box.items.map(({item,amount})=>({item,amount})),fat);const opened=interactDungeon(dead).state;assert.equal(opened.activeContainerId,box.id);const picked=takeAllContainerItems(opened,box.id).state;assert.equal(bagCount(picked,'animal_fat'),fat[0].amount);assert.equal(takeAllContainerItems(picked,box.id).state,picked);}
+  if(fat.length){assert.ok(box);assert.equal(box.kind,'corpse');assert.equal(box.corpseSprite,e.sprite);assert.deepEqual(box.items.map(({item,amount})=>({item,amount})),fat);const opened=interactDungeon(dead).state;assert.equal(opened.activeContainerId,box.id);const picked=takeAllContainerItems(opened,box.id).state;assert.equal(bagCount(picked,'animal_fat'),fat.find(i=>i.item==='animal_fat')?.amount??0);assert.equal(takeAllContainerItems(picked,box.id).state,picked);}
   else assert.equal(box,undefined);
   if(e.sprite!=='wolf')assert.equal(dead.party.player.xp,engaged.party.player.xp);
  }
@@ -95,14 +95,14 @@ test('sparse depletion survives old-save roundtrip, unload/reload and renderer h
  try{
   let s=setup();const n=chunkForage(s,0,-1)[0];s.x=n.tx;s.y=n.ty;
   assert.ok(saveExpeditionState(s));s=loadExpeditionState()!;assert.ok(forageAt(s,n.tx,n.ty));
-  r.update(s,1);const before=r.root.getObjectByName('Cave 0,-1')!.userData.forage;assert.equal(before.length,3);
+  r.update(s,1);const before=r.root.getObjectByName('Cave 0,-1')!.userData.forage;assert.equal(before.length,4);
   const snapshot=s.rngState;
   patchTile(s,n.tx,n.ty,{forageTaken:true});r.update(s,2);
-  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,2);
+  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,3);
   assert.equal(s.rngState,snapshot);assert.ok(saveExpeditionState(s));clearChunkCache();
-  const restored=loadExpeditionState()!;assert.equal(forageAt(restored,n.tx,n.ty),undefined);assert.equal(chunkForage(restored,0,-1).length,3);assert.equal(worldLootClaims(restored),0);
+  const restored=loadExpeditionState()!;assert.equal(forageAt(restored,n.tx,n.ty),undefined);assert.equal(chunkForage(restored,0,-1).length,4);assert.equal(worldLootClaims(restored),0);
   restored.x=100;restored.y=100;r.update(restored,4);restored.x=n.tx;restored.y=n.ty;r.update(restored,5);
-  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,2);
+  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,3);
  }finally{r.dispose();delete (globalThis as any).window;}
 });
 test('six transparent icons, descriptions and recipes use original pixel art',()=>{

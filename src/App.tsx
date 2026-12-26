@@ -1,3 +1,5 @@
+import {FIRE_INTERACT_LABEL} from './game/caveFire';
+import {performFireAction} from './game/caveFireActions';
 import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
@@ -292,6 +294,7 @@ function Game() {
   const handleInteract = useCallback((mode: 'default' | 'force' = 'default') => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
+    if(getContextualInteractLabel(prev)===FIRE_INTERACT_LABEL){setBook({tab:'fire',member:'havel'});return;}
     const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current);
     if (res.sound === 'stairs') {
       animRef.current.stepPulse = 1;
@@ -739,6 +742,7 @@ function Game() {
           onUnequip={(member, slot) => changeGear((s) => unequipItem(s, member, slot))}
           onUse={(id) => changeGear((s) => useItem(s, id))}
           onCraftTorch={() => changeGear(craftTorch)}
+          onFire={(action)=>changeGear(s=>performFireAction(s,action))}
           onCraftSurvival={(id) => changeGear((s) => craftSurvival(s,id))}
           onDrop={(id) => changeGear((s) => dropItem(s, id))}
           onQuick={(index, id) => changeGear((s) => setQuickSlot(s, index, id))}

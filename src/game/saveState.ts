@@ -1,3 +1,4 @@
+import {FIRE_LIMIT,FIRE_RULES,fireKey} from './caveFire';
 import type { GameState,WorldState } from './types';
 import {createWorld,installBreachWall,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin} from './world/worldStore';
 import {isTorch} from './torchSystem';
@@ -49,6 +50,7 @@ function validRoam(v:unknown):boolean{
 function validWorld(w:unknown):w is WorldState{
  if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||!isSupportedGeneratorVersion(w.generatorVersion)||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
  if(w.forageClock!==undefined&&(!int(w.forageClock)||w.forageClock<0))return false;
+ if(w.fires!==undefined&&(!record(w.fires)||w.generatorVersion!==2||Object.keys(w.fires).length>FIRE_LIMIT||!Object.entries(w.fires).every(([k,f])=>record(f)&&int(f.x)&&int(f.y)&&k===fireKey(f.x,f.y)&&['fire','hearth'].includes(f.stage)&&int(f.burnUntil)&&f.burnUntil>=0&&f.burnUntil<=(w.forageClock??0)+FIRE_RULES.hearth.capacity)))return false;
  if(!Object.entries(w.explored).every(([k,v])=>coordKey.test(k)&&typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)))return false;
  if(w.roaming!==undefined){
   if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{

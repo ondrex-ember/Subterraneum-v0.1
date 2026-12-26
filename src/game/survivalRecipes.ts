@@ -14,8 +14,9 @@ export const SURVIVAL_RECIPES={
 export type SurvivalRecipeId=keyof typeof SURVIVAL_RECIPES;
 export const SURVIVAL_RECIPE_IDS=Object.keys(SURVIVAL_RECIPES) as SurvivalRecipeId[];
 
-/** Dynamic v2 beasts only. No chance roll, no XP added, and no fat when spared/fled. */
-export function generatedFatLoot(sprite:EnemySpriteId):LootEntry[]{
- return sprite==='wolf'?[{item:'animal_fat',amount:2}]:
-  sprite==='giant_rat'||sprite==='giant_snake'?[{item:'animal_fat',amount:1}]:[];
+/** Dynamic v2 beasts only. No extra XP or money, no material when spared/fled. */
+export function generatedAnimalLoot(sprite:EnemySpriteId):LootEntry[]{
+ const n=sprite==='wolf'?2:sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad'?1:0;
+ if(!n)return [];
+ return [...(sprite==='giant_toad'?[]:[{item:'animal_fat' as const,amount:n}]),{item:'raw_meat',amount:n},{item:'cave_bone',amount:n}];
 }

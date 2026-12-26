@@ -8,6 +8,8 @@ export type FloorId = -1 | 0 | 1 | 2; // -1 = Foculus/Coquina, 0 = Chronicon Sur
 
 export type LocationId = FloorId | 3;
 
+export type CaveFire={x:number;y:number;stage:'fire'|'hearth';burnUntil:number};
+
 export interface WorldState {
   seed:number; generatorVersion:number; breached:boolean;
   changes:Record<string,Record<number,Partial<DungeonTile>>>;
@@ -15,6 +17,8 @@ export interface WorldState {
   defeated:string[];
   /** Successful cave movement, independent of UI time and RNG. */
   forageClock?:number;
+  /** Player-built, persistent fires; absolute deadline in cave movement ticks. */
+  fires?:Record<string,CaveFire>;
   /** Sparse exploration positions, independent of generator version and combat RNG. */
   roaming?:Record<string,EnemyRoamDelta>;
 }
@@ -181,7 +185,7 @@ export interface WorldContainer {
   looted: boolean;
   sourceEnemyId?: string;
   /** Optional species-specific cutout for new generated beast corpses. */
-  corpseSprite?: 'giant_rat'|'giant_snake'|'wolf';
+  corpseSprite?: 'giant_rat'|'giant_snake'|'giant_toad'|'wolf';
 }
 
 export interface CombatInitiativeState {

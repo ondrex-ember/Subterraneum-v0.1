@@ -1608,7 +1608,7 @@ export class Dungeon3DRenderer {
     } else if (c.floor === 3 && c.kind === 'corpse' && c.corpseSprite) {
       // New forage animals have their own painted remains rather than a human pack.
       const kind: DungeonSprite = c.corpseSprite === 'giant_rat' ? 'rat_carcass'
-        : c.corpseSprite === 'giant_snake' ? 'snake_carcass' : 'wolf_carcass';
+        : c.corpseSprite === 'giant_snake' ? 'snake_carcass' : c.corpseSprite==='giant_toad'?'toad_carcass':'wolf_carcass';
       const size = c.corpseSprite === 'wolf' ? 1.65 : c.corpseSprite === 'giant_snake' ? 1.38 : 1.15;
       const body = new THREE.Mesh(this.clutterAtlas.geometry(false, kind), this.clutterAtlas.solid);
       body.rotation.x = -Math.PI / 2;

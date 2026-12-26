@@ -1,3 +1,6 @@
+import {CaveFirePanel} from './CaveFirePanel';
+import {caveFireEnabled,effectiveLight} from '../game/caveFire';
+import type {FireAction} from '../game/caveFireActions';
 import {isTorch,TORCH_PROFILES} from '../game/torchSystem';
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
@@ -9,13 +12,14 @@ import { GameState, PartyMember } from '../game/types';
 import { ItemIcon } from './ItemIcon';
 import {SURVIVAL_RECIPES,SURVIVAL_RECIPE_IDS,type SurvivalRecipeId} from '../game/survivalRecipes';
 
-export type BookTab = 'sheet' | 'gear' | 'bag';
+export type BookTab = 'sheet' | 'gear' | 'bag' | 'fire';
 
 export interface PartyBookActions {
   onEquip: (member: MemberId, id: ItemId) => void;
   onUnequip: (member: MemberId, slot: GearSlot) => void;
   onUse: (id: ItemId) => void;
   onCraftTorch: () => void;
+  onFire: (action:FireAction)=>void;
   onCraftSurvival: (id:SurvivalRecipeId) => void;
   onDrop: (id: ItemId) => void;
   onQuick: (index: number, id: ItemId) => void;
@@ -38,6 +42,7 @@ const TABS: { id: BookTab; label: string }[] = [
   { id: 'bag', label: 'Batoh' },
   { id: 'gear', label: 'Výbava' },
   { id: 'sheet', label: 'Postava' },
+  { id: 'fire', label: 'Oheň' },
 ];
 const SLOT_LABEL: Record<GearSlot, string> = { weapon: 'Zbraň', offhand: 'Druhá ruka', armor: 'Zbroj', relic: 'Relikvie' };
 const DAMAGE_LABEL = { steel: 'ocel', silver: 'stříbro', fire: 'oheň', sacred: 'svaté' };
@@ -84,7 +89,7 @@ function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
     calm.label && `Klid ${state.calm} %: ${calm.label}`,
     m.guarding && 'Štítová hradba (+3 AC)',
     m.id === 'havel' && state.deathSaves && 'Leží na zemi, hází záchrany proti smrti',
-    state.floor > 0 && state.torchFuel <= 0 && 'Tma: nevýhoda k útoku',
+    state.floor > 0 && effectiveLight(state) <= 0 && 'Tma: nevýhoda k útoku',
   ].filter(Boolean) as string[];
   return (
     <>
@@ -226,7 +231,6 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
         </div>
         <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(craftBlock)} onClick={actions.onCraftTorch}>Složit louč{craftBlock&&<small>{craftBlock}</small>}</button></div>
       </section>}
-      {state.floor===3&&state.world.generatorVersion===2&&<SurvivalCraft state={state} actions={actions}/>}
       <div className="pb09-grid" data-testid="bag-grid">
         {shown.map((id) => (
           <button key={id} type="button" aria-pressed={current === id} aria-label={`${itemName(id)}, ${bagCount(state, id)} ks`} onClick={() => setSelected(id)}>
@@ -258,6 +262,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
           </div>
         </div>
       )}
+      {state.floor===3&&state.world.generatorVersion===2&&<SurvivalCraft state={state} actions={actions}/>}
       <h4>Groše a klíčová výbava <small>(nezabírají místo)</small></h4>
       <div className="pb09-rare">
         <span><ItemIcon name="coin" />Groše <b>{state.grose}</b></span>
@@ -278,13 +283,13 @@ export const PartyBook: React.FC<PartyBookProps> = ({ state, member, tab, onMemb
       <div className="pb09-book" role="dialog" aria-modal="true" aria-label="Kniha družiny" data-testid="party-book" onClick={(e) => e.stopPropagation()}>
         <header>
           <div className="pb09-tabs" role="tablist">
-            {TABS.map((t) => (
+            {TABS.filter(t=>t.id!=='fire'||caveFireEnabled(state)).map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => onTab(t.id)}>{t.label}</button>
             ))}
           </div>
           <button type="button" className="pb09-close" aria-label="Zavřít knihu" onClick={onClose}><X size={18} /></button>
         </header>
-        {tab !== 'bag' && (
+        {tab !== 'bag' && tab!=='fire' && (
           <div className="pb09-members">
             {(['player', 'havel'] as MemberId[]).map((id) => (
               <button key={id} type="button" aria-pressed={member === id} onClick={() => onMember(id)}>
@@ -298,6 +303,7 @@ export const PartyBook: React.FC<PartyBookProps> = ({ state, member, tab, onMemb
           {locked && <p className="pb09-locked">V boji se jen díváš. Po ruce máš, co je na opasku.</p>}
           {tab === 'sheet' && <Sheet state={state} m={m} />}
           {tab === 'gear' && <Gear state={state} m={m} locked={locked} actions={actions} />}
+          {tab==='fire'&&<CaveFirePanel state={state} onAction={actions.onFire}/>}
           {tab === 'bag' && <Bag state={state} locked={locked} actions={actions} />}
         </div>
       </div>

@@ -6,7 +6,7 @@ import {generateChunk,GENERATOR_VERSION} from './generateChunk';
 import {worldLayout,ROOM_LAYOUTS,roomAnchor,ROOM_NOTES} from './worldLayout';
 import {CHUNK,tileIndex,caveChunk} from './coords';
 import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
-import {generatedFatLoot} from '../survivalRecipes';
+import {generatedAnimalLoot} from '../survivalRecipes';
 import {createInitialGameState} from '../engine';
 import {getChunk,patchTile,syncWorldEnemies,markDefeated,clearChunkCache,getTile} from './worldStore';
 import {saveExpeditionState,loadExpeditionState,STORAGE_KEY} from '../saveState';
@@ -48,7 +48,7 @@ test('version 2 habitats preserve previous enemy archetypes and add animals with
   assert.deepEqual(e,chunkEnemies(seed,2,x,y,c.tiles));
   if(!caveChunk(x,y)&&worldLayout(seed,x,y)==='chapel')assert.equal(e.length,0);
   if(!caveChunk(x,y)&&worldLayout(seed,x,y)==='camp')camp+=e.length;
-  for(const enemy of e){sprites.add(enemy.sprite);if(enemy.sprite==='fire_guardian'){assert.equal(worldLayout(seed,x,y),'forge');assert.deepEqual(enemy.loot,[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}]);}else assert.deepEqual(enemy.loot,generatedFatLoot(enemy.sprite));assert.match(enemy.id,/^[waf]:-?\d+,-?\d+:\d+$/);if(enemy.id.startsWith('a:'))assert.equal(enemy.xpReward,0);assert.equal(enemy.floor,3);}
+  for(const enemy of e){sprites.add(enemy.sprite);if(enemy.sprite==='fire_guardian'){assert.equal(worldLayout(seed,x,y),'forge');assert.deepEqual(enemy.loot,[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}]);}else assert.deepEqual(enemy.loot,generatedAnimalLoot(enemy.sprite));assert.match(enemy.id,/^[waf]:-?\d+,-?\d+:\d+$/);if(enemy.id.startsWith('a:'))assert.equal(enemy.xpReward,0);assert.equal(enemy.floor,3);}
   for(const t of c.tiles)if(t.loot)for(const item of t.loot.items)assert.ok(['torch_resin','bandage','bread'].includes(item.item));
  }
  assert.deepEqual([...sprites].sort(),['fire_guardian','giant_rat','giant_snake','giant_toad','smuggler','wolf','wraith']);assert.ok(camp>0);assert.equal(WORLD_LOOT_CAP,8);

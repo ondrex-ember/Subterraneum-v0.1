@@ -53,6 +53,10 @@ export const ITEM_CATALOG = {
   pine_resin: {category:'material',icon:'pine_resin',stack:5,localOnly:true,name:{en:'Resin',cs:'Pryskyřice'},desc:{en:'Fuel from resinous roots.',cs:'Smolné palivo z kořenů. Použij s mechem a klackem.'}},
   animal_fat: {category:'material',icon:'animal_fat',stack:5,localOnly:true,name:{en:'Animal fat',cs:'Živočišný tuk'},desc:{en:'Process into tallow.',cs:'Zpracuj na lůj v nabídce výroby v jeskyni.'}},
   tallow: {category:'material',icon:'tallow',stack:5,localOnly:true,name:{en:'Tallow',cs:'Lůj'},desc:{en:'Alternative torch fuel.',cs:'Palivo do louče místo pryskyřice.'}},
+  raw_meat: {category:'material',icon:'raw_meat',stack:5,localOnly:true,name:{en:'Raw meat',cs:'Syrové maso'},desc:{en:'Cook at a lit hearth.',cs:'Syrové maso. Opeč na hořícím ohništi.'}},
+  cooked_meat: {category:'consumable',icon:'cooked_meat',stack:5,localOnly:true,usable:true,name:{en:'Roasted meat',cs:'Pečené maso'},desc:{en:'+8 HP, up to 80% in the dynamic cave.',cs:'+8 HP, v dynamické jeskyni nejvýše do 80 % zdraví.'}},
+  cave_bone: {category:'material',icon:'cave_bone',stack:5,localOnly:true,name:{en:'Bone',cs:'Kost'},desc:{en:'Material for future recipes.',cs:'Materiál pro budoucí výrobu.'}},
+  cave_stone: {category:'material',icon:'cave_stone',stack:8,localOnly:true,name:{en:'Stone',cs:'Kámen'},desc:{en:'Four stones turn a fire into a hearth.',cs:'Čtyři kameny promění oheň v ohniště.'}},
   // Consumables
   flint_steel: {category:'quest',icon:'flint_steel',stack:0,localOnly:true,name:{en:'Flint and steel',cs:'Křesadlo'},desc:{en:'Reusable fire starter.',cs:'Stálá výbava. Znovu zapálí zhasnutou louč, neubývá používáním.'}},
   torch_simple: {category:'consumable',icon:'torch_simple',stack:5,localOnly:true,quick:'player_torch',usable:true,name:{en:'Makeshift torch',cs:'Louč (provizorní)'},desc:{en:'100 standard steps, dimmer fire.',cs:'100 běžných kroků. Slabší svit, nouzová louč.'}},
@@ -61,7 +65,7 @@ export const ITEM_CATALOG = {
   torch_resin: { category: 'consumable', icon: 'torch', stack: 5, scriptorium: true, quick: 'player_torch', usable: true, name: { en: 'Torch (resin)', cs: 'Louč (smolná)' }, desc: { en: '150 standard steps. A new torch restores Calm.', cs: '150 běžných kroků. Čerstvá louč obnoví 10 Klidu.' } },
   bandage: { category: 'consumable', icon: 'bandage', stack: 5, quick: 'player_bandage', usable: true, name: { en: 'Herbal Bandage', cs: 'Bylinný obvaz' }, desc: { en: 'Heals the more wounded one; in a fight it gets the fallen mercenary back on his feet.', cs: 'Ošetří zraněnějšího; v boji postaví padlého žoldnéře na nohy.' } },
   smoke_pellet: { category: 'consumable', icon: 'smoke', stack: 5, quick: 'player_smoke', name: { en: 'Smoke Pellet', cs: 'Dýmová šiška' }, desc: { en: 'Blinds the enemy. Fight only.', cs: 'Oslepí nepřítele. Jen v boji.' } },
-  bread: { category: 'consumable', icon: 'bread', stack: 5, scriptorium: true, usable: true, name: { en: 'Bread', cs: 'Chléb' }, desc: { en: '+5 HP to the more wounded one. Also needed for a short rest.', cs: '+5 HP zraněnějšímu. Je potřeba i ke krátkému odpočinku.' } },
+  bread: { category: 'consumable', icon: 'bread', stack: 5, scriptorium: true, usable: true, name: { en: 'Bread', cs: 'Chléb' }, desc: { en: '+5 HP to the more wounded one. Also needed for a short rest.', cs: '+5 HP zraněnějšímu (v dynamické jeskyni nejvýše do 80 %). Je potřeba i ke krátkému odpočinku.' } },
   lockpick: { category: 'consumable', icon: 'lockpick', stack: 10, name: { en: 'Lockpick', cs: 'Paklíč' }, desc: { en: 'Used at a locked grate, breaks on failure.', cs: 'Použije se u zamčené mříže.' } },
 
   // Weapons

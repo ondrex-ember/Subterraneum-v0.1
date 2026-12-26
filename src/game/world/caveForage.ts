@@ -5,13 +5,14 @@ import {worldLayout} from './worldLayout';
 import {getChunk,tileAt} from './worldStore';
 import type {GeneratedChunk} from './generateChunk';
 
-export type ForageKind='harvest_root'|'dry_moss'|'resin_root';
-export const FORAGE_RENEWAL:Readonly<Record<ForageKind,number>>={harvest_root:120,dry_moss:180,resin_root:200};
-export type ForageAnchor={growth?:number;kind:ForageKind;item:ItemId;label:string;index:number;tx:number;ty:number;x:number;y:number;z:number;angle:number;phase:number};
+export type ForageKind='harvest_root'|'dry_moss'|'resin_root'|'harvest_stones';
+export const FORAGE_RENEWAL:Readonly<Record<Exclude<ForageKind,'harvest_stones'>,number>>={harvest_root:120,dry_moss:180,resin_root:200};
+export type ForageAnchor={growth?:number;kind:ForageKind;item:ItemId;amount:number;label:string;index:number;tx:number;ty:number;x:number;y:number;z:number;angle:number;phase:number};
 const defs={
- harvest_root:{item:'cave_root',label:'Sebrat suchý kořen'},
- dry_moss:{item:'dry_moss',label:'Sebrat suchý mech'},
- resin_root:{item:'pine_resin',label:'Seškrábnout pryskyřici'},
+ harvest_root:{item:'cave_root',amount:1,label:'Sebrat suchý kořen'},
+ dry_moss:{item:'dry_moss',amount:1,label:'Sebrat suchý mech'},
+ resin_root:{item:'pine_resin',amount:1,label:'Seškrábnout pryskyřici'},
+ harvest_stones:{item:'cave_stone',amount:4,label:'Sebrat kameny (4)'},
 } as const;
 const firstEntry=(cx:number,cy:number)=>cx===0&&cy===-1?tileIndex(8,15):cx===2&&cy===0?tileIndex(0,8):cx===1&&cy===2?tileIndex(8,0):null;
 const solid=(t:DungeonTile|undefined)=>!t||t.kind==='wall'||t.kind==='fixture';
@@ -58,6 +59,7 @@ export function forageAnchors(seed:number,version:number,cx:number,cy:number,til
  // or bringing resin from drier pockets. No dry moss on wet shores.
  add('harvest_root',0x726f6f74);add('dry_moss',0x6472796d);
  if(entry!==null||hash32(seed,cx,cy,0x72657369)%100<(wet?32:72))add('resin_root',0x736d6f6c);
+ add('harvest_stones',0x73746f6e);
  return result;
 }
 const anchorsCache=new WeakMap<GeneratedChunk,ForageAnchor[]>();
@@ -72,6 +74,7 @@ export function chunkForage(state:GameState,cx:number,cy:number):ForageAnchor[]{
  * Old Victus depletion records gradually renew after Lumen is installed. */
 export function forageGrowth(state:GameState,kind:ForageKind,tile:DungeonTile|Partial<DungeonTile>|undefined):0|0.45|1{
  if(!tile?.forageTaken)return 1;
+ if(kind==='harvest_stones')return 0;
  const duration=FORAGE_RENEWAL[kind],ready=tile.forageReadyAt??duration;
  const remaining=ready-(state.world.forageClock??0);
  return remaining<=0?1:remaining<=duration/2?.45:0;

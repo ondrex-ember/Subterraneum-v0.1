@@ -1,0 +1,67 @@
+import type {CaveFire,GameState} from './types';
+import {CHUNK,chunkOf,VECTORS,caveChunk} from './world/coords';
+import {tileAt} from './world/worldStore';
+import {chunkForage} from './world/caveForage';
+import {worldLayout,isRoom,roomAnchor} from './world/worldLayout';
+
+export const FIRE_INTERACT_LABEL='Oheň a ohniště';
+export const FIRE_RULES={fire:{initial:60,refuel:30,capacity:90,radius:2},hearth:{initial:100,refuel:45,capacity:140,radius:3}} as const;
+export const FIRE_LIMIT=128;
+export const caveFireEnabled=(s:GameState)=>s.floor===3&&s.world.generatorVersion===2;
+export const fireKey=(x:number,y:number)=>x+','+y;
+export const fireRemaining=(s:GameState,f:CaveFire)=>Math.max(0,f.burnUntil-(s.world.forageClock??0));
+export const firesInChunk=(s:GameState,cx:number,cy:number)=>Object.values(s.world.fires??{}).filter(f=>chunkOf(f.x)===cx&&chunkOf(f.y)===cy);
+export const frontFirePosition=(s:GameState)=>({x:s.x+VECTORS[s.dir][0],y:s.y+VECTORS[s.dir][1]});
+export function fireInReach(s:GameState):CaveFire|undefined{
+ if(!caveFireEnabled(s))return;
+ const p=frontFirePosition(s);
+ return s.world.fires?.[fireKey(p.x,p.y)]??s.world.fires?.[fireKey(s.x,s.y)]??
+  VECTORS.map(([dx,dy])=>s.world.fires?.[fireKey(s.x+dx,s.y+dy)]).find(Boolean);
+}
+export function firePlacementBlocker(s:GameState):string|null{
+ if(!caveFireEnabled(s))return 'Pouze v dynamickém podzemí';
+ const {x,y}=frontFirePosition(s),t=tileAt(s,3,x,y),cx=chunkOf(x),cy=chunkOf(y);
+ // Keep fixed authored rooms and their props unchanged.
+ if(caveChunk(cx,cy))return 'Oheň lze založit až v nově objevené části jeskyně';
+ if(t?.kind!=='floor'||t.loot||t.note)return 'Před družinou musí být volné suché pole';
+ if(fireInReach(s))return 'V dosahu už máš ohniště';
+ if(s.enemies.some(e=>e.floor===3&&!e.defeated&&e.x===x&&e.y===y)||s.containers.some(c=>c.floor===3&&c.x===x&&c.y===y))return 'Pole je obsazené';
+ if(chunkForage(s,cx,cy).some(a=>a.tx===x&&a.ty===y))return 'Nezakládej oheň na místě sběru surovin';
+ const layout=worldLayout(s.world.seed,cx,cy);
+ if(isRoom(layout)){const [lx,ly]=roomAnchor(layout);if(x===cx*CHUNK+lx&&y===cy*CHUNK+ly)return 'Na tomto místě už je vybavení jeskyně';}
+ if(Object.keys(s.world.fires??{}).length>=FIRE_LIMIT)return 'Dosažen limit ohňů v této výpravě';
+ if(firesInChunk(s,cx,cy).length>=2)return 'V této části už jsou dva ohně';
+ return null;
+}
+function transparent(s:GameState,x:number,y:number){
+ const kind=tileAt(s,3,x,y)?.kind;
+ return kind!==undefined&&!['wall','fixture','door_locked','secret_wall','breachable_wall','sealed_deep'].includes(kind);
+}
+/** Nearby fire lights the party only along an unobstructed line. No corner leaks. */
+function seesFire(s:GameState,f:CaveFire){
+ let x=s.x,y=s.y;
+ const dx=Math.abs(f.x-x),dy=Math.abs(f.y-y),sx=Math.sign(f.x-x),sy=Math.sign(f.y-y);
+ let err=dx-dy;
+ while(x!==f.x||y!==f.y){
+  const e=2*err,oldX=x,oldY=y;
+  if(e>-dy){err-=dy;x+=sx;}if(e<dx){err+=dx;y+=sy;}
+  if(x!==oldX&&y!==oldY&&(!transparent(s,x,oldY)||!transparent(s,oldX,y)))return false;
+  if(!transparent(s,x,y))return false;
+ }
+ return true;
+}
+export function nearbyLitFire(s:GameState):CaveFire|undefined{
+ if(!caveFireEnabled(s))return;
+ return Object.values(s.world.fires??{}).filter(f=>Math.abs(f.x-s.x)+Math.abs(f.y-s.y)<=FIRE_RULES[f.stage].radius&&fireRemaining(s,f)>0&&seesFire(s,f))
+  .sort((a,b)=>Math.abs(a.x-s.x)+Math.abs(a.y-s.y)-Math.abs(b.x-s.x)-Math.abs(b.y-s.y))[0];
+}
+export function effectiveLight(s:GameState):number{
+ const f=nearbyLitFire(s);
+ if(!f)return s.torchFuel;
+ const d=Math.abs(f.x-s.x)+Math.abs(f.y-s.y);
+ return Math.max(s.torchFuel,(f.stage==='hearth'?85:67)-d*16);
+}
+export function nearBuiltFlame(s:GameState):boolean{
+ if(!caveFireEnabled(s))return false;
+ return Object.values(s.world.fires??{}).some(f=>Math.abs(f.x-s.x)+Math.abs(f.y-s.y)<=1&&fireRemaining(s,f)>0&&seesFire(s,f));
+}

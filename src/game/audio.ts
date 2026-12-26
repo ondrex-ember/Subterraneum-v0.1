@@ -1,3 +1,5 @@
+import {nearbyLitFire} from './caveFire';
+import type {CaveFire} from './types';
 /** Sonus v0.7: sample-based, diegetic Web Audio orchestration.
  * Pure event mapping is in audio/events.ts; mixer, bank and score extension are independent.
  * No generated reward tones, synthetic drone, fake heartbeat or automatic music. */
@@ -9,7 +11,7 @@ import { AudioMixer, Voice } from './audio/mixer';
 import {cueVoiceOptions} from './audio/renderCue';
 import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} from './audio/acoustics';
 
-type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>;
+type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire};
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
 const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed'};
@@ -84,7 +86,7 @@ export class DungeonAudio {
   }
   syncScene(state:GameState):void{
     if(this.lastState!==state){this.acoustic=estimateRoomAcoustics(state);this.stress=somaticStress(state);this.lastState=state;}
-    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery};this.updateGate();
+    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
     if(titleBoundary)this.cancelScene(.08);
@@ -171,6 +173,10 @@ export class DungeonAudio {
     }else{
       ambient('environment',bedIds[scene.floor],scene.floor>0&&scene.torchFuel<=0?1.18:1);
       if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
+      if(scene.builtFire){
+       const f=scene.builtFire,def=SOUND_CATALOG.torchBed,file=def.files[0];
+       desired.set('built-fire:'+f.x+','+f.y,{signature:file,bus:def.bus,gain:def.gain*(f.stage==='hearth'?.95:.76),position:{x:f.x,y:f.y,z:.35},fade:.45,load:()=>bank.load(file)});
+      }
     }
     const stems=scene.mode==='title'?[]:((scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[]);
     for(const stem of stems.slice(0,4)){

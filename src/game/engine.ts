@@ -1,3 +1,4 @@
+import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL} from './caveFire';
 import { createInitialContainers, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
@@ -37,7 +38,7 @@ import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnem
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
 import {forageInReach,FORAGE_RENEWAL} from './world/caveForage';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
-import {generatedFatLoot} from './survivalRecipes';
+import {generatedAnimalLoot} from './survivalRecipes';
 import {advanceEnemyExploration,openingSurprise,markEnemyEngaged,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound} from './audio/combatTrace';
 import {
@@ -425,7 +426,7 @@ export function moveParty(
   } else if (!currentMap.isOutdoors) {
     const wasLit=next.torchFuel>0;
     burnTorch(next);
-    if (next.torchFuel === 0 && targetTile?.kind !== 'gas') {
+    if (effectiveLight(next) === 0 && targetTile?.kind !== 'gas') {
       next.calm = Math.max(0, next.calm - 6);
       if(wasLit)appendLog(next, 'warning', 'Pochodeň dohořela! Ve tmě klesá klid družiny a útoky mají nevýhodu.');
     }
@@ -552,6 +553,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if(forage)return forage.label;
   const pack = findContainerInReach(state, true);
   if (pack) return `Otevřít: ${pack.label}`;
+  if(fireInReach(state))return FIRE_INTERACT_LABEL;
 
   return null;
 }
@@ -1069,12 +1071,12 @@ export function interactDungeon(
   // Natural sources do not use the stockroom XP/reward cap. Collected one time.
   const forage=forageInReach(next,frontPos);
   if(forage){
-    if(!fitsInBag(next,[{item:forage.item,amount:1}])){
+    if(!fitsInBag(next,[{item:forage.item,amount:forage.amount}])){
       appendLog(next,'warning',BAG_FULL);return {state:next,sound:'fail'};
     }
-    patchTile(next,forage.tx,forage.ty,{forageTaken:true,forageReadyAt:(next.world.forageClock??0)+FORAGE_RENEWAL[forage.kind]});
-    gainItems(next,[{item:forage.item,amount:1}]);
-    appendLog(next,'loot',`Sebráno: ${itemName(forage.item)} × 1.`);
+    patchTile(next,forage.tx,forage.ty,{forageTaken:true,...(forage.kind==='harvest_stones'?{}:{forageReadyAt:(next.world.forageClock??0)+FORAGE_RENEWAL[forage.kind]})});
+    gainItems(next,[{item:forage.item,amount:forage.amount}]);
+    appendLog(next,'loot',`Sebráno: ${itemName(forage.item)} × ${forage.amount}.`);
     return {state:next,sound:'loot'};
   }
 
@@ -1252,7 +1254,7 @@ function buildEnemyContainer(
     items,
     looted: items.every((i) => i.item === 'dust'),
     sourceEnemyId: enemy.id,
-    ...(materialOnly&&(enemy.sprite==='giant_rat'||enemy.sprite==='giant_snake'||enemy.sprite==='wolf')?{corpseSprite:enemy.sprite}:{}),
+    ...(materialOnly&&(enemy.sprite==='giant_rat'||enemy.sprite==='giant_snake'||enemy.sprite==='giant_toad'||enemy.sprite==='wolf')?{corpseSprite:enemy.sprite}:{}),
   };
 }
 
@@ -1280,16 +1282,16 @@ function grantEnemyResolutionRewards(
   // Spawn interactable Deadbody Box / Dropped Pack / Ash Pile on the enemy's tile!
   const fireLoot=enemy.floor===3&&enemy.sprite==='fire_guardian'&&resolution==='killed';
   // Use the current loot policy even when resuming an old in-progress battle.
-  const fat=enemy.floor===3&&state.world.generatorVersion===2&&resolution==='killed'?generatedFatLoot(enemy.sprite):[];
-  const fatLoot=fat.length>0;
-  if ((enemy.floor!==3||fireLoot||fatLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
-    state.containers.push(buildEnemyContainer(enemy,resolution,fatLoot?fat:enemy.loot,fatLoot));
+  const animal=enemy.floor===3&&state.world.generatorVersion===2&&resolution==='killed'?generatedAnimalLoot(enemy.sprite):[];
+  const animalLoot=animal.length>0;
+  if ((enemy.floor!==3||fireLoot||animalLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
+    state.containers.push(buildEnemyContainer(enemy,resolution,animalLoot?animal:enemy.loot,animalLoot));
   }
 
   // Animals still give no XP or money, even when they leave a crafting ingredient.
   if (enemy.floor===3 && enemy.id.startsWith('a:')) {
     appendLog(state, 'narrative', resolution==='killed' ?
-      `Porazili jste: ${enemy.name}. ${fatLoot?'Z těla lze získat tuk — [F].':'Bez odměny a kořisti.'}` :
+      `Porazili jste: ${enemy.name}. ${animalLoot?'Z těla lze získat maso, kosti a případně tuk — [F].':'Bez odměny a kořisti.'}` :
       `${enemy.name} mizí v podzemí. Bez odměny.`);
     return;
   }
@@ -1300,7 +1302,7 @@ function grantEnemyResolutionRewards(
     appendLog(
       state,
       'loot',
-      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':fatLoot?'Z těla lze získat tuk — [F].':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
+      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':animalLoot?'Z těla lze získat maso, kosti a případně tuk — [F].':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
     );
   } else if (resolution === 'spared') {
     state.calm = Math.min(100, state.calm + 8);
@@ -1524,7 +1526,7 @@ export function performCombatAction(
     return { state: next, sound: 'retreat' };
   }
 
-  const darkPenalty = !getLocationInfo(next).isOutdoors && next.torchFuel <= 0;
+  const darkPenalty = !getLocationInfo(next).isOutdoors && effectiveLight(next) <= 0;
   const calmMod = getCalmModifiers(next.calm);
   const clouded = (next.visionCloudedTurns ?? 0) > 0;
   const partyDisadv = darkPenalty || calmMod.disadvantage || clouded;

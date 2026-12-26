@@ -2,6 +2,10 @@ import React from 'react';
 import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package, Pickaxe } from 'lucide-react';
 
 const assets = {
+  raw_meat: new URL('../assets/subterraneum/interface/raw-meat.png', import.meta.url).href,
+  cooked_meat: new URL('../assets/subterraneum/interface/cooked-meat.png', import.meta.url).href,
+  cave_bone: new URL('../assets/subterraneum/interface/cave-bone.png', import.meta.url).href,
+  cave_stone: new URL('../assets/subterraneum/interface/cave-stone.png', import.meta.url).href,
   torch_simple: new URL('../assets/subterraneum/interface/torch-simple.png', import.meta.url).href,
   torch_tallow: new URL('../assets/subterraneum/interface/torch-tallow.png', import.meta.url).href,
   torch_ember: new URL('../assets/subterraneum/interface/torch-ember.png', import.meta.url).href,

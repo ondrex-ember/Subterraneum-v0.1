@@ -1,3 +1,4 @@
+import {firesInChunk,fireRemaining} from '../caveFire';
 import * as THREE from 'three';
 import {makeMatte} from '../matteMaterial';
 import {TorchWetReflection,wetRockMask} from '../torchWetReflection';
@@ -29,6 +30,7 @@ function signature(state:GameState,cx:number,cy:number):string{
  const changes=state.world.changes;
  const own=changes[chunkKey(cx,cy)]??{};
  let s=JSON.stringify(own);
+ s+='|fires:'+firesInChunk(state,cx,cy).map(f=>[f.x,f.y,f.stage,fireRemaining(state,f)>0?1:0].join(':')).join(';');
  // Only a stage transition invalidates a loaded mesh, never every clock tick.
  if(Object.values(own).some(p=>p.forageTaken))s+='|growth:'+chunkForage(state,cx,cy).map(a=>forageGrowth(state,a.kind,own[a.index])).join(',');
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
@@ -439,6 +441,20 @@ export class CaveChunkRenderer{
    for(let i=0;i<b.matrices.length;i++){m.setMatrixAt(i,b.matrices[i]);if(b.colors.length)m.setColorAt(i,b.colors[i]);}
    m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.computeBoundingSphere();group.add(m);props.push(m);
   };
+  // Player-owned fire meshes share existing chunk batches. Only lit/stage
+  // transitions rebuild them; refuelling a burning fire leaves mesh identity intact.
+  const builtFires=firesInChunk(state,cx,cy);
+  for(const f of builtFires){
+   const x=(f.x+.5)*S,z=(f.y+.5)*S,lit=fireRemaining(state,f)>0,phase=unit(f.x,17,f.y)*6.28;
+   const bed:DungeonSprite=f.stage==='hearth'?(lit?'hearth_bed_lit':'hearth_bed'):(lit?'fire_bed_lit':'fire_bed');
+   const size=f.stage==='hearth'?1.56:1.28;
+   clutter.push({kind:bed,x:x-ox,y:.035,z:z-oz,w:size,h:size,yaw:phase,flat:true});
+   if(lit){
+    life('focus_fire',x,.11,z,phase);
+    lights.push({x,y:.75,z,color:0xffa45d,baseIntensity:f.stage==='hearth'?12:9,distance:f.stage==='hearth'?11:8,phase,kind:'sconce'});
+   }
+  }
+  group.userData.focusFires=builtFires.map(f=>({x:f.x,y:f.y,stage:f.stage,lit:fireRemaining(state,f)>0}));
   batch(rock,this.stalagmiteGeo,this.cutouts.solid,'dripstone');batch(rubble,this.rubbleGeo,this.cutouts.solid,'rubble');batch(bones,this.boneGeo,this.cutouts.solid,'bones');
   batch(timber,this.markerGeo,this.markerMat,'timber & gallery');batch(iron,this.markerGeo,this.ironMat,'iron fittings');
   batch(mineral,this.mineralGeo,this.mineralMat,'mineral facets');batch(chalk,this.markerGeo,this.chalkMat,'waymarks');
