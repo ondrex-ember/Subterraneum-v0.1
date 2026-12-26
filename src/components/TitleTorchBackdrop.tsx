@@ -63,9 +63,9 @@ const TORCHES: readonly TorchSpec[] = [
     by: 0.326,
     halfW: 0.0185,
     height: 0.144,
-    glowR: 0.295,
-    glowAlpha: 0.42,
-    heroRadiance: 1.0,
+    glowR: 0.215,
+    glowAlpha: 0.24,
+    heroRadiance: 0.45,
     phase: 0.0,
     cellScale: 1.0,
     emberWeight: 0.72,
@@ -76,8 +76,8 @@ const TORCHES: readonly TorchSpec[] = [
     by: 0.47,
     halfW: 0.0076,
     height: 0.056,
-    glowR: 0.092,
-    glowAlpha: 0.2,
+    glowR: 0.072,
+    glowAlpha: 0.125,
     heroRadiance: 0.0,
     phase: 2.35,
     cellScale: 0.62,
@@ -89,8 +89,8 @@ const TORCHES: readonly TorchSpec[] = [
     by: 0.525,
     halfW: 0.0046,
     height: 0.034,
-    glowR: 0.056,
-    glowAlpha: 0.17,
+    glowR: 0.044,
+    glowAlpha: 0.105,
     heroRadiance: 0.0,
     phase: 4.8,
     cellScale: 0.45,
@@ -101,9 +101,9 @@ const TORCHES: readonly TorchSpec[] = [
 
 /** Warm secondary bounce points (iron chest rim & wet stone corridor reflections). */
 const BOUNCE_LIGHTS = [
-  { nx: 0.562, ny: 0.735, r: 0.145, alpha: 0.155, torchIndex: 0 },
-  { nx: 0.768, ny: 0.845, r: 0.135, alpha: 0.185, torchIndex: 0 },
-  { nx: 0.818, ny: 0.735, r: 0.078, alpha: 0.11, torchIndex: 1 },
+  { nx: 0.562, ny: 0.735, r: 0.115, alpha: 0.085, torchIndex: 0 },
+  { nx: 0.768, ny: 0.845, r: 0.11, alpha: 0.11, torchIndex: 0 },
+  { nx: 0.818, ny: 0.735, r: 0.068, alpha: 0.065, torchIndex: 1 },
 ] as const;
 
 function coverFocal(): { fx: number; fy: number } {
@@ -119,11 +119,12 @@ function smoothstep(t: number): number {
 }
 
 /**
- * Builds an offscreen clean-plate copy of title-key-art.jpg where the baked-in static flame
- * tongues and floating static sparks above each iron basket are seamlessly replaced with
- * matching adjacent stone-masonry pixels, keeping the iron baskets and gothic arches crisp.
+ * Builds an offscreen clean-plate copy of title-key-art.jpg where:
+ * 1) Static baked-in flame tongues & sparks above each iron basket are seamlessly replaced with adjacent masonry.
+ * 2) A subtle unsharp-mask pass sharpens brickwork, ironwork, cobwebs and distant gothic details.
+ * 3) Overall brightness is gently lowered with deeper shadows while preserving cool daylight in the rear lancet window.
  */
-function buildCleanPlate(img: HTMLImageElement): HTMLCanvasElement {
+function buildCleanPlate(img: HTMLImageElement, eraseStaticFlames = true): HTMLCanvasElement {
   const w = img.naturalWidth;
   const h = img.naturalHeight;
   const plate = document.createElement('canvas');
@@ -135,78 +136,126 @@ function buildCleanPlate(img: HTMLImageElement): HTMLCanvasElement {
   pctx.drawImage(img, 0, 0, w, h);
   const srcData = pctx.getImageData(0, 0, w, h);
   const src = srcData.data;
-  const out = new Uint8ClampedArray(src);
+  const cleaned = new Uint8ClampedArray(src);
 
   const clampX = (x: number) => Math.max(0, Math.min(w - 1, x));
   const clampY = (y: number) => Math.max(0, Math.min(h - 1, y));
 
-  for (const torch of TORCHES) {
-    const { clean } = torch;
-    const x0 = Math.floor(clean.x0 * w);
-    const x1 = Math.ceil(clean.x1 * w);
-    const y0 = Math.floor(clean.y0 * h);
-    const y1 = Math.ceil(clean.y1 * h);
-    const leftSpan = Math.max(4, Math.round(clean.leftSampleW * w));
-    const rightSpan = Math.max(4, Math.round(clean.rightSampleW * w));
-    const boxW = Math.max(1, x1 - x0);
-    const boxH = Math.max(1, y1 - y0);
-    const featherX = Math.max(3, Math.round(boxW * 0.14));
-    const featherTop = Math.max(3, Math.round(boxH * 0.1));
+  if (eraseStaticFlames) {
+    for (const torch of TORCHES) {
+      const { clean } = torch;
+      const x0 = Math.floor(clean.x0 * w);
+      const x1 = Math.ceil(clean.x1 * w);
+      const y0 = Math.floor(clean.y0 * h);
+      const y1 = Math.ceil(clean.y1 * h);
+      const leftSpan = Math.max(4, Math.round(clean.leftSampleW * w));
+      const rightSpan = Math.max(4, Math.round(clean.rightSampleW * w));
+      const boxW = Math.max(1, x1 - x0);
+      const boxH = Math.max(1, y1 - y0);
+      const featherX = Math.max(3, Math.round(boxW * 0.14));
+      const featherTop = Math.max(3, Math.round(boxH * 0.1));
 
-    for (let y = y0; y <= y1; y++) {
-      // Gently feather the very top edge into untouched masonry above the sparks.
-      const topBlend = smoothstep((y - y0) / featherTop);
-      // Keep bottom edge crisp right at the iron basket rim (y1).
-      const yFactor = topBlend;
+      for (let y = y0; y <= y1; y++) {
+        const yFactor = smoothstep((y - y0) / featherTop);
 
-      for (let x = x0; x <= x1; x++) {
-        const u = (x - x0) / boxW;
-        const leftBlend = smoothstep((x - x0) / featherX);
-        const rightBlend = smoothstep((x1 - x) / featherX);
-        const mask = yFactor * leftBlend * rightBlend;
-        if (mask <= 0.001) continue;
+        for (let x = x0; x <= x1; x++) {
+          const u = (x - x0) / boxW;
+          const leftBlend = smoothstep((x - x0) / featherX);
+          const rightBlend = smoothstep((x1 - x) / featherX);
+          const mask = yFactor * leftBlend * rightBlend;
+          if (mask <= 0.001) continue;
 
-        // Sample authentic neighboring masonry pixels from left and right walls at the same scanline.
-        // Mirroring across the sample span avoids hard tiling seams while preserving brick grain.
-        const distL = x - x0;
-        const distR = x1 - x;
-        const offL = distL % (leftSpan * 2);
-        const mirL = offL < leftSpan ? offL : leftSpan * 2 - 1 - offL;
-        const offR = distR % (rightSpan * 2);
-        const mirR = offR < rightSpan ? offR : rightSpan * 2 - 1 - offR;
+          const distL = x - x0;
+          const distR = x1 - x;
+          const offL = distL % (leftSpan * 2);
+          const mirL = offL < leftSpan ? offL : leftSpan * 2 - 1 - offL;
+          const offR = distR % (rightSpan * 2);
+          const mirR = offR < rightSpan ? offR : rightSpan * 2 - 1 - offR;
 
-        const sxL = clampX(x0 - 2 - mirL);
-        const sxR = clampX(x1 + 2 + mirR);
-        const sy = clampY(y);
+          const sxL = clampX(x0 - 2 - mirL);
+          const sxR = clampX(x1 + 2 + mirR);
+          const sy = clampY(y);
 
-        const idxL = (sy * w + sxL) * 4;
-        const idxR = (sy * w + sxR) * 4;
-        const idx = (sy * w + x) * 4;
+          const idxL = (sy * w + sxL) * 4;
+          const idxR = (sy * w + sxR) * 4;
+          const idx = (sy * w + x) * 4;
 
-        // Smoothly interpolate left masonry into right wall/arch across the flame column.
-        const lr = smoothstep(u);
-        const repR = src[idxL] * (1 - lr) + src[idxR] * lr;
-        const repG = src[idxL + 1] * (1 - lr) + src[idxR + 1] * lr;
-        const repB = src[idxL + 2] * (1 - lr) + src[idxR + 2] * lr;
+          const lr = smoothstep(u);
+          const repR = src[idxL] * (1 - lr) + src[idxR] * lr;
+          const repG = src[idxL + 1] * (1 - lr) + src[idxR + 1] * lr;
+          const repB = src[idxL + 2] * (1 - lr) + src[idxR + 2] * lr;
 
-        // Preserve any dark wrought-iron silhouette if a basket prong extends into the last 2 rows.
-        const origR = src[idx];
-        const origG = src[idx + 1];
-        const origB = src[idx + 2];
-        if (y >= y1 - 3 && origR < 55 && origG < 45 && origB < 40) continue;
+          const origR = src[idx];
+          const origG = src[idx + 1];
+          const origB = src[idx + 2];
+          if (y >= y1 - 3 && origR < 55 && origG < 45 && origB < 40) continue;
 
-        // Keep darker stone shadow pixels intact if they aren't flame/spark orange-yellow;
-        // fully replace anything brighter than the local wall or strongly orange/yellow.
-        const isWarmFlame =
-          (origR > 145 && origR - origB > 52) ||
-          origR > repR + 14 ||
-          origG > repG + 12;
+          const isWarmFlame =
+            (origR > 145 && origR - origB > 52) ||
+            origR > repR + 14 ||
+            origG > repG + 12;
 
-        const strength = isWarmFlame ? mask : mask * 0.55;
-        out[idx] = Math.round(origR * (1 - strength) + repR * strength);
-        out[idx + 1] = Math.round(origG * (1 - strength) + repG * strength);
-        out[idx + 2] = Math.round(origB * (1 - strength) + repB * strength);
+          const strength = isWarmFlame ? mask : mask * 0.55;
+          cleaned[idx] = Math.round(origR * (1 - strength) + repR * strength);
+          cleaned[idx + 1] = Math.round(origG * (1 - strength) + repG * strength);
+          cleaned[idx + 2] = Math.round(origB * (1 - strength) + repB * strength);
+        }
       }
+    }
+  }
+
+  // Tone LUT: slightly darker moody brightness + richer shadow contrast (gamma 1.15, gain 0.87)
+  const toneLut = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) {
+    const n = i / 255;
+    toneLut[i] = Math.round(Math.pow(n, 1.15) * 255 * 0.87);
+  }
+
+  // Crisp 3x3 unsharp-mask + moody chiaroscuro pass (preserving cool daylight in the distant lancet arch)
+  const out = new Uint8ClampedArray(cleaned.length);
+  const sharpen = 0.54;
+  const lancetXStart = Math.floor(0.875 * w);
+  const lancetYStart = Math.floor(0.43 * h);
+  const lancetYEnd = Math.floor(0.76 * h);
+
+  for (let y = 0; y < h; y++) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < h - 1 ? y + 1 : h - 1;
+    const inLancetY = y >= lancetYStart && y <= lancetYEnd;
+
+    for (let x = 0; x < w; x++) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < w - 1 ? x + 1 : w - 1;
+      const idx = (y * w + x) * 4;
+      const idxL = (y * w + xm) * 4;
+      const idxR = (y * w + xp) * 4;
+      const idxT = (ym * w + x) * 4;
+      const idxB = (yp * w + x) * 4;
+
+      const cR = cleaned[idx];
+      const cG = cleaned[idx + 1];
+      const cB = cleaned[idx + 2];
+
+      const avgR = (cleaned[idxL] + cleaned[idxR] + cleaned[idxT] + cleaned[idxB]) * 0.25;
+      const avgG = (cleaned[idxL + 1] + cleaned[idxR + 1] + cleaned[idxT + 1] + cleaned[idxB + 1]) * 0.25;
+      const avgB = (cleaned[idxL + 2] + cleaned[idxR + 2] + cleaned[idxT + 2] + cleaned[idxB + 2]) * 0.25;
+
+      const sR = Math.max(0, Math.min(255, Math.round(cR + (cR - avgR) * sharpen)));
+      const sG = Math.max(0, Math.min(255, Math.round(cG + (cG - avgG) * sharpen)));
+      const sB = Math.max(0, Math.min(255, Math.round(cB + (cB - avgB) * sharpen)));
+
+      // Protect & subtly lift cool daylight pouring through the rear lancet window behind the cross
+      if (inLancetY && x >= lancetXStart && sB > sR + 4 && sB > 72) {
+        const boost = Math.min(1, (sB - 72) / 95);
+        out[idx] = Math.min(255, Math.round(toneLut[sR] * (1 - boost * 0.45) + sR * (boost * 0.56)));
+        out[idx + 1] = Math.min(255, Math.round(toneLut[sG] * (1 - boost * 0.52) + sG * (boost * 0.65)));
+        out[idx + 2] = Math.min(255, Math.round(toneLut[sB] * (1 - boost * 0.58) + sB * (boost * 0.74)));
+      } else {
+        out[idx] = toneLut[sR];
+        out[idx + 1] = toneLut[sG];
+        out[idx + 2] = toneLut[sB];
+      }
+      out[idx + 3] = 255;
     }
   }
 
@@ -386,6 +435,7 @@ export const TitleTorchBackdrop: React.FC = () => {
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       const imgRatio = img.naturalWidth / img.naturalHeight;
       const viewRatio = width / height;
@@ -403,46 +453,41 @@ export const TitleTorchBackdrop: React.FC = () => {
       const drawX = (width - drawW) * fx;
       const drawY = (height - drawH) * fy;
 
-      if (reducedMotion) {
-        ctx.drawImage(img, drawX, drawY, drawW, drawH);
-        return;
-      }
-
-      // Draw clean-plate stone wall (static flames & sparks seamlessly erased)
+      // Draw sharpened, darker clean-plate stone wall (static flames & sparks seamlessly erased)
       ctx.drawImage(cleanPlate ?? img, drawX, drawY, drawW, drawH);
 
       const flickers = TORCHES.map((torch) => flickerValue(t, torch.phase));
       const sways = TORCHES.map((torch) => swayValue(t, torch.phase));
 
-      // 1) Warm firelight pulsation on masonry, pillar, chest & wet flagstones (behind crisp pixel flames)
+      // 1) Restrained warm firelight on masonry & distant cool daylight from the rear lancet window
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
 
       TORCHES.forEach((torch, i) => {
         const f = flickers[i];
-        const cx = drawX + (torch.bx + sways[i] * torch.halfW * 0.22) * drawW;
+        const cx = drawX + (torch.bx + sways[i] * torch.halfW * 0.2) * drawW;
         const cy = drawY + (torch.by - torch.height * 0.42) * drawH;
-        const radius = torch.glowR * drawW * (0.93 + f * 0.16);
-        const alpha = torch.glowAlpha * (0.72 + f * 0.56);
+        const radius = torch.glowR * drawW * (0.94 + f * 0.12);
+        const alpha = torch.glowAlpha * (0.76 + f * 0.48);
 
         const grad = ctx.createRadialGradient(cx, cy, radius * 0.03, cx, cy, radius);
-        grad.addColorStop(0, `rgba(255, 210, 120, ${(alpha * 0.96).toFixed(3)})`);
-        grad.addColorStop(0.26, `rgba(240, 134, 44, ${(alpha * 0.72).toFixed(3)})`);
-        grad.addColorStop(0.6, `rgba(176, 66, 18, ${(alpha * 0.34).toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(120, 38, 12, 0)');
+        grad.addColorStop(0, `rgba(255, 206, 114, ${(alpha * 0.92).toFixed(3)})`);
+        grad.addColorStop(0.28, `rgba(232, 126, 38, ${(alpha * 0.58).toFixed(3)})`);
+        grad.addColorStop(0.62, `rgba(158, 58, 16, ${(alpha * 0.22).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(100, 32, 10, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
 
-        // Hero foreground torch: stronger warm architectural light spill across pillar, arch & stonework
+        // Hero foreground torch: controlled warm architectural spill without hazing the dark arch recesses
         if (torch.heroRadiance > 0) {
-          const spillR = radius * 1.55;
-          const spillA = (0.18 + f * 0.18) * torch.heroRadiance;
-          const spillGrad = ctx.createRadialGradient(cx, cy + drawH * 0.03, radius * 0.08, cx, cy + drawH * 0.03, spillR);
-          spillGrad.addColorStop(0, `rgba(244, 132, 42, ${spillA.toFixed(3)})`);
-          spillGrad.addColorStop(0.5, `rgba(176, 68, 20, ${(spillA * 0.48).toFixed(3)})`);
-          spillGrad.addColorStop(1, 'rgba(110, 34, 10, 0)');
+          const spillR = radius * 1.18;
+          const spillA = (0.1 + f * 0.09) * torch.heroRadiance;
+          const spillGrad = ctx.createRadialGradient(cx, cy + drawH * 0.02, radius * 0.08, cx, cy + drawH * 0.02, spillR);
+          spillGrad.addColorStop(0, `rgba(236, 124, 36, ${spillA.toFixed(3)})`);
+          spillGrad.addColorStop(0.55, `rgba(160, 60, 18, ${(spillA * 0.36).toFixed(3)})`);
+          spillGrad.addColorStop(1, 'rgba(100, 30, 10, 0)');
           ctx.fillStyle = spillGrad;
-          ctx.fillRect(cx - spillR, cy + drawH * 0.03 - spillR, spillR * 2, spillR * 2);
+          ctx.fillRect(cx - spillR, cy + drawH * 0.02 - spillR, spillR * 2, spillR * 2);
         }
       });
 
@@ -450,16 +495,73 @@ export const TitleTorchBackdrop: React.FC = () => {
         const f = flickers[b.torchIndex];
         const cx = drawX + b.nx * drawW;
         const cy = drawY + b.ny * drawH;
-        const radius = b.r * drawW * (0.95 + f * 0.1);
-        const alpha = b.alpha * (0.65 + f * 0.72);
+        const radius = b.r * drawW * (0.96 + f * 0.08);
+        const alpha = b.alpha * (0.7 + f * 0.6);
 
         const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-        grad.addColorStop(0, `rgba(248, 158, 66, ${alpha.toFixed(3)})`);
-        grad.addColorStop(0.55, `rgba(186, 86, 26, ${(alpha * 0.38).toFixed(3)})`);
-        grad.addColorStop(1, 'rgba(120, 42, 14, 0)');
+        grad.addColorStop(0, `rgba(242, 148, 56, ${alpha.toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(176, 78, 22, ${(alpha * 0.32).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(110, 38, 12, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
       });
+
+      // Distant cool daylight streaming through the gothic lancet window behind the stone cross
+      const daylightBreath = 0.9 + 0.1 * Math.sin(t * 0.55);
+      const winX = drawX + 0.922 * drawW;
+      const winY = drawY + 0.515 * drawH;
+      const winR = 0.095 * drawW;
+      const winGrad = ctx.createRadialGradient(winX, winY, winR * 0.06, winX, winY, winR);
+      winGrad.addColorStop(0, `rgba(222, 238, 255, ${(0.34 * daylightBreath).toFixed(3)})`);
+      winGrad.addColorStop(0.35, `rgba(164, 202, 238, ${(0.22 * daylightBreath).toFixed(3)})`);
+      winGrad.addColorStop(0.72, `rgba(108, 148, 196, ${(0.09 * daylightBreath).toFixed(3)})`);
+      winGrad.addColorStop(1, 'rgba(80, 118, 166, 0)');
+      ctx.fillStyle = winGrad;
+      ctx.fillRect(winX - winR, winY - winR, winR * 2, winR * 2);
+
+      // Two crisp diagonal volumetric daylight shafts descending past the stone cross onto the steps & flagstones
+      const drawShaft = (
+        topL: [number, number],
+        topR: [number, number],
+        botR: [number, number],
+        botL: [number, number],
+        strength: number
+      ) => {
+        const sx0 = drawX + ((topL[0] + topR[0]) * 0.5) * drawW;
+        const sy0 = drawY + ((topL[1] + topR[1]) * 0.5) * drawH;
+        const sx1 = drawX + ((botL[0] + botR[0]) * 0.5) * drawW;
+        const sy1 = drawY + ((botL[1] + botR[1]) * 0.5) * drawH;
+        const shaftGrad = ctx.createLinearGradient(sx0, sy0, sx1, sy1);
+        shaftGrad.addColorStop(0, 'rgba(210, 232, 252, 0)');
+        shaftGrad.addColorStop(0.14, `rgba(210, 232, 252, ${(strength * daylightBreath).toFixed(3)})`);
+        shaftGrad.addColorStop(0.46, `rgba(160, 196, 232, ${(strength * 0.62 * daylightBreath).toFixed(3)})`);
+        shaftGrad.addColorStop(0.82, `rgba(116, 156, 202, ${(strength * 0.2 * daylightBreath).toFixed(3)})`);
+        shaftGrad.addColorStop(1, 'rgba(92, 132, 178, 0)');
+        ctx.fillStyle = shaftGrad;
+        ctx.beginPath();
+        ctx.moveTo(drawX + topL[0] * drawW, drawY + topL[1] * drawH);
+        ctx.lineTo(drawX + topR[0] * drawW, drawY + topR[1] * drawH);
+        ctx.lineTo(drawX + botR[0] * drawW, drawY + botR[1] * drawH);
+        ctx.lineTo(drawX + botL[0] * drawW, drawY + botL[1] * drawH);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      drawShaft([0.908, 0.452], [0.933, 0.462], [0.922, 0.79], [0.844, 0.76], 0.16);
+      drawShaft([0.913, 0.462], [0.929, 0.47], [0.905, 0.78], [0.86, 0.755], 0.12);
+      drawShaft([0.904, 0.486], [0.924, 0.496], [0.878, 0.77], [0.822, 0.742], 0.1);
+
+      // Cool daylight pool across the sanctuary steps and distant corridor stones
+      const poolX = drawX + 0.892 * drawW;
+      const poolY = drawY + 0.71 * drawH;
+      const poolR = 0.088 * drawW;
+      const poolGrad = ctx.createRadialGradient(poolX, poolY, 0, poolX, poolY, poolR);
+      poolGrad.addColorStop(0, `rgba(176, 210, 242, ${(0.2 * daylightBreath).toFixed(3)})`);
+      poolGrad.addColorStop(0.55, `rgba(118, 158, 202, ${(0.09 * daylightBreath).toFixed(3)})`);
+      poolGrad.addColorStop(1, 'rgba(84, 120, 168, 0)');
+      ctx.fillStyle = poolGrad;
+      ctx.fillRect(poolX - poolR, poolY - poolR, poolR * 2, poolR * 2);
+
       ctx.restore();
 
       // 2) Crisp pixel-art flickering flames (drawn over wall light so flame palette stays deeply saturated)
@@ -468,18 +570,18 @@ export const TitleTorchBackdrop: React.FC = () => {
         drawPixelFlame(drawX, drawY, drawW, drawH, torch, t, flickers[i], sways[i]);
       });
 
-      // Subtle foreground heat-bloom halo around the flame core without washing out pixel edges
+      // Delicate foreground heat-bloom halo around the flame core without hazing the stone wall
       const hero = TORCHES[0];
       const hf = flickers[0];
-      const hcx = drawX + (hero.bx + sways[0] * hero.halfW * 0.22) * drawW;
+      const hcx = drawX + (hero.bx + sways[0] * hero.halfW * 0.2) * drawW;
       const hcy = drawY + (hero.by - hero.height * 0.36) * drawH;
-      const hCoreR = hero.glowR * drawW * 0.28;
+      const hCoreR = hero.glowR * drawW * 0.24;
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       const coreGrad = ctx.createRadialGradient(hcx, hcy, 0, hcx, hcy, hCoreR);
-      coreGrad.addColorStop(0, `rgba(255, 224, 146, ${(0.11 + hf * 0.11).toFixed(3)})`);
-      coreGrad.addColorStop(0.55, `rgba(242, 138, 44, ${(0.07 + hf * 0.06).toFixed(3)})`);
-      coreGrad.addColorStop(1, 'rgba(200, 82, 20, 0)');
+      coreGrad.addColorStop(0, `rgba(255, 224, 146, ${(0.06 + hf * 0.06).toFixed(3)})`);
+      coreGrad.addColorStop(0.55, `rgba(238, 132, 42, ${(0.035 + hf * 0.035).toFixed(3)})`);
+      coreGrad.addColorStop(1, 'rgba(190, 76, 18, 0)');
       ctx.fillStyle = coreGrad;
       ctx.fillRect(hcx - hCoreR, hcy - hCoreR, hCoreR * 2, hCoreR * 2);
       ctx.restore();
@@ -514,18 +616,18 @@ export const TitleTorchBackdrop: React.FC = () => {
         ctx.fillRect(px, py, sz, sz);
       }
 
-      // 4) Subtle cool dust motes drifting through the distant lancet window beam
+      // 4) Sunlit dust motes drifting through the distant lancet window daylight shafts
       for (const m of dust) {
         m.x += m.vx * dt;
         m.y += m.vy * dt;
-        if (m.x < 0.875 || m.y > 0.69) {
-          m.x = 0.915 + Math.random() * 0.038;
-          m.y = 0.455 + Math.random() * 0.09;
+        if (m.x < 0.845 || m.y > 0.74) {
+          m.x = 0.905 + Math.random() * 0.032;
+          m.y = 0.468 + Math.random() * 0.11;
         }
         const twinkle = 0.55 + 0.45 * Math.sin(t * 1.9 + m.phase);
         const px = Math.round(drawX + m.x * drawW);
         const py = Math.round(drawY + m.y * drawH);
-        ctx.fillStyle = `rgba(176, 198, 224, ${(m.alpha * twinkle).toFixed(3)})`;
+        ctx.fillStyle = `rgba(206, 228, 250, ${(m.alpha * 1.35 * twinkle).toFixed(3)})`;
         ctx.fillRect(px, py, 2, 2);
       }
     };
