@@ -37,6 +37,27 @@ export function makeMatte<T extends THREE.MeshStandardMaterial>(mat:T):T{
  hooks.set(mat,hook);mat.needsUpdate=true;
  return mat;
 }
+/** Discrete brightness bands + 4x4 Bayer dithering + subtle cool shadow hue shift. */
+export function applyPixelLightRamp<T extends THREE.MeshStandardMaterial>(mat:T):T{
+ mat.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
+   vec3 nocturnaColor = gl_FragColor.rgb;
+   float lum = dot(nocturnaColor, vec3(0.2126, 0.7152, 0.0722));
+   vec2 p4 = mod(floor(gl_FragCoord.xy), 4.0);
+   vec2 lo = mod(p4, 2.0);
+   vec2 hi = floor(p4 * 0.5);
+   float bayer = (4.0 * mod(lo.x * 2.0 + lo.y * 3.0, 4.0) + mod(hi.x * 2.0 + hi.y * 3.0, 4.0) + 0.5) / 16.0 - 0.5;
+   float levels = 20.0;
+   float band = floor(lum * levels + 0.5 + bayer * 0.85) / levels;
+   vec3 graded = nocturnaColor * mix(1.0, band / max(lum, 0.025), 0.70);
+   float shadowMask = smoothstep(0.26, 0.03, lum);
+   graded = mix(graded, graded * vec3(0.86, 0.94, 1.14), shadowMask * 0.45);
+   gl_FragColor.rgb = clamp(graded, 0.0, 1.0);
+  `);
+ };
+ mat.customProgramCacheKey=()=>'nocturna-light-ramp-v2';
+ return makeMatte(mat);
+}
 /** Register a shader extension that already calls the previous matte hook. */
 export function retainMatteHook(mat:THREE.MeshStandardMaterial):void{
  hooks.set(mat,mat.onBeforeCompile);

@@ -1,4 +1,3 @@
-import {isSlingReady} from './slingSystem';
 import {CAVE_PICKAXE} from './world/caveData';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
 import {getTile,getLocationInfo} from './world/worldStore';
@@ -18,7 +17,7 @@ import {getTile,getLocationInfo} from './world/worldStore';
  */
 
 import * as THREE from 'three';
-import { makeMatte,matteTree,allowSubtleMetalReflection } from './matteMaterial';
+import { makeMatte,matteTree,allowSubtleMetalReflection,applyPixelLightRamp } from './matteMaterial';
 import { FireGuardianFlames } from './fireGuardianVisual';
 import { enemySight } from './enemyRoaming';
 import { DungeonSpriteAtlas,spriteCell,type DungeonSprite } from './dungeonSprites';
@@ -283,7 +282,7 @@ export class Dungeon3DRenderer {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.setPixelRatio(1);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -617,18 +616,9 @@ export class Dungeon3DRenderer {
     });
   }
 
-  /** Discrete brightness bands over real point lighting; retains all chroma and depth. */
+  /** Discrete brightness bands + Bayer dithering over real point lighting; retains all chroma and depth. */
   private applyPixelLightRamp(mat: THREE.MeshStandardMaterial): void {
-    mat.onBeforeCompile = shader => {
-      shader.fragmentShader=shader.fragmentShader.replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
-        vec3 nocturnaColor = gl_FragColor.rgb;
-        float lum = dot(nocturnaColor, vec3(0.2126,0.7152,0.0722));
-        float band = floor(lum * 32.0 + 0.5) / 32.0;
-        gl_FragColor.rgb = clamp(nocturnaColor * mix(1.0,band/max(lum,0.025),0.50),0.0,1.0);
-      `);
-    };
-    mat.customProgramCacheKey=()=> 'nocturna-light-ramp-v1';
-    makeMatte(mat);
+    applyPixelLightRamp(mat);
   }
 
   /** Art pass 01 — update existing materials in place, including meshes already visible. */
@@ -881,7 +871,7 @@ export class Dungeon3DRenderer {
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
-        this.scene.background=new THREE.Color(0x080c10);this.scene.fog=new THREE.Fog(0x080c10,9,45);
+        this.scene.background=new THREE.Color(0x0c131d);this.scene.fog=new THREE.FogExp2(0x0c131d,0.072);
         this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
       }
       this.caveRenderer.update(state,timeSec);this.worldLights=this.caveRenderer.lights;
@@ -927,7 +917,7 @@ export class Dungeon3DRenderer {
         nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
     }
     const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):.52;
-    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
+    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient);
     if (state.floor === -1) {
       this.torchRig.visible = false;
       this.torchLight.visible=false;this.torchLight.intensity = 0;
@@ -1238,7 +1228,7 @@ export class Dungeon3DRenderer {
         node.bodyMat.transparent=false;
         node.bodyMat.opacity=1;
         node.bodyMat.depthWrite=true;
-        (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=enemy.sprite==='wraith'?0.45:0.78;
+        (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=enemy.sprite==='wraith'?0.50:0.90;
         node.bodyMat.needsUpdate=true;
         node.attackStartedAt=-Infinity;
       }
@@ -1393,16 +1383,16 @@ export class Dungeon3DRenderer {
     const bodyMesh = new THREE.Mesh(geo, bodyMat);
     bodyMesh.castShadow = !this.isSoftwareGl;
 
-    // Soft radial contact shadow disc pinned directly on floor at y = 0.015
-    const shW = (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.92 : baseW * 0.78;
-    const shD = enemy.sprite === 'wolf' ? 0.95 : 0.86;
+    // Soft radial contact shadow disc pinned directly on floor at y = 0.016
+    const shW = (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.96 : baseW * 0.95;
+    const shD = enemy.sprite === 'wolf' ? 1.0 : 0.94;
     const shGeo = new THREE.PlaneGeometry(shW, shD);
     shGeo.rotateX(-Math.PI / 2);
     const shMat = new THREE.MeshBasicMaterial({
       map: this.contactShadowTex,
       color: 0x05050a,
       transparent: true,
-      opacity: enemy.sprite === 'wraith' ? 0.45 : 0.78,
+      opacity: enemy.sprite === 'wraith' ? 0.50 : 0.90,
       depthWrite: false,
     });
     const shadowMesh = new THREE.Mesh(shGeo, shMat);

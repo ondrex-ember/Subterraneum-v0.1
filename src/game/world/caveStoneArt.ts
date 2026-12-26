@@ -20,9 +20,9 @@ function noise(x:number,y:number,step:number,seed:number){
 }
 type Site={x:number;y:number;tone:number;idx:number};
 const settings={
- floor:{cols:16,rows:16,base:211,contrast:24,edge:16,scale:.47,seed:0x101},
- wall:{cols:10,rows:14,base:217,contrast:43,edge:40,scale:.69,seed:0x303},
- roof:{cols:8,rows:8,base:203,contrast:28,edge:20,scale:.43,seed:0x505},
+ floor:{cols:18,rows:18,base:210,contrast:42,edge:85,scale:.64,seed:0x101},
+ wall:{cols:11,rows:15,base:216,contrast:60,edge:115,scale:.88,seed:0x303},
+ roof:{cols:8,rows:8,base:198,contrast:42,edge:80,scale:.56,seed:0x505},
 } as const;
 export function caveStonePixels(kind:CaveStone){
  const cfg=settings[kind],{cols,rows,seed}=cfg,sx=N/cols,sy=N/rows;
@@ -45,20 +45,23 @@ export function caveStonePixels(kind:CaveStone){
    if(d<d1){d2=d1;d1=d;best=p;rx=dx;ry=dy;}else if(d<d2)d2=d;
   }
   const boundary=(Math.sqrt(d2)-Math.sqrt(d1));
-  const fracture=boundary<(kind==='floor'?1.1:1.55)&&best.tone>.20;
-  const bevel=clamp(boundary/4.5,0,1);
-  const face=Math.round(((broad-.5)*44+(medium-.5)*34+(fine-.5)*23)/5)*5;
-  const fleck=kind==='floor'&&fine>.77&&medium<.55?15:0;
-  const internalCrack=kind!=='floor'&&medium<.35&&Math.abs(fine-.49)<.07&&boundary>4&&best.tone>.68;
-  const edgeDark=fracture?cfg.edge:Math.round((1-bevel)*13);
+  const fracture=boundary<(kind==='floor'?1.2:1.65)&&best.tone>.16;
+  const bevel=clamp(boundary/4.2,0,1);
+  // Quantized surface clusters keep faces crisp pixel-art instead of smooth gradients.
+  const face=Math.round(((broad-.5)*48+(medium-.5)*38+(fine-.5)*26)/12)*12;
+  const pebbleLight=kind==='floor'&&fine>.82&&medium<.52?28:0;
+  const pebbleDark=kind==='floor'&&fine<.16&&medium>.48?-36:0;
+  const internalCrack=kind!=='floor'&&medium<.36&&Math.abs(fine-.49)<.075&&boundary>3.5&&best.tone>.60;
   // One painted upper edge, one softer lower plane. Independent of torch view.
-  const ledge=bevel<.65&&!fracture?(ry>0?-7:8):0;
-  let lum=cfg.base+(best.tone-.5)*cfg.contrast+face+ledge+fleck-edgeDark-(internalCrack?18:0);
-  if(kind==='floor'&&broad<.22)lum-=10;
-  lum=clamp(lum,115,250);
+  const ledge=bevel<.65&&!fracture?(ry>0?-26:24):0;
+  let lum=fracture
+   ?(kind==='floor'?68:48)+Math.round(broad*26)
+   :cfg.base+(best.tone-.5)*cfg.contrast+face+ledge+pebbleLight+pebbleDark-Math.round((1-bevel)*28)-(internalCrack?72:0);
+  if(kind==='floor'&&broad<.24)lum-=22;
+  lum=clamp(lum,42,252);
   const i=y*N+x,o=i*4;
-  color[o]=clamp(lum+1,0,255);color[o+1]=lum;color[o+2]=clamp(lum-2,0,255);color[o+3]=255;
-  height[i]=fracture?.08:.35+bevel*.44+(medium-.5)*.18+(fine-.5)*.08-(internalCrack?.08:0);
+  color[o]=clamp(lum+2,0,255);color[o+1]=lum;color[o+2]=clamp(lum-3,0,255);color[o+3]=255;
+  height[i]=fracture?.02:.34+bevel*.46+(medium-.5)*.20+(fine-.5)*.09-(internalCrack?.16:0);
  }
  const at=(x:number,y:number)=>height[wrap(y,N)*N+wrap(x,N)];
  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
@@ -79,17 +82,31 @@ export function createCaveSurface(kind:CaveStone){
  // Vertex colour is the geology tint in linear space; diffuse multiplier is linear.
  return {map:texture(p.color,p.size),normalMap:texture(p.normal,p.size)};
 }
-/** Weathered timber: actual longitudinal grain, dark checks and knot patches,
- * rather than reusing the rock texture on every wooden prop. */
-export function createCaveWood(){
- const bytes=new Uint8Array(128*128*4);
- for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+/** Weathered timber with longitudinal grain, checks, plank seams, edge AO and normal map. */
+export function createCaveWoodSurface(){
+ const S=128;
+ const bytes=new Uint8Array(S*S*4),rel=new Float32Array(S*S),normal=new Uint8Array(S*S*4);
+ for(let y=0;y<S;y++)for(let x=0;x<S;x++){
   const u=x*2,v=y*2,broad=noise(u,v,32,822),fine=noise(u,v,8,823);
   // Axis-aligned grain is intentional for split wood, not the cave rock.
-  const vein=pr(Math.floor(u/5+(broad-.5)*3),0,927),check=vein<.11&&fine>.34;
-  const knot=noise(u,v,16,830)>.82;
-  const l=clamp(192+(vein-.5)*36+(broad-.5)*35-(check?32:0)-(knot?23:0),110,239),i=(y*128+x)*4;
-  bytes[i]=l;bytes[i+1]=l;bytes[i+2]=l-5;bytes[i+3]=255;
+  const vein=pr(Math.floor(u/4+(broad-.5)*3.5),0,927),check=vein<.12&&fine>.30;
+  const plankSeam=(x%32===0||x%32===31)&&pr(x>>5,y>>2,941)>.2;
+  const knot=noise(u,v,16,830)>.83;
+  const edge=Math.min(x,y,S-1-x,S-1-y);
+  const borderAO=edge<=1?.48:edge<=3?.76:1.0;
+  const grain=Math.round(((vein-.5)*58+(broad-.5)*42)/10)*10;
+  const raw=204+grain-(check?88:0)-(plankSeam?76:0)-(knot?52:0);
+  const l=clamp(Math.round(raw*borderAO),46,244),i=y*S+x,o=i*4;
+  bytes[o]=l;bytes[o+1]=clamp(l-2,0,255);bytes[o+2]=clamp(l-10,0,255);bytes[o+3]=255;
+  rel[i]=clamp((.55+(vein-.5)*.22-(check?.38:0)-(plankSeam?.34:0))*Math.min(1,edge/3.5),0,1);
  }
- return texture(bytes,128);
+ const at=(x:number,y:number)=>rel[wrap(y,S)*S+wrap(x,S)];
+ for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+  const dx=(at(x-1,y)-at(x+1,y))*1.15,dy=(at(x,y+1)-at(x,y-1))*1.15,len=Math.hypot(dx,dy,1),o=(y*S+x)*4;
+  normal[o]=128+127*dx/len;normal[o+1]=128+127*dy/len;normal[o+2]=128+127/len;normal[o+3]=255;
+ }
+ return {map:texture(bytes,S),normalMap:texture(normal,S)};
+}
+export function createCaveWood(){
+ return createCaveWoodSurface().map;
 }
