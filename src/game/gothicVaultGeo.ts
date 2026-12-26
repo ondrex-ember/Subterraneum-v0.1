@@ -72,7 +72,7 @@ export function computeNormalAndRoughnessBytes(
       normalBytes[idx + 3] = 255;
 
       // Dark recessed mortar is rougher (matte), raised stone bevels slightly smoother to catch firelight!
-      const roughVal = Math.max(115, Math.min(248, Math.round((0.96 - c * 0.36) * 255)));
+      const roughVal = 244; // pigment/brightness must never control polish
       roughnessBytes[idx] = roughVal;
       roughnessBytes[idx + 1] = roughVal;
       roughnessBytes[idx + 2] = roughVal;

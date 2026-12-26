@@ -12,12 +12,13 @@ import {getTile,getLocationInfo} from './world/worldStore';
  *  - Outdoor Floor 0 Chronicon 3D twilight grove with composite 3D hawthorn trees,
  *    mossy monastery wall, glowing 3D Boží muka lantern, crescent moon & Olomouc spires.
  *  - Low-res crisp pixel-art WebGL framebuffer (~270–300p logical height, nearest upscale),
- *    RoomEnvironment PMREM metallic reflections, ACESFilmic tone mapping, and strict
+ *    Diffuse-only lighting, ACESFilmic tone mapping, and strict
  *    software-WebGL pacing (isSoftwareGl + gl.fenceSync afterDraw).
  */
 
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeMatte,matteTree,allowSubtleMetalReflection } from './matteMaterial';
+import { DungeonSpriteAtlas,type DungeonSprite } from './dungeonSprites';
 import {
   CELL_SIZE,
   createAlcoveChestGroup,
@@ -62,7 +63,7 @@ import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnim
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
-import { createGothicStoneTextures, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
+import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
 
 interface WorldLightAnchor {
   x: number;
@@ -145,8 +146,6 @@ export class Dungeon3DRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly pmremGenerator: THREE.PMREMGenerator;
-  private readonly envRT: THREE.WebGLRenderTarget;
 
   private readonly atlas: PixelAtlas;
   private readonly propMats: SharedPropMaterials;
@@ -193,6 +192,9 @@ export class Dungeon3DRenderer {
   private readonly wallPlaneGeo: THREE.PlaneGeometry;
   private readonly spandrelPlaneGeo: THREE.PlaneGeometry;
   private readonly floorPlaneGeo: THREE.PlaneGeometry;
+  private readonly aoFloorGeos=new Map<number,THREE.PlaneGeometry>();
+  private readonly aoWallGeo=gothicWallAO(CELL_SIZE,WALL_HEIGHT+.06);
+  private readonly clutterAtlas=new DungeonSpriteAtlas();
 
   // Shared particle/effect textures
   private readonly mistTex: THREE.CanvasTexture | null;
@@ -271,11 +273,8 @@ export class Dungeon3DRenderer {
     this.scene.background = new THREE.Color(0x0b0e1d);
     this.scene.fog = new THREE.FogExp2(0x0b0e1d, 0.088);
 
-    // Studio metallic reflection environment (required so forged iron & brass gleam!)
-    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    this.envRT = this.pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.07;
+    // No studio/radiance dome: every scene is lit by its actual diffuse lights.
+    this.scene.environment = null;
 
     this.camera = new THREE.PerspectiveCamera(64, 16 / 10, 0.12, 85);
     this.scene.add(this.camera);
@@ -312,7 +311,7 @@ export class Dungeon3DRenderer {
         emissiveIntensity: emissiveInt,
       });
       this.ownedMaterials.push(mat);
-      return mat;
+      return makeMatte(mat);
     };
 
     for (const v of this.atlas.stoneWallVariants) {
@@ -337,7 +336,7 @@ export class Dungeon3DRenderer {
     this.cellarSecretWallMat = this.secretWallMat.clone();this.ownedMaterials.push(this.cellarSecretWallMat);
     this.sealedDeepMat = makeTexturedStoneMat(this.atlas.sealedDeep.mip0, 3.0, 0.14, 0x450d10, 0.35);
     this.waterFloorMat = makeTexturedStoneMat(this.atlas.waterFloor.mip0, 1.4, 0.25, 0x0c2432, 0.22);
-    this.waterFloorMat.roughness = 0.32;
+    this.waterFloorMat.roughness = 1;
     this.gasFloorMat = makeTexturedStoneMat(this.atlas.gasFloor.mip0, 2.0, 0.05, 0x163d2c, 0.32);
     this.hatchDownFloorMat = makeTexturedStoneMat(this.atlas.hatchDownFloor.mip0, 2.4, 0.12);
     this.cellarVaultMat = makeTexturedStoneMat(this.atlas.stoneCeil.mip0, 2.6);
@@ -430,6 +429,9 @@ export class Dungeon3DRenderer {
         metalness: 0.92,
       }),
     };
+    allowSubtleMetalReflection(this.propMats.steelBlade);
+    this.propMats.steelBlade.roughness=.72;this.propMats.steelBlade.metalness=.22;
+    for(const m of Object.values(this.propMats))if((m as THREE.MeshStandardMaterial).isMeshStandardMaterial)makeMatte(m as THREE.MeshStandardMaterial);
     this.ownedMaterials.push(...Object.values(this.propMats));
     this.ribArtMat = this.propMats.stoneCarved.clone();
     this.ownedMaterials.push(this.ribArtMat);
@@ -449,6 +451,9 @@ export class Dungeon3DRenderer {
     this.spandrelPlaneGeo = new THREE.PlaneGeometry(CELL_SIZE, VAULT_RISE + 0.18);
     this.floorPlaneGeo = new THREE.PlaneGeometry(CELL_SIZE, CELL_SIZE);
     this.floorPlaneGeo.rotateX(-Math.PI / 2);
+    this.ownedMaterials.push(...this.clutterAtlas.materials);this.ownedTextures.push(this.clutterAtlas.texture);
+    this.ownedGeometries.push(this.aoWallGeo);
+    {const p=this.vaultWebGeo.getAttribute('position'),c:number[]=[];for(let i=0;i<p.count;i++){const a=.82+.18*Math.min(1,(CELL_SIZE/2-Math.max(Math.abs(p.getX(i)),Math.abs(p.getZ(i))))/.40);c.push(a,a,a);}this.vaultWebGeo.setAttribute('color',new THREE.Float32BufferAttribute(c,3));}
     this.ownedGeometries.push(
       this.vaultWebGeo,
       this.diagRibGeoA,
@@ -556,6 +561,7 @@ export class Dungeon3DRenderer {
     this.scene.add(this.enemyGroup);
     this.containerGroup = new THREE.Group();
     this.scene.add(this.containerGroup);
+    matteTree(this.camera);
     this.artReady=Promise.allSettled([materialPass,this.authoredProps.loading,this.applyAuthoredEnemyPass(),this.applyEnvironmentArtPass(aniso),this.applyMonasteryArtPass(aniso)]).then(results=>{
       if(!this.authoredProps.ready)this.artFailures.add('Pochodeň a výzbroj');
       if(!this.cryptArtReady)this.artFailures.add('Krypta');
@@ -565,6 +571,8 @@ export class Dungeon3DRenderer {
       if(!this.monasteryArt)this.artFailures.add('Foculus');
       if(results.some(r=>r.status==='rejected'))this.artFailures.add('Načítání grafiky');
       this.lastLevelSignature='';
+      matteTree(this.camera);
+      for(const m of this.ownedMaterials)if((m as THREE.MeshStandardMaterial).isMeshStandardMaterial)makeMatte(m as THREE.MeshStandardMaterial);
       return {missing:[...this.artFailures]};
     });
   }
@@ -580,6 +588,7 @@ export class Dungeon3DRenderer {
       `);
     };
     mat.customProgramCacheKey=()=> 'nocturna-light-ramp-v1';
+    makeMatte(mat);
   }
 
   /** Art pass 01 — update existing materials in place, including meshes already visible. */
@@ -624,7 +633,7 @@ export class Dungeon3DRenderer {
       // Old iron is less polished; it still responds to torchlight.
       this.propMats.forgedIron.color.setHex(0x575250);
       this.propMats.forgedIron.roughness = 0.69;
-      this.propMats.forgedIron.metalness = 0.67;
+      this.propMats.forgedIron.metalness = 0;
       this.propMats.forgedIron.needsUpdate = true;
 
       // Art Pass 02: authored diffuse/normal materials for physical medieval props.
@@ -632,9 +641,9 @@ export class Dungeon3DRenderer {
         const props = await loadPropSurfaces();
         if (this.disposed) return;
         bind(this.propMats.forgedIron, props.iron, 1.4, 0xffffff, 0.83);
-        this.propMats.forgedIron.metalness = 0.42;
+        this.propMats.forgedIron.metalness = 0;
         bind(this.propMats.brassGold, props.bronze, 1.2, 0xffffff, 0.79);
-        this.propMats.brassGold.metalness = 0.42;
+        this.propMats.brassGold.metalness = 0;
         this.propMats.brassGold.emissiveIntensity = 0.02;
         bind(this.propMats.crimsonCloth, props.leather, 0.85, 0xe9dfd4, 0.92);
         bind(this.propMats.parchment, props.parchment, 0.65, 0xf0e3c9, 0.95);
@@ -690,10 +699,10 @@ export class Dungeon3DRenderer {
         bind(this.waterFloorMat,art.water,.80,0xb0cbcd,.29);
         this.waterFloorMat.roughnessMap=null;
         this.waterFloorMat.normalScale.set(.28,.28);
-        this.waterFloorMat.metalness=.19;
+        this.waterFloorMat.metalness=0;
         this.waterFloorMat.emissive.setHex(0x173b40);this.waterFloorMat.emissiveIntensity=.13;
         this.waterFloorMat.needsUpdate=true;
-        this.puddleMat.copy(this.waterFloorMat);
+        this.puddleMat.copy(this.waterFloorMat);makeMatte(this.puddleMat);
         this.puddleMat.transparent=true;this.puddleMat.opacity=.76;this.puddleMat.depthWrite=false;this.puddleMat.vertexColors=true;
         this.puddleMat.needsUpdate=true;
         bind(this.sealedDeepMat,art.iron,1.2,0xbac0c3,.74);
@@ -880,7 +889,7 @@ export class Dungeon3DRenderer {
       this.hemiLight.groundColor.setHex(0x655a4d);
       this.hemiLight.intensity = 1.21;
       this.moonDirLight.intensity = 0;
-      this.scene.environmentIntensity = 0.21;
+      
       this.emberPoints.visible = false;
       this.monasteryVisual?.update(state.monastery, timeSec);
     } else if (floorMap.isOutdoors) {
@@ -893,7 +902,7 @@ export class Dungeon3DRenderer {
       this.hemiLight.groundColor.setHex(0x1f2b22);
       this.hemiLight.intensity = this.groveArtReady ? 0.74 : 0.92;
       this.moonDirLight.intensity = this.groveArtReady ? 0.58 : 0.72;
-      this.scene.environmentIntensity = this.groveArtReady ? 0.32 : 0.45;
+      
       this.emberPoints.visible = false;
     } else {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
@@ -908,7 +917,7 @@ export class Dungeon3DRenderer {
       this.hemiLight.groundColor.setHex(state.floor===1?0x25313e:isCrypt?0x314751:0x28334d);
       this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.72 : 0.40;
       this.moonDirLight.intensity = 0;
-      this.scene.environmentIntensity = state.floor===1?.045:.07;
+      
       this.emberPoints.visible = fuel > 0.12 && !appearance.gas;
 
       // Animate the original right-hand 3D torch when used as a fallback.
@@ -1081,7 +1090,7 @@ export class Dungeon3DRenderer {
       if (!node) {
         node = this.createEnemyNode(enemy);
         this.enemyNodes.set(enemy.id, node);
-        this.enemyGroup.add(node.group);
+        matteTree(node.group);this.enemyGroup.add(node.group);
       }
       const set = this.spriteSets[enemy.sprite];
       if (node.deathStartedAt !== null) {
@@ -1180,7 +1189,7 @@ export class Dungeon3DRenderer {
     const geo = new THREE.PlaneGeometry(baseW, baseH);
     geo.translate(0, baseH * (0.5 - footPadFraction), 0);
 
-    const bodyMat = new THREE.MeshStandardMaterial({
+    const bodyMat = makeMatte(new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: set.colorFrames[0],
       emissiveMap: set.emissiveFrames[0],
@@ -1190,7 +1199,7 @@ export class Dungeon3DRenderer {
       roughness: 0.88,
       metalness: 0.05,
       side: THREE.DoubleSide,
-    });
+    }));
 
     const bodyMesh = new THREE.Mesh(geo, bodyMat);
     bodyMesh.castShadow = !this.isSoftwareGl;
@@ -1341,6 +1350,7 @@ export class Dungeon3DRenderer {
       this.buildIndoorGothicDungeon(group, floorId, map);
     }
 
+    matteTree(group);
     this.scene.add(group);
   }
 
@@ -1362,7 +1372,7 @@ export class Dungeon3DRenderer {
       if (!node) {
         node = this.createContainerMesh(c);
         node.group.position.set((c.x + 0.5) * CELL_SIZE, 0, (c.y + 0.5) * CELL_SIZE);
-        this.containerGroup.add(node.group);
+        matteTree(node.group);this.containerGroup.add(node.group);
         this.containerNodes.set(c.id, node);
       }
       node.looted = c.looted;
@@ -1451,6 +1461,10 @@ export class Dungeon3DRenderer {
 
     const placedCorners = new Set<string>();
     const placedTransverse = new Set<string>();
+    type Clutter={kind:DungeonSprite;x:number;y:number;z:number;yaw:number;w:number;h:number};
+    const upright:Clutter[]=[],decals:Clutter[]=[],vaultWebs:Clutter[]=[];
+    const useVertexColor=(m:THREE.MeshStandardMaterial)=>{if(!m.vertexColors){m.vertexColors=true;m.needsUpdate=true;}};
+    useVertexColor(vaultMat);
 
     for (let ty = 0; ty < map.height; ty++) {
       for (let tx = 0; tx < map.width; tx++) {
@@ -1466,7 +1480,14 @@ export class Dungeon3DRenderer {
         if (tile.kind === 'water') fMat = this.waterFloorMat;
         else if (tile.kind === 'gas') fMat = this.gasFloorMat;
 
-        const floorMesh = new THREE.Mesh(this.floorPlaneGeo, fMat);
+        let floorGeo=this.floorPlaneGeo;
+        if(tile.kind!=='water'&&tile.kind!=='gas'){
+          const mask=(!isOpen(tx,ty-1)?1:0)|(!isOpen(tx,ty+1)?2:0)|(!isOpen(tx-1,ty)?4:0)|(!isOpen(tx+1,ty)?8:0);
+          let ao=this.aoFloorGeos.get(mask);
+          if(!ao){ao=gothicFloorAO(mask,CELL_SIZE);this.aoFloorGeos.set(mask,ao);this.ownedGeometries.push(ao);}
+          floorGeo=ao;useVertexColor(fMat);
+        }
+        const floorMesh = new THREE.Mesh(floorGeo, fMat);
         floorMesh.position.set(cx, 0, cz);
         floorMesh.receiveShadow = !this.isSoftwareGl;
         root.add(floorMesh);
@@ -1562,7 +1583,8 @@ export class Dungeon3DRenderer {
           if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = isCrypt?this.secretWallMat:this.cellarSecretWallMat;
           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
 
-          const wallMesh = new THREE.Mesh(this.wallPlaneGeo, wMat);
+          useVertexColor(wMat);
+          const wallMesh = new THREE.Mesh(this.aoWallGeo, wMat);
           wallMesh.position.set(side.px, WALL_HEIGHT * 0.5, side.pz);
           wallMesh.rotation.y = side.rotY;
           wallMesh.receiveShadow = !this.isSoftwareGl;
@@ -1597,6 +1619,28 @@ export class Dungeon3DRenderer {
               web.rotation.y = side.rotY;
               web.scale.set(1.38,1.04,1);
               root.add(web);
+            }
+          }
+
+          // Smaller webs tucked into the upper stonework, in addition to the older authored webs.
+          if(floorId===1&&nTile?.kind==='wall'&&(hashTile(tx,ty,8291+si*31)>.94||
+             (tx===3&&ty===4&&si===2))){
+            const offset=.83,inset=.043;
+            vaultWebs.push({kind:'web',x:side.px+Math.cos(side.rotY)*offset+Math.sin(side.rotY)*inset,
+              z:side.pz-Math.sin(side.rotY)*offset+Math.cos(side.rotY)*inset,y:WALL_HEIGHT+.04,
+              yaw:side.rotY,w:1.04,h:.95});
+          }
+
+          // Small painted signs of age. These are not tiles, loot or interactive props.
+          // Keep the entire walkable centre and any clue/quest wall clear.
+          if(floorId===1&&tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.chalkMark&&nTile?.kind==='wall'){
+            const roll=hashTile(tx,ty,3401+si*13),along=(hashTile(tx,ty,4117+si)-.5)*1.5;
+            const x=side.px+Math.sin(side.rotY)*.45+Math.cos(side.rotY)*along;
+            const z=side.pz+Math.cos(side.rotY)*.45-Math.sin(side.rotY)*along;
+            if(roll>.79){
+              if(roll>.96)upright.push({kind:'broken_jar',x,y:.16,z,yaw:side.rotY+.35,w:.48,h:.34});
+              else if(roll>.88)decals.push({kind:'rotten_boards',x,y:.022,z,yaw:side.rotY+.7,w:.78,h:.51});
+              else upright.push({kind:'rubble',x,y:.095,z,yaw:side.rotY+.5,w:.48,h:.22});
             }
           }
 
@@ -1674,6 +1718,7 @@ export class Dungeon3DRenderer {
             // The light reaches the vault, opposite wall and flagstones, not just its backplate.
             const lx = side.px + Math.sin(side.rotY) * GOTHIC_LIGHT_OFFSET;
             const lz = side.pz + Math.cos(side.rotY) * GOTHIC_LIGHT_OFFSET;
+            if(floorId===1&&hashTile(tx,ty,779+si)>.28)decals.push({kind:'wax',x:lx,y:.019,z:lz,yaw:side.rotY,w:.33,h:.22});
             this.worldLights.push({
               x: lx,
               y: 1.98,
@@ -1793,6 +1838,15 @@ export class Dungeon3DRenderer {
       }
     }
 
+    const putClutter=(items:Clutter[],cross:boolean,flat=false)=>{
+      if(!items.length)return;
+      const mesh=this.clutterAtlas.batch(items.map(i=>i.kind),cross);
+      mesh.name=cross?'Painted corridor clutter':flat?'Painted floor decals':'Painted upper webs';
+      const dummy=new THREE.Object3D();
+      items.forEach((v,i)=>{dummy.position.set(v.x,v.y,v.z);dummy.rotation.set(flat?-Math.PI/2:0,v.yaw,0,'YXZ');dummy.scale.set(v.w,v.h,v.w);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
+      mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();root.add(mesh);
+    };
+    putClutter(upright,true);putClutter(decals,false,true);putClutter(vaultWebs,false);
   }
 
   /** Art Pass 04 · textured full 3D clearing with six authored foliage billboard species. */
@@ -2233,8 +2287,6 @@ export class Dungeon3DRenderer {
     for (const m of this.ownedMaterials) m.dispose();
     for (const t of this.ownedTextures) t.dispose();
 
-    this.envRT.dispose();
-    this.pmremGenerator.dispose();
     this.renderer.dispose();
   }
 }

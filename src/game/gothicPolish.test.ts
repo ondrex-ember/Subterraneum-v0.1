@@ -11,13 +11,13 @@ test('polished masonry is deterministic and each surface has independent colour,
  assert.notDeepEqual(wall.color,gothicStonePixels('wall',1).color);
  assert.notDeepEqual(wall.color,roof.color);
  assert.notDeepEqual(floor.color,wall.color);
- let wet=0,grout=0;
+ let matte=0,grout=0;
  for(let i=0;i<floor.rough.length;i+=4){
   const n=floor.normal[i+2];assert.ok(n>=128);
-  if(floor.rough[i+1]<150)wet++;
+  if(floor.rough[i+1]>=238)matte++;
   if(floor.rough[i+1]>220)grout++;
  }
- assert.ok(wet>1000&&grout>100);
+ assert.equal(matte,floor.rough.length/4);assert.ok(grout>100);
  assert.notDeepEqual(wall.color,wall.normal);
  const secret=gothicStonePixels('wall',0,true);
  assert.notDeepEqual(secret.color,wall.color);

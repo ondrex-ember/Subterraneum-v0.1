@@ -72,9 +72,9 @@ test('wet lake uses a separate material group on the same cave mesh; generated c
  const node=renderer.root.getObjectByName('Cave 1,0')!;
  assert.equal(node.userData.visualStyle,'wet');assert.ok(node.userData.waterVertices>0);
  const mesh=node.getObjectByName('merged cave rock') as THREE.Mesh;
- assert.equal(mesh.geometry.groups.length,2);
- assert.equal(mesh.geometry.groups[1].materialIndex,1);
- assert.ok(Array.isArray(mesh.material));assert.equal(mesh.material.length,2);
+ assert.equal(mesh.geometry.groups.length,4);
+ assert.deepEqual(mesh.geometry.groups.map(g=>g.materialIndex),[0,1,2,3]);
+ assert.ok(Array.isArray(mesh.material));assert.equal(mesh.material.length,4);
  assert.equal(JSON.stringify(s),snapshot);renderer.dispose();
 });
 test('a change in the two-tile diagonal halo invalidates the dependent roof mesh and disposes it',()=>{

@@ -1,6 +1,6 @@
 /** Original pixel masonry for the static Gothic cellars. Art only, no map data.
  * Diffuse, height and roughness have separate roles: the mortar is recessed,
- * worn stone has a shallow bevel, and damp flagstones catch local firelight.
+ * worn stone has a shallow bevel; all surfaces are dry matte.
  */
 import * as THREE from 'three';
 
@@ -62,12 +62,19 @@ export function gothicStonePixels(kind:GothicStone,variant=0,secret=false){
   // A low-key dark damp band only in the damp wall variant.
   const damp=!floor&&!vault&&variant%2===1&&y>89?clamp((y-89)/39,0,1)*clamp((broad-.28)*1.8,0,1):0;
   lum-=damp*20;
+  // Quiet base and cornice tone zones, varied mineral deposits and worn masonry.
+  if(!floor&&!vault){
+   if(y>106)lum-=10+Math.round(broad*7);
+   if(y<16)lum-=5;
+   if(variant%4===2&&detail>.68&&broad>.65)lum-=13;
+   if(variant%4===3&&medium>.55&&broad<.32)lum+=8;
+  }
   // The channels are close to neutral: blue and amber come primarily from scene lights.
   const tint=floor?[-1,0,2]:vault?[-1,0,1]:[0,1,2];
   color[o]=clamp(lum+tint[0]-damp*5,0,255);color[o+1]=clamp(lum+tint[1]+damp*5,0,255);color[o+2]=clamp(lum+tint[2]-damp*7,0,255);color[o+3]=255;
   // Height is not luminance. Wide shallow grain and rounded, recessed joints.
   relief[i]=mortar?0.04:0.22+bevel*.65+(medium-.5)*.17+(detail-.5)*.055-(fissure?.045:0);
-  const r=mortar?232:floor?clamp(114+(medium-.5)*81+(broad-.5)*42+(1-bevel)*36,75,174):clamp(216+(medium-.5)*26,190,237);
+  const r=mortar?248:clamp(243+(medium-.5)*8,238,248);
   rough[o]=rough[o+1]=rough[o+2]=r;rough[o+3]=255;
  }
  const get=(x:number,y:number)=>relief[wrap(y,SIZE)*SIZE+wrap(x,SIZE)];
@@ -87,4 +94,32 @@ export function createGothicStoneTextures(kind:GothicStone,variant:number,anisot
   t.generateMipmaps=true;t.anisotropy=anisotropy;t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.needsUpdate=true;return t;
  };
  return {map:tex(p.color,true),normalMap:tex(p.normal),roughnessMap:tex(p.rough)};
+}
+
+/** Geometry-local baked AO, shared across all tiles for the same adjacent-wall
+ * mask. Coordinates and UVs are untouched at the tile boundaries. No new lights. */
+export function gothicFloorAO(mask:number,size:number){
+ const g=new THREE.PlaneGeometry(size,size,3,3),pos=g.getAttribute('position'),uv=g.getAttribute('uv'),colors:number[]=[];
+ const half=size/2,edge=.34,shade=(d:number)=>1-.20*Math.max(0,1-d/edge);
+ for(let i=0;i<pos.count;i++){
+  const move=(v:number)=>Math.abs(v)<half-.01?Math.sign(v)*(half-edge):v;
+  const x=move(pos.getX(i)),y=move(pos.getY(i));pos.setXY(i,x,y);uv.setXY(i,x/size+.5,y/size+.5);
+  const a=(mask&1?shade(half-y):1)*(mask&2?shade(half+y):1)*(mask&4?shade(half+x):1)*(mask&8?shade(half-x):1);
+  colors.push(a,a,a);
+ }
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.rotateX(-Math.PI/2);return g;
+}
+export function gothicWallAO(width:number,height:number){
+ const g=new THREE.PlaneGeometry(width,height,3,3),p=g.getAttribute('position'),uv=g.getAttribute('uv'),colors:number[]=[];
+ for(let i=0;i<p.count;i++){
+  let x=p.getX(i),y=p.getY(i);
+  if(Math.abs(x)<width/2-.01)x=Math.sign(x)*(width/2-.24);
+  if(Math.abs(y)<height/2-.01)y=Math.sign(y)*(height/2-.31);
+  p.setXY(i,x,y);uv.setXY(i,x/width+.5,y/height+.5);
+  const base=1-.23*Math.max(0,1-(y+height/2)/.31);
+  const cornice=1-.18*Math.max(0,1-(height/2-y)/.31);
+  const side=1-.06*Math.max(0,1-(width/2-Math.abs(x))/.24),a=base*cornice*side;
+  colors.push(a,a,a);
+ }
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));return g;
 }

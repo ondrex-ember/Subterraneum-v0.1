@@ -6,6 +6,12 @@ import { listExpeditionResults } from './saveState';
 /** Link to Scriptorium, see docs/scriptorium-receiver.md. Active only inside a frame. */
 const REPEAT_MS = 2000;
 const SCRIPTORIUM_ORIGIN = /^(https:\/\/(www\.)?myscriptorium\.cz|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+export function trustedScriptoriumOrigin(referrer:string):string|null {
+  try {
+    const url=new URL(referrer);
+    return !url.username&&!url.password&&SCRIPTORIUM_ORIGIN.test(url.origin)?url.origin:null;
+  } catch { return null; }
+}
 const TOOLS = ['iron_pickaxe', 'stone_pickaxe', 'worn_iron_pickaxe'] as const;
 
 export interface LinkedExpedition {
@@ -47,13 +53,16 @@ export function readLinkedExpedition(): LinkedExpedition | null {
 /** Offers the archived result of this ticket to the page around the frame until Scriptorium confirms it.
  * -> { type: 'subterraneum:result', result }   <- { type: 'subterraneum:ack', expeditionId } */
 export function startResultHandover(ticketId: string): () => void {
+  if (typeof window==='undefined'||typeof document==='undefined'||window.parent===window) return ()=>{};
+  const targetOrigin=trustedScriptoriumOrigin(document.referrer);
+  if(!targetOrigin)return ()=>{}; // no wildcard or fallback on missing/unknown referrer
   let confirmed = false;
   const offer = () => {
     const result = confirmed ? undefined : listExpeditionResults().find((r) => r.expeditionId === ticketId);
-    if (result) window.parent.postMessage({ type: 'subterraneum:result', result }, '*');
+    if (result) window.parent.postMessage({ type: 'subterraneum:result', result }, targetOrigin);
   };
   const onMessage = (e: MessageEvent) => {
-    if (e.source !== window.parent || !SCRIPTORIUM_ORIGIN.test(e.origin)) return;
+    if (e.source !== window.parent || e.origin!==targetOrigin) return;
     if (e.data?.type === 'subterraneum:ack' && e.data.expeditionId === ticketId) confirmed = true;
   };
   window.addEventListener('message', onMessage);
