@@ -1,0 +1,15 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Subterra art QA</title><style>body{margin:0;background:#080b10;overflow:hidden}canvas{display:block;width:100vw!important;height:100vh!important;image-rendering:pixelated}</style></head><body><script type="module">
+import {Dungeon3DRenderer} from '../src/game/renderer3d.ts';
+import {createInitialGameState} from '../src/game/engine.ts';
+import {syncWorldEnemies} from '../src/game/world/worldStore.ts';
+const r=new Dungeon3DRenderer();document.body.appendChild(r.domElement);r.setViewportSize(innerWidth,innerHeight);
+const state=createInitialGameState(1465,true);state.world.breached=true;state.torchFuel=100;
+const anim={stepPulse:0,turnPulse:0,shake:0,hitFlash:0,weaponSwing:null,floatingText:null};
+let missing;await r.artReady.then(a=>missing=a.missing);
+window.qa={
+async stage(floor,x,y,dir,fuel=100){state.floor=floor;state.x=x;state.y=y;state.dir=dir;state.activeEnemyId=null;state.enemies=[];state.torchFuel=fuel;
+ for(let i=0;i<12;i++){r.render(state,2.0,1.0,anim); await new Promise(resolve=>requestAnimationFrame(resolve));}
+ r.renderer.getContext().finish();return {missing,draws:r.renderer.info.render.calls,triangles:r.renderer.info.render.triangles,...r.caveDiagnostics()};},
+async bench(n=10){let elapsed=0;for(let i=0;i<n;i++){const start=performance.now();r.render(state,2.0+i*.016,1/60,anim);r.renderer.getContext().finish();elapsed+=performance.now()-start;}return {ms:elapsed/n,fps:1000*n/elapsed,draws:r.renderer.info.render.calls,triangles:r.renderer.info.render.triangles};},
+};window.addEventListener('resize',()=>r.setViewportSize(innerWidth,innerHeight));
+</script></body></html>

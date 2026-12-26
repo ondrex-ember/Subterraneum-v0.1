@@ -1,0 +1,161 @@
+{
+  "01-gothic": {
+    "scene": {
+      "missing": [],
+      "draws": 669,
+      "triangles": 34998,
+      "chunks": 0,
+      "meshBuilds": 0,
+      "geometries": 347
+    },
+    "mobileRender": {
+      "draws": 424,
+      "triangles": 22534,
+      "cpuSubmissionMs": 21.493333333327126
+    }
+  },
+  "02-gothic-end": {
+    "scene": {
+      "missing": [],
+      "draws": 253,
+      "triangles": 13264,
+      "chunks": 0,
+      "meshBuilds": 0,
+      "geometries": 347
+    },
+    "mobileRender": {
+      "draws": 107,
+      "triangles": 6174,
+      "cpuSubmissionMs": 1.4533333333364378
+    }
+  },
+  "03-entrance": {
+    "scene": {
+      "missing": [],
+      "draws": 45,
+      "triangles": 76444,
+      "chunks": 9,
+      "meshBuilds": 9,
+      "keys": [
+        "0,1",
+        "0,0",
+        "-1,1",
+        "1,1",
+        "0,2",
+        "-1,0",
+        "1,0",
+        "-1,2",
+        "1,2"
+      ],
+      "ambientLife": 25,
+      "ecology": 98,
+      "geometries": 30
+    },
+    "mobileRender": {
+      "draws": 28,
+      "triangles": 45608,
+      "cpuSubmissionMs": 2.8999999999941792
+    }
+  },
+  "04-hall": {
+    "scene": {
+      "missing": [],
+      "draws": 45,
+      "triangles": 74094,
+      "chunks": 9,
+      "meshBuilds": 12,
+      "keys": [
+        "0,1",
+        "0,0",
+        "-1,1",
+        "1,1",
+        "-1,0",
+        "1,0",
+        "0,-1",
+        "-1,-1",
+        "1,-1"
+      ],
+      "ambientLife": 23,
+      "ecology": 65,
+      "geometries": 33
+    },
+    "mobileRender": {
+      "draws": 34,
+      "triangles": 58446,
+      "cpuSubmissionMs": 3.212500000023283
+    }
+  },
+  "05-fissure": {
+    "scene": {
+      "missing": [],
+      "draws": 62,
+      "triangles": 120443,
+      "chunks": 9,
+      "meshBuilds": 18,
+      "keys": [
+        "1,1",
+        "1,0",
+        "1,-1",
+        "2,0",
+        "3,0",
+        "2,-1",
+        "2,1",
+        "3,-1",
+        "3,1"
+      ],
+      "ambientLife": 21,
+      "ecology": 108,
+      "geometries": 34
+    },
+    "mobileRender": {
+      "draws": 45,
+      "triangles": 92463,
+      "cpuSubmissionMs": 2.25
+    }
+  },
+  "06-lake": {
+    "scene": {
+      "missing": [],
+      "draws": 46,
+      "triangles": 83405,
+      "chunks": 9,
+      "meshBuilds": 21,
+      "keys": [
+        "1,1",
+        "1,0",
+        "1,-1",
+        "2,0",
+        "2,-1",
+        "2,1",
+        "0,0",
+        "0,-1",
+        "0,1"
+      ],
+      "ambientLife": 21,
+      "ecology": 72,
+      "geometries": 32
+    },
+    "mobileRender": {
+      "draws": 32,
+      "triangles": 49248,
+      "cpuSubmissionMs": 2.7625000000116415
+    }
+  },
+  "07-unlit": {
+    "scene": {
+      "missing": [],
+      "draws": 247,
+      "triangles": 11934,
+      "chunks": 0,
+      "meshBuilds": 0,
+      "geometries": 404
+    },
+    "mobileRender": {
+      "draws": 152,
+      "triangles": 7366,
+      "cpuSubmissionMs": 6.560000000009313
+    }
+  },
+  "errors": [],
+  "measurement_note": "390 x 600 virtual viewport; SwiftShader desktop software WebGL. CPU submission and synchronization timing only. Not mobile-device FPS. Gothic views use the median of three 15-frame samples; cave views use 8-frame samples."
+}

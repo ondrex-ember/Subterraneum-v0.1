@@ -1,0 +1,90 @@
+/** Original pixel masonry for the static Gothic cellars. Art only, no map data.
+ * Diffuse, height and roughness have separate roles: the mortar is recessed,
+ * worn stone has a shallow bevel, and damp flagstones catch local firelight.
+ */
+import * as THREE from 'three';
+
+export const GOTHIC_TORCH_Z = 0.39;
+export const GOTHIC_LIGHT_OFFSET = 0.58;
+export type GothicStone = 'wall'|'floor'|'vault';
+const SIZE=128;
+const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
+const wrap=(v:number,n:number)=>((v%n)+n)%n;
+const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
+const hash=(x:number,y:number,s:number)=>{
+ let n=Math.imul(x+31,374761393)^Math.imul(y+101,668265263)^Math.imul(s+57,1274126177);
+ n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;
+};
+function mottling(x:number,y:number,step:number,seed:number){
+ const n=SIZE/step,u=x/step,v=y/step,a=Math.floor(u),b=Math.floor(v);
+ const f=(t:number)=>t*t*(3-2*t);
+ const h=(i:number,j:number)=>hash(wrap(i,n),wrap(j,n),seed);
+ return mix(mix(h(a,b),h(a+1,b),f(u-a)),mix(h(a,b+1),h(a+1,b+1),f(u-a)),f(v-b));
+}
+
+export function gothicStonePixels(kind:GothicStone,variant=0,secret=false){
+ const color=new Uint8Array(SIZE*SIZE*4),relief=new Float32Array(SIZE*SIZE),rough=new Uint8Array(color.length),normal=new Uint8Array(color.length);
+ const floor=kind==='floor',vault=kind==='vault';
+ const rows=floor?[0,27,51,78,101,128]:[0,21,42,63,85,106,128];
+ const seed=(floor?117:vault?271:41)+variant*37;
+ for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+  const i=y*SIZE+x,o=i*4;
+  // Irregular but genuinely coursed masonry. Courses repeat across UV borders.
+  const wave=Math.round((mottling(x,y,8,seed+21)-.5)*(floor?6:3));
+  const vy=wrap(y+wave,SIZE);
+  const row=rows.findIndex((r,k)=>k>0&&vy<r)-1;
+  const top=rows[row],bottom=rows[row+1];
+  const offset=Math.floor(hash(row,seed,15)*24)+(row%2)*18;
+  const lean=Math.round((mottling(x,y,8,seed+27)-.5)*(floor?7:4));
+  const u=wrap(x+offset+lean,SIZE);
+  const a=26+Math.floor(hash(row,seed,21)*12),b=a+25+Math.floor(hash(row,seed,23)*18),c=b+27+Math.floor(hash(row,seed,27)*12);
+  const cuts=[0,a,b,Math.min(c,110),128];
+  const col=cuts.findIndex((r,k)=>k>0&&u<r)-1;
+  const broad=mottling(x,y,16,seed),medium=mottling(x,y,8,seed+7),detail=mottling(x,y,4,seed+19);
+  const small=mottling(Math.floor(x/2)*2,Math.floor(y/2)*2,4,seed+37);
+  const chip=(medium>.77?1:0)+(detail>.84?1:0);
+  const dx=Math.min(u-cuts[col],cuts[col+1]-1-u);
+  const dy=Math.min(vy-top,bottom-1-vy);
+  const edge=Math.min(dx,dy)-chip;
+  const mortar=edge<1;
+  const bevel=clamp((edge-1)/2.3,0,1);
+  // Restrained mineral shades; no white "peeling" patches or single-pixel static.
+  const stone=hash(col,row,seed);
+  const grain=Math.round(((broad-.5)*28+(medium-.5)*29+(detail-.5)*19+(small-.5)*7)/4)*4;
+  const base=(floor?89:vault?83:105)+(stone-.5)*27+grain;
+  const edgeLight=!mortar&&(vy-top<=2+chip)?11:!mortar&&(bottom-1-vy<=2+chip)?-12:0;
+  let lum=mortar?42+Math.round(broad*12):base+edgeLight-(1-bevel)*7;
+  // Fine mineral patches and short, broken hairline fractures.
+  const fissure=(!mortar&&stone>.64&&edge>3&&edge<13&&Math.abs(detail-.5)<.055&&medium<.40);
+  if(fissure)lum-=10;
+  if(!mortar&&broad<.32&&medium>.55)lum-=7;
+  if(secret&&row===3&&col===1&&edge>=0&&edge<=2)lum+=mortar?-9:9;
+  // A low-key dark damp band only in the damp wall variant.
+  const damp=!floor&&!vault&&variant%2===1&&y>89?clamp((y-89)/39,0,1)*clamp((broad-.28)*1.8,0,1):0;
+  lum-=damp*20;
+  // The channels are close to neutral: blue and amber come primarily from scene lights.
+  const tint=floor?[-1,0,2]:vault?[-1,0,1]:[0,1,2];
+  color[o]=clamp(lum+tint[0]-damp*5,0,255);color[o+1]=clamp(lum+tint[1]+damp*5,0,255);color[o+2]=clamp(lum+tint[2]-damp*7,0,255);color[o+3]=255;
+  // Height is not luminance. Wide shallow grain and rounded, recessed joints.
+  relief[i]=mortar?0.04:0.22+bevel*.65+(medium-.5)*.17+(detail-.5)*.055-(fissure?.045:0);
+  const r=mortar?232:floor?clamp(114+(medium-.5)*81+(broad-.5)*42+(1-bevel)*36,75,174):clamp(216+(medium-.5)*26,190,237);
+  rough[o]=rough[o+1]=rough[o+2]=r;rough[o+3]=255;
+ }
+ const get=(x:number,y:number)=>relief[wrap(y,SIZE)*SIZE+wrap(x,SIZE)];
+ for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+  const dx=(get(x-1,y)-get(x+1,y))*.72,dy=(get(x,y+1)-get(x,y-1))*.72;
+  const l=Math.hypot(dx,dy,1),o=(y*SIZE+x)*4;
+  normal[o]=128+127*dx/l;normal[o+1]=128+127*dy/l;normal[o+2]=128+127/l;normal[o+3]=255;
+ }
+ return {size:SIZE,color,normal,rough};
+}
+export function createGothicStoneTextures(kind:GothicStone,variant:number,anisotropy:number,secret=false){
+ const p=gothicStonePixels(kind,variant,secret);
+ const tex=(bytes:Uint8Array,srgb=false)=>{
+  const t=new THREE.DataTexture(bytes,p.size,p.size,THREE.RGBAFormat);
+  t.flipY=true;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.NearestFilter;
+  t.minFilter=srgb?THREE.NearestMipmapLinearFilter:THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;t.anisotropy=anisotropy;t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.needsUpdate=true;return t;
+ };
+ return {map:tex(p.color,true),normalMap:tex(p.normal),roughnessMap:tex(p.rough)};
+}
