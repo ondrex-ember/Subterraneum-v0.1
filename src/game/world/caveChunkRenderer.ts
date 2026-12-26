@@ -34,9 +34,9 @@ function applyCavePixelLightRamp<T extends THREE.MeshStandardMaterial>(mat:T):T{
    vec2 lo = mod(p4, 2.0);
    vec2 hi = floor(p4 * 0.5);
    float bayer = (4.0 * mod(lo.x * 2.0 + lo.y * 3.0, 4.0) + mod(hi.x * 2.0 + hi.y * 3.0, 4.0) + 0.5) / 16.0 - 0.5;
-   float levels = 20.0;
-   float band = floor(lum * levels + 0.5 + bayer * 0.85) / levels;
-   vec3 graded = nocturnaColor * mix(1.0, band / max(lum, 0.025), 0.70);
+   float levels = 24.0;
+   float band = floor(lum * levels + 0.5 + bayer * 0.95) / levels;
+   vec3 graded = nocturnaColor * mix(1.0, band / max(lum, 0.025), 0.56);
    float shadowMask = smoothstep(0.26, 0.03, lum);
    graded = mix(graded, graded * vec3(0.86, 0.94, 1.14), shadowMask * 0.45);
    gl_FragColor.rgb = clamp(graded, 0.0, 1.0);
@@ -101,6 +101,48 @@ function makePropPixelSurface(kind:'wood'|'iron'|'fabric'|'chalk'){
  };
  return {map:mk(col),normalMap:mk(norm)};
 }
+
+function computeSmoothNormals(positions:number[]):Float32Array{
+ const n=positions.length,out=new Float32Array(n);
+ const faceNormals=new Float32Array(n/3);
+ const groups=new Map<string,[number,number,number][]>();
+ const key=(x:number,y:number,z:number)=>`${Math.round(x*500)},${Math.round(y*500)},${Math.round(z*500)}`;
+ for(let i=0,fi=0;i<n;i+=9,fi+=3){
+  const ax=positions[i],ay=positions[i+1],az=positions[i+2];
+  const e1x=positions[i+3]-ax,e1y=positions[i+4]-ay,e1z=positions[i+5]-az;
+  const e2x=positions[i+6]-ax,e2y=positions[i+7]-ay,e2z=positions[i+8]-az;
+  const nx=e1y*e2z-e1z*e2y,ny=e1z*e2x-e1x*e2z,nz=e1x*e2y-e1y*e2x;
+  const len=Math.hypot(nx,ny,nz)||1,ux=nx/len,uy=ny/len,uz=nz/len;
+  faceNormals[fi]=ux;faceNormals[fi+1]=uy;faceNormals[fi+2]=uz;
+  for(let v=0;v<9;v+=3){
+   const k=key(positions[i+v],positions[i+v+1],positions[i+v+2]);
+   let list=groups.get(k);
+   if(!list){list=[];groups.set(k,list);}
+   let target=list.find(g=>{
+    const gl=Math.hypot(g[0],g[1],g[2])||1;
+    return (g[0]*ux+g[1]*uy+g[2]*uz)/gl>=-0.1;
+   });
+   if(!target){target=[0,0,0];list.push(target);}
+   target[0]+=nx;target[1]+=ny;target[2]+=nz;
+  }
+ }
+ for(let i=0,fi=0;i<n;i+=9,fi+=3){
+  const ux=faceNormals[fi],uy=faceNormals[fi+1],uz=faceNormals[fi+2];
+  for(let v=0;v<9;v+=3){
+   const list=groups.get(key(positions[i+v],positions[i+v+1],positions[i+v+2]))!;
+   let best=list[0],bestDot=-2;
+   for(const g of list){
+    const gl=Math.hypot(g[0],g[1],g[2])||1;
+    const d=(g[0]*ux+g[1]*uy+g[2]*uz)/gl;
+    if(d>bestDot){bestDot=d;best=g;}
+   }
+   const bl=Math.hypot(best[0],best[1],best[2])||1;
+   out[i+v]=best[0]/bl;out[i+v+1]=best[1]/bl;out[i+v+2]=best[2]/bl;
+  }
+ }
+ return out;
+}
+
 
 /** Roof contours use a two-tile halo, including diagonals at the corners. A patch
  * anywhere in that halo must invalidate the neighbor mesh, even beyond one row.
@@ -382,12 +424,13 @@ export class CaveChunkRenderer{
     const a=d===0?[x0,z0]:d===1?[x1,z0]:d===2?[x1,z1]:[x0,z1];
     const b=d===0?[x1,z0]:d===1?[x1,z1]:d===2?[x0,z1]:[x0,z0];
     const wallPoint=(k:number,h:number):Point=>{
-     const x=a[0]+(b[0]-a[0])*k,z=a[1]+(b[1]-a[1])*k,height=roof(x,z);
-     // Shared endpoints zero-displaced: even changed adjacent chunks stay watertight.
-     const push=Math.sin(k*Math.PI)*Math.sin(h*Math.PI)*(.23+.32*unit(x,h*8,z));
-     return [x-dx*push,height*h,z-dy*push];
+    const x=a[0]+(b[0]-a[0])*k,z=a[1]+(b[1]-a[1])*k,height=roof(x,z);
+    // sin^2(k*PI) ma na krajich nulovou derivaci -> hladky prechod i mezi sousednimi chunky
+    const sk=Math.sin(k*Math.PI);
+    const push=sk*sk*Math.sin(h*Math.PI)*(.23+.32*unit(x,h*8,z));
+    return [x-dx*push,height*h,z-dy*push];
     };
-    for(let i=0;i<2;i++)for(let j=0;j<6;j++)face(wallPoint(i/2,j/6),wallPoint((i+1)/2,j/6),wallPoint((i+1)/2,(j+1)/6),wallPoint(i/2,(j+1)/6),'wall');
+    for(let i=0;i<4;i++)for(let j=0;j<6;j++)face(wallPoint(i/4,j/6),wallPoint((i+1)/4,j/6),wallPoint((i+1)/4,(j+1)/6),wallPoint(i/4,(j+1)/6),'wall');
     const jitter=unit(tx,d,ty),wx=mx+dx*1.03,wz=mz+dy*1.03;
     if((style==='wet'||style==='limestone')&&jitter>.79&&clear){
      const h=.30+(1-jitter)*.31;
@@ -537,7 +580,11 @@ export class CaveChunkRenderer{
   geo.setAttribute('position',new THREE.BufferAttribute(joined('positions'),3));geo.setAttribute('uv',new THREE.BufferAttribute(joined('uv'),2));geo.setAttribute('color',new THREE.BufferAttribute(joined('colors'),3));
   let offset=0;buffers.forEach((b,index)=>{const count=b.positions.length/3;if(count)geo.addGroup(offset,count,index);offset+=count;});
   geo.setAttribute('torchWetness',new THREE.BufferAttribute(joined('wet'),1));
-  geo.computeVertexNormals();geo.computeBoundingSphere();
+  const normalChunks=buffers.map(b=>computeSmoothNormals(b.positions));
+  const allNormals=new Float32Array(normalChunks.reduce((sum,a)=>sum+a.length,0));
+  let nOff=0;for(const chunk of normalChunks){allNormals.set(chunk,nOff);nOff+=chunk.length;}
+  geo.setAttribute('normal',new THREE.BufferAttribute(allNormals,3));
+
   const mesh=new THREE.Mesh(geo,[...this.rockMats,this.waterMat]);mesh.name='merged cave rock';group.add(mesh);
   const batch=(b:Batch,geometry:THREE.BufferGeometry,material:THREE.Material,name:string)=>{
    if(!b.matrices.length)return;const m=new THREE.InstancedMesh(geometry,material,b.matrices.length);
