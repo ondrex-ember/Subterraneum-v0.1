@@ -10,6 +10,7 @@ import {LANDMARKS} from './caveData';
 import {worldLayout,isRoom,roomAnchor,LAYOUT_NAMES} from './worldLayout';
 import {CaveLifeRenderer,type LifeAnchor,type LifeNode} from './caveLife';
 import {ecologyAnchors} from './caveEcology';
+import {chunkForage} from './caveForage';
 import {CaveEcologyRenderer,type EcologyNode} from './caveEcologyRenderer';
 import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01,caveContactShade} from './caveAppearance';
 
@@ -449,8 +450,12 @@ export class CaveChunkRenderer{
    m.addEventListener('dispose',()=>m.geometry.dispose());
   }
   const lifeNode=this.lifeRenderer.create(group,lifeAnchors);group.userData.lifeAnchors=lifeAnchors.length;
-  const flora=ecologyAnchors(seed,version,cx,cy,tileAt,roof);
-  const ecology=this.ecologyRenderer.create(group,flora);
+  const allForage=chunkForage(state,cx,cy);
+  const sourceCells=new Set(allForage.map(a=>a.tx+','+a.ty));
+  const sources=allForage.filter(a=>tileAt(a.tx,a.ty)?.kind==='floor'&&!tileAt(a.tx,a.ty)?.forageTaken);
+  const flora=ecologyAnchors(seed,version,cx,cy,tileAt,roof).filter(a=>!sourceCells.has(a.tx+','+a.ty));
+  const ecology=this.ecologyRenderer.create(group,flora,sources);
+  group.userData.forage=sources.map(a=>({kind:a.kind,tx:a.tx,ty:a.ty}));
   group.userData.ecology=flora.map(a=>a.kind);
   group.userData.waterVertices=waterCount;
   group.userData.gallery=authored&&(style==='entry'||style==='hall');

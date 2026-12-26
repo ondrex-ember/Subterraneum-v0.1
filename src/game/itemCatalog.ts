@@ -47,6 +47,12 @@ export const ITEM_CATALOG = {
   // Materials for assembling a torch inside the dungeon.
   ember_coal: { category:'material',icon:'ember_coal',stack:5,localOnly:true,name:{en:'Glowing Ember',cs:'Žhavý uhlík'},desc:{en:'A living ember. Combine with charred wood to make a torch.',cs:'Doutnající uhlík. S ohořelým dřevem z něj složíš louč.'} },
   charred_wood: { category:'material',icon:'charred_wood',stack:5,localOnly:true,name:{en:'Charred Wood',cs:'Ohořelé dřevo'},desc:{en:'A scorched piece of wood for a torch.',cs:'Ohořelý kus dřeva, základ nové louče.'} },
+  cave_root: {category:'material',icon:'cave_root',stack:5,localOnly:true,name:{en:'Dry root',cs:'Suchý kořen'},desc:{en:'Trim into one stick.',cs:'Opracuj na jeden klacek pro výrobu louče.'}},
+  wooden_stick: {category:'material',icon:'wooden_stick',stack:5,localOnly:true,name:{en:'Wooden stick',cs:'Klacek'},desc:{en:'Torch handle.',cs:'Rukojeť louče. Přidej suchý mech a smolu nebo lůj.'}},
+  dry_moss: {category:'material',icon:'dry_moss',stack:5,localOnly:true,name:{en:'Dry moss',cs:'Suchý mech'},desc:{en:'Fibrous torch wick.',cs:'Suchý vláknitý knot pro výrobu louče.'}},
+  pine_resin: {category:'material',icon:'pine_resin',stack:5,localOnly:true,name:{en:'Resin',cs:'Pryskyřice'},desc:{en:'Fuel from resinous roots.',cs:'Smolné palivo z kořenů. Použij s mechem a klackem.'}},
+  animal_fat: {category:'material',icon:'animal_fat',stack:5,localOnly:true,name:{en:'Animal fat',cs:'Živočišný tuk'},desc:{en:'Process into tallow.',cs:'Zpracuj na lůj v nabídce výroby v jeskyni.'}},
+  tallow: {category:'material',icon:'tallow',stack:5,localOnly:true,name:{en:'Tallow',cs:'Lůj'},desc:{en:'Alternative torch fuel.',cs:'Palivo do louče místo pryskyřice.'}},
   // Consumables
   torch_resin: { category: 'consumable', icon: 'torch', stack: 5, scriptorium: true, quick: 'player_torch', usable: true, name: { en: 'Torch (resin)', cs: 'Louč (smolná)' }, desc: { en: 'Full light and +10 Calm.', cs: 'Plné světlo a +10 Klidu.' } },
   bandage: { category: 'consumable', icon: 'bandage', stack: 5, quick: 'player_bandage', usable: true, name: { en: 'Herbal Bandage', cs: 'Bylinný obvaz' }, desc: { en: 'Heals the more wounded one; in a fight it gets the fallen mercenary back on his feet.', cs: 'Ošetří zraněnějšího; v boji postaví padlého žoldnéře na nohy.' } },

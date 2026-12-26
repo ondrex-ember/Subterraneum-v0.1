@@ -35,6 +35,8 @@ import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
 import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot,rememberEnemyRoam} from './world/worldStore';
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
+import {forageInReach} from './world/caveForage';
+import {generatedFatLoot} from './survivalRecipes';
 import {advanceEnemyExploration,openingSurprise,markEnemyEngaged,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound} from './audio/combatTrace';
 import {
@@ -542,6 +544,8 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (front?.kind === 'hatch_up') return 'Přistoupit k žebříku nahoru';
   if (front?.kind === 'stairs_down') return 'Přistoupit ke schodům dolů';
 
+  const forage=!front?.note&&forageInReach(state,frontPos);
+  if(forage)return forage.label;
   const pack = findContainerInReach(state, true);
   if (pack) return `Otevřít: ${pack.label}`;
 
@@ -1058,6 +1062,18 @@ export function interactDungeon(
     return { state: next, sound: 'none' };
   }
 
+  // Natural sources do not use the stockroom XP/reward cap. Collected one time.
+  const forage=forageInReach(next,frontPos);
+  if(forage){
+    if(!fitsInBag(next,[{item:forage.item,amount:1}])){
+      appendLog(next,'warning',BAG_FULL);return {state:next,sound:'fail'};
+    }
+    patchTile(next,forage.tx,forage.ty,{forageTaken:true});
+    gainItems(next,[{item:forage.item,amount:1}]);
+    appendLog(next,'loot',`Sebráno: ${itemName(forage.item)} × 1.`);
+    return {state:next,sound:'loot'};
+  }
+
   // The party's own pack waits until there is nothing else to do here
   const pack = findContainerInReach(next, true);
   if (pack) {
@@ -1183,7 +1199,9 @@ function tickEnemyConditions(enemy: DungeonEnemy): void {
 
 function buildEnemyContainer(
   enemy: DungeonEnemy,
-  resolution: 'killed' | 'spared' | 'fled'
+  resolution: 'killed' | 'spared' | 'fled',
+  loot:LootEntry[]=enemy.loot,
+  materialOnly=false
 ): WorldContainer {
   const kind: ContainerIconKind =
     enemy.dnd.archetype === 'undead'
@@ -1192,14 +1210,14 @@ function buildEnemyContainer(
         ? 'corpse'
         : 'dropped_pack';
 
-  const items: ContainerItem[] = enemy.loot.map(({ item, amount }) => ({
+  const items: ContainerItem[] = loot.map(({ item, amount }) => ({
     id: `${enemy.id}_${item}`,
     item,
     amount: item === 'grose' && resolution === 'fled' ? Math.ceil(amount / 2) : amount,
   }));
 
   // The guardian leaves exactly its two crafting materials.
-  if(enemy.sprite!=='fire_guardian')items.push({
+  if(enemy.sprite!=='fire_guardian'&&!materialOnly)items.push({
     id: `${enemy.id}_dust`,
     item: 'dust',
     label:
@@ -1235,6 +1253,7 @@ function buildEnemyContainer(
     items,
     looted: items.every((i) => i.item === 'dust'),
     sourceEnemyId: enemy.id,
+    ...(materialOnly&&(enemy.sprite==='giant_rat'||enemy.sprite==='giant_snake'||enemy.sprite==='wolf')?{corpseSprite:enemy.sprite}:{}),
   };
 }
 
@@ -1261,14 +1280,17 @@ function grantEnemyResolutionRewards(
 
   // Spawn interactable Deadbody Box / Dropped Pack / Ash Pile on the enemy's tile!
   const fireLoot=enemy.floor===3&&enemy.sprite==='fire_guardian'&&resolution==='killed';
-  if ((enemy.floor!==3||fireLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
-    state.containers.push(buildEnemyContainer(enemy, resolution));
+  // Use the current loot policy even when resuming an old in-progress battle.
+  const fat=enemy.floor===3&&state.world.generatorVersion===2&&resolution==='killed'?generatedFatLoot(enemy.sprite):[];
+  const fatLoot=fat.length>0;
+  if ((enemy.floor!==3||fireLoot||fatLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
+    state.containers.push(buildEnemyContainer(enemy,resolution,fatLoot?fat:enemy.loot,fatLoot));
   }
 
-  // Unrewarded generated animals have their own persistent ID namespace and do not consume the old XP cap.
+  // Animals still give no XP or money, even when they leave a crafting ingredient.
   if (enemy.floor===3 && enemy.id.startsWith('a:')) {
     appendLog(state, 'narrative', resolution==='killed' ?
-      `Porazili jste: ${enemy.name}. Bez odměny a kořisti.` :
+      `Porazili jste: ${enemy.name}. ${fatLoot?'Z těla lze získat tuk — [F].':'Bez odměny a kořisti.'}` :
       `${enemy.name} mizí v podzemí. Bez odměny.`);
     return;
   }
@@ -1279,7 +1301,7 @@ function grantEnemyResolutionRewards(
     appendLog(
       state,
       'loot',
-      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
+      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':fatLoot?'Z těla lze získat tuk — [F].':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
     );
   } else if (resolution === 'spared') {
     state.calm = Math.min(100, state.calm + 8);

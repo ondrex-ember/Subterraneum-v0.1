@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { getCalmModifiers } from '../game/dndRules';
-import { craftTorchBlocker, useBlocker } from '../game/partyActions';
+import { craftTorchBlocker, survivalRecipeBlocker, useBlocker } from '../game/partyActions';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, previewGear } from '../game/inventory';
 import { GEAR_SLOTS, GearSlot, isGear, ITEM_IDS, ItemCategory, itemDef, ItemId, itemName, MemberId } from '../game/itemCatalog';
 import { GameState, PartyMember } from '../game/types';
 import { ItemIcon } from './ItemIcon';
+import {SURVIVAL_RECIPES,SURVIVAL_RECIPE_IDS,type SurvivalRecipeId} from '../game/survivalRecipes';
 
 export type BookTab = 'sheet' | 'gear' | 'bag';
 
@@ -14,6 +15,7 @@ export interface PartyBookActions {
   onUnequip: (member: MemberId, slot: GearSlot) => void;
   onUse: (id: ItemId) => void;
   onCraftTorch: () => void;
+  onCraftSurvival: (id:SurvivalRecipeId) => void;
   onDrop: (id: ItemId) => void;
   onQuick: (index: number, id: ItemId) => void;
 }
@@ -162,6 +164,32 @@ function Gear({ state, m, locked, actions }: { state: GameState; m: PartyMember;
   );
 }
 
+function SurvivalCraft({state,actions}:{state:GameState;actions:PartyBookActions}){
+  const hasMaterials=SURVIVAL_RECIPE_IDS.some(id=>SURVIVAL_RECIPES[id].ingredients.some(i=>bagCount(state,i.item)>0));
+  const [expanded,setExpanded]=useState(hasMaterials);
+  return <section className="pb09-detail victus-craft" data-testid="survival-crafting">
+    <button className="victus-craft-toggle" type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>
+      Výroba v jeskyni <span>{expanded?'−':'+'}</span>
+    </button>
+    {expanded&&<>
+      <p className="pb09-muted">Suroviny z jeskyně. Obě paliva zatím vytvoří běžnou louč.</p>
+      {SURVIVAL_RECIPE_IDS.map(id=>{
+        const recipe=SURVIVAL_RECIPES[id],blocker=survivalRecipeBlocker(state,id);
+        return <div key={id} className="victus-recipe" data-testid={'recipe-'+id}>
+          <div className="victus-recipe-parts">
+            {recipe.ingredients.map(i=><span key={i.item} data-ready={bagCount(state,i.item)>=i.amount} title={itemName(i.item)}>
+              <ItemIcon name={itemDef(i.item).icon}/><small>{itemName(i.item)}</small><b>{bagCount(state,i.item)}/{i.amount}</b>
+            </span>)}
+            <i aria-hidden="true">→</i><span data-ready="true"><ItemIcon name={itemDef(recipe.result.item).icon}/><small>{recipe.result.item==='torch_resin'?'Louč':itemName(recipe.result.item)}</small><b>×{recipe.result.amount}</b></span>
+          </div>
+          <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(blocker)} onClick={()=>actions.onCraftSurvival(id)}>{recipe.label}</button></div>
+          {blocker&&<small className="victus-blocker">{blocker}</small>}
+        </div>;
+      })}
+    </>}
+  </section>;
+}
+
 function Bag({ state, locked, actions }: { state: GameState; locked: boolean; actions: PartyBookActions }) {
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<ItemId | null>(null);
@@ -197,6 +225,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
         </div>
         <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(craftBlock)} onClick={actions.onCraftTorch}>Složit louč{craftBlock&&<small>{craftBlock}</small>}</button></div>
       </section>}
+      {state.floor===3&&state.world.generatorVersion===2&&<SurvivalCraft state={state} actions={actions}/>}
       <div className="pb09-grid" data-testid="bag-grid">
         {shown.map((id) => (
           <button key={id} type="button" aria-pressed={current === id} aria-label={`${itemName(id)}, ${bagCount(state, id)} ks`} onClick={() => setSelected(id)}>

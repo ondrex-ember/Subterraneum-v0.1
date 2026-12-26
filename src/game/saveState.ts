@@ -23,6 +23,7 @@ function validTile(t:unknown,partial=false):boolean{
  if(t.note!==undefined&&(!record(t.note)||typeof t.note.title!=='string'||typeof t.note.body!=='string'))return false;
  if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
  if(t.doorUnlocked!==undefined&&t.doorUnlocked!==true)return false;
+ if(t.forageTaken!==undefined&&t.forageTaken!==true)return false;
  return true;
 }
 function validInvestigation(v:unknown):boolean{

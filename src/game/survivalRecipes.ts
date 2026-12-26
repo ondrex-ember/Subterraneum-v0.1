@@ -1,0 +1,20 @@
+import type {ItemId} from './itemCatalog';
+import type {EnemySpriteId,LootEntry} from './types';
+
+/** Phase 1 uses the existing torch item/counter/relighting rules for both fuels.
+ * The recipe registry is shared by the engine and the party book. */
+type Ingredient={item:ItemId;amount:number};
+export const SURVIVAL_RECIPES={
+ stick:{label:'Opracovat kořen',ingredients:[{item:'cave_root',amount:1}],result:{item:'wooden_stick',amount:1}},
+ tallow:{label:'Zpracovat tuk na lůj',ingredients:[{item:'animal_fat',amount:1}],result:{item:'tallow',amount:1}},
+ resin_torch:{label:'Složit louč (smola)',ingredients:[{item:'wooden_stick',amount:1},{item:'dry_moss',amount:1},{item:'pine_resin',amount:1}],result:{item:'torch_resin',amount:1}},
+ tallow_torch:{label:'Složit louč (lůj)',ingredients:[{item:'wooden_stick',amount:1},{item:'dry_moss',amount:1},{item:'tallow',amount:1}],result:{item:'torch_resin',amount:1}},
+} satisfies Record<string,{label:string;ingredients:Ingredient[];result:Ingredient}>;
+export type SurvivalRecipeId=keyof typeof SURVIVAL_RECIPES;
+export const SURVIVAL_RECIPE_IDS=Object.keys(SURVIVAL_RECIPES) as SurvivalRecipeId[];
+
+/** Dynamic v2 beasts only. No chance roll, no XP added, and no fat when spared/fled. */
+export function generatedFatLoot(sprite:EnemySpriteId):LootEntry[]{
+ return sprite==='wolf'?[{item:'animal_fat',amount:2}]:
+  sprite==='giant_rat'||sprite==='giant_snake'?[{item:'animal_fat',amount:1}]:[];
+}

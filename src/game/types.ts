@@ -177,6 +177,8 @@ export interface WorldContainer {
   items: ContainerItem[];
   looted: boolean;
   sourceEnemyId?: string;
+  /** Optional species-specific cutout for new generated beast corpses. */
+  corpseSprite?: 'giant_rat'|'giant_snake'|'wolf';
 }
 
 export interface CombatInitiativeState {
@@ -211,6 +213,8 @@ export interface DungeonTile {
   doorUnlocked?:true;
   secretDc?: number;
   chalkMark?: boolean;
+  /** One gathered natural source at this generated tile; never counts as stockroom loot. */
+  forageTaken?: true;
   procedural?: boolean;
 }
 

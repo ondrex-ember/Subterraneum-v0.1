@@ -14,6 +14,7 @@ import {caveChunk,CHUNK,VECTORS,tileIndex,chunkOf,localOf} from './coords';
 import {saveExpeditionState,loadExpeditionState} from '../saveState';
 import {syncWorldEnemies} from './worldStore';
 import {worldLayout} from './worldLayout';
+import {generatedFatLoot} from '../survivalRecipes';
 const seed=1465;
 test('ecology placement is deterministic, bounded, clear of loot, exclusive to procedural v2',()=>{
  const seen=new Set<EcologyKind>();
@@ -59,7 +60,7 @@ test('ecology batches dispose and every animated instance has a finite transform
  }
  node.dispose();assert.equal(g.children.length,0);r.dispose();
 });
-test('new animals avoid old guards and preserve fixed enemies, have separate IDs, no rewards and save defeats',()=>{
+test('new animals avoid old guards and preserve fixed enemies, have separate IDs, no XP or money, limited fat loot and save defeats',()=>{
  const found=new Map<string,DungeonEnemy>();
  for(let cy=-8;cy<=8;cy++)for(let cx=-8;cx<=8;cx++){
   const c=generateChunk(seed,2,cx,cy);
@@ -68,7 +69,7 @@ test('new animals avoid old guards and preserve fixed enemies, have separate IDs
   assert.ok(animals.length<=1);
   if(caveChunk(cx,cy)||worldLayout(seed,cx,cy)==='chapel')assert.equal(animals.length,0);
   for(const a of animals){
-   assert.match(a.id,/^a:-?\d+,-?\d+:\d+$/);assert.equal(a.xpReward,0);assert.deepEqual(a.loot,[]);
+   assert.match(a.id,/^a:-?\d+,-?\d+:\d+$/);assert.equal(a.xpReward,0);assert.deepEqual(a.loot,generatedFatLoot(a.sprite));
    assert.equal(a.dnd.archetype,'beast');
    assert.ok(old.every(f=>Math.abs(f.x-a.x)+Math.abs(f.y-a.y)>=3));
    assert.ok(VECTORS.every(([dx,dy])=>c.tiles[tileIndex(localOf(a.x)+dx,localOf(a.y)+dy)].kind==='floor'));
@@ -90,7 +91,7 @@ test('new animals avoid old guards and preserve fixed enemies, have separate IDs
    // Choose the available attacker for this initiative.
    const killed=performCombatAction(engaged,'havel_strike',(sides:number)=>sides).state;
    assert.ok(killed.enemies.find(f=>f.id===a.id)?.defeated);
-   assert.deepEqual([killed.party.player.xp,killed.party.havel.xp],xp);assert.deepEqual(killed.bag,bag);assert.equal(killed.grose,grose);assert.equal(killed.containers.length,containers);assert.ok(killed.world.defeated.includes(a.id));
+   assert.deepEqual([killed.party.player.xp,killed.party.havel.xp],xp);assert.deepEqual(killed.bag,bag);assert.equal(killed.grose,grose);assert.equal(killed.containers.length,containers+(generatedFatLoot(a.sprite).length?1:0));assert.ok(killed.world.defeated.includes(a.id));
    assert.ok(saveExpeditionState(killed));const reloaded=loadExpeditionState()!;assert.ok(reloaded.world.defeated.includes(a.id));assert.ok(!reloaded.enemies.some(f=>f.id===a.id&&!f.defeated));
   }
  }finally{delete (globalThis as any).window;}

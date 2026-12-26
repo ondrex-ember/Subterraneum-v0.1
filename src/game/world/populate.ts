@@ -1,6 +1,7 @@
 import type { DungeonTile,DungeonEnemy,AnimalEnemySpriteId } from '../types';
 import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
 import {worldLayout} from './worldLayout';
+import {generatedFatLoot} from '../survivalRecipes';
 const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
 /** Fixed reward pool: generated rooms cannot contain antimony or unique equipment. */
 export const WORLD_LOOT_CAP=8;
@@ -66,7 +67,7 @@ function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTi
    id:`w:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name,
    subtitle:beast?'Šelma z temných puklin':undead?'Neklidný obyvatel hlubin':'Obyvatel podzemí',
    sprite:beast?'wolf':undead?'wraith':'smuggler',hp,maxHp:hp,ac:10+Math.min(4,depth),atkBonus:1+Math.min(3,depth),
-   xpReward:10,loot:[],moraleState:'steady',dnd:{archetype,abilities:{sil:12,obr:12,odo:12,int:beast?3:9,mou:10,cha:8},moraleDc:11,fleeHpRatio:.25,resistances:undead?['steel']:[],vulnerabilities:undead?['sacred']:[]},
+   xpReward:10,loot:generatedFatLoot(beast?'wolf':undead?'wraith':'smuggler'),moraleState:'steady',dnd:{archetype,abilities:{sil:12,obr:12,odo:12,int:beast?3:9,mou:10,cha:8},moraleDc:11,fleeHpRatio:.25,resistances:undead?['steel']:[],vulnerabilities:undead?['sacred']:[]},
    conditions:[],intentIndex:0,intents:[
     {kind:'quick',label:beast?'Kousnutí':'Výpad',damageRange:[2,4],detail:'Rychlý útok'},
     {kind:undead?'drain_light':'heavy',label:undead?'Pohlcení světla':beast?'Skok šelmy':'Těžký úder',damageRange:[3,5],detail:'Kryj družinu'}
@@ -102,7 +103,7 @@ function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile
  if(!candidates.length)return [];
  const i=candidates[0].i,hp=p.hp+Math.min(8,depth);
  return [{id:'a:'+cx+','+cy+':'+i,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name:p.name,subtitle:p.subtitle,sprite:type,
-  hp,maxHp:hp,ac:p.ac,atkBonus:p.atk,xpReward:0,loot:[],moraleState:'steady',
+  hp,maxHp:hp,ac:p.ac,atkBonus:p.atk,xpReward:0,loot:generatedFatLoot(type),moraleState:'steady',
   dnd:{archetype:'beast',abilities:{sil:p.sil,obr:p.obr,odo:p.odo,int:2,mou:10,cha:5},moraleDc:p.morale,fleeHpRatio:.25,resistances:[],vulnerabilities:[]},
   conditions:[],intentIndex:0,intents:[
    {kind:'quick',label:p.quick,damageRange:[2,4],detail:'Rychlý útok zblízka'},

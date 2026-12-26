@@ -1605,6 +1605,22 @@ export class Dungeon3DRenderer {
       glint = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.06), this.propMats.brassGold);
       glint.position.set(0.08, 0.24, 0.22);
       group.add(glint);
+    } else if (c.floor === 3 && c.kind === 'corpse' && c.corpseSprite) {
+      // New forage animals have their own painted remains rather than a human pack.
+      const kind: DungeonSprite = c.corpseSprite === 'giant_rat' ? 'rat_carcass'
+        : c.corpseSprite === 'giant_snake' ? 'snake_carcass' : 'wolf_carcass';
+      const size = c.corpseSprite === 'wolf' ? 1.65 : c.corpseSprite === 'giant_snake' ? 1.38 : 1.15;
+      const body = new THREE.Mesh(this.clutterAtlas.geometry(false, kind), this.clutterAtlas.solid);
+      body.rotation.x = -Math.PI / 2;
+      body.rotateZ(.34 + ((c.x * 17 + c.y * 11) & 7) * .27);
+      body.scale.set(size, size * .72, 1);
+      body.position.y = .065;
+      group.add(body);
+      const mark = this.clutterAtlas.geometry(true, 'spark_chip');
+      mark.scale(.09, .09, .09);
+      glint = new THREE.Mesh(mark, this.clutterAtlas.lit);
+      glint.position.set(.13, .15, .12);
+      group.add(glint);
     } else {
       // Fallen cloaked bundle + leather pack + glinting brass clasp
       const cloak = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.18, 8), this.propMats.crimsonCloth);

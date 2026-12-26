@@ -4,28 +4,31 @@
 import * as THREE from 'three';
 import {DungeonSpriteAtlas} from '../dungeonSprites';
 import type {EcologyAnchor} from './caveEcology';
+import type {ForageAnchor} from './caveForage';
+type RenderAnchor=EcologyAnchor|ForageAnchor;
 export interface EcologyNode{count:number;update(time:number):void;dispose():void;}
 const dynamic=new Set(['firefly','frog','snake','spider','beetle','centipede']);
-const scales:Record<EcologyAnchor['kind'],readonly [number,number]>={
+const scales:Record<RenderAnchor['kind'],readonly [number,number]>={
+ harvest_root:[.95,.72],dry_moss:[.94,.72],resin_root:[.8,.85],
  root:[.94,1.22],mushroom:[.84,.56],glow_mushroom:[.76,.50],flower:[.44,.52],moss:[.78,.44],lichen:[.72,.62],
  firefly:[.12,.12],frog:[.42,.28],snake:[.62,.26],spider:[.29,.17],beetle:[.22,.14],centipede:[.38,.13],
 };
 export class CaveEcologyRenderer{
  private readonly atlas=new DungeonSpriteAtlas();
  private disposed=false;
- create(parent:THREE.Group,anchors:readonly EcologyAnchor[]):EcologyNode|null{
-  if(this.disposed||anchors.length===0)return null;
+ create(parent:THREE.Group,anchors:readonly EcologyAnchor[],forage:readonly ForageAnchor[]=[]):EcologyNode|null{
+  if(this.disposed||anchors.length+forage.length===0)return null;
   const group=new THREE.Group();group.name='generated cave ecology';parent.add(group);
   const dummy=new THREE.Object3D();
-  const batches:{mesh:THREE.InstancedMesh;items:EcologyAnchor[];animated:boolean}[]=[];
-  const add=(name:string,items:EcologyAnchor[],cross:boolean,glow:boolean,animated:boolean)=>{
+  const batches:{mesh:THREE.InstancedMesh;items:RenderAnchor[];animated:boolean}[]=[];
+  const add=(name:string,items:RenderAnchor[],cross:boolean,glow:boolean,animated:boolean)=>{
    if(!items.length)return;
    const mesh=this.atlas.batch(items.map(i=>i.kind),cross,glow);
    mesh.name=name;if(animated)mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
    group.add(mesh);batches.push({mesh,items,animated});
   };
-  add('flora/cross',anchors.filter(a=>['root','mushroom','flower'].includes(a.kind)),true,false,false);
-  add('flora/decals',anchors.filter(a=>a.kind==='moss'||a.kind==='lichen'),false,false,false);
+  add('flora/cross',[...anchors.filter(a=>['root','mushroom','flower'].includes(a.kind)),...forage.filter(a=>a.kind!=='dry_moss')],true,false,false);
+  add('flora/decals',[...anchors.filter(a=>a.kind==='moss'||a.kind==='lichen'),...forage.filter(a=>a.kind==='dry_moss')],false,false,false);
   add('flora/pale-fungi',anchors.filter(a=>a.kind==='glow_mushroom'),true,false,false);
   add('wildlife/cards',anchors.filter(a=>dynamic.has(a.kind)&&a.kind!=='firefly'),true,false,true);
   // Four tiny independent points per existing cluster, still no lights or halos.
@@ -38,7 +41,7 @@ export class CaveEcologyRenderer{
      const a=items[i],{kind,phase}=a,[sx,sy]=scales[kind],t=time*.46+phase;
      let x=a.x,y=a.y,z=a.z,h=sy,w=sx,yaw=a.angle,rx=0;
      if(kind==='root')y-=h*.5;
-     else if(kind==='moss'){rx=-Math.PI/2;y+=.008;}
+     else if(kind==='moss'||kind==='dry_moss'){rx=-Math.PI/2;y+=.008;}
      else if(kind==='lichen')y+=.02;
      else if(kind==='firefly'){x+=Math.sin(t*1.13)*.45;z+=Math.cos(t*1.31)*.42;y+=Math.sin(t*.85+phase)*.24;w=h=.09+.055*Math.pow(Math.max(0,Math.sin(time*1.7+phase)),2);}
      else if(animated){
@@ -53,7 +56,7 @@ export class CaveEcologyRenderer{
    }
   };
   update(0,true);
-  return {count:anchors.length,update,dispose:()=>{parent.remove(group);for(const {mesh} of batches){mesh.geometry.dispose();mesh.dispose();}}};
+  return {count:anchors.length+forage.length,update,dispose:()=>{parent.remove(group);for(const {mesh} of batches){mesh.geometry.dispose();mesh.dispose();}}};
  }
  dispose(){if(this.disposed)return;this.disposed=true;this.atlas.dispose();}
 }

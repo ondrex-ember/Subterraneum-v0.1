@@ -38,7 +38,7 @@ import {
 } from './game/engine';
 import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
-import { craftTorch, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
+import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
 import { readLinkedExpedition, startResultHandover } from './game/scriptoriumLink';
@@ -739,6 +739,7 @@ function Game() {
           onUnequip={(member, slot) => changeGear((s) => unequipItem(s, member, slot))}
           onUse={(id) => changeGear((s) => useItem(s, id))}
           onCraftTorch={() => changeGear(craftTorch)}
+          onCraftSurvival={(id) => changeGear((s) => craftSurvival(s,id))}
           onDrop={(id) => changeGear((s) => dropItem(s, id))}
           onQuick={(index, id) => changeGear((s) => setQuickSlot(s, index, id))}
         />

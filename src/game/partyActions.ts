@@ -10,6 +10,7 @@ import {
 import { GearSlot, itemDef, ItemId, itemName, MemberId } from './itemCatalog';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, changeBag, refreshMember } from './inventory';
 import type { GameState } from './types';
+import {SURVIVAL_RECIPES,type SurvivalRecipeId} from './survivalRecipes';
 
 /** Everything the party book can do. Each action returns the same state when it is not possible. */
 const quiet = (state: GameState): boolean => state.mode === 'playing' && !state.activeEnemyId;
@@ -120,5 +121,27 @@ export function craftTorch(state:GameState):GameState{
  const next=cloneState(state);
  changeBag(next,'ember_coal',-1);changeBag(next,'charred_wood',-1);changeBag(next,'torch_resin',1);
  appendLog(next,'loot','Z žhavého uhlíku a ohořelého dřeva jsi složil 1 louč.');
+ return next;
+}
+
+/** Atomic recipes; capacity is assessed after consumption, never lose inputs. */
+export function survivalRecipeBlocker(state:GameState,id:SurvivalRecipeId):string|null{
+ if(!quiet(state))return 'Výroba jen mimo boj';
+ if(state.floor!==3||state.world.generatorVersion!==2)return 'Výroba v dynamické jeskyni';
+ const recipe=SURVIVAL_RECIPES[id];
+ if(!recipe)return 'Neznámý recept';
+ const missing=recipe.ingredients.filter(i=>bagCount(state,i.item)<i.amount);
+ if(missing.length)return 'Chybí: '+missing.map(i=>itemName(i.item)).join(', ');
+ const preview={...state,bag:{...state.bag}};
+ for(const i of recipe.ingredients)changeBag(preview,i.item,-i.amount);
+ changeBag(preview,recipe.result.item,recipe.result.amount);
+ return bagPlacesUsed(preview)>BAG_PLACES?'V batohu není místo':null;
+}
+export function craftSurvival(state:GameState,id:SurvivalRecipeId):GameState{
+ if(survivalRecipeBlocker(state,id))return state;
+ const r=SURVIVAL_RECIPES[id],next=cloneState(state);
+ for(const i of r.ingredients)changeBag(next,i.item,-i.amount);
+ changeBag(next,r.result.item,r.result.amount);
+ appendLog(next,'loot',`Vyrobeno: ${itemName(r.result.item)} × ${r.result.amount}.`);
  return next;
 }
