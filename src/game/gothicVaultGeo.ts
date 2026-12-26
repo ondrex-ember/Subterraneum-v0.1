@@ -238,7 +238,8 @@ export function createGothicDiagonalRibGeometry(
     pts.push(new THREE.Vector3(s * half, y, s * half));
   }
   const curve = new THREE.CatmullRomCurve3(pts);
-  return new THREE.TubeGeometry(curve, 14, 0.095, 5, false);
+  const geo=new THREE.TubeGeometry(curve, 14, 0.112, 5, false);
+  const flat=geo.toNonIndexed();geo.dispose();flat.computeVertexNormals();return flat;
 }
 
 /**
@@ -344,7 +345,7 @@ export interface SharedPropMaterials {
 /** 3D Carved Gothic Pilaster Column (plinth + shaft + molded capital) */
 export function createPilasterMeshGroup(mats: SharedPropMaterials): THREE.Group {
   const g = new THREE.Group();
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.36), mats.stoneDark);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.34, 0.43), mats.stoneDark);
   plinth.position.y = 0.17;
   g.add(plinth);
 
@@ -352,7 +353,7 @@ export function createPilasterMeshGroup(mats: SharedPropMaterials): THREE.Group 
   const blocks:THREE.BufferGeometry[]=[];
   const h=(WALL_HEIGHT-0.56)/6;
   for(let i=0;i<6;i++) {
-    const part=new THREE.CylinderGeometry(0.17,0.18,h-0.015,6);
+    const part=new THREE.CylinderGeometry(0.205,0.21,h-0.011,6);
     part.translate(0,0.34+h*(i+0.5),0);
     blocks.push(part);
   }
@@ -360,11 +361,11 @@ export function createPilasterMeshGroup(mats: SharedPropMaterials): THREE.Group 
   blocks.forEach(b=>b.dispose());
   if(shaftGeo)g.add(new THREE.Mesh(shaftGeo,mats.stoneCarved));
 
-  const neckRing = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.09, 6), mats.stoneDark);
+  const neckRing = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.18, 0.09, 6), mats.stoneDark);
   neckRing.position.y = WALL_HEIGHT - 0.24;
   g.add(neckRing);
 
-  const capital = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.38), mats.stoneCarved);
+  const capital = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.46), mats.stoneCarved);
   capital.position.y = WALL_HEIGHT - 0.11;
   g.add(capital);
   return g;
@@ -642,24 +643,47 @@ export function createBoziMukaShrineGroup(mats: SharedPropMaterials): THREE.Grou
 /** 3D Forged-Iron Wall Sconce Torch (mounted on corridor walls!) */
 export function createWallSconceGroup(mats: SharedPropMaterials): THREE.Group {
   const g = new THREE.Group();
-  const backplate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.06), mats.forgedIron);
-  g.add(backplate);
-
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.28), mats.forgedIron);
-  arm.position.set(0, -0.06, 0.14);
-  g.add(arm);
-
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.06, 0.18, 6), mats.forgedIron);
-  cup.position.set(0, 0.04, 0.24);
-  g.add(cup);
+  // Forged, open iron basket, small curved brace and riveted backplate.
+  // Merge all the hardware into one draw call instead of the old three boxes/cup.
+  const parts:THREE.BufferGeometry[]=[];
+  const solid=(geo:THREE.BufferGeometry,x:number,y:number,z:number)=>{
+    geo.translate(x,y,z);parts.push(geo);
+  };
+  solid(new THREE.BoxGeometry(.115,.36,.038),0,-.045,.027);
+  for(const y of [-.20,.105])solid(new THREE.SphereGeometry(.036,4,2),0,y,.052);
+  solid(new THREE.BoxGeometry(.048,.046,.33),0,-.064,.205);
+  const brace=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-.205,.045),new THREE.Vector3(0,-.20,.19),
+    new THREE.Vector3(0,-.13,.27),new THREE.Vector3(0,-.064,.35),
+  ]);
+  parts.push(new THREE.TubeGeometry(brace,3,.023,4,false));
+  solid(new THREE.CylinderGeometry(.091,.035,.075,6),0,.005,.39);
+  for(const [y,r] of [[.043,.089],[.16,.128]]){
+    const ring=new THREE.TorusGeometry(r,.017,3,6);ring.rotateX(Math.PI/2);solid(ring,0,y,.39);
+  }
+  for(let i=0;i<6;i++){
+    const a=i/6*Math.PI*2;
+    const v=new THREE.Vector3(Math.cos(a)*.089,.043,.39+Math.sin(a)*.089);
+    const u=new THREE.Vector3(Math.cos(a)*.128,.16,.39+Math.sin(a)*.128);
+    const d=u.clone().sub(v),bar=new THREE.BoxGeometry(.028,d.length(),.028);
+    bar.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()));
+    bar.translate(...v.add(u).multiplyScalar(.5).toArray());parts.push(bar);
+  }
+  // All primitives use indexed position, normal, uv buffers.
+  const metal=mergeGeometries(parts);parts.forEach(p=>p.dispose());
+  if(metal){
+    const iron=mats.forgedIron.clone();iron.color.setHex(0x35312d);
+    iron.map=null;iron.normalMap=null;iron.roughnessMap=null;iron.metalness=.34;iron.roughness=.76;iron.emissive.setHex(0x35270f);iron.emissiveIntensity=.08;
+    g.add(new THREE.Mesh(metal,iron));
+  }
 
   const coreFlame = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.22, 5), mats.flameCore);
-  coreFlame.position.set(0, 0.23, 0.24);
+  coreFlame.position.set(0, 0.23, 0.39);
   coreFlame.name = 'animated_flame';
   g.add(coreFlame);
 
   const outerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 6), mats.flameOuter);
-  outerFlame.position.set(0, 0.28, 0.24);
+  outerFlame.position.set(0, 0.28, 0.39);
   outerFlame.name = 'animated_flame';
   g.add(outerFlame);
   return g;

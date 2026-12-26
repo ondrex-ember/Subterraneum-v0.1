@@ -86,3 +86,19 @@ export function makeRoofSampler(seed:number,openAt:(x:number,y:number)=>boolean,
   return h+.24*Math.sin(mx*.41)*Math.cos(mz*.33)+.11*Math.sin((mx+mz)*.76);
  };
 }
+
+/** Inexpensive, world-coordinate contact occlusion for the cave mesh only.
+ * Four identical occupancy samples on both sides of any chunk border keep
+ * seams consistent. No new collision checks are introduced into gameplay.
+ */
+export function caveContactShade(kind:'floor'|'roof'|'wall'|'water'|'ledge',mx:number,y:number,mz:number,openAt:(x:number,z:number)=>boolean):number{
+ if(kind==='floor'||kind==='roof'){
+  let solid=0;
+  for(const dx of [-.6,.6])for(const dz of [-.6,.6]){
+   if(!openAt(Math.floor((mx+dx)/TILE_METERS),Math.floor((mz+dz)/TILE_METERS)))solid++;
+  }
+  return (1-solid*.115)*(kind==='roof'?.80:1);
+ }
+ if(kind==='wall')return .70+.30*smooth01(y/1.2);
+ return 1;
+}

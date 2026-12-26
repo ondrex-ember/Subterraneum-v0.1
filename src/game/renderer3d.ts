@@ -62,6 +62,7 @@ import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnim
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
+import { createGothicStoneTextures, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
 
 interface WorldLightAnchor {
   x: number;
@@ -161,6 +162,7 @@ export class Dungeon3DRenderer {
   private readonly cryptFloorMats: THREE.MeshStandardMaterial[] = [];
   private readonly forestFloorMats: THREE.MeshStandardMaterial[] = [];
   private readonly secretWallMat: THREE.MeshStandardMaterial;
+  private readonly cellarSecretWallMat: THREE.MeshStandardMaterial;
   private readonly sealedDeepMat: THREE.MeshStandardMaterial;
   private readonly waterFloorMat: THREE.MeshStandardMaterial;
   private readonly gasFloorMat: THREE.MeshStandardMaterial;
@@ -332,6 +334,7 @@ export class Dungeon3DRenderer {
     }
 
     this.secretWallMat = makeTexturedStoneMat(this.atlas.secretWall.mip0, 3.0);
+    this.cellarSecretWallMat = this.secretWallMat.clone();this.ownedMaterials.push(this.cellarSecretWallMat);
     this.sealedDeepMat = makeTexturedStoneMat(this.atlas.sealedDeep.mip0, 3.0, 0.14, 0x450d10, 0.35);
     this.waterFloorMat = makeTexturedStoneMat(this.atlas.waterFloor.mip0, 1.4, 0.25, 0x0c2432, 0.22);
     this.waterFloorMat.roughness = 0.32;
@@ -601,10 +604,18 @@ export class Dungeon3DRenderer {
         this.applyPixelLightRamp(mat);
         mat.needsUpdate = true;
       };
-      const walls = [art.wall, art.wallDamp, mirrorMaterial(art.wall, true, false), mirrorMaterial(art.wallDamp, true, false)];
-      this.cellarWallMats.forEach((mat, i) => bind(mat, walls[i % walls.length], 1.55, 0xe6ecff));
-      this.cellarFloorMats.forEach((mat, i) => bind(mat, mirrorMaterial(art.floor, !!(i & 1), !!(i & 2)), 1.4, 0xe4e9f9, 0.93));
-      bind(this.cellarVaultMat, art.vault, 1.3, 0xd4dff2);
+      // A coordinated stone palette for the cellar, without changing its masonry layout.
+      const polish = (mat: THREE.MeshStandardMaterial, kind:GothicStone, variant:number, secret=false) => {
+        const {map,normalMap,roughnessMap}=createGothicStoneTextures(kind,variant,aniso,secret);
+        this.ownedTextures.push(map,normalMap,roughnessMap);
+        mat.color.setHex(0xffffff);mat.map=map;mat.normalMap=normalMap;mat.roughnessMap=roughnessMap;
+        mat.normalScale.set(.66,.66);mat.roughness=1;mat.metalness=0;
+        this.applyPixelLightRamp(mat);mat.needsUpdate=true;
+      };
+      this.cellarWallMats.forEach((mat,i)=>polish(mat,'wall',i));
+      this.cellarFloorMats.forEach((mat,i)=>polish(mat,'floor',i));
+      polish(this.cellarVaultMat,'vault',0);
+      polish(this.cellarSecretWallMat,'wall',0,true);
       bind(this.secretWallMat, markSecretStone(art.wall), 1.8);
       bind(this.propMats.stoneCarved, art.limestone, 1.35, 0xc7d4ee);
       bind(this.ribArtMat, jointedRibMaterial(art.limestone), 1.5, 0xc9d2e8);
@@ -889,15 +900,15 @@ export class Dungeon3DRenderer {
       this.torchRig.visible = !this.authoredProps.ready;
       const isCrypt = state.floor === 2 || state.floor===3;
       const hitBoost = anim.hitFlash > 0 ? 1 + anim.hitFlash * 0.45 : 1;
-      this.torchLight.color.setHex(appearance.gas ? appearance.color : 0xff9b45);
-      this.torchLight.intensity = appearance.light * (isCrypt ? 1.15 : 0.95) * flicker * hitBoost;
+      this.torchLight.color.setHex(appearance.gas ? appearance.color : state.floor===1?0xffab68:0xff9b45);
+      this.torchLight.intensity = appearance.light * (isCrypt ? 1.15 : 0.83) * flicker * hitBoost;
       this.torchLight.distance = 6.0 + fuel * 7.0;
 
-      this.hemiLight.color.setHex(isCrypt ? 0x88afc6 : 0x879bd8);
-      this.hemiLight.groundColor.setHex(isCrypt ? 0x314751 : 0x28334d);
-      this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.72 : 0.50;
+      this.hemiLight.color.setHex(state.floor===1?0x7895bb:isCrypt?0x88afc6:0x879bd8);
+      this.hemiLight.groundColor.setHex(state.floor===1?0x25313e:isCrypt?0x314751:0x28334d);
+      this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.72 : 0.40;
       this.moonDirLight.intensity = 0;
-      this.scene.environmentIntensity = 0.07;
+      this.scene.environmentIntensity = state.floor===1?.045:.07;
       this.emberPoints.visible = fuel > 0.12 && !appearance.gas;
 
       // Animate the original right-hand 3D torch when used as a fallback.
@@ -1324,9 +1335,9 @@ export class Dungeon3DRenderer {
       this.buildOutdoorChroniconScene(group, map);
     } else {
       const isCrypt = floorId === 2;
-      const fogHex = isCrypt ? 0x09141c : 0x0b1020;
+      const fogHex = isCrypt ? 0x09141c : 0x080e18;
       this.scene.background = new THREE.Color(fogHex);
-      this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.103);
+      this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.097);
       this.buildIndoorGothicDungeon(group, floorId, map);
     }
 
@@ -1548,7 +1559,7 @@ export class Dungeon3DRenderer {
           if (!isSolidRayWall(nTile)) continue;
 
           let wMat = wallMats[Math.floor(hashTile(side.nx, side.ny, 97 + si * 13) * wallMats.length) % wallMats.length];
-          if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = this.secretWallMat;
+          if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = isCrypt?this.secretWallMat:this.cellarSecretWallMat;
           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
 
           const wallMesh = new THREE.Mesh(this.wallPlaneGeo, wMat);
@@ -1654,22 +1665,22 @@ export class Dungeon3DRenderer {
             const authoredFlame = this.authoredProps.createWorldFlame();
             if (authoredFlame) {
               sconce.traverse(obj => { if (obj.name === 'animated_flame') obj.visible = false; });
-              authoredFlame.position.set(0,0.14,0.24);
+              authoredFlame.position.set(0,0.14,GOTHIC_TORCH_Z);
               sconce.add(authoredFlame);
             } else {
               this.registerAnimatedFlames(sconce, tx * 1.7 + ty * 2.3 + si);
             }
 
-            // Light stands 0.35m off the wall so grazing torchlight sculpts the normal-mapped bricks!
-            const lx = side.px + Math.sin(side.rotY) * 0.38;
-            const lz = side.pz + Math.cos(side.rotY) * 0.38;
+            // The light reaches the vault, opposite wall and flagstones, not just its backplate.
+            const lx = side.px + Math.sin(side.rotY) * GOTHIC_LIGHT_OFFSET;
+            const lz = side.pz + Math.cos(side.rotY) * GOTHIC_LIGHT_OFFSET;
             this.worldLights.push({
               x: lx,
               y: 1.98,
               z: lz,
-              color: isCrypt ? 0xffa653 : 0xff8b2d,
-              baseIntensity: isCrypt ? 4.2 : 5.2,
-              distance: 6.7,
+              color: isCrypt ? 0xffa653 : 0xffa052,
+              baseIntensity: isCrypt ? 7.0 : 10.8,
+              distance: isCrypt ? 7.5 : 8.8,
               phase: tx * 2.1 + ty * 1.3 + si,
               kind: 'sconce',
             });
@@ -1781,6 +1792,7 @@ export class Dungeon3DRenderer {
         }
       }
     }
+
   }
 
   /** Art Pass 04 · textured full 3D clearing with six authored foliage billboard species. */

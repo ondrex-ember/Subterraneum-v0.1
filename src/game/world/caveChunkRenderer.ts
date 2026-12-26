@@ -7,7 +7,7 @@ import {worldLayout,isRoom,roomAnchor,LAYOUT_NAMES} from './worldLayout';
 import {CaveLifeRenderer,type LifeAnchor,type LifeNode} from './caveLife';
 import {ecologyAnchors} from './caveEcology';
 import {CaveEcologyRenderer,type EcologyNode} from './caveEcologyRenderer';
-import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01} from './caveAppearance';
+import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01,caveContactShade} from './caveAppearance';
 
 export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
 interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null}
@@ -152,8 +152,8 @@ export class CaveChunkRenderer{
    positions.push(v[0]-ox,v[1],v[2]-oz);
    if(kind==='wall')uv.push((v[0]+v[2])*.34,v[1]*.34);else uv.push(v[0]*.34,v[2]*.34);
    const p=at(v[0],v[2]),rgb=kind==='water'?[65,94,98]:kind==='floor'?p.floor:kind==='roof'?p.roof:kind==='ledge'?p.wall:p.wall;
-   const n=unit(v[0],v[1],v[2]),band=.82+.18*Math.sin(v[1]*7+v[0]*.39+v[2]*.52);
-   color.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255,THREE.SRGBColorSpace).multiplyScalar((.89+n*.48)*band);
+   const n=unit(v[0],v[1],v[2]),shade=caveContactShade(kind,v[0],v[1],v[2],open);
+   color.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255,THREE.SRGBColorSpace).multiplyScalar((.94+n*.12)*shade);
    colors.push(color.r,color.g,color.b);
   };
   const face=(p:Point,q:Point,r:Point,s:Point,kind:Surface)=>{for(const v of [p,q,r,p,r,s])vertex(v,kind);};
