@@ -22,8 +22,8 @@ function setup(){
 test('all three first exits have reachable starter ingredients across 500 seeds; stable placement, untouched v1 and fixed cave',()=>{
  for(let z=0;z<500;z++)for(const [cx,cy,entry] of [[0,-1,tileIndex(8,15)],[2,0,tileIndex(0,8)],[1,2,tileIndex(8,0)]]){
   const c=generateChunk(z,2,cx,cy),a=forageAnchors(z,2,cx,cy,c.tiles);
-  assert.equal(a.length,4);assert.deepEqual(a,forageAnchors(z,2,cx,cy,c.tiles));
-  assert.deepEqual(a.map(n=>n.item).sort(),['cave_root','cave_stone','dry_moss','pine_resin']);
+  assert.equal(a.length,5);assert.deepEqual(a,forageAnchors(z,2,cx,cy,c.tiles));
+  assert.deepEqual(a.map(n=>n.item).sort(),['cave_mushroom','cave_root','cave_stone','dry_moss','pine_resin']);
   const q=[entry],d=new Int16Array(CHUNK*CHUNK).fill(-1);d[entry]=0;
   for(let i=0;i<q.length;i++){const j=q[i],x=j%CHUNK,y=j/CHUNK|0;for(const [dx,dy] of VECTORS){const nx=x+dx,ny=y+dy;if(nx<0||nx>=CHUNK||ny<0||ny>=CHUNK)continue;const k=tileIndex(nx,ny);if(d[k]<0&&!['wall','fixture'].includes(c.tiles[k].kind)){d[k]=d[j]+1;q.push(k);}}}
   for(const n of a){assert.ok(d[n.index]>=0&&d[n.index]<=12,`seed ${z}, distance ${d[n.index]}`);assert.equal(c.tiles[n.index].kind,'floor');assert.equal(c.tiles[n.index].loot,undefined);}
@@ -31,7 +31,7 @@ test('all three first exits have reachable starter ingredients across 500 seeds;
  for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){
   const c=generateChunk(seed,2,x,y),a=forageAnchors(seed,2,x,y,c.tiles);
   assert.equal(forageAnchors(seed,1,x,y,c.tiles).length,0);
-  assert.ok(a.length<=4);assert.equal(new Set(a.map(n=>n.index)).size,a.length);
+  assert.ok(a.length<=5);assert.equal(new Set(a.map(n=>n.index)).size,a.length);
   if(caveChunk(x,y))assert.deepEqual(a,[]);
  }
 });
@@ -49,8 +49,8 @@ test('use the production F action on roots/moss/resin; one-time collection, no X
   assert.equal(s.rngState,rng);assert.equal(s.party.player.xp,xp);assert.equal(s.steps,steps);assert.equal(worldLootClaims(s),0);
  }
  s=craftSurvival(s,'stick');assert.equal(s.bag.cave_root,undefined);assert.equal(s.bag.wooden_stick,1);
- s=craftSurvival(s,'resin_torch');assert.deepEqual(s.bag,{flint_steel:1,torch_resin:1,cave_stone:4});s=relightTorch(s);
- assert.equal(s.torchFuel,100);assert.deepEqual(s.bag,{flint_steel:1,cave_stone:4});
+ s=craftSurvival(s,'resin_torch');assert.deepEqual(s.bag,{flint_steel:1,torch_resin:1,cave_stone:4,cave_mushroom:2});s=relightTorch(s);
+ assert.equal(s.torchFuel,100);assert.deepEqual(s.bag,{flint_steel:1,cave_stone:4,cave_mushroom:2});
  for(const n of sites)assert.equal(forageAt(s,n.tx,n.ty),undefined);
 });
 test('full bag leaves resource, safe crafting at capacity, no duplicate or combat effect',()=>{
@@ -95,14 +95,14 @@ test('sparse depletion survives old-save roundtrip, unload/reload and renderer h
  try{
   let s=setup();const n=chunkForage(s,0,-1)[0];s.x=n.tx;s.y=n.ty;
   assert.ok(saveExpeditionState(s));s=loadExpeditionState()!;assert.ok(forageAt(s,n.tx,n.ty));
-  r.update(s,1);const before=r.root.getObjectByName('Cave 0,-1')!.userData.forage;assert.equal(before.length,4);
+  r.update(s,1);const before=r.root.getObjectByName('Cave 0,-1')!.userData.forage;assert.equal(before.length,5);
   const snapshot=s.rngState;
   patchTile(s,n.tx,n.ty,{forageTaken:true});r.update(s,2);
-  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,3);
+  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,4);
   assert.equal(s.rngState,snapshot);assert.ok(saveExpeditionState(s));clearChunkCache();
-  const restored=loadExpeditionState()!;assert.equal(forageAt(restored,n.tx,n.ty),undefined);assert.equal(chunkForage(restored,0,-1).length,4);assert.equal(worldLootClaims(restored),0);
+  const restored=loadExpeditionState()!;assert.equal(forageAt(restored,n.tx,n.ty),undefined);assert.equal(chunkForage(restored,0,-1).length,5);assert.equal(worldLootClaims(restored),0);
   restored.x=100;restored.y=100;r.update(restored,4);restored.x=n.tx;restored.y=n.ty;r.update(restored,5);
-  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,3);
+  assert.equal(r.root.getObjectByName('Cave 0,-1')!.userData.forage.length,4);
  }finally{r.dispose();delete (globalThis as any).window;}
 });
 test('six transparent icons, descriptions and recipes use original pixel art',()=>{

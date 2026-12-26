@@ -1,5 +1,5 @@
 /** Original pixel paintings. Same palette and pixel scale in cave and bag. */
-export type ForageArt='torch_simple'|'torch_tallow'|'torch_ember'|'flint_steel'|'harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass'|'toad_carcass'|'raw_meat'|'cooked_meat'|'cave_bone'|'cave_stone'|'harvest_stones'|'fire_bed'|'hearth_bed'|'fire_bed_lit'|'hearth_bed_lit'|'focus_fire'|'focus_fire_alt'|'animal_hide'|'sling'|'sling_hand'|'camp_bedroll'|'camp_bundle';
+export type ForageArt='torch_simple'|'torch_tallow'|'torch_ember'|'flint_steel'|'harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass'|'toad_carcass'|'raw_meat'|'cooked_meat'|'cave_bone'|'cave_stone'|'harvest_stones'|'fire_bed'|'hearth_bed'|'fire_bed_lit'|'hearth_bed_lit'|'focus_fire'|'focus_fire_alt'|'animal_hide'|'sling'|'sling_hand'|'camp_bedroll'|'camp_bundle'|'harvest_mushrooms'|'cave_mushroom'|'cooked_mushrooms';
 type XY=readonly [number,number];
 export function foragePixels(kind:ForageArt):Uint8Array{
  const n=32,out=new Uint8Array(n*n*4);
@@ -136,6 +136,24 @@ export function foragePixels(kind:ForageArt):Uint8Array{
   poly([[11,28],[11,24],[15,21],[16,17+k*2],[18,23],[21,20],[21,28]],0xffdc83);
   poly([[14,28],[14,25],[16,22],[18,25],[19,28]],0xffedb5);
   for(const [x,y,c] of [[6,13+k*2,0xdd7337],[11,4+k*4,0xf4af53],[24,3+k*4,0xcf642f],[26,14-k*3,0xe68c47],[8,24,0xf4a84e],[21,10,0xf2a94b]])dot(x,y,c);
+ }else if(kind==='harvest_mushrooms'||kind==='cave_mushroom'||kind==='cooked_mushrooms'){
+  // Distinct cream-stemmed, ochre-brown fantasy fungus. Cluster anchored at base,
+  // inventory version harvested whole, cooked caps on a small wooden dish.
+  const cooked=kind==='cooked_mushrooms';
+  if(cooked){ellipse(16,23,14,7,0x423023);ellipse(16,21,13,6,0x8c633e);ellipse(16,21,10,4,0xb38a5b);}
+  const specimens=kind==='harvest_mushrooms'?[[8,19,6,10],[17,11,8,18],[25,18,5,11]]:kind==='cave_mushroom'?[[12,9,9,19],[24,18,6,10]]:[[8,17,5,5],[16,14,6,6],[24,18,5,4]];
+  for(const [x,y,r,h] of specimens){
+   poly([[x-2,y],[x+2,y],[x+3,y+h],[x-3,y+h]],0x62523b);
+   poly([[x-1,y+1],[x+1,y+1],[x+2,y+h-1],[x-2,y+h-1]],cooked?0xaa8a62:0xd9c8a4);
+   line([x-1,y+2],[x-2,y+h-2],cooked?0xd5a672:0xebdfbd);
+   const p:XY[]=[[x-r,y],[x-r+1,y-3],[x-r+3,y-5],[x-2,y-6],[x+2,y-6],[x+r-2,y-4],[x+r,y-1],[x+r-1,y+2],[x+2,y+3],[x-r+2,y+2]];
+   poly(p,0x543529);poly([[x-r+1,y],[x-r+3,y-4],[x-1,y-5],[x+2,y-5],[x+r-2,y-3],[x+r-1,y+1],[x+1,y+2],[x-r+2,y+1]],cooked?0x9e6235:0xb38a57);
+   path([[x-r+3,y-3],[x-1,y-4],[x+2,y-4],[x+r-2,y-2]],cooked?0xcf9557:0xd7b77a);
+   for(let j=0;j<r;j+=2)dot(x-r+2+j,y-1+(j%3===0?1:0),cooked?0x70462d:0x9c7044);
+   path([[x-r+2,y+1],[x,y+2],[x+r-2,y+1]],cooked?0x74452e:0xe1c79c);
+   if(cooked)line([x-2,y-2],[x+3,y],0x68422c);
+  }
+  if(kind==='harvest_mushrooms'){for(let i=0;i<18;i++)dot(3+rnd(i*2)*25,28+rnd(i*2+1)*1.5,i%2?0x756449:0x51483a);}
  }else if(kind==='raw_meat'||kind==='cooked_meat'){
   const cooked=kind==='cooked_meat';
   poly([[3,17],[8,8],[18,4],[25,7],[29,14],[25,25],[17,28],[7,26]],0x36231e);

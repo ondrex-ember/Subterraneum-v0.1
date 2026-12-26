@@ -1,3 +1,4 @@
+import {survivalEnabled,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty} from '../game/survival';
 import {slingBlocker,slingTarget} from '../game/slingSystem';
 import {caveFireEnabled,fireRemaining} from '../game/caveFire';
 import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
@@ -95,10 +96,19 @@ function Vital({
   );
 }
 
+function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:number;tier:string;onOpen:()=>void;kind:'hunger'|'fatigue';hint:string}){
+ const severity=kind==='hunger'?(value>=100?'critical':value>=70?'high':value>=40?'medium':'normal'):(value>=85?'critical':value>=55?'high':value>=25?'medium':'normal');
+ return <button type="button" className={'superstes-need superstes-'+kind} data-severity={severity}
+   data-testid={'need-'+kind} aria-label={`${label}: ${Math.floor(value)} %. ${tier}. ${hint}`} title={`${tier} · ${hint}`} onClick={onOpen}>
+   <span className="superstes-need-label"><span>{label}</span><b>{Math.floor(value)}%</b></span>
+   <span className="superstes-need-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(value)}><i style={{width:value+'%'}}/></span>
+ </button>;
+}
 export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,onSmoke,onSling,onChalk, onBandage, onBook}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
+  const needs=survivalStatus(game),tired=fatiguePenalty(game);
   const floor = getMapView(game);
   const calmMod = getCalmModifiers(game.calm);
   const canBandageOob =
@@ -139,6 +149,10 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,
             subTier={calmMod.tier}
           />
         </div>
+        {survivalEnabled(game)&&<div className="superstes-needs" aria-label="Stav družiny">
+          <NeedGauge label="Hlad" value={needs.hunger} tier={hungerLabel(needs.hunger)} kind="hunger" hint="Otevřít zásoby jídla" onOpen={()=>onBook('bag')}/>
+          <NeedGauge label={tired?'Únava '+tired:'Únava'} value={needs.fatigue} tier={fatigueLabel(needs.fatigue)} kind="fatigue" hint="Otevřít oheň a odpočinek" onOpen={()=>onBook('fire')}/>
+        </div>}
         <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>
         <section className="ap03-detail ap03-detail-party" aria-label="Družina a výbava">
           <div className="ap03-panel-heading"><h2>Družina</h2></div>

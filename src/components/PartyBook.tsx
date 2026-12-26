@@ -1,3 +1,4 @@
+import {FOOD_PROFILES,isFood,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty,type FoodId} from '../game/survival';
 import {CaveFirePanel} from './CaveFirePanel';
 import {caveFireEnabled,effectiveLight} from '../game/caveFire';
 import type {FireAction} from '../game/caveFireActions';
@@ -85,7 +86,10 @@ function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
     ['MOU', 'Vůle', s.vul],
     ['CHA', 'Charisma', s.cha],
   ];
+  const needs=survivalStatus(state),tired=fatiguePenalty(state);
   const effects = [
+    caveFireEnabled(state)&&`Hlad ${Math.floor(needs.hunger)} % · ${hungerLabel(needs.hunger)}`,
+    caveFireEnabled(state)&&`Únava ${Math.floor(needs.fatigue)} % · ${fatigueLabel(needs.fatigue)}${tired?' · '+tired+' k fyzickým hodům':''}`,
     calm.label && `Klid ${state.calm} %: ${calm.label}`,
     m.guarding && 'Štítová hradba (+3 AC)',
     m.id === 'havel' && state.deathSaves && 'Leží na zemi, hází záchrany proti smrti',
@@ -196,6 +200,21 @@ function SurvivalCraft({state,actions}:{state:GameState;actions:PartyBookActions
   </section>;
 }
 
+function SurvivalFood({state,actions}:{state:GameState;actions:PartyBookActions}){
+ const needs=survivalStatus(state);
+ const items=(['cooked_meat','bread','cooked_mushrooms'] as FoodId[]).filter(id=>bagCount(state,id)>0);
+ return <section className="pb09-detail superstes-food" data-testid="survival-food">
+   <div className="superstes-food-head"><strong>Jídlo družiny</strong><span>Hlad <b>{Math.floor(needs.hunger)} %</b></span></div>
+   {items.length?items.map(id=>{
+    const f=FOOD_PROFILES[id],why=useBlocker(state,id);
+    return <div key={id} className="superstes-food-row">
+     <ItemIcon name={itemDef(id).icon}/><div><strong>{itemName(id)} <small>×{bagCount(state,id)}</small></strong><span>−{f.satiety} Hlad · +{f.heal} HP do 80 %</span></div>
+     <button type="button" data-testid={'eat-'+id} disabled={!!why} title={why??'Sníst jednu porci'} onClick={()=>actions.onUse(id)}>Sníst</button>
+    </div>;
+   }):<p className="pb09-muted">Žádné hotové jídlo. Opeč maso nebo jedlé jeskynní houby u ohniště.</p>}
+   {items.length>0&&items.every(id=>!!useBlocker(state,id))&&<small>{useBlocker(state,items[0])}</small>}
+ </section>;
+}
 function Bag({ state, locked, actions }: { state: GameState; locked: boolean; actions: PartyBookActions }) {
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<ItemId | null>(null);
@@ -220,6 +239,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
         </div>
         <span data-full={used >= BAG_PLACES ? 'true' : undefined}>Místa <b>{used}/{BAG_PLACES}</b></span>
       </div>
+      {caveFireEnabled(state)&&<SurvivalFood state={state} actions={actions}/>}
       {(coal>0||wood>0)&&<section className="pb09-detail" data-testid="craft-torch">
         <strong>Výroba louče</strong>
         <div className="ignis-recipe">
@@ -255,7 +275,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
             ))}
             {def.usable && (
               <button type="button" data-primary="true" disabled={Boolean(blocker)} onClick={() => actions.onUse(current)}>
-                Použít{blocker && <small>{blocker}</small>}
+                {isFood(current)?'Sníst':'Použít'}{blocker && <small>{blocker}</small>}
               </button>
             )}
             <button type="button" disabled={locked} onClick={() => actions.onDrop(current)}>Odložit 1 na zem</button>

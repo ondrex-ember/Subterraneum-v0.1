@@ -1,3 +1,4 @@
+import {STARVATION_INTERVAL} from './survival';
 import {FIRE_LIMIT,FIRE_RULES,fireKey} from './caveFire';
 import type { GameState,WorldState } from './types';
 import {createWorld,installBreachWall,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin} from './world/worldStore';
@@ -70,6 +71,11 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
   if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return false;
  }
  if(!Number.isFinite(s.torchFuel)||s.torchFuel<0||s.torchFuel>100)return false;
+ if(s.survival!==undefined){
+  const v=s.survival;
+  const percent=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100&&Number.isInteger(n*4);
+  if(!record(v)||!percent(v.hunger)||!percent(v.fatigue)||!int(v.starvationTicks)||v.starvationTicks<0||v.starvationTicks>=STARVATION_INTERVAL||v.hunger<100&&v.starvationTicks!==0)return false;
+ }
  if(s.torchKind!==undefined&&!isTorch(s.torchKind))return false;
  if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return false;
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;

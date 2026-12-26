@@ -707,3 +707,32 @@
 
 .subterra-stealth-controls:has([data-testid=shoot-sling]){grid-template-columns:repeat(2,minmax(0,1fr))}
 .subterra-stealth-controls [data-testid=shoot-sling]:enabled{border-color:#b78b4b;color:#f0d7a4}
+
+/* Superstes: narrow needs strip, read at a glance and open the relevant page. */
+.superstes-needs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:-3px}
+.superstes-need{min-width:0;color:#d9c7aa;padding:4px 6px 5px;background:#1a140f;border:1px solid #55432e;text-align:left;cursor:pointer}
+.superstes-need:hover,.superstes-need:focus-visible{border-color:#b49965;background:#272016}
+.superstes-need-label{display:flex;align-items:center;justify-content:space-between;font-size:10px;line-height:1.2;gap:4px}
+.superstes-need-label b{color:#c6ab77;font-variant-numeric:tabular-nums;font-size:11px}
+.superstes-fatigue .superstes-need-label b{color:#a7bac4}
+.superstes-need-track{display:block;height:4px;background:#0b0a08;box-shadow:inset 0 0 0 1px #463629;margin-top:3px;overflow:hidden}
+.superstes-need-track i{height:100%;display:block;background:linear-gradient(90deg,#6b5332,#bd9054);transition:width .18s ease}
+.superstes-fatigue .superstes-need-track i{background:linear-gradient(90deg,#4c6066,#91adb5)}
+.superstes-need[data-severity="high"] .superstes-need-label b{color:#efb16a}
+.superstes-need[data-severity="high"] .superstes-need-track i{background:#a86f39}
+.superstes-need[data-severity="critical"]{border-color:#9c5541}
+.superstes-need[data-severity="critical"] .superstes-need-label b{color:#ec9d81}
+.superstes-need[data-severity="critical"] .superstes-need-track i{background:#b95842}
+.superstes-food{display:grid;gap:7px}
+.superstes-food-head,.superstes-fire-needs{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.superstes-food-head span,.superstes-fire-needs span{font-size:11px;color:#604831}
+.superstes-food-row{display:flex;gap:8px;align-items:center;border-top:1px solid #a4916d66;padding-top:5px}
+.superstes-food-row>.ap05-icon{width:32px;height:32px}
+.superstes-food-row>div{flex:1;min-width:0;display:grid;gap:2px}
+.superstes-food-row>div strong{font-size:12px}
+.superstes-food-row>div span{font-size:10px;color:#6b563d}
+.superstes-food-row>div small{font-weight:400}
+.superstes-food-row button{font-size:12px;padding:5px 9px;background:#72563a;color:#fff4d9;border:1px solid #5b442e}
+.superstes-food-row button:disabled{opacity:.55;cursor:not-allowed}
+.superstes-fire-needs{padding:7px 8px;border:1px solid #9a805d80;background:#c0a37622}
+@media (max-width:1023px){.superstes-need{padding:3px 5px 4px}.superstes-needs{margin-top:-2px;gap:6px}.superstes-need-track{margin-top:2px}}

@@ -1,3 +1,4 @@
+import {survivalEnabled,survivalStatus} from '../survival';
 import type { GameState } from '../types';
 import {getTile,getLocationInfo} from '../world/worldStore';
 import {isSolidRayWall} from '../raycasterMath';
@@ -59,7 +60,8 @@ export function estimateRoomAcoustics(state:GameState):AcousticRoom{
 export function somaticStress(state:GameState):number{
   if(state.floor<=0)return 0;
   const health=state.party.player.hp/Math.max(1,state.party.player.maxHp);
-  return Math.max(clamp((35-state.calm)/35),clamp((.25-health)/.25));
+  const fatigue=survivalEnabled(state)?clamp((survivalStatus(state).fatigue-70)/30)*.36:0;
+  return Math.max(clamp((35-state.calm)/35),clamp((.25-health)/.25),fatigue);
 }
 /** Deterministic mix-only variation, independent of the game's combat RNG. */
 export function audioVariation(seed:number,action:number,index:number,id:string):number{

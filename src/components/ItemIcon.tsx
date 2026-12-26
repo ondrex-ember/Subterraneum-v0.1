@@ -4,6 +4,8 @@ import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, W
 const assets = {
   animal_hide: new URL('../assets/subterraneum/interface/animal-hide.png',import.meta.url).href,
   sling: new URL('../assets/subterraneum/interface/sling.png',import.meta.url).href,
+  cave_mushroom:new URL('../assets/subterraneum/interface/cave-mushroom.png',import.meta.url).href,
+  cooked_mushrooms:new URL('../assets/subterraneum/interface/cooked-mushrooms.png',import.meta.url).href,
   raw_meat: new URL('../assets/subterraneum/interface/raw-meat.png', import.meta.url).href,
   cooked_meat: new URL('../assets/subterraneum/interface/cooked-meat.png', import.meta.url).href,
   cave_bone: new URL('../assets/subterraneum/interface/cave-bone.png', import.meta.url).href,

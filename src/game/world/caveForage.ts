@@ -5,14 +5,15 @@ import {worldLayout} from './worldLayout';
 import {getChunk,tileAt} from './worldStore';
 import type {GeneratedChunk} from './generateChunk';
 
-export type ForageKind='harvest_root'|'dry_moss'|'resin_root'|'harvest_stones';
-export const FORAGE_RENEWAL:Readonly<Record<Exclude<ForageKind,'harvest_stones'>,number>>={harvest_root:120,dry_moss:180,resin_root:200};
+export type ForageKind='harvest_root'|'dry_moss'|'resin_root'|'harvest_stones'|'harvest_mushrooms';
+export const FORAGE_RENEWAL:Readonly<Record<Exclude<ForageKind,'harvest_stones'>,number>>={harvest_root:120,dry_moss:180,resin_root:200,harvest_mushrooms:96};
 export type ForageAnchor={growth?:number;kind:ForageKind;item:ItemId;amount:number;label:string;index:number;tx:number;ty:number;x:number;y:number;z:number;angle:number;phase:number};
 const defs={
  harvest_root:{item:'cave_root',amount:1,label:'Sebrat suchý kořen'},
  dry_moss:{item:'dry_moss',amount:1,label:'Sebrat suchý mech'},
  resin_root:{item:'pine_resin',amount:1,label:'Seškrábnout pryskyřici'},
  harvest_stones:{item:'cave_stone',amount:4,label:'Sebrat kameny (4)'},
+ harvest_mushrooms:{item:'cave_mushroom',amount:2,label:'Sebrat jedlé jeskynní houby (2)'},
 } as const;
 const firstEntry=(cx:number,cy:number)=>cx===0&&cy===-1?tileIndex(8,15):cx===2&&cy===0?tileIndex(0,8):cx===1&&cy===2?tileIndex(8,0):null;
 const solid=(t:DungeonTile|undefined)=>!t||t.kind==='wall'||t.kind==='fixture';
@@ -60,6 +61,8 @@ export function forageAnchors(seed:number,version:number,cx:number,cy:number,til
  add('harvest_root',0x726f6f74);add('dry_moss',0x6472796d);
  if(entry!==null||hash32(seed,cx,cy,0x72657369)%100<(wet?32:72))add('resin_root',0x736d6f6c);
  add('harvest_stones',0x73746f6e);
+ // Add only after all older anchors so their identity and depletion never shift.
+ add('harvest_mushrooms',0x68756279);
  return result;
 }
 const anchorsCache=new WeakMap<GeneratedChunk,ForageAnchor[]>();
@@ -68,7 +71,7 @@ export function chunkForage(state:GameState,cx:number,cy:number):ForageAnchor[]{
  const chunk=getChunk(state.world,cx,cy);
  let anchors=anchorsCache.get(chunk);
  if(!anchors){anchors=forageAnchors(state.world.seed,state.world.generatorVersion,cx,cy,chunk.tiles);anchorsCache.set(chunk,anchors);}
- return anchors;
+ return anchors.filter(a=>a.kind!=='harvest_mushrooms'||!state.world.fires?.[a.tx+','+a.ty]);
 }
 /** Three stable visual stages, evaluated from movement clock, not frame time.
  * Old Victus depletion records gradually renew after Lumen is installed. */

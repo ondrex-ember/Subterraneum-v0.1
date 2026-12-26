@@ -1,10 +1,11 @@
+import {survivalNeeded} from '../game/survival';
 import { FACILITIES,FUEL_LABEL,FUEL_SECONDS,HOME_FUEL_MAX,JOB_DEFS,canStartJob,type FacilityId,type HomeAction,type FuelId,type LocalJobId } from '../game/monasteryData';
 import type {GameState} from '../game/types';
 const time=(s:number)=>s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
 export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onClose:()=>void}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
  const btn=(label:string,action:HomeAction,disabled=false)=><button type="button" className="fc08-action" key={label} disabled={disabled} onClick={()=>onAction(action)}>{label}</button>;
- const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100;
+ const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100||state.world.generatorVersion===2&&survivalNeeded(state);
  return <div className="fc08-panel" role="dialog" aria-label={f.label} data-testid="facility-panel">
    <div className="fc08-panel-head"><div><small>{f.latin}</small><strong>{f.label}</strong></div><button type="button" onClick={onClose} className="fc08-close" aria-label="Zavřít">×</button></div>
    <p>{f.description}</p>
@@ -22,6 +23,7 @@ export function MonasteryPanel({state,id,onAction,onClose}:{state:GameState;id:F
          ? (home.fuel>0 ? 'Odpočinout u ohně (plné HP a Klid · 1 h)' : 'Odpočinout u chladného krbu (+HP, +Klid · 1 h)')
          : 'Družina je plně odpočatá (HP i Klid 100 %)'}
      </button>
+     {survivalNeeded(state)&&<small>Odpočinek v klášteře obnoví i sytost a síly.</small>}
    </div>}
    {id==='window'&&<div className="fc08-actions">{btn(home.windowOpen?'Zavřít okenici':'Otevřít okenici',{kind:'window'})}</div>}
    {id==='gardenWindow'&&<div className="fc08-actions">{btn(home.gardenWindowOpen!==false?'Zavřít okno':'Otevřít okno',{kind:'window'})}</div>}

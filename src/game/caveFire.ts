@@ -1,3 +1,4 @@
+import {survivalNeeded,survivalStatus,SHORT_REST_FUEL} from './survival';
 import type {CaveFire,GameState} from './types';
 import {bagCount} from './inventory';
 import {CHUNK,chunkOf,VECTORS,caveChunk} from './world/coords';
@@ -69,15 +70,25 @@ export function nearBuiltFlame(s:GameState):boolean{
 
 export const CAMP_REST_FUEL=20;
 export const CAMP_REST_CALM=35;
-export const campMeal=(s:GameState)=>bagCount(s,'cooked_meat')>0?'cooked_meat' as const:bagCount(s,'bread')>0?'bread' as const:undefined;
+export const campMeal=(s:GameState)=>bagCount(s,'cooked_meat')>0?'cooked_meat' as const:bagCount(s,'bread')>0?'bread' as const:bagCount(s,'cooked_mushrooms')>0?'cooked_mushrooms' as const:undefined;
 /** Rest is quiet, requires a live camp, a ration, fuel and a living wounded
  * party or low Calm. The roll itself happens only in the engine. */
 export function campRestBlocker(s:GameState):string|null{
  if(!caveFireEnabled(s)||s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription)return 'Teď nelze odpočívat';
  const f=fireInReach(s);if(!f||f.stage!=='camp')return 'Nejdřív vybuduj tábořiště';
  if(fireRemaining(s,f)<CAMP_REST_FUEL)return 'Přilož dřevo – odpočinek stojí 20 kroků paliva';
- if(!campMeal(s))return 'Chybí porce pečeného masa nebo chléb';
+ if(!campMeal(s))return 'Chybí porce pečeného masa, chleba nebo hub';
  if(s.party.player.hp<=0||s.party.havel.hp<=0)return 'Nejdřív pomoz padlému na nohy';
- if(s.party.player.hp>=s.party.player.maxHp&&s.party.havel.hp>=s.party.havel.maxHp&&s.calm>=100)return 'Družina je odpočatá';
+ if(s.party.player.hp>=s.party.player.maxHp&&s.party.havel.hp>=s.party.havel.maxHp&&s.calm>=100&&!survivalNeeded(s))return 'Družina je odpočatá';
+ return null;
+}
+
+/** A short pause at a lit stone hearth/camp. Pays fuel, not a meal; same real threat model. */
+export function shortCaveRestBlocker(s:GameState):string|null{
+ if(!caveFireEnabled(s)||s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription)return 'Teď nelze odpočívat';
+ const f=fireInReach(s);if(!f||f.stage==='fire')return 'Nejdřív vybuduj kamenné ohniště';
+ if(fireRemaining(s,f)<SHORT_REST_FUEL)return 'Přilož dřevo – krátký odpočinek stojí 8 kroků paliva';
+ if(s.party.player.hp<=0||s.party.havel.hp<=0)return 'Nejdřív pomoz padlému na nohy';
+ if(survivalStatus(s).fatigue<20)return 'Družina zatím není unavená';
  return null;
 }

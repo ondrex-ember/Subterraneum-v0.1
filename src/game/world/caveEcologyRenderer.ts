@@ -9,7 +9,7 @@ type RenderAnchor=EcologyAnchor|ForageAnchor;
 export interface EcologyNode{count:number;update(time:number):void;dispose():void;}
 const dynamic=new Set(['firefly','frog','snake','spider','beetle','centipede']);
 const scales:Record<RenderAnchor['kind'],readonly [number,number]>={
- harvest_stones:[.95,.68],harvest_root:[.95,.72],dry_moss:[.94,.72],resin_root:[.8,.85],
+ harvest_mushrooms:[.82,.52],harvest_stones:[.95,.68],harvest_root:[.95,.72],dry_moss:[.94,.72],resin_root:[.8,.85],
  root:[.94,1.22],mushroom:[.84,.56],glow_mushroom:[.76,.50],flower:[.44,.52],moss:[.78,.44],lichen:[.72,.62],
  firefly:[.12,.12],frog:[.42,.28],snake:[.62,.26],spider:[.29,.17],beetle:[.22,.14],centipede:[.38,.13],
 };

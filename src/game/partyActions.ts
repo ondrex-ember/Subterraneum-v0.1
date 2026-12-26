@@ -1,3 +1,4 @@
+import {FOOD_PROFILES,isFood,feedSurvival,survivalStatus} from './survival';
 import {
   appendLog,
   cloneState,
@@ -52,7 +53,13 @@ export function useBlocker(state: GameState, id: ItemId): string | null {
   const wounded = player.hp < player.maxHp || havel.hp < havel.maxHp;
   if (isTorch(id)) return torchBlocker(state,id);
   if (id === 'bandage') return wounded || state.calm < 100 ? null : 'Nikdo není raněný';
-  if(id==='cooked_meat'||id==='bread'&&caveFireEnabled(state))return foodTarget(state)?null:'Nikdo nemůže získat další HP z jídla';
+  if(isFood(id)&&caveFireEnabled(state)){
+    if(state.activeContainerId||state.activeInscription)return 'Teď nelze jíst';
+    if(player.hp<=0||havel.hp<=0)return 'Nejdřív pomoz padlému na nohy';
+    return foodTarget(state)||survivalStatus(state).hunger>0?null:'Družina není hladová a HP z jídla už nezíská';
+  }
+  if(id==='cooked_mushrooms')return 'Jeskynní jídlo je určeno pro dynamické podzemí';
+  if(id==='cooked_meat')return foodTarget(state)?null:'Nikdo nemůže získat další HP z jídla';
   return wounded ? null : 'Nikdo není raněný';
 }
 
@@ -65,10 +72,19 @@ export function useItem(state: GameState, id: ItemId): GameState {
   if (isTorch(id)) return relightTorch(state,id);
   if (id === 'bandage') return useBandageOutOfCombat(state);
   const next = cloneState(state);
-  const target = id==='bread'&&!caveFireEnabled(state)?moreWounded(next):foodTarget(next);if(!target)return state;
+  if(isFood(id)&&caveFireEnabled(next)){
+    const target=foodTarget(next);let healed=0;
+    changeBag(next,id,-1);
+    const fed=feedSurvival(next,id);
+    if(target){const old=target.hp;target.hp=Math.min(foodCap(next,target),target.hp+FOOD_PROFILES[id].heal);healed=target.hp-old;}
+    const effects=[fed>0?`Hlad −${fed} %`:null,healed>0&&target?`${target.name} +${healed} HP`:null].filter(Boolean).join(' · ');
+    appendLog(next,'narrative',`Družina snědla ${itemName(id).toLocaleLowerCase('cs')} (${effects}).`);
+    return next;
+  }
+  const target = id==='bread'?moreWounded(next):foodTarget(next);if(!target)return state;
   changeBag(next, id, -1);const before=target.hp;
   target.hp = Math.min(foodCap(next,target), target.hp + (id==='cooked_meat'?8:5));
-  appendLog(next, 'narrative', id==='bread'&&!caveFireEnabled(state)?`${target.name} snědl chléb (+5 HP).`:`${target.name}: ${itemName(id)} (+${target.hp-before} HP).`);
+  appendLog(next, 'narrative', id==='bread'?`${target.name} snědl chléb (+5 HP).`:`${target.name}: ${itemName(id)} (+${target.hp-before} HP).`);
   return next;
 }
 

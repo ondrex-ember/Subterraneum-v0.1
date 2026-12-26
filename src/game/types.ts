@@ -293,6 +293,9 @@ export type GameMode = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type EndOutcome = 'victory' | 'defeat' | 'retreat' | 'returned' | null;
 
+/** Optional for saves from Castra and earlier. */
+export interface SurvivalState {hunger:number;fatigue:number;starvationTicks:number}
+
 export interface GameState {
   stateVersion: number;
   mode: GameMode;
@@ -315,6 +318,8 @@ export interface GameState {
   torchKind?:TorchItemId;
   torchReserve?:number; // fuel preserved while extinguished
   calm: number; // 0..100 (Morale / Bázeň)
+  /** Party hunger/fatigue, active only in dynamic Subterra. */
+  survival?:SurvivalState;
   visionCloudedTurns: number;
   /** Short-lived exploration smoke, separate from the combat condition. */
   explorationSmoke?:{floor:LocationId;x:number;y:number;remaining:number};

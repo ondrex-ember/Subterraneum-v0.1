@@ -115,7 +115,7 @@ test('renewal is deterministic, half-grown is visible but not collectible; full 
 test('clock advances only on a real cave move, legacy depleted nodes grow, other biomes use agreed rates',()=>{
  const s=cave(),a=chunkForage(s,0,-1)[0];assert.equal(s.world.forageClock,undefined);
  patchTile(s,a.tx,a.ty,{forageTaken:true});assert.equal(forageGrowth(s,a.kind,getTile(s,a.tx,a.ty)),0);
- assert.deepEqual(FORAGE_RENEWAL,{harvest_root:120,dry_moss:180,resin_root:200});
+ assert.deepEqual(FORAGE_RENEWAL,{harvest_root:120,dry_moss:180,resin_root:200,harvest_mushrooms:96});
  const fixed=fresh();assert.equal(moveParty(fixed,'forward').state.world.forageClock,undefined);
  const walk=cave();walk.x=7;walk.y=26;walk.dir=0;const moved=moveParty(walk,'forward');assert.equal(moved.moved,true);assert.equal(moved.state.world.forageClock,1);
 });

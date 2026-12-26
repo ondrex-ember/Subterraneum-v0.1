@@ -1,5 +1,6 @@
+import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
 import {slingBlocker,slingTarget} from './slingSystem';
-import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM} from './caveFire';
+import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM} from './caveFire';
 import { createInitialContainers, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
@@ -152,6 +153,7 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
     torchFuel: 88,
     torchKind:'torch_resin',
     calm: 92,
+    survival:freshSurvival(),
     visionCloudedTurns: 0,
     grose: 14,
     secretsFound: 0,
@@ -405,7 +407,7 @@ export function moveParty(
   next.x = tx;
   next.y = ty;
   next.steps += 1;
-  if(next.floor===3)next.world.forageClock=(next.world.forageClock??0)+1;
+  if(next.floor===3){next.world.forageClock=(next.world.forageClock??0)+1;survivalEffort(next,targetTile?.kind==='water'?'water':'step');}
   next.visionCloudedTurns = 0;
   if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
     delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=CAVE_ENTRY.dir;
@@ -480,8 +482,12 @@ export function moveParty(
   return { state: next, moved: true, steppedWater };
 }
 
+function survivalEffort(state:GameState,kind:SurvivalEffort):void{
+ for(const msg of applySurvivalEffort(state,kind))appendLog(state,'warning',msg);
+}
 /** Read only actual state transitions; never report precise hidden positions. */
 function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn,shotTargetId?:string):void{
+ if(trigger!=='step')survivalEffort(state,trigger==='shot'?'shot':trigger==='force_noise'||trigger==='breach_noise'?'force':'light');
  const reaction=advanceEnemyExploration(state,trigger,shotTargetId);
  const events=explorationSignals(state);
  for(const e of events.filter(e=>e.kind==='suspicious'||e.kind==='alerted')){
@@ -505,7 +511,7 @@ export function fireSling(state:GameState,customRoll?:RollFn,chunkReady?:(x:numb
  const target={id:enemy.id,x:enemy.x,y:enemy.y,distance:aimed.distance};
  const calm=getCalmModifiers(next.calm),disadv=effectiveLight(next)<=25||calm.disadvantage||next.visionCloudedTurns>0;
  const mode=resolveRollMode(false,disadv),d20=rollD20Mode(roll,mode).value;
- const bonus=next.party.havel.stats.obr+2+calm.attackBonus-(aimed.distance===4?2:0),total=d20+bonus;
+ const bonus=next.party.havel.stats.obr+2+calm.attackBonus+fatiguePenalty(next)-(aimed.distance===4?2:0),total=d20+bonus;
  const badge=`${formatRollModeTag(mode)} d20: ${d20}${bonus>=0?'+':''}${bonus}=${total} vs AC ${enemy.ac}`.trim();
  changeBag(next,'cave_stone',-1);
  let outcome:SlingResult['outcome']='miss',damage=0;
@@ -529,10 +535,20 @@ export function fireSling(state:GameState,customRoll?:RollFn,chunkReady?:(x:numb
 /** A camp rest pays the ration and fuel before the risk check. A failed
  * safety roll brings an actual reachable enemy to contact; no fictitious spawn. */
 export function restAtCamp(state:GameState,customRoll?:RollFn):GameState{
- if(campRestBlocker(state))return state;
+ return restInCave(state,true,customRoll);
+}
+export function restBrieflyAtHearth(state:GameState,customRoll?:RollFn):GameState{
+ return restInCave(state,false,customRoll);
+}
+function restInCave(state:GameState,full:boolean,customRoll?:RollFn):GameState{
+ if(full?campRestBlocker(state):shortCaveRestBlocker(state))return state;
  const next=cloneState(state),f=fireInReach(next)!,roll=resolveRollFn(next,customRoll);
- changeBag(next,campMeal(next)!,-1);
- f.burnUntil-=CAMP_REST_FUEL;next.world.fires![fireKey(f.x,f.y)]=f;
+ const meal=full?campMeal(next):undefined;
+ if(meal){
+  changeBag(next,meal,-1);const fed=feedSurvival(next,meal);
+  if(fed>0)appendLog(next,'narrative',`Družina se najedla (Hlad −${fed} %).`);
+ }
+ f.burnUntil-=full?CAMP_REST_FUEL:SHORT_REST_FUEL;next.world.fires![fireKey(f.x,f.y)]=f;
  const threats=campThreats(next);
  if(threats.length){
   const first=threats[0],dc=Math.min(15,5+threats.length*2+(first.path.length<=1?3:0));
@@ -540,17 +556,20 @@ export function restAtCamp(state:GameState,customRoll?:RollFn):GameState{
   if(first.path.length===0||d20<dc){
    const foe=approachCamp(next,first);
    if(foe){
-    appendLog(next,'warning','Odpočinek byl přerušen. Zásoby a palivo jsou spotřebovány.',badge);
-    engageEnemy(next,foe,roll,`Tábořiště přepadl ${foe.name}!`,false,'enemy');
+    appendLog(next,'warning',full?'Odpočinek byl přerušen. Zásoby a palivo jsou spotřebovány.':'Odpočinek byl přerušen. Palivo je spotřebováno.',badge);
+    engageEnemy(next,foe,roll,`${full?'Tábořiště':'Ohniště'} přepadl ${foe.name}!`,false,'enemy');
     return next;
    }
   }
-  appendLog(next,'roll','Hod bezpečí: tábořiště zůstalo nerušené.',badge);
- }else appendLog(next,'narrative','Tábořiště je klidné. Odpočinek proběhl bez napadení.');
- next.party.player.hp=next.party.player.maxHp;next.party.havel.hp=next.party.havel.maxHp;
- next.calm=Math.min(100,next.calm+CAMP_REST_CALM);
- next.visionCloudedTurns=0;
- appendLog(next,'narrative',`Družina odpočinula. Plné zdraví, Klid +${next.calm-state.calm}.`);
+  appendLog(next,'roll','Hod bezpečí: odpočinek zůstal nerušený.',badge);
+ }else appendLog(next,'narrative',full?'Tábořiště je klidné. Odpočinek proběhl bez napadení.':'U ohniště bylo klidno.');
+ const recovered=recoverSurvival(next,full);
+ if(full){
+  next.party.player.hp=next.party.player.maxHp;next.party.havel.hp=next.party.havel.maxHp;
+  next.calm=Math.min(100,next.calm+CAMP_REST_CALM);
+  next.visionCloudedTurns=0;
+  appendLog(next,'narrative',`Družina odpočinula. Plné zdraví, Klid +${next.calm-state.calm}, Únava −${recovered} %.`);
+ }else appendLog(next,'narrative',`Družina si u ohniště vydechla (Únava −${recovered} %).`);
  return next;
 }
 function facingHomeFacility(state:GameState){
@@ -711,7 +730,9 @@ export function restParty(
   const next = cloneState(state);
   const p = next.party.player;
   const h = next.party.havel;
-  if (!needsRest(state)) return state;
+  const restoreNeeds=state.floor===MONASTERY_FLOOR&&state.world.generatorVersion===2&&survivalNeeded(state);
+  if (!needsRest(state)&&!restoreNeeds) return state;
+  if(restoreNeeds)next.survival=freshSurvival();
 
   p.hp = p.maxHp;
   h.hp = h.maxHp;
@@ -724,6 +745,7 @@ export function restParty(
       ? `Družina si odpočinula (${sanctuaryName}). Zranění jsou ošetřena a Klid obnoven na 100 %.`
       : `Družina si krátce vydechla (${sanctuaryName}). Zranění jsou ošetřena (+30 Klid, bez žáru krbu je však chladno).`
   );
+  if(restoreNeeds)appendLog(next,'narrative','V bezpečí kláštera se družina najedla a zbavila únavy.');
   return next;
 }
 
@@ -1018,7 +1040,7 @@ export function interactDungeon(
     }
     const dc = front.lockDc ?? 13;
     const useSil = mode === 'force' || bagCount(next, 'lockpick') <= 0;
-    const mod = useSil ? next.party.havel.stats.sil : next.party.player.stats.obr + 1;
+    const mod = (useSil ? next.party.havel.stats.sil : next.party.player.stats.obr + 1)+fatiguePenalty(next);
     const d20 = roll(20);
     const total = d20 + mod;
     if (!useSil) changeBag(next, 'lockpick', -1);
@@ -1546,6 +1568,8 @@ export function performCombatAction(
   }
 
   if (combatActionBlocker(state, action)) return { state, sound: 'miss' };
+  const tired= fatiguePenalty(state);
+  survivalEffort(next,'fight');
 
   if (action === 'retreat') {
     // Opportunity Attack if enemy is able to strike (kills hit-and-retreat infinite exploit!)
@@ -1607,7 +1631,7 @@ export function performCombatAction(
     const mode = resolveRollMode(isBlinded || isUnbalanced || enemy.conditions.includes('frightened'), partyDisadv);
     const d20 = rollD20Mode(roll, mode).value;
     const modTag = formatRollModeTag(mode);
-    const atkBonus = havel.stats.sil + 2 + (weapon?.hit ?? 0) + calmMod.attackBonus;
+    const atkBonus = havel.stats.sil + 2 + (weapon?.hit ?? 0) + calmMod.attackBonus + tired;
     const total = d20 + atkBonus;
     const badge = `${modTag ? modTag + ' · ' : ''}d20: ${d20}${atkBonus >= 0 ? '+' : ''}${atkBonus}=${total} vs AC ${enemy.ac}`;
     if (d20 !== 1 && (d20 === 20 || total >= enemy.ac)) {
@@ -1685,7 +1709,7 @@ export function performCombatAction(
     );
     const d20 = rollD20Mode(roll, mode).value;
     const modTag = formatRollModeTag(mode);
-    const mod = next.party.player.stats.obr + 2 + (staff ? (itemDef(staff).hit ?? 0) : 0) + calmMod.attackBonus;
+    const mod = next.party.player.stats.obr + 2 + (staff ? (itemDef(staff).hit ?? 0) : 0) + calmMod.attackBonus + tired;
     const total = d20 + mod;
     const badge = `${modTag ? modTag + ' · ' : ''}d20: ${d20}${mod >= 0 ? '+' : ''}${mod}=${total} vs AC ${enemy.ac}`;
     if (d20 !== 1 && (d20 === 20 || total >= enemy.ac)) {

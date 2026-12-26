@@ -414,7 +414,7 @@ function Game() {
     const before=stateRef.current,after=performFireAction(before,action);
     if(after===before)return;
     if(after.activeEnemyId){setBook(null);playFx(before,after);}
-    commit(before,after,action==='rest'?{kind:'camp_rest'}:{kind:'gear'});
+    commit(before,after,action==='rest'||action==='short_rest'?{kind:'camp_rest'}:{kind:'gear'});
   },[commit,playFx]);
 
   const toggleMute = useCallback(() => {
