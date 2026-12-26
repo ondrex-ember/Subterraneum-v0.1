@@ -7,8 +7,9 @@ import type { SoundId } from './catalog';
 import {itemDef} from '../itemCatalog';
 import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
 import {enemySounds,enemySoundId,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
+import {acousticObstruction,occlusionProfile,somaticStress} from './acoustics';
 export interface SoundPosition {x:number;y:number;z?:number;}
-export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;}
+export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;lowpass?:number;}
 export type AudioAction=
   | {kind:'move';moved:boolean;bumpReason?:string}
   | {kind:'turn'}
@@ -117,6 +118,13 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
           // The local swing and thump are the player's tactile feedback;
           // the creature's reaction remains independently positional.
           add(flail?'flailBodyHit':weapon?'bladeBodyHit':'bodyBluntClose',{...near(-.04),delay:.18,gain:weight});
+          // Only the actual armor-breaking combo gets a metallic onset;
+          // beasts and spirits must never acquire imaginary armor.
+          if(action.result==='combo'&&foe.conditions.includes('unbalanced')&&!foe.conditions.includes('blinded')&&foe.dnd.archetype==='humanoid'&&foe.ac>=12){
+            add('metalParryClose',{...near(-.03,2),delay:.14,gain:.45});
+          }else if(action.result==='crit'&&foe.dnd.archetype!=='undead'&&after.enemies.some(e=>e.id===foe.id&&!e.defeated)){
+            add('bodyBluntClose',{...near(-.04,2),delay:.22,gain:.40});
+          }
         }else if(trace.enemyDefended){
           if(foe.dnd.archetype==='humanoid')add(enemySounds(foe).defense,{...near(.06),delay:.16,gain:1.02});
           else{
@@ -223,10 +231,13 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if((action.kind==='move'&&action.moved)||(action.kind==='interact'&&action.result==='fail')){
       for(const [index,moving] of roamingEnemies(before,after).entries()){
         const watery=getTile(after,moving.x,moving.y)?.kind==='water';
+        const walls=acousticObstruction(after,moving);
+        if(walls&&Math.hypot(moving.x-after.x,moving.y-after.y)>6)continue;
+        const obstruction=occlusionProfile(walls);
         const delay=(action.kind==='interact' ? .20 : .055)+Math.min(.18,index*.035);
         const position={x:moving.x,y:moving.y,z:.20};
-        add(enemySounds(moving).step,{delay,position,gain:.96,priority:0});
-        if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48,priority:0});
+        add(enemySounds(moving).step,{delay,position,gain:.96*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
+        if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
       }
     }
     const newcomer=after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy;
@@ -237,5 +248,10 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     }
   }
   if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0&&after.floor!==-1)add('extinguish',{delay:.15,pan:.42});
+  const stress=somaticStress(after);
+  if(stress>0&&(action.kind==='move'&&action.moved||action.kind==='combat'&&after.nextLogId>before.nextLogId)
+    &&(somaticStress(before)===0||(action.kind==='move'?after.steps:after.nextLogId)%4===0)){
+    add('breath',{...near(0,0),delay:.95,gain:.24+.24*stress});
+  }
   return cues;
 }

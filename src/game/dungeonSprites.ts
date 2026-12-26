@@ -4,10 +4,12 @@
  */
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {DETAIL_SPRITES,detailPixels,type DetailSprite} from './dungeonDetails';
 
-export const DUNGEON_SPRITES=['mushroom','glow_mushroom','root','flower','moss','lichen','firefly','frog','snake','spider','beetle','centipede','bat','bat_fold','rat','drop','fire','fire_alt','dripstone','rubble','bone','broken_jar','rotten_boards','wax','web'] as const;
+export const DUNGEON_SPRITES=['mushroom','glow_mushroom','root','flower','moss','lichen','firefly','frog','snake','spider','beetle','centipede','bat','bat_fold','rat','drop','fire','fire_alt','dripstone','rubble','bone','broken_jar','rotten_boards','wax','web',...DETAIL_SPRITES] as const;
 export type DungeonSprite=typeof DUNGEON_SPRITES[number];
-const S=32,COLS=8,ROWS=4,W=S*COLS,H=S*ROWS;
+const S=32,COLS=8,ROWS=Math.ceil(DUNGEON_SPRITES.length/COLS),CELL=64,W=CELL*COLS,H=CELL*ROWS;
+export const DUNGEON_ATLAS_LAYOUT={cell:CELL,cols:COLS,rows:ROWS,width:W,height:H} as const;
 type XY=readonly [number,number];
 
 function paint(kind:DungeonSprite){
@@ -143,7 +145,15 @@ let bytes:Uint8Array|undefined;
 export function dungeonSpritePixels(){
  if(bytes)return bytes;
  bytes=new Uint8Array(W*H*4);
- DUNGEON_SPRITES.forEach((kind,i)=>{const p=paint(kind),x=(i%COLS)*S,y=Math.floor(i/COLS)*S;for(let row=0;row<S;row++)bytes!.set(p.subarray(row*S*4,(row+1)*S*4),((y+row)*W+x)*4);});
+ const detailed=['bone','broken_jar','rotten_boards','wax','web','rubble',...DETAIL_SPRITES] as const;
+ DUNGEON_SPRITES.forEach((kind,i)=>{
+  const high=detailed.includes(kind as typeof detailed[number]),p=high?detailPixels(kind as DetailSprite|'bone'|'broken_jar'|'rotten_boards'|'wax'|'web'|'rubble'):paint(kind);
+  const x=(i%COLS)*CELL,y=Math.floor(i/COLS)*CELL;
+  for(let row=0;row<CELL;row++)for(let col=0;col<CELL;col++){
+   const j=high?(row*CELL+col)*4:((row>>1)*S+(col>>1))*4;
+   bytes!.set(p.subarray(j,j+4),((y+row)*W+x+col)*4);
+  }
+ });
  return bytes;
 }
 export function spriteCell(kind:DungeonSprite):[number,number]{const index=DUNGEON_SPRITES.indexOf(kind);return [index%COLS,ROWS-1-Math.floor(index/COLS)];}
@@ -165,7 +175,7 @@ export class DungeonSpriteAtlas{
     shader.vertexShader='attribute vec2 atlasCell;\n'+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
      vMapUv=(vMapUv+atlasCell)/vec2(${COLS}.0,${ROWS}.0);`);
    };
-   m.customProgramCacheKey=()=> 'subterra-cutout-atlas-v1';
+   m.customProgramCacheKey=()=> 'subterra-cutout-atlas-v2';
   }
  }
  geometry(cross=false,kind?:DungeonSprite){

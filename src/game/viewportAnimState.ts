@@ -1,4 +1,8 @@
+import type {ImpactVisual,DiceVisual} from './combatPresentation';
 export interface ViewportAnimState {
+  impact?:ImpactVisual|null;
+  dice?:DiceVisual|null;
+  hitStop?:number;
   stepPulse: number;
   turnPulse: number;
   shake: number;

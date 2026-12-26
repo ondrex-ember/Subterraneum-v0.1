@@ -33,6 +33,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const floatRef = useRef<HTMLDivElement | null>(null);
+  const impactRef=useRef<HTMLDivElement|null>(null);
+  const diceRef=useRef<HTMLDivElement|null>(null);
+  const diceValueRef=useRef<HTMLSpanElement|null>(null);
+  const diceDetailRef=useRef<HTMLSpanElement|null>(null);
   const rendererRef = useRef<Dungeon3DRenderer | null>(null);
   const interactRef = useRef(onCanvasInteract);
   interactRef.current = onCanvasInteract;
@@ -68,7 +72,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
-    let lastTs = performance.now();
+    let lastTs = performance.now(),visualTime=lastTs/1000;
     let cancelNext: (() => void) | null = null;
     let active = true;
 
@@ -76,10 +80,17 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       if (!active) return;
       const now = performance.now();
       const rawDt = (now - lastTs) / 1000;
-      const dt = Math.min(Math.max(rawDt, 0), 0.1);
+      const frameDt = Math.min(Math.max(rawDt, 0), 0.1);
       lastTs = now;
 
       const anim = animRef.current;
+      const stopped=Math.min(frameDt,anim.hitStop??0);
+      anim.hitStop=Math.max(0,(anim.hitStop??0)-frameDt);
+      const dt=frameDt-stopped;visualTime+=dt;
+      if(anim.impact){anim.impact.life-=dt*2.35;if(anim.impact.life<=0)anim.impact=null;}
+      if(anim.dice){anim.dice.life-=Math.max(0,rawDt);if(anim.dice.life<=0)anim.dice=null;}
+      if(impactRef.current){const i=anim.impact;impactRef.current.style.opacity=i&&i.target!=='enemy'?String(Math.min(.64,i.life*.8)): '0';impactRef.current.dataset.kind=i?.kind??'hurt';}
+      if(diceRef.current){const d=anim.dice;diceRef.current.style.opacity=d?String(Math.min(1,d.life*4)):'0';diceRef.current.dataset.mode=d?.mode??'normal';if(d&&diceValueRef.current&&diceDetailRef.current){diceValueRef.current.textContent=String(d.value);diceDetailRef.current.textContent=d.detail;}}
       if (anim.stepPulse > 0) anim.stepPulse = Math.max(0, anim.stepPulse - dt * 5.2);
       if (Math.abs(anim.turnPulse) > 0.005) {
         anim.turnPulse *= Math.pow(0.001, dt);
@@ -115,7 +126,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       }
 
       if (stateRef.current.mode !== 'title') {
-        renderer.render(stateRef.current, now / 1000, dt, anim);
+        renderer.render(stateRef.current, visualTime, dt, anim);
       }
 
       cancelNext = renderer.scheduleNextFrame(tick);
@@ -175,6 +186,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         <button type="button" onClick={()=>setDismissed(true)}>Pokračovat se základní grafikou</button>
       </div></div>}
       {artStatus==='degraded'&&dismissed&&<span className="ap051-degraded">Náhradní grafika · v0.5.1</span>}
+      <div ref={impactRef} className="subterra-contact-edge" data-kind="hurt" aria-hidden="true"/>
+      <div ref={diceRef} className="subterra-dice-readout" data-mode="normal" aria-hidden="true"><span ref={diceValueRef} className="subterra-dice-face"/><span ref={diceDetailRef} className="subterra-dice-equation"/></div>
       {/* Crisp floating combat damage / combo callout (pointer-events-none, no backdrop-filter) */}
       <div
         ref={floatRef}

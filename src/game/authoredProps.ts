@@ -147,7 +147,7 @@ export class AuthoredProps {
   /** Layout in the current camera frustum rather than hard-coded world X.
    * Sleeve artwork deliberately crosses the lower corners instead of floating.
    */
-  public update(outdoors:boolean, fuel:number, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, gas=false):void {
+  public update(outdoors:boolean, fuel:number, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, gas=false, guarding=false):void {
     if (!this.ready || !this.torchBody || !this.fire || !this.weapon || !this.sprites) return;
     const z=0.90;
     const halfH=Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*0.5)*z;
@@ -174,7 +174,8 @@ export class AuthoredProps {
     this.fire.material.map=this.flameFrames[idx];
     if(this.worldFireMat)this.worldFireMat.map=this.flameFrames[idx];
 
-    const sw=anim.weaponSwing;
+    const shieldContact=anim.impact?.target!=='enemy'&&(anim.impact?.kind==='block'||anim.impact?.kind==='glance');
+    const sw=anim.weaponSwing??(engaged&&(guarding||shieldContact)?{kind:'guard' as const,life:.22}:null);
     this.weapon.visible=!!sw;
     if(!sw)return;
     const p=1-Math.max(0,Math.min(1,sw.life));
@@ -183,9 +184,10 @@ export class AuthoredProps {
     this.weapon.material.map=this.sprites[frame];
     const weaponSize=Math.min(height*(frame==='guard'?0.85:0.81),width*(tight?0.92:0.66));
     const lift=frame==='guard'?Math.sin(Math.min(1,p*1.6)*Math.PI*0.5):arc;
+    const shieldBounce=frame==='guard'&&shieldContact?(anim.impact?.life??0)*.05:0;
     const swingX=frame==='flail'?arc*halfW*0.48:frame==='dagger'?arc*halfW*0.24:frame==='staff'?arc*halfW*0.40:halfW*0.12;
     this.weapon.scale.set(weaponSize*(1+0.05*arc),weaponSize*(1+0.05*arc),1);
-    this.weapon.position.set(-halfW+weaponSize*0.40+swingX,-halfH+weaponSize*0.36+lift*halfH*0.29,-z);
+    this.weapon.position.set(-halfW+weaponSize*0.40+swingX,-halfH+weaponSize*0.36+lift*halfH*0.29-shieldBounce,-z);
     this.weapon.rotation.z=frame==='flail'?0.30-0.60*p:frame==='dagger'?-0.12+0.25*arc:frame==='staff'?0.12-0.75*arc:0;
   }
 

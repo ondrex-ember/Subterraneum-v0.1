@@ -7,6 +7,7 @@ import type { SoundCue, SoundPosition } from './audio/events';
 import { SampleBank } from './audio/bank';
 import { AudioMixer, Voice } from './audio/mixer';
 import {cueVoiceOptions} from './audio/renderCue';
+import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} from './audio/acoustics';
 
 type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>;
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
@@ -19,6 +20,10 @@ export class DungeonAudio {
   private mixer:AudioMixer|null=null;
   private bank:SampleBank|null=null;
   private scene:Scene|null=null;
+  private acoustic:AcousticRoom|undefined;
+  private stress=0;
+  private lastState:GameState|null=null;
+  private eventCounter=0;
   private settings:AudioSettings;
   private resumeJob:Promise<boolean>|null=null;
   private slots=new Map<string,LoopSlot>();
@@ -76,7 +81,8 @@ export class DungeonAudio {
       void this.unlock();
     }
   }
-  syncScene(state:Scene):void{
+  syncScene(state:GameState):void{
+    if(this.lastState!==state){this.acoustic=estimateRoomAcoustics(state);this.stress=somaticStress(state);this.lastState=state;}
     const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     if(changed){this.generation++;this.mixer?.stopShots(.045);}
@@ -87,8 +93,8 @@ export class DungeonAudio {
     }
     this.reconcile();
   }
-  resetScene(state:Scene):void{
-    this.cancelScene(.045);this.scene=null;this.syncScene(state);
+  resetScene(state:GameState):void{
+    this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
   }
   private updateGate():void{
     this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
@@ -96,7 +102,8 @@ export class DungeonAudio {
   private writeScene():void{
     this.updateGate();
     if(this.scene&&this.mixer){
-      this.mixer.setRoom(this.scene.floor);
+      this.mixer.setRoom(this.scene.floor,this.acoustic);
+      this.mixer.setSomatic(this.stress);
       this.mixer.setCombat(!!this.scene.activeEnemyId);
       this.mixer.setListener(this.scene.x,this.scene.y,this.scene.dir);
     }
@@ -114,6 +121,7 @@ export class DungeonAudio {
     if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!this.running&&!allowEnding))return;
     const epoch=this.generation, bank=this.bank, mixer=this.mixer, context=this.ctx;
     const ready=this.resumeJob??Promise.resolve(context.state==='running');
+    const ordinal=this.eventCounter++;const seed=this.scene?.seed??0;
     const requests=cues.map(cue=>({cue,file:bank.nextFile(cue.id)}));
     // Decode one committed action as a batch. A slow first-use sample must not
     // make its impact precede its attack cry or its body impact precede its fall.
@@ -122,7 +130,7 @@ export class DungeonAudio {
         (!this.running&&!allowEnding)||context.state!=='running')return;
       requests.forEach(({cue,file},index)=>{
         const buffer=buffers[index];if(!buffer)return;
-        const v=mixer.play(buffer,cueVoiceOptions(cue,Math.random()));
+        const v=mixer.play(buffer,cueVoiceOptions(cue,audioVariation(seed,ordinal,index,cue.id)));
         if(v){this.count++;this.seen.push({id:cue.id,file});if(this.seen.length>40)this.seen.shift();}
       });
     }).catch(()=>{/* audio failure must never block the game */});
@@ -151,7 +159,7 @@ export class DungeonAudio {
       const def=SOUND_CATALOG.torchBed,file=def.files[0];
       desired.set('cookfire',{signature:file,bus:def.bus,gain:def.gain*.58,position:{x:9,y:1,z:.55},fade:.6,load:()=>bank.load(file)});
     }else{
-      ambient('environment',bedIds[scene.floor],1);
+      ambient('environment',bedIds[scene.floor],scene.floor>0&&scene.torchFuel<=0?1.18:1);
       if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
     }
     const stems=(scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[];

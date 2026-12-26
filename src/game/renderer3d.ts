@@ -18,7 +18,7 @@ import {getTile,getLocationInfo} from './world/worldStore';
 
 import * as THREE from 'three';
 import { makeMatte,matteTree,allowSubtleMetalReflection } from './matteMaterial';
-import { DungeonSpriteAtlas,type DungeonSprite } from './dungeonSprites';
+import { DungeonSpriteAtlas,spriteCell,type DungeonSprite } from './dungeonSprites';
 import {
   CELL_SIZE,
   createAlcoveChestGroup,
@@ -53,6 +53,8 @@ import { PALETTE_U32 } from './pixelPalette';
 import { ART_MATERIAL_SIZE, loadAuthoredMaterials, markSecretStone, mirrorMaterial, jointedRibMaterial } from './authoredMaterials';
 import { AuthoredProps, loadPropSurfaces } from './authoredProps';
 import { torchAppearance } from './torchAppearance';
+import {fireMotion,enemyVisualState} from './atmosphereStyle';
+import {combatSoundTrace} from './audio/combatTrace';
 import { FoliageBatch, FoliageKind, FoliagePlacement, FoliageSet, buildFoliageBatches, faceFoliage, loadCryptSurfaces, loadOutdoorSurfaces, loadFoliageSet, loadTwilightSky, waterOffsets } from './authoredEnvironment';
 import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createCrescentGeometry, createAbandonedPickaxe } from './environmentGeometry';
 import { AUTHORED_ENEMY_IDS, AUTHORED_ENEMY_LABELS, EnemyArtId, EnemyFrameSet, enemyArtId, enemyAttackMotion, enemyWalkMotion, loadAuthoredEnemySet } from './authoredEnemies';
@@ -63,7 +65,7 @@ import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnim
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
-import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
+import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
 
 interface WorldLightAnchor {
   x: number;
@@ -89,6 +91,11 @@ interface EnemyBillboardNode {
   lastIntentIndex: number;
   attackStartedAt: number;
   deathStartedAt: number | null;
+  smoke: THREE.Mesh[];
+  traces: THREE.Mesh;
+  tell: THREE.Mesh;
+  lastFxId:number;
+  blocked:boolean;
 }
 
 interface MistRibbon {
@@ -134,6 +141,7 @@ function hashTile(x: number, y: number, salt: number): number {
 
 /** Pre-allocated scratch vectors (zero per-frame GC allocations!) */
 const _vLook = new THREE.Vector3();
+const _torchTint=new THREE.Color(0xffc787),_sconceTint=new THREE.Color(0xffc17b);
 const _vPos = new THREE.Vector3();
 const _vLightSort: { anchor: WorldLightAnchor; distSq: number }[] = [];
 
@@ -197,6 +205,8 @@ export class Dungeon3DRenderer {
   private readonly aoFloorGeos=new Map<number,THREE.PlaneGeometry>();
   private readonly aoWallGeo=gothicWallAO(CELL_SIZE,WALL_HEIGHT+.06);
   private readonly clutterAtlas=new DungeonSpriteAtlas();
+  private readonly impactCards=this.clutterAtlas.batch(Array.from({length:10},()=> 'stone_dust' as const));
+  private readonly impactDummy=new THREE.Object3D();
 
   // Shared particle/effect textures
   private readonly mistTex: THREE.CanvasTexture | null;
@@ -454,8 +464,9 @@ export class Dungeon3DRenderer {
     this.floorPlaneGeo = new THREE.PlaneGeometry(CELL_SIZE, CELL_SIZE);
     this.floorPlaneGeo.rotateX(-Math.PI / 2);
     this.ownedMaterials.push(...this.clutterAtlas.materials);this.ownedTextures.push(this.clutterAtlas.texture);
-    this.ownedGeometries.push(this.aoWallGeo);
-    {const p=this.vaultWebGeo.getAttribute('position'),c:number[]=[];for(let i=0;i<p.count;i++){const a=.82+.18*Math.min(1,(CELL_SIZE/2-Math.max(Math.abs(p.getX(i)),Math.abs(p.getZ(i))))/.40);c.push(a,a,a);}this.vaultWebGeo.setAttribute('color',new THREE.Float32BufferAttribute(c,3));}
+    this.ownedGeometries.push(this.aoWallGeo,this.impactCards.geometry);
+    this.impactCards.visible=false;this.impactCards.frustumCulled=false;this.impactCards.name='Combat contact particles';this.scene.add(this.impactCards);
+    gothicVaultAO(this.vaultWebGeo,CELL_SIZE,CELL_SIZE);
     this.ownedGeometries.push(
       this.vaultWebGeo,
       this.diagRibGeoA,
@@ -875,16 +886,11 @@ export class Dungeon3DRenderer {
     // 3. Atmospheric lighting, fog & first-person torch flicker
     const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2);
     const fuel=appearance.fuel;
-    const flicker =
-      0.92 +
-      Math.sin(timeSec * 11.4) * 0.055 +
-      Math.sin(timeSec * 19.7 + 1.3) * 0.035 +
-      Math.cos(timeSec * 7.2) * 0.025;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
     const tBobX = Math.cos(this.cam.bobPhase * 0.5) * 0.02 * this.cam.bobAmp + Math.sin(timeSec * 1.9) * 0.005;
     const tBobY = Math.abs(Math.sin(this.cam.bobPhase * 0.5)) * 0.022 * this.cam.bobAmp + Math.cos(timeSec * 2.4) * 0.005;
-    this.authoredProps.update(floorMap.isOutdoors || state.floor === -1, fuel, timeSec, tBobX, tBobY, anim, Boolean(state.activeEnemyId), appearance.gas);
+    this.authoredProps.update(floorMap.isOutdoors || state.floor === -1, fuel, timeSec, tBobX, tBobY, anim, Boolean(state.activeEnemyId), appearance.gas,state.party.havel.guarding||state.party.player.guarding);
     if (state.floor === -1) {
       this.torchRig.visible = false;
       this.torchLight.intensity = 0;
@@ -911,9 +917,10 @@ export class Dungeon3DRenderer {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
       this.torchRig.visible = !this.authoredProps.ready;
       const isCrypt = state.floor === 2 || state.floor===3;
-      const hitBoost = anim.hitFlash > 0 ? 1 + anim.hitFlash * 0.45 : 1;
-      this.torchLight.color.setHex(appearance.gas ? appearance.color : state.floor===1?0xffab68:0xff9b45);
-      this.torchLight.intensity = appearance.light * (isCrypt ? 1.15 : 0.83) * flicker * hitBoost;
+      const fire=fireMotion(timeSec);
+      this.torchLight.color.setHex(appearance.gas ? appearance.color : 0xffa042);
+      if(!appearance.gas)this.torchLight.color.lerp(_torchTint,fire.warmth*.35);
+      this.torchLight.intensity = appearance.light * (isCrypt ? 1.06 : 0.81) * fire.intensity;
       this.torchLight.distance = 6.0 + fuel * 7.0;
 
       this.hemiLight.color.setHex(state.floor===1?0x7895bb:isCrypt?0x88afc6:0x879bd8);
@@ -926,7 +933,7 @@ export class Dungeon3DRenderer {
       // Animate the original right-hand 3D torch when used as a fallback.
       const torchX = Math.min(0.45, this.camera.aspect * 0.37);
       this.torchRig.position.set(torchX + tBobX, -0.42 - tBobY, -0.78);
-      this.torchLight.position.x = torchX;
+      this.torchLight.position.set(torchX+tBobX+fire.x,-.05+tBobY+fire.y,-.55+fire.z);
 
       const flameScale = (0.58 + fuel * 0.52) * (0.9 + Math.sin(timeSec * 16.5) * 0.14);
       const coal=this.torchRig.getObjectByName('torch_flame_part');
@@ -973,10 +980,11 @@ export class Dungeon3DRenderer {
     }
 
     // 6. Animate first-person 3D combat weapon swings (Havel flail, Písař dagger, abbey shield)
-    this.updateFirstPersonWeapons(anim);
+    this.updateFirstPersonWeapons(anim,state);
 
     // 7. Sync & animate grounded pixel-art enemy billboards + Deadbody Box props
     this.updateEnemies(state, timeSec, anim);
+    this.updateImpactCards(state,anim);
     this.updateContainers(state, timeSec);
 
     if(state.floor===2 && this.cryptArtReady){
@@ -990,8 +998,9 @@ export class Dungeon3DRenderer {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateFirstPersonWeapons(anim: ViewportAnimState): void {
-    const sw = anim.weaponSwing;
+  private updateFirstPersonWeapons(anim: ViewportAnimState,state:GameState): void {
+    const held=!!state.activeEnemyId&&(state.party.havel.guarding||state.party.player.guarding|| (anim.impact?.target!=='enemy'&&(anim.impact?.kind==='block'||anim.impact?.kind==='glance')));
+    const sw = anim.weaponSwing??(held?{kind:'guard' as const,life:.22}:null);
     this.weaponRig.flail.visible = false;
     this.weaponRig.dagger.visible = false;
     this.weaponRig.shield.visible = false;
@@ -1020,6 +1029,33 @@ export class Dungeon3DRenderer {
     }
   }
 
+  /** Ten cutout particles pooled in one draw. No physics or logical positions
+   * are changed, and no particle exists on an unresolved action. */
+  private updateImpactCards(state:GameState,anim:ViewportAnimState):void {
+    const p=anim.impact,m=this.impactCards;
+    if(!p||p.life<=0||p.kind==='hurt'||p.kind==='curse'){m.visible=false;return;}
+    const foe=state.enemies.find(e=>e.id===p.enemyId);
+    if(p.target==='enemy'&&(!foe||foe.floor!==state.floor)){m.visible=false;return;}
+    m.visible=true;
+    const age=1-p.life,kind:DungeonSprite=p.kind==='block'||p.kind==='glance'?'spark_chip':p.kind==='blood'?'blood_trace':p.kind==='spirit'?'ectoplasm_trace':p.kind==='smoke'?'smoke_clump':'stone_dust';
+    const atlas=m.geometry.getAttribute('atlasCell'),d=this.impactDummy,cam=this.camera.position;
+    const node=foe&&this.enemyNodes.get(foe.id),ex=node?.group.position.x??((foe?.x??state.x)+.5)*CELL_SIZE,ez=node?.group.position.z??((foe?.y??state.y)+.5)*CELL_SIZE;
+    const yaw=Math.atan2(cam.x-ex,cam.z-ez);
+    const camDir=this.cam.angle;
+    const near=p.target!=='enemy';
+    const ox=near?cam.x+Math.cos(camDir)*.95:ex+Math.sin(yaw)*.12,oz=near?cam.z+Math.sin(camDir)*.95:ez+Math.cos(yaw)*.12;
+    const h=near?cam.y-.32:p.kind==='dust'?.10:(node?.baseH??1.4)*.50;
+    const count=p.strong?10:7;m.count=count;
+    for(let i=0;i<count;i++){
+      const a=i*2.39996+p.id*.37,spread=.14+age*(p.kind==='smoke'?.36:.57),rise=p.kind==='dust'?.30:p.kind==='smoke'?.52:.41;
+      d.position.set(ox+Math.cos(a)*spread,Math.max(.05,h+Math.sin(a*.7)*.09+age*rise-.38*age*age),oz+Math.sin(a)*spread);
+      d.rotation.set(0,Math.atan2(cam.x-d.position.x,cam.z-d.position.z),a*.30+age);
+      const size=(p.kind==='smoke'?.42:p.kind==='dust'?.18:.12)*(1+((i%3)*.18))*(.36+.64*p.life);
+      d.scale.setScalar(size);d.updateMatrix();m.setMatrixAt(i,d.matrix);atlas.setXY(i,...spriteCell(kind));
+    }
+    m.instanceMatrix.needsUpdate=true;atlas.needsUpdate=true;
+  }
+
   private updatePooledWorldLights(playerX: number, playerZ: number, timeSec: number): void {
     _vLightSort.length = 0;
     for (let i = 0; i < this.worldLights.length; i++) {
@@ -1042,9 +1078,12 @@ export class Dungeon3DRenderer {
             ? 0.78 + Math.sin(timeSec * 3.1 + a.phase) * 0.28
             : 0.88 + Math.sin(timeSec * 12.2 + a.phase) * 0.14;
         pl.visible = true;
-        pl.position.set(a.x, a.y, a.z);
+        const fire=fireMotion(timeSec,a.phase);
+        const candle=a.kind==='sconce';
+        pl.position.set(a.x+(candle?fire.x:0),a.y+(candle?fire.y:0),a.z+(candle?fire.z:0));
         pl.color.setHex(a.color);
-        pl.intensity = a.baseIntensity * flick;
+        if(candle)pl.color.lerp(_sconceTint,fire.warmth*.16);
+        pl.intensity = a.baseIntensity * (candle?fire.intensity:flick);
         pl.distance = a.distance;
       } else {
         pl.visible = false;
@@ -1078,6 +1117,7 @@ export class Dungeon3DRenderer {
     node.bodyMesh.geometry.dispose();
     node.bodyMat.dispose();
     node.shadowMesh.geometry.dispose();
+    for(const o of [...node.smoke,node.traces,node.tell])o.geometry.dispose();
     (node.shadowMesh.material as THREE.Material).dispose();
     this.enemyNodes.delete(id);
   }
@@ -1085,6 +1125,7 @@ export class Dungeon3DRenderer {
   private updateEnemies(state: GameState, timeSec: number, anim: ViewportAnimState): void {
     const aliveIds = new Set<string>();
     const camPos = this.camera.position;
+    const resolvedAttack=combatSoundTrace(state).enemyAttack;
 
     for (const enemy of state.enemies) {
       if (enemy.defeated || enemy.floor !== state.floor || state.floor===3&&!this.caveRenderer?.ready(state,enemy.x,enemy.y)) continue;
@@ -1108,11 +1149,14 @@ export class Dungeon3DRenderer {
       const isActive = enemy.id === state.activeEnemyId;
       // Changing intentIndex is evidence of a resolved counterattack, including a blocked blow.
       // No new game state, timeout or extra attack is created here.
-      if (isActive && enemy.intentIndex !== node.lastIntentIndex) node.attackStartedAt=timeSec;
+      if(resolvedAttack?.enemy.id===enemy.id&&node.lastFxId!==state.nextLogId){
+        node.attackStartedAt=timeSec+(resolvedAttack.opportunity?0:.25);node.blocked=resolvedAttack.guarded;node.lastFxId=state.nextLogId;
+      }else if(isActive && enemy.intentIndex!==node.lastIntentIndex){node.attackStartedAt=timeSec;node.blocked=false;}
       node.lastIntentIndex=enemy.intentIndex;
       const motion=enemyAttackMotion(timeSec-node.attackStartedAt);
-      const measuredHit = isActive && state.lastFx?.target==='enemy' ? anim.hitFlash : 0;
-      const recoil = measuredHit*0.14;
+      const visual=enemyVisualState(enemy,isActive);
+      const measuredHit = isActive && (anim.impact?.target==='enemy'||(!anim.impact&&state.lastFx?.target==='enemy')) ? anim.hitFlash : 0;
+      const recoil = measuredHit*0.24;
       const targetX=(enemy.x+.5)*CELL_SIZE,targetZ=(enemy.y+.5)*CELL_SIZE;
       if(targetX!==node.walkToX||targetZ!==node.walkToZ){
         const previous=enemyWalkMotion(timeSec-node.walkStartedAt).travel;
@@ -1130,7 +1174,7 @@ export class Dungeon3DRenderer {
       const dist = Math.max(0.01,Math.hypot(dx,dz));
       const animal=isAnimalEnemy(enemy.sprite);
       const lunge = (set.authored||animal) && isActive
-        ? motion.lunge*(enemy.sprite==='wolf'?0.38:enemy.sprite==='wraith'?0.22:enemy.sprite==='giant_toad'?.50:animal?.36:0.27)
+        ? motion.lunge*(node.blocked?.45:1)*(enemy.sprite==='wolf'?0.38:enemy.sprite==='wraith'?0.22:enemy.sprite==='giant_toad'?.50:animal?.36:0.27)
         : 0;
       const displacement=recoil-lunge;
       node.group.position.set(ex+dx/dist*displacement,0,ez+dz/dist*displacement);
@@ -1146,6 +1190,25 @@ export class Dungeon3DRenderer {
         node.bodyMesh.scale.set(1+breathing*0.005+(!isActive&&walking.moving&&enemy.sprite==='giant_snake'?walking.stride*.045:0),1+breathing*0.009+(isActive?motion.lean:0),1);
         if(!isActive&&walking.moving&&enemy.sprite!=='wraith')node.bodyMesh.rotation.z=Math.sin(walking.travel*Math.PI*2)*.018;
       }
+      // Wounded posture/intent preparation is grounded on feet; never teleports.
+      const preparation=visual.windup&&!motion.attacking?(.5+.5*Math.sin(timeSec*3.4+enemy.x*.3)):0;
+      node.bodyMesh.scale.y*=visual.wounded?.965:1;
+      node.bodyMesh.scale.y*=visual.unbalanced?.94:1;
+      node.bodyMesh.scale.y*=1-preparation*.025;
+      node.bodyMesh.rotation.z+=visual.unbalanced?.035:preparation*.018;
+      node.traces.visible=visual.wounded;
+      node.traces.position.set(.13,.027,-.13);
+      node.traces.scale.set(Math.min(.74,node.baseH*.45),.48,1);
+      node.traces.rotation.set(-Math.PI/2,0,.45);
+      node.smoke.forEach((smoke,i)=>{
+        smoke.visible=visual.blinded;const angle=timeSec*2.7+i*Math.PI*2/node.smoke.length;
+        smoke.position.set(Math.cos(angle)*.23,node.baseH*.79+Math.sin(angle*1.7)*.09,Math.sin(angle)*.23);
+        smoke.rotation.y=node.bodyMesh.rotation.y;smoke.rotation.z=Math.sin(angle)*.28;
+        smoke.scale.setScalar(.36+i*.04);
+      });
+      node.tell.visible=visual.magic&&!motion.attacking;
+      node.tell.position.set(Math.sin(timeSec*4.4)*.06,node.baseH*.52+.06*Math.sin(timeSec*6),.10);
+      node.tell.rotation.y=node.bodyMesh.rotation.y;node.tell.scale.setScalar(.17+preparation*.10);
       const frameIdx=set.authored?(isActive&&motion.attacking?1:0):animal?(isActive&&motion.attacking?2:Math.sin(timeSec*3.1+enemy.x+enemy.y)>.65?1:0): ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
       const nextColor=set.colorFrames[frameIdx];
       const nextEmissive=set.emissiveFrames[frameIdx];
@@ -1154,8 +1217,8 @@ export class Dungeon3DRenderer {
         node.bodyMat.emissiveMap=nextEmissive;
         node.bodyMat.needsUpdate=true;
       }
+      node.bodyMat.color.setHex(measuredHit>0.12?0xeed4b9:visual.wounded?0xc7b8ab:visual.magic?0xd4e3e4:0xffffff);
       if(set.authored) {
-        node.bodyMat.color.setHex(measuredHit>0.12?0xffd5b9:0xffffff);
         node.bodyMat.emissive.setHex(measuredHit>0.12?0xffbd86:0xffffff);
         node.bodyMat.emissiveIntensity=(enemy.sprite==='wraith'?0.23:0.135)+measuredHit*0.45;
       } else if (measuredHit>0.05) {
@@ -1174,6 +1237,7 @@ export class Dungeon3DRenderer {
       const enemy=state.enemies.find(e=>e.id===id);
       if(enemy?.defeated && enemy.floor===state.floor && (this.spriteSets[node.artId].authored||isAnimalEnemy(node.spriteId))) {
         if(node.deathStartedAt===null) {
+          node.smoke.forEach(o=>o.visible=false);node.tell.visible=false;node.traces.visible=false;
           node.deathStartedAt=timeSec;
           node.bodyMat.transparent=true;
           node.bodyMat.depthWrite=false;
@@ -1236,9 +1300,14 @@ export class Dungeon3DRenderer {
 
     const group = new THREE.Group();
     group.add(shadowMesh, bodyMesh);
+    const card=(kind:DungeonSprite,lit=false)=>{const m=new THREE.Mesh(this.clutterAtlas.geometry(false,kind),lit?this.clutterAtlas.lit:this.clutterAtlas.solid);m.visible=false;group.add(m);return m;};
+    const smoke=Array.from({length:3},()=>card('smoke_clump',true));
+    const traces=card(enemy.dnd.archetype==='undead'?'ectoplasm_trace':'blood_trace');
+    const tell=card('spark_chip',true);
+
     const x=(enemy.x+.5)*CELL_SIZE,z=(enemy.y+.5)*CELL_SIZE;
     return { id: enemy.id, spriteId: enemy.sprite, artId, walkFromX:x,walkFromZ:z,walkToX:x,walkToZ:z,walkStartedAt:-Infinity,
-      group, bodyMesh, bodyMat, shadowMesh, baseH, lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
+      group, bodyMesh, bodyMat, shadowMesh, baseH, smoke,traces,tell,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
   }
 
   /** Builds 4-frame crisp pixel-art DataTextures + emissive eye-glint DataTextures */
@@ -1479,7 +1548,7 @@ export class Dungeon3DRenderer {
     const placedCorners = new Set<string>();
     const placedTransverse = new Set<string>();
     type Clutter={kind:DungeonSprite;x:number;y:number;z:number;yaw:number;w:number;h:number};
-    const upright:Clutter[]=[],decals:Clutter[]=[],vaultWebs:Clutter[]=[];
+    const upright:Clutter[]=[],decals:Clutter[]=[],vaultWebs:Clutter[]=[],wallDetails:Clutter[]=[];
     const useVertexColor=(m:THREE.MeshStandardMaterial)=>{if(!m.vertexColors){m.vertexColors=true;m.needsUpdate=true;}};
     useVertexColor(vaultMat);
 
@@ -1648,16 +1717,29 @@ export class Dungeon3DRenderer {
               yaw:side.rotY,w:1.04,h:.95});
           }
 
+          // One low-key painted detail per selected ordinary wall. Deliberately
+          // exclude actual secret/quest/interactive walls so art never lies about gameplay.
+          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.facility&&!tile.wallFacility&&nTile?.kind==='wall'&&!nTile.wallFacility&&!nTile.note){
+            const r=hashTile(tx,ty,5603+si*53),o=(hashTile(tx,ty,6407+si*23)-.5)*1.5;
+            if(r>.64){
+              const kind:DungeonSprite=r>.95?'cloth_remnant':r>.90?'iron_eye':r>.85?'inscription':r>.80?'nailed_plank':r>.73?'crack':'damp_stain';
+              const lower=kind==='damp_stain',wide=lower||kind==='crack'||kind==='nailed_plank';
+              wallDetails.push({kind,x:side.px+Math.cos(side.rotY)*o+Math.sin(side.rotY)*.021,
+                z:side.pz-Math.sin(side.rotY)*o+Math.cos(side.rotY)*.021,y:lower?.58:kind==='cloth_remnant'?1.86:kind==='crack'?1.42:1.22,
+                yaw:side.rotY,w:wide?(lower?1.26:.92):kind==='inscription'?.66:.43,h:lower?1.08:kind==='crack'?1.22:kind==='cloth_remnant'?.86:kind==='iron_eye'?.57:.45});
+            }
+          }
+
           // Small painted signs of age. These are not tiles, loot or interactive props.
           // Keep the entire walkable centre and any clue/quest wall clear.
-          if(floorId===1&&tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.chalkMark&&nTile?.kind==='wall'){
+          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.chalkMark&&nTile?.kind==='wall'){
             const roll=hashTile(tx,ty,3401+si*13),along=(hashTile(tx,ty,4117+si)-.5)*1.5;
             const x=side.px+Math.sin(side.rotY)*.45+Math.cos(side.rotY)*along;
             const z=side.pz+Math.cos(side.rotY)*.45-Math.sin(side.rotY)*along;
             if(roll>.79){
               if(roll>.96)upright.push({kind:'broken_jar',x,y:.16,z,yaw:side.rotY+.35,w:.48,h:.34});
               else if(roll>.88)decals.push({kind:'rotten_boards',x,y:.022,z,yaw:side.rotY+.7,w:.78,h:.51});
-              else upright.push({kind:'rubble',x,y:.095,z,yaw:side.rotY+.5,w:.48,h:.22});
+              else upright.push({kind:floorId===2?'bone':'rubble',x,y:.095,z,yaw:side.rotY+.5,w:.48,h:.22});
             }
           }
 
@@ -1863,7 +1945,7 @@ export class Dungeon3DRenderer {
       items.forEach((v,i)=>{dummy.position.set(v.x,v.y,v.z);dummy.rotation.set(flat?-Math.PI/2:0,v.yaw,0,'YXZ');dummy.scale.set(v.w,v.h,v.w);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);});
       mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();root.add(mesh);
     };
-    putClutter(upright,true);putClutter(decals,false,true);putClutter(vaultWebs,false);
+    putClutter(upright,true);putClutter(decals,false,true);putClutter([...vaultWebs,...wallDetails],false);
   }
 
   /** Art Pass 04 · textured full 3D clearing with six authored foliage billboard species. */
@@ -2279,6 +2361,7 @@ export class Dungeon3DRenderer {
       node.bodyMesh.geometry.dispose();
       node.bodyMat.dispose();
       node.shadowMesh.geometry.dispose();
+    for(const o of [...node.smoke,node.traces,node.tell])o.geometry.dispose();
       (node.shadowMesh.material as THREE.Material).dispose();
     }
     this.enemyNodes.clear();
@@ -2300,6 +2383,7 @@ export class Dungeon3DRenderer {
     disposeOwnedChildren(this.weaponContainer);
     this.authoredProps.dispose();
 
+    this.impactCards.dispose();
     for (const g of this.ownedGeometries) g.dispose();
     for (const m of this.ownedMaterials) m.dispose();
     for (const t of this.ownedTextures) t.dispose();

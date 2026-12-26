@@ -100,26 +100,37 @@ export function createGothicStoneTextures(kind:GothicStone,variant:number,anisot
  * mask. Coordinates and UVs are untouched at the tile boundaries. No new lights. */
 export function gothicFloorAO(mask:number,size:number){
  const g=new THREE.PlaneGeometry(size,size,3,3),pos=g.getAttribute('position'),uv=g.getAttribute('uv'),colors:number[]=[];
- const half=size/2,edge=.34,shade=(d:number)=>1-.20*Math.max(0,1-d/edge);
+ const half=size/2,edge=.38,shade=(d:number)=>1-.29*Math.max(0,1-d/edge);
  for(let i=0;i<pos.count;i++){
   const move=(v:number)=>Math.abs(v)<half-.01?Math.sign(v)*(half-edge):v;
   const x=move(pos.getX(i)),y=move(pos.getY(i));pos.setXY(i,x,y);uv.setXY(i,x/size+.5,y/size+.5);
   const a=(mask&1?shade(half-y):1)*(mask&2?shade(half+y):1)*(mask&4?shade(half+x):1)*(mask&8?shade(half-x):1);
-  colors.push(a,a,a);
+  const v=Math.max(.60,a);colors.push(v,v,v);
  }
  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.rotateX(-Math.PI/2);return g;
 }
-export function gothicWallAO(width:number,height:number){
+export function gothicWallAO(width:number,height:number,sideMask=3){
  const g=new THREE.PlaneGeometry(width,height,3,3),p=g.getAttribute('position'),uv=g.getAttribute('uv'),colors:number[]=[];
  for(let i=0;i<p.count;i++){
   let x=p.getX(i),y=p.getY(i);
   if(Math.abs(x)<width/2-.01)x=Math.sign(x)*(width/2-.24);
-  if(Math.abs(y)<height/2-.01)y=Math.sign(y)*(height/2-.31);
+  if(Math.abs(y)<height/2-.01)y=y<0?-height/2+.30:height/2-.25;
   p.setXY(i,x,y);uv.setXY(i,x/width+.5,y/height+.5);
-  const base=1-.23*Math.max(0,1-(y+height/2)/.31);
-  const cornice=1-.18*Math.max(0,1-(height/2-y)/.31);
-  const side=1-.06*Math.max(0,1-(width/2-Math.abs(x))/.24),a=base*cornice*side;
+  const base=1-.32*Math.max(0,1-(y+height/2)/.30);
+  const cornice=1-.27*Math.max(0,1-(height/2-y)/.25);
+  const side=1-(((x<0?1:2)&sideMask)? .19:0)*Math.max(0,1-(width/2-Math.abs(x))/.24),a=Math.max(.60,base*cornice*side);
   colors.push(a,a,a);
  }
  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));return g;
+}
+
+/** Continuous vault contact shadow. Uses real metre distances, not a texture band. */
+export function gothicVaultAO(g:THREE.BufferGeometry,width:number,depth:number,edge=.46){
+ const p=g.getAttribute('position'),c:number[]=[];
+ for(let i=0;i<p.count;i++){
+  const dx=Math.max(0,width/2-Math.abs(p.getX(i))),dz=Math.max(0,depth/2-Math.abs(p.getZ(i)));
+  const a=Math.max(.60,(1-.26*Math.max(0,1-dx/edge))*(1-.26*Math.max(0,1-dz/edge)));
+  c.push(a,a,a);
+ }
+ g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;
 }

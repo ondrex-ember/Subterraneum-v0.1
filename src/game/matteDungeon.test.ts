@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {makeMatte,suppressSpecular,allowSubtleMetalReflection,matteTree} from './matteMaterial';
-import {DungeonSpriteAtlas,DUNGEON_SPRITES,dungeonSpritePixels,spriteCell} from './dungeonSprites';
+import {DungeonSpriteAtlas,DUNGEON_SPRITES,DUNGEON_ATLAS_LAYOUT,dungeonSpritePixels,spriteCell} from './dungeonSprites';
 import {gothicFloorAO,gothicWallAO} from './gothicPolish';
 import {caveStonePixels,createCaveSurface} from './world/caveStoneArt';
 
@@ -35,11 +35,11 @@ test('baked tile edge shadows preserve precisely the tile bounds and leave open 
  for(const g of [open,closed,wall])g.dispose();
 });
 test('pixel atlas includes genuine transparent silhouettes for every prop, with a single batched alpha-cutout shader',()=>{
- const pixels=dungeonSpritePixels(),w=256,s=32;
+ const pixels=dungeonSpritePixels(),{width:w,cell:s,cols}=DUNGEON_ATLAS_LAYOUT;
  for(let i=0;i<DUNGEON_SPRITES.length;i++){
-  const x=i%8*s,y=Math.floor(i/8)*s;let filled=0;
+  const x=i%cols*s,y=Math.floor(i/cols)*s;let filled=0;
   for(let yy=0;yy<s;yy++)for(let xx=0;xx<s;xx++)if(pixels[((y+yy)*w+x+xx)*4+3])filled++;
-  assert.ok(filled>2&&filled<900,DUNGEON_SPRITES[i]);
+  assert.ok(filled>2&&filled<s*s*.94,DUNGEON_SPRITES[i]);
  }
  const a=new DungeonSpriteAtlas(),m=a.batch(['mushroom','broken_jar','web'],true);
  assert.equal(m.count,3);assert.equal((m.material as THREE.MeshLambertMaterial).isMeshLambertMaterial,true);

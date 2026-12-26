@@ -1,6 +1,7 @@
 /** Upper floor: original grid/camera, true 3D Gothic nave bays, source-derived furniture. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {gothicFloorAO,gothicWallAO,gothicVaultAO} from './gothicPolish';
 import { CELL_SIZE,createGothicGroinVaultGeometry,createSoftMistTexture,createContactShadowTexture } from './gothicVaultGeo';
 import type { FloorMap } from './types';
 import type { MonasteryState } from './monasteryData';
@@ -20,6 +21,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const fallback:Record<Surface,number>={wall:0x50443a,floor:0x5d5148,vault:0x403730,carved:0x9c7951,trim:0x765a39,oak:0x65432b,iron:0x343032,copper:0x9b622f,linen:0xbca47c};
  const m=(n:Surface)=>art?.surfaces[n]??color(fallback[n]);
  const wall=m('wall'),floor=m('floor'),vault=m('vault'),carved=m('carved'),trim=m('trim'),oak=m('oak'),iron=m('iron'),copper=m('copper'),linen=m('linen');
+ for(const a of [wall,floor,vault]){a.vertexColors=true;a.needsUpdate=true;}
  const black=color(0x0b0a0c),soot=color(0x1d1b19),coal=color(0x39211b),ember=color(0xd05d21,0,0xd54712),wax=color(0xcdba88),pot=color(0x6a4830,.04),darkWood=color(0x35231b),leaf=color(0x535e35);
  const lights:HomeLight[]=[];
  const shadowTex=createContactShadowTexture();if(shadowTex)textures.push(shadowTex);
@@ -103,13 +105,14 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const open=(x:number,y:number)=>map.tiles[y]?.[x]?.kind!==undefined&&map.tiles[y][x].kind!=='wall';
  for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++)if(open(x,y)){
   const cx=x*CELL_SIZE+1.5,cz=y*CELL_SIZE+1.5;
-  plane(stat,floor,3,3,cx,0,cz,-Math.PI/2);
+  const mask=(!open(x,y-1)?1:0)|(!open(x,y+1)?2:0)|(!open(x-1,y)?4:0)|(!open(x+1,y)?8:0);
+  mesh(stat,gothicFloorAO(mask,3),floor,cx,0,cz);
   for(const [dx,dz,rot] of [[0,-1,0],[1,0,-Math.PI/2],[0,1,Math.PI],[-1,0,Math.PI/2]]){
    if(!open(x+dx,y+dz)){
     const a=group(stat,cx+dx*1.5,0,cz+dz*1.5,rot);
     const profiles=x===2&&y===1&&dz===-1?north:x===5&&y===5&&dz===1?south:null;
     if(profiles)windowWall(a,profiles);
-    else {const q=plane(a,wall,3,5.55,0,2.775,0);
+    else {const q=mesh(a,gothicWallAO(3,5.55),wall,0,2.775,0);
      const uv=q.geometry.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*1.22,uv.getY(i)*2.1);
      box(a,trim,3,.065,.09,0,2.98,.045);
     }
@@ -149,7 +152,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   const g=createGothicGroinVaultGeometry(1,H,R,22);g.scale(w,1,d);
   const pos=g.getAttribute('position');for(let i=0;i<pos.count;i++)pos.setY(i,elevation(pos.getX(i)*2/w,pos.getZ(i)*2/d));g.computeVertexNormals();
   const uv=g.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/2.5,uv.getY(i)*d/2.5);
-  mesh(stat,g,vault,cx,0,cz);
+  gothicVaultAO(g,w,d,.58);mesh(stat,g,vault,cx,0,cz);
   for(let s of [-1,1]){
    const pts=Array.from({length:25},(_,i)=>{const u=i/12-1;return v(cx+u*w*.5,elevation(u,u*s)-.12,cz+u*s*d*.5);});
    archSegments(pts,.22,.24);
@@ -320,7 +323,9 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  stat.updateMatrixWorld(true);
  const inverse=stat.matrixWorld.clone().invert();const batches=new Map<THREE.Material,THREE.BufferGeometry[]>();const collected:THREE.Mesh[]=[];
  stat.traverse(obj=>{if(!(obj instanceof THREE.Mesh)||Array.isArray(obj.material))return;const g=obj.geometry.index?obj.geometry.toNonIndexed():obj.geometry.clone();g.applyMatrix4(inverse.clone().multiply(obj.matrixWorld));
-  for(const k of Object.keys(g.attributes))if(!['position','normal','uv'].includes(k))g.deleteAttribute(k);
+  const hasAO=(obj.material as THREE.MeshStandardMaterial).vertexColors===true;
+  for(const k of Object.keys(g.attributes))if(!['position','normal','uv',...(hasAO?['color']:[])].includes(k))g.deleteAttribute(k);
+  if(hasAO&&!g.hasAttribute('color'))g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count*3).fill(1),3));
   if(!batches.has(obj.material))batches.set(obj.material,[]);batches.get(obj.material)!.push(g);collected.push(obj);
  });
  collected.forEach(o=>{o.removeFromParent();o.geometry.dispose();});
