@@ -170,3 +170,17 @@ test('supplies come from Scriptorium and a unique piece lies below only once', (
     delete (globalThis as { window?: unknown }).window;
   }
 });
+
+test('own gear is worn from the start and is neither a find nor a loss', () => {
+  const x = parseLinkedExpedition('?expedition=exp-000003&seed=77&mercenary=hanus&found=pavise,mail_shirt,silvered_sword,silver_ring,scapular&gear=pavise,mail_shirt,silvered_sword,silver_ring,scapular,antimony')!;
+  const plain = createInitialGameState(77, true, 'hanus');
+  const s = applyLinkedLaunch(plain, x.launch);
+  assert.deepEqual(s.party.havel.gear, { weapon: 'silvered_sword', offhand: 'pavise', armor: 'mail_shirt', relic: 'silver_ring' });
+  assert.equal(s.party.player.gear.relic, 'scapular');
+  assert.equal(s.party.havel.ac, plain.party.havel.ac + 4);
+  assert.equal(s.party.player.stats.vul, plain.party.player.stats.vul + 1);
+  assert.deepEqual([s.bag.antimony, s.bag.wooden_shield, s.bag.pavise], [undefined, undefined, undefined]);
+  assert.deepEqual(buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'retreat' })!.items, {});
+  const one = applyLinkedLaunch(plain, { ...x.launch, gear: ['mail_shirt'] });
+  assert.deepEqual([one.party.havel.gear.weapon, one.party.havel.gear.armor, one.party.havel.gear.relic], ['iron_flail', 'mail_shirt', null]);
+});

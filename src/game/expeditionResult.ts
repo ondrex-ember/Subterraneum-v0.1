@@ -1,6 +1,6 @@
 import type { GameState } from './types';
 import {ITEM_IDS,type ItemId} from './itemCatalog';
-import {carriedItems,changeBag} from './inventory';
+import {carriedItems,changeBag,refreshMember} from './inventory';
 import {CAVE_PICKAXE} from './world/caveData';
 /** The most antimony one expedition may hold and bring out. Not a reward authorization. */
 export const ANTIMONY_LIMIT=2;
@@ -45,7 +45,11 @@ export interface LinkedLaunch{
  supplies?:{torch_resin:number; bread:number};
  /** Unique pieces brought out by earlier expeditions; they no longer lie below. */
  found?:ItemId[];
+ /** Those of them that are still in the stores of Scriptorium: worn from the first step. */
+ gear?:ItemId[];
 }
+/** Who wears an owned unique piece, in place of the plain one that then stays at home. */
+const OWN_GEAR=[['silvered_sword','havel','weapon'],['pavise','havel','offhand'],['mail_shirt','havel','armor'],['silver_ring','havel','relic'],['scapular','player','relic']] as const;
 /** Called by scriptoriumLink.ts. The ticket is not signed: Scriptorium took the supplies from its
  * stores before the start and credits the result only for a ticket it has open. */
 export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState{
@@ -59,6 +63,7 @@ export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState
  // Marked as taken, not removed: loading a save puts the pickaxe back on an empty place.
  const pickaxe=next.floors[2]?.tiles[CAVE_PICKAXE.y]?.[CAVE_PICKAXE.x]?.loot;
  if(pickaxe?.id===CAVE_PICKAXE.lootId&&found.has('worn_iron_pickaxe'))pickaxe.collected=true;
+ for(const [id,member,slot] of OWN_GEAR)if(launch.gear?.includes(id)){next.party[member].gear[slot]=id;refreshMember(next.party[member]);}
  next.startedWith={items:carriedItems(next),grose:next.grose};
  return next;
 }

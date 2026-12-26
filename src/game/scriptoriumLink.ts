@@ -15,7 +15,7 @@ export interface LinkedExpedition {
 }
 
 /** ?expedition=<ticket>&seed=<number>&mercenary=<hanus|marik>[&tools=iron_pickaxe,...][&metallurgia=1]
- * [&torches=<0-3>&bread=<0-2>][&found=pavise,...] */
+ * [&torches=<0-3>&bread=<0-2>][&found=pavise,...][&gear=pavise,...] */
 export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const params = new URLSearchParams(search);
   const ticketId = params.get('expedition') ?? '';
@@ -28,12 +28,14 @@ export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   for (const id of TOOLS) if (carried.includes(id)) tools[id] = 1;
   const count = (name: string, max: number) => Math.max(0, Math.min(max, Math.floor(Number(params.get(name))) || 0));
   const supplies = params.has('torches') ? { torch_resin: count('torches', 3), bread: count('bread', 2) } : undefined;
-  const owned = (params.get('found') ?? '').split(',');
-  const found = ITEM_IDS.filter((id) => owned.includes(id));
+  const items = (name: string) => {
+    const sent = (params.get(name) ?? '').split(',');
+    return ITEM_IDS.filter((id) => sent.includes(id));
+  };
   return {
     seed,
     mercenary: mercenary as MercenaryId,
-    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found },
+    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found: items('found'), gear: items('gear') },
   };
 }
 
