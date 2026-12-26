@@ -39,7 +39,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     if (muted || audioActive) return;
     const wake = (ev: Event) => {
       const target = ev.target;
-      if (target instanceof HTMLElement && target.closest('[data-sound-toggle="true"]')) return;
+      if (target instanceof Element && target.closest('[data-sound-toggle="true"]')) return;
       onUnlockAudio();
     };
     window.addEventListener('pointerdown', wake, { passive: true });

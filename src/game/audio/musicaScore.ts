@@ -14,7 +14,8 @@ export const MOVEMENTS=[
   'V · Lux — Světlo v dálce',
   'VI · Requies — Návrat',
 ] as const;
-export type Instrument='lute'|'harp'|'viol'|'cello'|'flute'|'choir'|'bell'|'drum';
+export type Instrument='lute'|'harp'|'viol'|'cello'|'flute'|'choir'|'bell'|'drum'
+  |'fmKeys'|'glass'|'reed'|'horn'|'pulseBass'|'mist'|'pizz'|'shaker';
 export type MusicNote={time:number;duration:number;pitch:number;velocity:number;instrument:Instrument;pan:number};
 type Harmony={bass:number;voicing:readonly number[]};
 const harmonies={

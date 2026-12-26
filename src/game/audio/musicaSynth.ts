@@ -1,17 +1,24 @@
-import {MUSICA_DURATION,MUSICA_NOTES,musicMovement,musicPosition,type Instrument,type MusicNote} from './musicaScore';
+import {MUSICA_DURATION,musicMovement,musicPosition,type Instrument,type MusicNote} from './musicaScore';
+import {makeQueue,locate,queueOffset,wrap,movementAt,trackById,type MusicQueue,type TrackId,type RepeatMode} from './musicaPlaylist';
 
 /** Original Web Audio instrument bank; no samples, downloads or copyrighted score. */
 const hz=(m:number)=>440*Math.pow(2,(m-69)/12);
-const waveHarmonics:Record<'lute'|'harp'|'viol'|'cello'|'flute'|'choir',number[]>={
+const waveHarmonics={
  lute:[1,.62,.34,.15,.07,.17,.08,.04,.055,.022,.035,.02],
  harp:[1,.38,.20,.095,.075,.04,.033,.019,.012],
  viol:[1,.36,.25,.19,.12,.08,.095,.042,.044,.024,.021,.015],
  cello:[1,.64,.34,.19,.16,.095,.065,.045,.02,.018,.012],
  flute:[1,.16,.18,.065,.033,.021,.009],
  choir:[1,.23,.09,.19,.17,.051,.035,.016,.010,.008,.004],
+ // A small original wavetable/FM-style palette, mellow instead of harsh bit-crushing.
+ reed:[1,.10,.46,.07,.17,.04,.055,.018,.025],
+ horn:[1,.43,.20,.10,.045,.02,.01],
+ mist:[1,.12,.19,.065,.09,.022,.035,.010],
+ pulseBass:[1,.24,.14,.075,.035,.016],
+ pizz:[1,.52,.33,.16,.12,.055,.04,.02,.015],
 };
 type Tonal=keyof typeof waveHarmonics;
-const isTonal=(i:Instrument):i is Tonal=>i!=='bell'&&i!=='drum';
+const isTonal=(i:Instrument):i is Tonal=>Object.prototype.hasOwnProperty.call(waveHarmonics,i);
 type Voice={stop:()=>void};
 function chapelImpulse(ctx:BaseAudioContext){
  const rate=ctx.sampleRate,n=Math.max(1,Math.floor(rate*2.7)),b=ctx.createBuffer(2,n,rate);
@@ -74,7 +81,62 @@ export class MusicaSynth {
   };
   const amp=gain.gain;const peak=Math.max(.0001,velocity);amp.value=0;
   let release=.40;
-  if(isTonal(inst)){
+  if(inst==='fmKeys'||inst==='glass'){
+   const glass=inst==='glass';
+   // Two operators with a decaying modulation index. The glass voice is deliberately
+   // inharmonic only at the attack, while the key voice has a clear pitched body.
+   const car=osc(f,glass?.78:.86);
+   const mod=ctx.createOscillator(),index=ctx.createGain();
+   const ratio=glass?3.002:2;
+   mod.frequency.value=f*ratio;
+   const deviation=Math.min(glass?980:1300,f*ratio*(glass?.64:.80));
+   index.gain.setValueAtTime(deviation,t);
+   index.gain.exponentialRampToValueAtTime(Math.max(.01,f*(glass?.018:.075)),t+(glass?.45:.31));
+   mod.connect(index);index.connect(car.o.frequency);nodes.push(mod,index);sources.push(mod);
+   const partial=osc(f*(glass?2.004:1),glass?.13:.10,'sine',undefined,glass?0:-4);
+   partial.g.gain.setValueAtTime(glass?.13:.10,t);
+   partial.g.gain.exponentialRampToValueAtTime(.001,t+(glass?.85:.22));
+   release=glass?.68:.33;
+   filter.frequency.setValueAtTime(Math.min(6600,f*(glass?8:7)+1250),t);
+   filter.frequency.exponentialRampToValueAtTime(Math.min(4300,f*3+1050),t+.21);
+   amp.setValueAtTime(.0001,t);amp.exponentialRampToValueAtTime(peak,t+.008);
+   const decay=Math.min(duration+.10,glass?1.40:1.04);
+   amp.exponentialRampToValueAtTime(Math.max(.0001,peak*(glass?.15:.19)),t+Math.max(.018,decay));
+   amp.exponentialRampToValueAtTime(.0001,t+Math.max(decay+.025,duration+release));
+  }else if(inst==='reed'||inst==='horn'||inst==='mist'||inst==='pulseBass'||inst==='pizz'){
+   const wav=this.waves.get(inst)!;
+   const bass=inst==='pulseBass',pizz=inst==='pizz',mist=inst==='mist',reed=inst==='reed';
+   const a=osc(f,mist?.59:reed?.87:.87,'sine',wav,mist?-3:0);
+   if(mist)osc(f,.41,'sine',wav,4.2);
+   else if(inst==='horn')osc(f,.13,'sine',wav,3);
+   else if(pizz){const attack=osc(f*2,.10);attack.g.gain.setValueAtTime(.10,t);attack.g.gain.exponentialRampToValueAtTime(.001,t+.11);}
+   if(reed||inst==='horn'){
+    const lfo=ctx.createOscillator(),depth=ctx.createGain();
+    lfo.frequency.value=reed?4.8:4.15;depth.gain.setValueAtTime(0,t);
+    depth.gain.setTargetAtTime(reed?6.6:4.5,t+.15,.17);
+    lfo.connect(depth);depth.connect(a.o.detune);nodes.push(lfo,depth);sources.push(lfo);
+   }
+   filter.frequency.value=bass?620:mist?1950:reed?Math.min(3900,1050+f*4):pizz?3200:Math.min(3200,850+f*3.1);
+   if(pizz)filter.frequency.exponentialRampToValueAtTime(950,t+.20);
+   release=mist?.63:bass?.16:pizz?.24:reed?.20:.36;
+   const attack=Math.max(.006,Math.min(duration*.35,mist?.32:bass?.035:pizz?.009:reed?.055:.12));
+   amp.setValueAtTime(.0001,t);amp.exponentialRampToValueAtTime(peak,t+attack);
+   if(pizz){
+    const decay=Math.max(attack+.001,Math.min(duration,.35));
+    amp.exponentialRampToValueAtTime(Math.max(.0001,peak*.16),t+decay);
+   }else{
+    amp.linearRampToValueAtTime(peak*(mist?.81:bass?.72:.80),t+Math.max(attack+.002,duration*.66));
+    amp.linearRampToValueAtTime(peak*(mist?.70:bass?.63:.73),t+duration);
+   }
+   amp.exponentialRampToValueAtTime(.0001,t+duration+release);
+  }else if(inst==='shaker'){
+   release=.12;filter.frequency.value=8000;
+   const n=ctx.createBufferSource(),bp=ctx.createBiquadFilter();n.buffer=this.noise;n.loop=true;
+   bp.type='bandpass';bp.frequency.value=4600;bp.Q.value=.8;
+   n.connect(bp);bp.connect(gain);nodes.push(n,bp);sources.push(n);
+   amp.setValueAtTime(.0001,t);amp.exponentialRampToValueAtTime(peak,t+.012);
+   amp.exponentialRampToValueAtTime(.0001,t+Math.max(.024,Math.min(.24,duration+release)));
+  }else if(isTonal(inst)){
    const wav=this.waves.get(inst)!;
    if(inst==='lute'||inst==='harp'){
     const harp=inst==='harp';
@@ -142,10 +204,17 @@ export interface MusicSnapshot {enabled:boolean;playing:boolean;position:number;
 export function scoreSnapshot(enabled:boolean,playing:boolean,position:number,unlocked:boolean):MusicSnapshot{
  return {enabled,playing,position:musicPosition(position),duration:MUSICA_DURATION,movement:musicMovement(musicPosition(position)),unlocked};
 }
-/** Clocked lookahead scheduler. Only the next 220 ms are queued, so mobile memory
- * stays bounded and gameplay never needs to decode a 10-minute stereo AudioBuffer. */
+export interface PlaylistSnapshot extends MusicSnapshot {id:TrackId;title:string;repeat:RepeatMode}
+export function playlistSnapshot(enabled:boolean,playing:boolean,id:TrackId,position:number,repeat:RepeatMode,unlocked:boolean):PlaylistSnapshot{
+ const track=trackById(id),p=wrap(position,track.duration);
+ return {enabled,playing,id:track.id,title:track.title,position:p,duration:track.duration,movement:movementAt(track,p),repeat,unlocked};
+}
+/** Clocked lookahead scheduler. The queue is a lightweight list of note events, not PCM.
+ * Seamless whole-album and individual-track loops share one clock/reverb graph. */
 export class MusicaTransport{
  private readonly synth:MusicaSynth;
+ private queue:MusicQueue;
+ private repeatMode:RepeatMode;
  private timer:ReturnType<typeof setInterval>|null=null;
  private anchor=0;
  private offset=0;
@@ -153,11 +222,14 @@ export class MusicaTransport{
  private cycle=0;
  private active=false;
  private level=.9;
- constructor(private readonly ctx:AudioContext,destination:AudioNode){
+ constructor(private readonly ctx:AudioContext,destination:AudioNode,id:TrackId='lumen',repeat:RepeatMode='all'){
   this.synth=new MusicaSynth(ctx,destination);
+  this.repeatMode=repeat;this.queue=makeQueue(repeat,id);this.offset=queueOffset(this.queue,id,0);
  }
  get playing(){return this.active&&this.ctx.state==='running';}
- get position(){return this.active?musicPosition(Math.max(this.offset,this.ctx.currentTime-this.anchor)):this.offset;}
+ private get clock(){return this.active?wrap(Math.max(this.offset,this.ctx.currentTime-this.anchor),this.queue.duration):this.offset;}
+ get current(){return locate(this.queue,this.clock);}
+ get position(){return this.current.position;}
  get voices(){return this.synth.voiceCount;}
  setLevel(level:number){if(level===this.level)return;this.level=level;if(this.active)this.synth.setLevel(level);}
  setActive(active:boolean){
@@ -166,12 +238,23 @@ export class MusicaTransport{
    if(this.ctx.state!=='running')return;
    this.active=true;this.begin();
   }else{
-   this.offset=this.position;this.active=false;this.clear();
+   this.offset=this.clock;this.active=false;this.clear();
   }
  }
- seek(position:number){
-  this.offset=musicPosition(position);
-  if(this.active){this.clear();this.begin();}
+ select(id:TrackId,position=0){
+  if(this.active)this.clear();
+  if(this.repeatMode==='one')this.queue=makeQueue('one',id);
+  this.offset=queueOffset(this.queue,id,position);
+  if(this.active)this.begin();
+ }
+ seek(position:number){this.select(this.current.track.id,position);}
+ setRepeat(mode:RepeatMode){
+  if(mode===this.repeatMode)return;
+  const {track,position}=this.current;
+  if(this.active)this.clear();
+  this.repeatMode=mode;this.queue=makeQueue(mode,track.id);
+  this.offset=queueOffset(this.queue,track.id,position);
+  if(this.active)this.begin();
  }
  private clear(){
   if(this.timer!==null)clearInterval(this.timer);this.timer=null;
@@ -180,26 +263,25 @@ export class MusicaTransport{
  private begin(){
   const p=this.offset,lead=.08;this.anchor=this.ctx.currentTime+lead-p;
   this.cycle=0;
-  let lo=0,hi=MUSICA_NOTES.length;
-  while(lo<hi){const mid=(lo+hi)>>1;if(MUSICA_NOTES[mid].time<p)lo=mid+1;else hi=mid;}
+  let lo=0,hi=this.queue.notes.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(this.queue.notes[mid].time<p)lo=mid+1;else hi=mid;}
   this.index=lo;
   this.synth.setLevel(this.level,.15);
-  // A seek into a sustained phrase resumes its currently sounding notes.
-  for(let i=lo-1;i>=0&&MUSICA_NOTES[i].time>p-4;i--){
-   const n=MUSICA_NOTES[i];if(n.time+n.duration>p&&n.instrument!=='drum')this.synth.play(n,this.ctx.currentTime+lead,p-n.time);
+  for(let i=lo-1;i>=0&&this.queue.notes[i].time>p-4;i--){
+   const n=this.queue.notes[i];if(n.time+n.duration>p&&n.instrument!=='drum'&&n.instrument!=='shaker')this.synth.play(n,this.ctx.currentTime+lead,p-n.time);
   }
   this.schedule();this.timer=setInterval(()=>this.schedule(),55);
  }
  private schedule(){
   if(!this.active||this.ctx.state!=='running')return;
   const now=this.ctx.currentTime,horizon=now+.22;
-  // Recover from a throttled tab without attempting to play all missed notes.
-  if(now-this.anchor-this.cycle*MUSICA_DURATION>MUSICA_DURATION+1.5){
-   this.offset=musicPosition(now-this.anchor);this.clear();this.begin();return;
+  const {duration,notes}=this.queue;
+  if(now-this.anchor-this.cycle*duration>duration+1.5){
+   this.offset=wrap(now-this.anchor,duration);this.clear();this.begin();return;
   }
   for(let guard=0;guard<256;guard++){
-   if(this.index>=MUSICA_NOTES.length){this.index=0;this.cycle++;}
-   const n=MUSICA_NOTES[this.index],at=this.anchor+this.cycle*MUSICA_DURATION+n.time;
+   if(this.index>=notes.length){this.index=0;this.cycle++;}
+   const n=notes[this.index],at=this.anchor+this.cycle*duration+n.time;
    if(at>horizon)break;
    this.index++;
    const late=Math.max(0,now-at);

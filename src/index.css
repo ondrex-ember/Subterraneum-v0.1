@@ -826,3 +826,20 @@
  .ap05-title-footer-meta{gap:4px}
  .ap05-title-footer-main .musica-player{padding:5px 8px}
 }
+
+/* MUSICA II — compact, native track chooser without making the footer taller. */
+.musica-track-select{
+ display:block;min-width:0;width:100%;flex:1;padding:1px 2px;background:#1a130dc4;
+ color:#f0dcb6;border:0;border-bottom:1px solid #aa8b5855;
+ font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color-scheme:dark
+}
+.musica-track-select:focus-visible,.musica-repeat:focus-visible{outline:1px solid #e4bb77;outline-offset:2px}
+.musica-track-select option{background:#21170f;color:#f0dcb6;font:12px var(--font-body)}
+.musica-transport-tools{display:flex;gap:4px;align-items:center}
+.musica-transport-tools .musica-restart{width:26px;height:24px}
+.musica-repeat[aria-pressed=true]{color:#ffe0a2;background:#50331e;border-color:#bf9c5e}
+@media(max-width:680px) and (orientation:portrait){
+ .musica-transport-tools{gap:3px}
+ .musica-transport-tools .musica-restart{width:24px}
+ .musica-track-name{gap:3px}
+}

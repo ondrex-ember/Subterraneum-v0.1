@@ -1,5 +1,5 @@
-import {MusicaTransport,scoreSnapshot,type MusicSnapshot} from './audio/musicaSynth';
-import {musicPosition} from './audio/musicaScore';
+import {MusicaTransport,playlistSnapshot,type PlaylistSnapshot} from './audio/musicaSynth';
+import {trackById,wrap,type TrackId,type RepeatMode} from './audio/musicaPlaylist';
 import {nearbyLitFire} from './caveFire';
 import type {CaveFire} from './types';
 /** Sonus v0.7: sample-based, diegetic Web Audio orchestration.
@@ -18,6 +18,10 @@ type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<Aud
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
 const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed'};
 const MUSIC_PREF='scriptorium.subterraneum.musica.v1';
+const TRACK_PREF='scriptorium.subterraneum.musica.track';
+const REPEAT_PREF='scriptorium.subterraneum.musica.repeat';
+function readPref(key:string){try{return localStorage.getItem(key);}catch{return null;}}
+function writePref(key:string,value:string){try{localStorage.setItem(key,value);}catch{}}
 function readMusicEnabled(){try{return localStorage.getItem(MUSIC_PREF)!=='off';}catch{return true;}}
 const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt'};
 
@@ -36,6 +40,8 @@ export class DungeonAudio {
   private score:MusicScore={};
   private musica:MusicaTransport|null=null;
   private musicOffset=0;
+  private musicTrack:TrackId=trackById(readPref(TRACK_PREF)).id;
+  private musicRepeat:RepeatMode=readPref(REPEAT_PREF)==='one'?'one':'all';
   private musicEnabled=readMusicEnabled();
   private generation=0;
   private nextToken=0;
@@ -49,8 +55,22 @@ export class DungeonAudio {
   get muted(){return this.settings.muted;}
   get unlocked(){return this.ctx?.state==='running';}
   get musicConfigured(){return true;}
-  musicSnapshot():MusicSnapshot {
-    return scoreSnapshot(this.musicEnabled,!!this.musica?.playing,this.musica?.position??this.musicOffset,this.unlocked);
+  musicSnapshot():PlaylistSnapshot {
+    const current=this.musica?.current;
+    return playlistSnapshot(this.musicEnabled,!!this.musica?.playing,current?.track.id??this.musicTrack,current?.position??this.musicOffset,this.musicRepeat,this.unlocked);
+  }
+  selectMusicTrack(id:TrackId):void{
+    if(trackById(id).id!==id)return;
+    this.musicTrack=id;this.musicOffset=0;writePref(TRACK_PREF,id);
+    this.musica?.select(id,0);
+  }
+  setMusicRepeat(mode:RepeatMode):void{
+    if(mode!=='all'&&mode!=='one')return;
+    if(this.musicRepeat===mode)return;
+    const current=this.musica?.current;
+    if(current){this.musicTrack=current.track.id;this.musicOffset=current.position;}
+    this.musicRepeat=mode;writePref(REPEAT_PREF,mode);writePref(TRACK_PREF,this.musicTrack);
+    this.musica?.setRepeat(mode);
   }
   setMusicEnabled(enabled:boolean):void{
     this.musicEnabled=enabled;
@@ -58,14 +78,16 @@ export class DungeonAudio {
     this.updateGate();this.reconcileMusic();
   }
   seekMusic(seconds:number):void{
-    this.musicOffset=musicPosition(seconds);this.musica?.seek(this.musicOffset);
+    const id=this.musica?.current.track.id??this.musicTrack;
+    this.musicTrack=id;this.musicOffset=wrap(seconds,trackById(id).duration);
+    this.musica?.select(id,this.musicOffset);
   }
   private reconcileMusic(){
     const mode=this.scene?.mode;
     const active=this.musicEnabled&&!this.settings.muted&&!this.hidden&&!this.disposed&&
       (mode==='title'||mode==='playing'||mode==='paused')&&this.ctx?.state==='running';
     if(active&&this.ctx&&this.mixer&&!this.musica){
-      try{this.musica=new MusicaTransport(this.ctx,this.mixer.musicInput);this.musica.seek(this.musicOffset);}
+      try{this.musica=new MusicaTransport(this.ctx,this.mixer.musicInput,this.musicTrack,this.musicRepeat);this.musica.seek(this.musicOffset);}
       catch{/* optional music must not block gameplay or foley */}
     }
     if(this.musica){
