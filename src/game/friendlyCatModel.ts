@@ -5,6 +5,7 @@ import type {GameState} from './types';
 import {CELL_SIZE} from './gothicVaultGeo';
 
 type Part={geometry:THREE.BufferGeometry;color:number};
+type CatBehavior='pause'|'watch'|'sit'|'rub'|'prowl';
 const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 
 function wedge(points:number[],faces:number[]){
@@ -166,14 +167,18 @@ function shadowTexture(){
  const t=new THREE.DataTexture(data,32,32,THREE.RGBAFormat);t.needsUpdate=true;t.magFilter=THREE.NearestFilter;return t;
 }
 
+function angleDiff(target:number,current:number){
+ return Math.atan2(Math.sin(target-current),Math.cos(target-current));
+}
+
 /** Standalone real-time 3D asset: chunky, fluffy faceted manul-style black cat
- * with wide head, cheek ruffs, thick plush paws and a heavy blunt bushy tail. */
+ * with stepping turns, natural settle pauses, sitting and affectionate rubbing. */
 export class FriendlyCatModel {
  readonly root=new THREE.Group();
  private readonly body=new THREE.Group();
  private readonly head=new THREE.Group();
  private readonly ears:THREE.Group[]=[];
- private readonly legs:{upper:THREE.Group;lower:THREE.Group;phase:number;front:boolean}[]=[];
+ private readonly legs:{upper:THREE.Group;lower:THREE.Group;phase:number;front:boolean;sign:number}[]=[];
  private readonly tail:THREE.Group[]=[];
  private readonly furMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,emissive:0x11121a,emissiveIntensity:.30});
  private readonly eyeMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,emissive:0x74581a,emissiveIntensity:.36});
@@ -184,8 +189,22 @@ export class FriendlyCatModel {
  private lastTarget=new THREE.Vector3();
  private target=new THREE.Vector3();
  private path:THREE.Vector3[]=[];
+ private localPath:THREE.Vector3[]=[];
  private gait=0;
  private speed=0;
+ private turnBlend=0;
+ private turnDir=0;
+ private sitBlend=0;
+ private rubBlend=0;
+ private sniffBlend=0;
+ private headYaw=0;
+ private headPitch=0;
+ private headRoll=0;
+ private behavior:CatBehavior='pause';
+ private behaviorTimer=1.0;
+ private behaviorStep=0;
+ private desiredYaw:number|null=null;
+ private rubSide=1;
  private previousTile:{x:number;y:number}|null=null;
 
  constructor(){
@@ -217,7 +236,7 @@ export class FriendlyCatModel {
    hexZ(.300,.345,.468,.078,.082),
   ]);
 
-  // Fluffy dorsal/haunch fur mantle for extra angular volume.
+  // Fluffy flank mantles for extra angular volume.
   const flankL=loft([
    hexZ(-.260,.195,.365,.028,.026,.35,.68,-.138),
    hexZ(-.060,.165,.395,.036,.032,.32,.70,-.152),
@@ -248,7 +267,6 @@ export class FriendlyCatModel {
    hexZ(.102,-.058,.038,.056,.054,.32,.68),
    hexZ(.128,-.038,.012,.028,.028,.36,.66),
   ]);
-  // Subtle angular brow ridge for that unmistakable intense manul gaze.
   const brow=loft([
    hexZ(.028,.044,.086,.098,.088,.30,.75),
    hexZ(.072,.040,.074,.084,.074,.30,.75),
@@ -336,7 +354,7 @@ export class FriendlyCatModel {
    }
    upper.add(lower);
    this.body.add(upper);
-   this.legs.push({upper,lower,phase:(front?0:Math.PI)+(sign<0?0:Math.PI),front});
+   this.legs.push({upper,lower,phase:(front?0:Math.PI)+(sign<0?0:Math.PI),front,sign});
   }
 
   // Iconic thick, plush, blunt-tipped 5-segment manul tail with subtle dark banding.
@@ -357,16 +375,95 @@ export class FriendlyCatModel {
   this.root.scale.setScalar(1.06);
  }
 
+ /** Picks the next natural idle/affectionate behavior after a pause or completed action. */
+ private pickNextBehavior(s:GameState,playerX:number,playerZ:number,onSill:boolean,sideSign:number){
+  this.behaviorStep++;
+  this.localPath=[];
+  const toPlayer=Math.atan2(playerX-this.root.position.x,playerZ-this.root.position.z);
+  const roll=((s.steps*7+this.behaviorStep*13)%10);
+
+  if(onSill){
+   if(roll<6){
+    this.behavior='sit';
+    this.desiredYaw=toPlayer+sideSign*.45;
+    this.behaviorTimer=4.2+(roll%3)*1.1;
+   }else{
+    this.behavior='watch';
+    this.desiredYaw=toPlayer+sideSign*.75;
+    this.behaviorTimer=2.4+(roll%3)*.8;
+   }
+   return;
+  }
+
+  // Pushy / affectionate rubbing arc right in front of the player's legs (safely outside camera near plane).
+  if(this.behavior!=='rub'&&roll<4&&!s.activeEnemyId){
+   this.behavior='rub';
+   this.rubSide=this.behaviorStep%2===0?1:-1;
+   const [fx,fy]=CAT_DELTAS[s.dir];
+   const rx=fy,rz=-fx;
+   // Stay safely inside the open space between the player and the cat's anchor tile.
+   const anchorX=THREE.MathUtils.lerp(this.target.x,playerX+fx*.95,.55);
+   const anchorZ=THREE.MathUtils.lerp(this.target.z,playerZ+fy*.95,.55);
+   const sweep=.34*this.rubSide;
+   const p1=v(anchorX-rx*sweep,0,anchorZ-rz*sweep);
+   const p2=v(anchorX+fx*.14,0,anchorZ+fy*.14);
+   const p3=v(anchorX+rx*sweep*.95,0,anchorZ+rz*sweep*.95);
+   const p4=v(this.target.x+rx*(sweep*.35),0,this.target.z+rz*(sweep*.35));
+   this.localPath=[p1,p2,p3,p4];
+   this.desiredYaw=null;
+   this.behaviorTimer=4.8;
+   return;
+  }
+
+  // Settle down and sit, staring up expectantly.
+  if(this.behavior!=='sit'&&roll<7){
+   this.behavior='sit';
+   this.desiredYaw=toPlayer+(this.behaviorStep%2?-.42:.42);
+   this.behaviorTimer=4.5+(roll%3)*1.2;
+   return;
+  }
+
+  // Curious slow prowl / sniff a couple of steps aside.
+  if(this.behavior!=='prowl'&&roll<9){
+   this.behavior='prowl';
+   const ang=toPlayer+(this.behaviorStep%2?1.25:-1.25);
+   const offset=.34;
+   this.localPath=[v(this.target.x+Math.sin(ang)*offset,0,this.target.z+Math.cos(ang)*offset)];
+   this.desiredYaw=null;
+   this.behaviorTimer=2.8;
+   return;
+  }
+
+  // Calmly turn slightly to keep an eye on the player.
+  this.behavior='watch';
+  this.desiredYaw=toPlayer+sideSign*(.35+(roll%3)*.18);
+  this.behaviorTimer=2.2+(roll%3)*.9;
+ }
+
  update(s:GameState,t:number,dt:number){
   const cat=localFriendlyCat(s);
   this.root.visible=!!cat&&cat.hp>0;
   if(!cat||cat.hp<=0){this.lastFloor=null;return;}
+
+  const stepDt=Math.min(.1,Math.max(.001,dt));
   const place=catPlacement(s,cat);
+  const onSill=Boolean(place.lift);
+  const playerX=(s.x+.5)*CELL_SIZE,playerZ=(s.y+.5)*CELL_SIZE;
   this.target.set(place.x*CELL_SIZE,0,place.y*CELL_SIZE);
   const run=s.expeditionId??s.seed;
+
   if(this.lastFloor!==s.floor||this.lastRun!==run||!this.previousTile){
-   this.root.position.copy(this.target);this.path=[];this.root.rotation.y=catFacing(s.dir)+Math.PI*.75;this.speed=0;
+   this.root.position.copy(this.target);
+   this.path=[];this.localPath=[];
+   this.root.rotation.y=catFacing(s.dir)+Math.PI*.75;
+   this.speed=0;this.sitBlend=0;this.rubBlend=0;
+   this.behavior='pause';this.behaviorTimer=.9;this.desiredYaw=null;
   }else if(this.target.distanceToSquared(this.lastTarget)>.001){
+   // New tile goal: cancel idle/rubbing immediately and trot along open tiles.
+   this.localPath=[];
+   this.behavior='pause';
+   this.behaviorTimer=.85+((s.steps*3)%5)*.16;
+   this.desiredYaw=null;
    const tx=Math.floor(this.root.position.x/CELL_SIZE),ty=Math.floor(this.root.position.z/CELL_SIZE);
    const queue=[{x:tx,y:ty,trail:[] as {x:number;y:number}[]}],visited=new Set([tx+','+ty]);
    let route:{x:number;y:number}[]|null=null;
@@ -390,53 +487,169 @@ export class FriendlyCatModel {
    }else this.root.position.copy(this.target);
   }
   this.lastTarget.copy(this.target);this.lastFloor=s.floor;this.lastRun=run;this.previousTile={x:cat.x,y:cat.y};
-  const next=this.path[0];
+
+  // 1. Primary tile-following walk OR gentle local micro-walk (rub / prowl).
   let moving=false;
+  let walkPace=1;
+  let yawApplied=0;
+
+  const activeQueue=this.path.length?this.path:this.localPath;
+  const next=activeQueue[0];
+  const isMainWalk=this.path.length>0;
+
   if(next){
    const dx=next.x-this.root.position.x,dz=next.z-this.root.position.z,d=Math.hypot(dx,dz);
-   if(d<.018)this.path.shift();
-   else{
+   if(d<.03){
+    activeQueue.shift();
+    if(isMainWalk&&this.path.length===0){
+     // Arrived at new tile: hold heading briefly and look with head first (no wheel-spin!).
+     this.behavior='pause';
+     this.behaviorTimer=.75+((s.steps*5+this.behaviorStep)%4)*.22;
+     this.desiredYaw=null;
+    }else if(!isMainWalk&&this.localPath.length===0){
+     // Finished rubbing or prowling -> pause and look up at player.
+     const toPlayer=Math.atan2(playerX-this.root.position.x,playerZ-this.root.position.z);
+     this.behavior=this.behavior==='rub'?'watch':'pause';
+     this.desiredYaw=this.behavior==='watch'?toPlayer+this.rubSide*.28:null;
+     this.behaviorTimer=this.behavior==='watch'?2.0:1.1;
+    }
+   }else if(this.sitBlend<.25){
     moving=true;
-    const travel=Math.min(d,dt*Math.min(5.2,2.1+d*.65));
-    this.root.position.x+=dx/d*travel;this.root.position.z+=dz/d*travel;
-    this.gait+=travel*23;
-    this.turn(Math.atan2(dx,dz),dt*10);
+    walkPace=isMainWalk?1:(this.behavior==='rub'?.48:.40);
+    const maxSpeed=isMainWalk?Math.min(5.0,2.0+d*.65):(this.behavior==='rub'?.82:.68);
+    const travel=Math.min(d,stepDt*maxSpeed);
+    const moveYaw=Math.atan2(dx,dz);
+    const diff=Math.abs(angleDiff(moveYaw,this.root.rotation.y));
+    // Turn first with paw steps if facing away, then stride forward cleanly.
+    const forwardFactor=diff>1.1?.25:1;
+    this.root.position.x+=dx/d*travel*forwardFactor;
+    this.root.position.z+=dz/d*travel*forwardFactor;
+    this.gait+=travel*forwardFactor*22;
+    yawApplied=this.turn(moveYaw,stepDt*(isMainWalk?8.5:5.0));
+   }
+  }else{
+   // Idle state machine: natural pause -> deliberate stepping turn / sit / affectionate rub / prowl.
+   this.behaviorTimer-=stepDt;
+   if(this.behaviorTimer<=0){
+    this.pickNextBehavior(s,playerX,playerZ,onSill,place.side);
+   }
+   if(this.desiredYaw!==null&&this.behavior!=='pause'){
+    const rem=angleDiff(this.desiredYaw,this.root.rotation.y);
+    if(Math.abs(rem)>.06){
+     // Stand up slightly before turning if sitting, then step around naturally.
+     const rate=this.behavior==='sit'?2.4:3.2;
+     yawApplied=this.turn(this.desiredYaw,stepDt*rate);
+    }else{
+     this.desiredYaw=null;
+    }
    }
   }
+
+  // Up to a window sill (and down again) in one jump at the end of the walk.
   const jump=1-Math.min(1,Math.hypot(this.target.x-this.root.position.x,this.target.z-this.root.position.z)/.9);
   const height=(place.lift??0)*jump*jump*(3-2*jump);
-  this.root.position.y=place.lift?height:Math.max(0,this.root.position.y-dt*4);
-  this.speed=THREE.MathUtils.lerp(this.speed,moving?1:0,1-Math.exp(-dt*12));
-  if(!moving){
-   const dx=(s.x+.5)*CELL_SIZE-this.root.position.x,dz=(s.y+.5)*CELL_SIZE-this.root.position.z;
-   this.turn(Math.atan2(dx,dz)+place.side*(place.lift?.55:.82),dt*2);
-  }
+  this.root.position.y=place.lift?height:Math.max(0,this.root.position.y-stepDt*4);
 
-  // Heavy plush waddle & calm breathing.
-  const bob=Math.sin(this.gait*2)*.011*this.speed;
-  this.body.position.y=bob+Math.sin(t*2.2)*.004;
-  this.body.rotation.x=Math.cos(this.gait*2)*.020*this.speed;
-  this.body.rotation.z=Math.sin(this.gait)*.045*this.speed;
+  // 2. Drive paw-stepping when turning in place so she never spins like on wheels.
+  const yawSpeed=Math.abs(yawApplied)/stepDt;
+  const turningInPlace=!moving&&yawSpeed>.18;
+  if(turningInPlace){
+   this.gait+=Math.abs(yawApplied)*17;
+   this.turnDir=Math.sign(yawApplied);
+  }
+  const damp=1-Math.exp(-stepDt*10);
+  const slowDamp=1-Math.exp(-stepDt*5.5);
+  this.speed=THREE.MathUtils.lerp(this.speed,moving?walkPace:0,damp);
+  this.turnBlend=THREE.MathUtils.lerp(this.turnBlend,turningInPlace?Math.min(1,yawSpeed/1.5):0,damp);
+
+  const wantSit=!moving&&this.behavior==='sit'&&this.turnBlend<.25;
+  const wantRub=this.behavior==='rub'&&moving;
+  const wantSniff=this.behavior==='prowl'&&moving;
+  this.sitBlend=THREE.MathUtils.lerp(this.sitBlend,wantSit?1:0,slowDamp);
+  this.rubBlend=THREE.MathUtils.lerp(this.rubBlend,wantRub?1:0,slowDamp);
+  this.sniffBlend=THREE.MathUtils.lerp(this.sniffBlend,wantSniff?1:0,slowDamp);
+
+  // 3. Body posture: walking waddle, stepping weight-shift, affectionate arch/lean, or sitting.
+  const stepAmp=Math.min(1,Math.max(this.speed,this.turnBlend*.85));
+  const bob=Math.sin(this.gait*2)*.011*stepAmp;
+  const breath=Math.sin(t*2.2)*.004;
+  this.body.position.y=bob+breath-this.sitBlend*.050+this.rubBlend*.016;
+
+  // Negative X pitch lifts chest/head up and drops haunches onto the floor when sitting.
+  const walkPitch=Math.cos(this.gait*2)*.020*this.speed;
+  this.body.rotation.x=walkPitch-this.sitBlend*.44+this.sniffBlend*.12-this.rubBlend*.08;
+
+  // Sideways lean into turns & rubbing shoulder toward the player's leg.
+  const waddleRoll=Math.sin(this.gait)*.045*this.speed;
+  const turnShift=Math.sin(this.gait)*.055*this.turnBlend*this.turnDir;
+  const rubLean=-this.rubSide*.20*this.rubBlend;
+  this.body.rotation.z=waddleRoll+turnShift+rubLean;
+
+  // 4. Articulated legs: stride + lateral paw-stepping during turns + folded hind legs when sitting.
   for(const leg of this.legs){
-   const wave=Math.sin(this.gait+leg.phase)*this.speed;
-   leg.upper.rotation.x=wave*(leg.front?.36:.34);
-   leg.lower.rotation.x=leg.front?Math.max(0,-wave)*.48:-Math.max(0,-wave)*.40;
+   const wave=Math.sin(this.gait+leg.phase)*stepAmp;
+   const lift=Math.max(0,-wave);
+   const lateralStep=Math.cos(this.gait+leg.phase)*.16*this.turnBlend*(leg.front?1:-.85)*this.turnDir;
+   if(leg.front){
+    leg.upper.rotation.x=wave*.36+this.sitBlend*.44;
+    leg.upper.rotation.z=lateralStep-this.sitBlend*.03*leg.sign;
+    leg.lower.rotation.x=lift*.50*(1-this.sitBlend);
+   }else{
+    leg.upper.rotation.x=wave*.34*(1-this.sitBlend)-this.sitBlend*.72;
+    leg.upper.rotation.z=lateralStep+this.sitBlend*.10*leg.sign;
+    leg.lower.rotation.x=-lift*.42*(1-this.sitBlend)+this.sitBlend*1.02;
+   }
   }
-  this.head.rotation.y=Math.sin(t*.85)*.10+(!moving?-place.side*.32:0);
-  this.head.rotation.x=Math.sin(t*1.4)*.025-.02;
-  for(let i=0;i<this.ears.length;i++)this.ears[i].rotation.y=Math.sin(t*1.9+i*3)*.06;
 
-  // Heavy low-sweeping bushy tail curving gently upward at its blunt tip.
-  const tailPitch=[-1.68+.16*this.speed,.22,.28,.24,.18];
+  // 5. Expressive head: looks at the player FIRST before turning the body, tilts curiously, or rubs cheek.
+  const toPlayer=Math.atan2(playerX-this.root.position.x,playerZ-this.root.position.z);
+  const relLook=THREE.MathUtils.clamp(angleDiff(toPlayer,this.root.rotation.y),-.85,.85);
+  const targetHeadYaw=wantSniff
+   ?Math.sin(t*3.2)*.24
+   :wantRub
+   ?THREE.MathUtils.clamp(relLook*.75-this.rubSide*.28,-.75,.75)
+   :relLook*(moving?.45:.85)+Math.sin(t*.85)*.08;
+  const targetHeadPitch=wantSniff
+   ?.34+Math.sin(t*6.5)*.04
+   :wantSit
+   ?.26+Math.sin(t*1.2)*.03
+   :wantRub
+   ?-.10+Math.sin(t*3.5)*.04
+   :(moving?-.02:-.12)+Math.sin(t*1.4)*.025;
+  const targetHeadRoll=wantRub
+   ?this.rubSide*.28
+   :(!moving&&Math.abs(relLook)<.55?Math.sin(t*.55)*.11:0);
+
+  this.headYaw=THREE.MathUtils.lerp(this.headYaw,targetHeadYaw,1-Math.exp(-stepDt*6.5));
+  this.headPitch=THREE.MathUtils.lerp(this.headPitch,targetHeadPitch,1-Math.exp(-stepDt*6.5));
+  this.headRoll=THREE.MathUtils.lerp(this.headRoll,targetHeadRoll,1-Math.exp(-stepDt*6.0));
+  this.head.rotation.set(this.headPitch,this.headYaw,this.headRoll);
+
+  for(let i=0;i<this.ears.length;i++){
+   const twitch=Math.pow(Math.max(0,Math.sin(t*1.7+i*4.1)),18)*.26;
+   this.ears[i].rotation.y=Math.sin(t*1.9+i*3)*.06+twitch*(i===0?1:-1);
+   this.ears[i].rotation.z=(i===0?-1:1)*this.rubBlend*.10;
+  }
+
+  // 6. Tail mood: low relaxed sweep, high curved question-mark when rubbing, tucked around hip when sitting.
+  const basePitch=[-1.68+.16*this.speed,.22,.28,.24,.18];
+  const rubPitch=[-.52,.18,.26,.34,.38];
+  const sitPitch=[-1.78,.16,.24,.28,.22];
   for(let i=0;i<this.tail.length;i++){
-   this.tail[i].rotation.x=tailPitch[i]+Math.sin(t*1.6-i*.45)*.028;
-   this.tail[i].rotation.z=Math.sin(t*1.9-i*.52)*(.075+i*.042);
+   let p=THREE.MathUtils.lerp(basePitch[i],rubPitch[i],this.rubBlend);
+   p=THREE.MathUtils.lerp(p,sitPitch[i],this.sitBlend);
+   const sway=Math.sin(t*(1.9+this.rubBlend*1.4)-i*.52)*(.075+i*.042)*(1-this.sitBlend*.65);
+   const sitCurl=this.sitBlend*(.26+i*.14)*this.rubSide;
+   this.tail[i].rotation.x=p+Math.sin(t*1.6-i*.45)*.028;
+   this.tail[i].rotation.z=sway+sitCurl;
   }
  }
 
- private turn(angle:number,amount:number){
-  const delta=Math.atan2(Math.sin(angle-this.root.rotation.y),Math.cos(angle-this.root.rotation.y));
-  this.root.rotation.y+=delta*(1-Math.exp(-amount));
+ private turn(angle:number,amount:number):number{
+  const delta=angleDiff(angle,this.root.rotation.y);
+  const applied=delta*(1-Math.exp(-amount));
+  this.root.rotation.y+=applied;
+  return applied;
  }
 
  hit(ray:THREE.Raycaster):THREE.Intersection|undefined {
