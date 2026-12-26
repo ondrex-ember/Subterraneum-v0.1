@@ -50,17 +50,17 @@ function loft(rings:THREE.Vector3[][],capStart=true,capEnd=true):THREE.BufferGeo
  return g;
 }
 
-/** 6-sided angular cross-section in XY plane (CCW from +Z) for Z-progressing lofts (body, neck, head). */
-function hexZ(z:number,yBot:number,yTop:number,wLower:number,wUpper:number,yLowerFrac=.32,yUpperFrac=.72):THREE.Vector3[]{
+/** 6-sided angular cross-section in XY plane (CCW from +Z) for Z-progressing lofts. */
+function hexZ(z:number,yBot:number,yTop:number,wLower:number,wUpper:number,yLowerFrac=.30,yUpperFrac=.72,cx=0):THREE.Vector3[]{
  const yL=yBot+(yTop-yBot)*yLowerFrac;
  const yU=yBot+(yTop-yBot)*yUpperFrac;
  return [
-  v(0,yTop,z),
-  v(-wUpper,yU,z),
-  v(-wLower,yL,z),
-  v(0,yBot,z),
-  v(wLower,yL,z),
-  v(wUpper,yU,z),
+  v(cx,yTop,z),
+  v(cx-wUpper,yU,z),
+  v(cx-wLower,yL,z),
+  v(cx,yBot,z),
+  v(cx+wLower,yL,z),
+  v(cx+wUpper,yU,z),
  ];
 }
 
@@ -75,21 +75,20 @@ function quadY(x:number,y:number,z:number,rx:number,rzFront:number,rzBack=rzFron
 }
 
 const part=(geometry:THREE.BufferGeometry,color:number):Part=>({geometry,color});
-const fur=0x34343b,back=0x46454e,side=0x2d2e35,under=0x24252b,face=0x3c3b43;
+const fur=0x35353d,back=0x484751,ruff=0x4d4b55,side=0x2e2f36,under=0x23242a,face=0x3e3d46,stripe=0x25252c;
 
 function assemble(pieces:Part[],material:THREE.Material):THREE.Mesh {
  const geos=pieces.map(({geometry:g,color})=>{
   if(g.index){const flat=g.toNonIndexed();g.dispose();g=flat;}
   for(const key of Object.keys(g.attributes))if(key!=='position')g.deleteAttribute(key);
-  // Always compute crisp per-face normals after de-indexing for clean angular planes.
   g.computeVertexNormals();
   const p=g.getAttribute('position'),n=g.getAttribute('normal'),colors=new Float32Array(p.count*3);
   const c=new THREE.Color(color);
   for(let i=0;i<p.count;i++){
    const ny=n.getY(i),nz=n.getZ(i);
-   const ridge=.78+.28*Math.max(0,ny)+.08*Math.max(0,nz)-.10*Math.max(0,-ny);
-   const grain=.045*Math.sin((p.getX(i)*71+p.getY(i)*53+p.getZ(i)*67));
-   const light=Math.max(.55,ridge+grain);
+   const ridge=.76+.30*Math.max(0,ny)+.08*Math.max(0,nz)-.12*Math.max(0,-ny);
+   const grain=.055*Math.sin(p.getX(i)*68+p.getY(i)*59+p.getZ(i)*63);
+   const light=Math.max(.52,ridge+grain);
    colors.set([c.r*light,c.g*light,c.b*light],i*3);
   }
   g.setAttribute('color',new THREE.BufferAttribute(colors,3));
@@ -100,65 +99,75 @@ function assemble(pieces:Part[],material:THREE.Material):THREE.Mesh {
  return new THREE.Mesh(result,material);
 }
 
+/** Wide-set, lower, broader manul-style ears angled slightly outward. */
 function ear(sign:number){
- const x=.054*sign;
- // Tall, pointed, slightly outward-angled angular cat ear with crisp recessed inner plane.
+ const x=.084*sign;
  const pts=[
-  x-sign*.038,.006,.024,
-  x+sign*.044,-.006,.004,
-  x+sign*.036,.132,-.014,
-  x-sign*.030,.002,-.030,
-  x+sign*.042,-.008,-.036,
-  x+sign*.035,.124,-.034,
+  x-sign*.036,.016,.024,
+  x+sign*.052,-.020,-.002,
+  x+sign*.054,.076,-.014,
+  x-sign*.028,.010,-.034,
+  x+sign*.048,-.024,-.042,
+  x+sign*.050,.068,-.038,
  ];
  const faces=[0,1,2,3,5,4,0,3,4,0,4,1,1,4,5,1,5,2,2,5,3,2,3,0];
  const shell=wedge(pts,sign===1?faces:faces.slice().reverse());
  const inset=wedge([
-  x-sign*.018,.024,.028,
-  x+sign*.028,.014,.012,
-  x+sign*.028,.102,-.004,
+  x-sign*.014,.020,.028,
+  x+sign*.038,-.004,.008,
+  x+sign*.040,.056,-.004,
  ],sign===1?[0,1,2,0,2,1]:[0,2,1,0,1,2]);
- return [part(shell,back),part(inset,0x49383b)];
+ return [part(shell,back),part(inset,0x4b3a3d)];
 }
 
-/** Faceted 4-sided tapered prism (for angular tail segments & delicate whiskers). */
-function taperedPrism(a:THREE.Vector3,b:THREE.Vector3,r1:number,r2:number,sides=4){
+/** Faceted angular cheek fur ruff flaring outward on each side of the wide head. */
+function cheekTuft(sign:number):Part[]{
+ const tuft=loft([
+  hexZ(-.055,-.052,.010,.024,.022,.35,.70,sign*.088),
+  hexZ(-.012,-.076,.024,.044,.038,.32,.68,sign*.112),
+  hexZ(.034,-.068,.014,.032,.028,.35,.68,sign*.096),
+  hexZ(.068,-.046,-.004,.014,.014,.40,.65,sign*.072),
+ ]);
+ return [part(tuft,ruff)];
+}
+
+/** Faceted tapered prism (6-sided for thick plush tail, 4-sided for whiskers). */
+function taperedPrism(a:THREE.Vector3,b:THREE.Vector3,r1:number,r2:number,sides=6){
  const g=new THREE.CylinderGeometry(r2,r1,a.distanceTo(b),sides,1);
  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v(0,1,0),b.clone().sub(a).normalize()));
  g.translate((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);
  return g;
 }
 
-/** Slanted angular almond eye prism + sharp vertical slit pupil. */
-function almondEye(sign:number):Part[]{
- // 4-point almond diamond extruded slightly forward along +Z.
- const w=.024,h=.015,d=.012;
+/** Prominent golden-amber forward-set manul eyes with crisp slit pupil. */
+function manulEye(sign:number):Part[]{
+ const w=.030,h=.022,d=.016;
  const eye=loft([
   [v(0,h,-d*.4),v(-w,0,-d*.4),v(0,-h,-d*.4),v(w,0,-d*.4)],
-  [v(0,h*.75,d),v(-w*.85,0,d*.7),v(0,-h*.75,d),v(w*.85,0,d*.7)],
+  [v(0,h*.78,d),v(-w*.86,0,d*.75),v(0,-h*.78,d),v(w*.86,0,d*.75)],
  ]);
  const pupil=loft([
-  [v(0,h*.78,d*.6),v(-.0045,0,d*.6),v(0,-h*.78,d*.6),v(.0045,0,d*.6)],
-  [v(0,h*.65,d+0.005),v(-.0035,0,d+0.005),v(0,-h*.65,d+0.005),v(.0035,0,d+0.005)],
+  [v(0,h*.72,d*.65),v(-.0065,0,d*.65),v(0,-h*.72,d*.65),v(.0065,0,d*.65)],
+  [v(0,h*.62,d+.006),v(-.0055,0,d+.006),v(0,-h*.62,d+.006),v(.0055,0,d+.006)],
  ]);
- const tilt=new THREE.Euler(-.06,sign*.38,-sign*.22,'YXZ');
+ const tilt=new THREE.Euler(-.04,sign*.20,-sign*.08,'YXZ');
  const mat=new THREE.Matrix4().makeRotationFromEuler(tilt);
  eye.applyMatrix4(mat);pupil.applyMatrix4(mat);
- eye.translate(sign*.043,.017,.065);pupil.translate(sign*.043,.017,.065);
- return [part(eye,0xd2a33c),part(pupil,0x111114)];
+ eye.translate(sign*.050,.020,.084);pupil.translate(sign*.050,.020,.084);
+ return [part(eye,0xdeb03c),part(pupil,0x111114)];
 }
 
 function shadowTexture(){
  const data=new Uint8Array(32*32*4);
  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
   const k=(y*32+x)*4,d=((x-15.5)/15.5)**2+((y-15.5)/15.5)**2;
-  data[k+3]=Math.round(145*Math.max(0,1-d)**2);
+  data[k+3]=Math.round(152*Math.max(0,1-d)**2);
  }
  const t=new THREE.DataTexture(data,32,32,THREE.RGBAFormat);t.needsUpdate=true;t.magFilter=THREE.NearestFilter;return t;
 }
 
-/** Standalone real-time 3D asset: sculpted low-poly feline with 4 articulated legs,
- * slim tucked waist, chiseled head, ears and 5-link graceful S-curve tail. */
+/** Standalone real-time 3D asset: chunky, fluffy faceted manul-style black cat
+ * with wide head, cheek ruffs, thick plush paws and a heavy blunt bushy tail. */
 export class FriendlyCatModel {
  readonly root=new THREE.Group();
  private readonly body=new THREE.Group();
@@ -166,10 +175,10 @@ export class FriendlyCatModel {
  private readonly ears:THREE.Group[]=[];
  private readonly legs:{upper:THREE.Group;lower:THREE.Group;phase:number;front:boolean}[]=[];
  private readonly tail:THREE.Group[]=[];
- private readonly furMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,emissive:0x101118,emissiveIntensity:.28});
- private readonly eyeMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,emissive:0x6b521a,emissiveIntensity:.32});
+ private readonly furMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,emissive:0x11121a,emissiveIntensity:.30});
+ private readonly eyeMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,emissive:0x74581a,emissiveIntensity:.36});
  private readonly tex=shadowTexture();
- private readonly shadow=new THREE.Mesh(new THREE.PlaneGeometry(.48,.96),new THREE.MeshBasicMaterial({map:this.tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+ private readonly shadow=new THREE.Mesh(new THREE.PlaneGeometry(.68,1.02),new THREE.MeshBasicMaterial({map:this.tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
  private lastFloor:number|null=null;
  private lastRun:string|number|null=null;
  private lastTarget=new THREE.Vector3();
@@ -183,113 +192,144 @@ export class FriendlyCatModel {
   this.root.name='Felis · black cat';
   this.root.visible=false;this.root.add(this.body);
 
-  // Sleek chiseled torso: muscular haunches -> slim tucked waist -> sculpted shoulders -> tapered chest.
+  // Plump, low-slung barrel torso with thick winter coat.
   const torso=loft([
-   hexZ(-.335,.325,.405,.046,.050),
-   hexZ(-.235,.280,.448,.078,.082,.26,.72),
-   hexZ(-.090,.272,.432,.058,.066,.30,.74),
-   hexZ(.085,.248,.442,.064,.074,.28,.75),
-   hexZ(.205,.246,.458,.070,.076,.30,.74),
-   hexZ(.295,.292,.436,.048,.054,.34,.70),
+   hexZ(-.345,.215,.390,.095,.100,.34,.68),
+   hexZ(-.225,.152,.442,.146,.148,.28,.72),
+   hexZ(-.040,.135,.450,.158,.152,.28,.72),
+   hexZ(.130,.145,.445,.150,.148,.30,.72),
+   hexZ(.245,.175,.425,.124,.128,.32,.70),
+   hexZ(.308,.230,.392,.072,.076,.36,.68),
   ]);
 
-  // Subtle dorsal ridge along the shoulders and slim upright feline neck.
+  // Fluffy chest mane / winter ruff tucked under the chin.
+  const chestRuff=loft([
+   hexZ(.135,.155,.390,.156,.144,.25,.70),
+   hexZ(.230,.140,.415,.142,.138,.24,.72),
+   hexZ(.298,.182,.385,.096,.100,.30,.70),
+   hexZ(.334,.235,.355,.048,.052,.36,.68),
+  ]);
+
+  // Thick, short neck nestled tightly into the shoulder fur.
   const neck=loft([
-   hexZ(.195,.340,.452,.052,.055),
-   hexZ(.260,.385,.492,.044,.048),
-   hexZ(.310,.458,.548,.038,.042),
+   hexZ(.165,.290,.445,.106,.110),
+   hexZ(.245,.320,.462,.094,.098),
+   hexZ(.300,.345,.468,.078,.082),
+  ]);
+
+  // Fluffy dorsal/haunch fur mantle for extra angular volume.
+  const flankL=loft([
+   hexZ(-.260,.195,.365,.028,.026,.35,.68,-.138),
+   hexZ(-.060,.165,.395,.036,.032,.32,.70,-.152),
+   hexZ(.140,.185,.375,.028,.026,.35,.68,-.138),
+  ]);
+  const flankR=loft([
+   hexZ(-.260,.195,.365,.028,.026,.35,.68,.138),
+   hexZ(-.060,.165,.395,.036,.032,.32,.70,.152),
+   hexZ(.140,.185,.375,.028,.026,.35,.68,.138),
   ]);
 
   this.body.add(assemble([
    part(torso,fur),
+   part(chestRuff,ruff),
    part(neck,back),
+   part(flankL,side),
+   part(flankR,side),
   ],this.furMat));
 
-  // Angular wedge-shaped feline head (no puffy cheeks!).
-  this.head.position.set(0,.535,.318);
+  // Big, broad, flat-crowned manul head nestled close to the shoulders.
+  this.head.position.set(0,.400,.292);
   this.body.add(this.head);
 
   const skull=loft([
-   hexZ(-.072,-.040,.054,.044,.050),
-   hexZ(-.012,-.056,.076,.064,.074,.30,.68),
-   hexZ(.044,-.054,.062,.056,.066,.28,.66),
-   hexZ(.086,-.042,.024,.032,.038,.32,.66),
-   hexZ(.118,-.026,.004,.016,.020,.36,.65),
+   hexZ(-.096,-.068,.088,.084,.082,.32,.72),
+   hexZ(-.016,-.084,.102,.126,.112,.30,.72),
+   hexZ(.055,-.078,.086,.114,.102,.30,.72),
+   hexZ(.102,-.058,.038,.056,.054,.32,.68),
+   hexZ(.128,-.038,.012,.028,.028,.36,.66),
+  ]);
+  // Subtle angular brow ridge for that unmistakable intense manul gaze.
+  const brow=loft([
+   hexZ(.028,.044,.086,.098,.088,.30,.75),
+   hexZ(.072,.040,.074,.084,.074,.30,.75),
+   hexZ(.092,.034,.056,.054,.048,.35,.75),
   ]);
   const chin=loft([
-   hexZ(.045,-.058,-.034,.034,.040),
-   hexZ(.092,-.048,-.028,.020,.026),
-   hexZ(.112,-.034,-.022,.011,.015),
+   hexZ(.052,-.084,-.048,.052,.058),
+   hexZ(.102,-.064,-.038,.032,.038),
+   hexZ(.124,-.046,-.028,.018,.022),
   ]);
   const nose=loft([
-   hexZ(.112,-.018,.002,.015,.017),
-   hexZ(.126,-.014,-.002,.008,.010),
+   hexZ(.120,-.022,.004,.020,.022),
+   hexZ(.138,-.018,-.002,.011,.013),
   ]);
 
   const whiskers:Part[]=[];
   for(const sign of [-1,1])for(let i=0;i<3;i++){
-   const start=v(sign*.028,-.022+i*.008,.098);
-   const end=v(sign*(.106+i*.008),-.034+i*.022,.094-i*.012);
-   whiskers.push(part(taperedPrism(start,end,.0024,.0008,4),0x6e6a72));
+   const start=v(sign*.046,-.028+i*.010,.106);
+   const end=v(sign*(.148+i*.010),-.044+i*.026,.098-i*.014);
+   whiskers.push(part(taperedPrism(start,end,.0028,.0009,4),0x78747d));
   }
 
   this.head.add(assemble([
    part(skull,face),
+   part(brow,back),
    part(chin,under),
-   part(nose,0x554242),
+   part(nose,0x5a4444),
+   ...cheekTuft(-1),
+   ...cheekTuft(1),
    ...whiskers,
   ],this.furMat));
 
   for(const sign of [-1,1]){
    const e=new THREE.Group();
-   e.position.set(0,.058,-.010);
+   e.position.set(0,.054,-.014);
    e.add(assemble(ear(sign),this.furMat));
    this.head.add(e);
    this.ears.push(e);
-   this.head.add(assemble(almondEye(sign),this.eyeMat));
+   this.head.add(assemble(manulEye(sign),this.eyeMat));
   }
 
-  // Articulated slender legs: front straight-graceful, hind with crisp feline hock angle.
+  // Shorter, sturdy, plush legs with wide fluffy paws (all paws grounded cleanly at y = 0).
   for(const front of [true,false])for(const sign of [-1,1]){
    const upper=new THREE.Group();
    const lower=new THREE.Group();
    if(front){
-    upper.position.set(sign*.056,.340,.192);
-    lower.position.set(0,-.155,-.014);
+    upper.position.set(sign*.088,.255,.175);
+    lower.position.set(0,-.115,-.008);
     const upperGeo=loft([
-     quadY(0,-.155,-.014,.021,.024,.024),
-     quadY(0,-.065,-.006,.027,.032,.030),
-     quadY(0,.032,.004,.034,.044,.040),
+     quadY(0,-.115,-.008,.036,.040,.038),
+     quadY(0,-.045,-.002,.046,.052,.048),
+     quadY(0,.048,.006,.052,.062,.056),
     ]);
     const lowerGeo=loft([
-     quadY(0,-.166,.010,.016,.020,.018),
-     quadY(0,-.080,.004,.018,.021,.020),
-     quadY(0,.008,0,.021,.024,.024),
+     quadY(0,-.120,.008,.028,.032,.030),
+     quadY(0,-.055,.004,.032,.036,.034),
+     quadY(0,.012,0,.036,.040,.038),
     ]);
     const pawGeo=loft([
-     quadY(0,-.185,.024,.022,.030,.022),
-     quadY(0,-.164,.014,.018,.024,.018),
+     quadY(0,-.140,.022,.035,.044,.032),
+     quadY(0,-.116,.012,.030,.036,.028),
     ]);
     upper.add(assemble([part(upperGeo,fur)],this.furMat));
     lower.add(assemble([part(lowerGeo,side),part(pawGeo,under)],this.furMat));
    }else{
-    upper.position.set(sign*.064,.350,-.208);
-    lower.position.set(0,-.195,-.044);
-    // Angular thigh sweeping forward to knee, then back to crisp hock joint.
+    upper.position.set(sign*.098,.265,-.195);
+    lower.position.set(0,-.140,-.038);
     const thighGeo=loft([
-     quadY(0,-.195,-.044,.020,.026,.022),
-     quadY(0,-.112,.024,.028,.046,.042),
-     quadY(0,-.015,.012,.038,.066,.058),
-     quadY(0,.045,-.006,.034,.054,.048),
+     quadY(0,-.140,-.038,.034,.040,.036),
+     quadY(0,-.075,.026,.046,.066,.058),
+     quadY(0,.005,.014,.058,.082,.074),
+     quadY(0,.056,-.004,.052,.070,.064),
     ]);
     const hockGeo=loft([
-     quadY(0,-.136,.010,.016,.020,.018),
-     quadY(0,-.062,-.002,.018,.022,.020),
-     quadY(0,.008,0,.020,.024,.022),
+     quadY(0,-.105,.008,.028,.032,.030),
+     quadY(0,-.048,-.002,.032,.036,.034),
+     quadY(0,.012,0,.035,.040,.036),
     ]);
     const pawGeo=loft([
-     quadY(0,-.155,.024,.022,.032,.022),
-     quadY(0,-.134,.014,.018,.024,.018),
+     quadY(0,-.125,.022,.036,.045,.032),
+     quadY(0,-.102,.012,.030,.036,.028),
     ]);
     upper.add(assemble([part(thighGeo,back)],this.furMat));
     lower.add(assemble([part(hockGeo,side),part(pawGeo,under)],this.furMat));
@@ -299,21 +339,22 @@ export class FriendlyCatModel {
    this.legs.push({upper,lower,phase:(front?0:Math.PI)+(sign<0?0:Math.PI),front});
   }
 
-  // Graceful 5-segment angular S-curve tail.
+  // Iconic thick, plush, blunt-tipped 5-segment manul tail with subtle dark banding.
   let parent=this.body;
-  const lengths=[.13,.13,.12,.105,.085];
-  const radii=[.028,.024,.020,.016,.012,.007];
+  const lengths=[.125,.125,.115,.105,.085];
+  const radii=[.050,.056,.058,.055,.048,.034];
+  const tailColors=[back,ruff,stripe,fur,stripe];
   for(let i=0;i<lengths.length;i++){
    const joint=new THREE.Group();
-   if(i===0)joint.position.set(0,.402,-.325);else joint.position.set(0,lengths[i-1],0);
-   joint.add(assemble([part(taperedPrism(v(0,0,0),v(0,lengths[i],0),radii[i],radii[i+1],4),i<2?back:fur)],this.furMat));
+   if(i===0)joint.position.set(0,.305,-.325);else joint.position.set(0,lengths[i-1],0);
+   joint.add(assemble([part(taperedPrism(v(0,0,0),v(0,lengths[i],0),radii[i],radii[i+1],6),tailColors[i])],this.furMat));
    parent.add(joint);this.tail.push(joint);parent=joint;
   }
 
   this.shadow.rotation.x=-Math.PI/2;
   this.shadow.position.set(0,.016,-.010);
   this.root.add(this.shadow);
-  this.root.scale.setScalar(1.08);
+  this.root.scale.setScalar(1.06);
  }
 
  update(s:GameState,t:number,dt:number){
@@ -358,7 +399,7 @@ export class FriendlyCatModel {
     moving=true;
     const travel=Math.min(d,dt*Math.min(5.2,2.1+d*.65));
     this.root.position.x+=dx/d*travel;this.root.position.z+=dz/d*travel;
-    this.gait+=travel*21;
+    this.gait+=travel*23;
     this.turn(Math.atan2(dx,dz),dt*10);
    }
   }
@@ -371,25 +412,25 @@ export class FriendlyCatModel {
    this.turn(Math.atan2(dx,dz)+place.side*(place.lift?.55:.82),dt*2);
   }
 
-  // Lithe feline stride & subtle breathing.
-  const bob=Math.sin(this.gait*2)*.013*this.speed;
-  this.body.position.y=bob+Math.sin(t*2.6)*.003;
-  this.body.rotation.x=Math.cos(this.gait*2)*.022*this.speed;
+  // Heavy plush waddle & calm breathing.
+  const bob=Math.sin(this.gait*2)*.011*this.speed;
+  this.body.position.y=bob+Math.sin(t*2.2)*.004;
+  this.body.rotation.x=Math.cos(this.gait*2)*.020*this.speed;
+  this.body.rotation.z=Math.sin(this.gait)*.045*this.speed;
   for(const leg of this.legs){
    const wave=Math.sin(this.gait+leg.phase)*this.speed;
-   leg.upper.rotation.x=wave*(leg.front?.42:.38);
-   // Front elbow folds backward (+X), hind hock flexes forward (-X) during lift.
-   leg.lower.rotation.x=leg.front?Math.max(0,-wave)*.58:-Math.max(0,-wave)*.46;
+   leg.upper.rotation.x=wave*(leg.front?.36:.34);
+   leg.lower.rotation.x=leg.front?Math.max(0,-wave)*.48:-Math.max(0,-wave)*.40;
   }
-  this.head.rotation.y=Math.sin(t*.92)*.11+(!moving?-place.side*.32:0);
-  this.head.rotation.x=Math.sin(t*1.5)*.03-.04;
-  for(let i=0;i<this.ears.length;i++)this.ears[i].rotation.y=Math.sin(t*2.1+i*3)*.08;
+  this.head.rotation.y=Math.sin(t*.85)*.10+(!moving?-place.side*.32:0);
+  this.head.rotation.x=Math.sin(t*1.4)*.025-.02;
+  for(let i=0;i<this.ears.length;i++)this.ears[i].rotation.y=Math.sin(t*1.9+i*3)*.06;
 
-  // Graceful S-curve tail with travelling sway wave.
-  const tailPitch=[-.68-.18*this.speed,.26,.32,-.26,-.24];
+  // Heavy low-sweeping bushy tail curving gently upward at its blunt tip.
+  const tailPitch=[-1.68+.16*this.speed,.22,.28,.24,.18];
   for(let i=0;i<this.tail.length;i++){
-   this.tail[i].rotation.x=tailPitch[i]+Math.sin(t*1.9-i*.5)*.035;
-   this.tail[i].rotation.z=Math.sin(t*2.3-i*.58)*(.09+i*.055);
+   this.tail[i].rotation.x=tailPitch[i]+Math.sin(t*1.6-i*.45)*.028;
+   this.tail[i].rotation.z=Math.sin(t*1.9-i*.52)*(.075+i*.042);
   }
  }
 
