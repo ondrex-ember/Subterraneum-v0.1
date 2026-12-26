@@ -211,3 +211,17 @@ test('levels kept by Scriptorium: XP only adds up below and goes home even after
   assert.deepEqual([wild.player.maxHp, wild.player.base.ac, wild.player.level, wild.player.nextLevelXp], [90, 20, 3, 1]);
   assert.deepEqual([wild.havel.maxHp, wild.havel.base.ac, wild.havel.level, wild.havel.stats.sil, wild.havel.stats.obr], [10, 8, 1, 6, -1]);
 });
+
+test('gear chosen in Scriptorium: each piece on the one it was given to, never on one who cannot wear it', () => {
+  const wear = (more: string) => {
+    const x = parseLinkedExpedition('?expedition=exp-000005&seed=77&mercenary=hanus' + more)!;
+    return applyLinkedLaunch(createInitialGameState(x.seed, true, x.mercenary), x.launch);
+  };
+  const s = wear('&gear=dagger,gambeson,silver_ring&scribe=gambeson,silver_ring');
+  assert.deepEqual(s.party.player.gear, { weapon: 'pilgrim_staff', offhand: null, armor: 'gambeson', relic: 'silver_ring' });
+  assert.deepEqual(s.party.havel.gear, { weapon: 'dagger', offhand: 'wooden_shield', armor: 'gambeson', relic: null });
+  assert.equal(s.party.player.ac, s.party.player.base.ac + 3);
+  assert.deepEqual(buildExpeditionResult({ ...s, mode: 'gameover', outcome: 'retreat' })!.items, {});
+  const odd = wear('&gear=silvered_sword,scapular,bread&scribe=silvered_sword').party;
+  assert.deepEqual([odd.player.gear.weapon, odd.player.gear.relic, odd.havel.gear.weapon], ['pilgrim_staff', 'scapular', 'iron_flail']);
+});

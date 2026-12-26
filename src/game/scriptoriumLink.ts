@@ -21,7 +21,7 @@ export interface LinkedExpedition {
 }
 
 /** ?expedition=<ticket>&seed=<number>&mercenary=<hanus|marik>[&tools=iron_pickaxe,...][&metallurgia=1]
- * [&torches=<0-3>&bread=<0-2>][&found=pavise,...][&gear=pavise,...]
+ * [&torches=<0-3>&bread=<0-2>][&found=pavise,...][&gear=pavise,...][&scribe=scapular,...]
  * [&player=<hp>,<ac>,<level>,<xp to the next step>&man=<the same>,<sil>,<obr>] */
 export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const params = new URLSearchParams(search);
@@ -52,7 +52,7 @@ export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   return {
     seed,
     mercenary: mercenary as MercenaryId,
-    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found: items('found'), gear: items('gear'), bodies: player && havel ? { player, havel } : undefined },
+    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found: items('found'), gear: items('gear'), scribe: items('scribe'), bodies: player && havel ? { player, havel } : undefined },
   };
 }
 

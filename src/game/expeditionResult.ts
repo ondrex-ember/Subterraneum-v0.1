@@ -1,6 +1,6 @@
 import type { GameState } from './types';
-import {ITEM_IDS,type ItemId} from './itemCatalog';
-import {carriedItems,changeBag,refreshMember} from './inventory';
+import {ITEM_IDS,isGear,itemDef,type GearSlot,type ItemId} from './itemCatalog';
+import {canWear,carriedItems,changeBag,refreshMember} from './inventory';
 import {CAVE_PICKAXE} from './world/caveData';
 /** The most antimony one expedition may hold and bring out. Not a reward authorization. */
 export const ANTIMONY_LIMIT=2;
@@ -49,13 +49,13 @@ export interface LinkedLaunch{
  supplies?:{torch_resin:number; bread:number};
  /** Unique pieces brought out by earlier expeditions; they no longer lie below. */
  found?:ItemId[];
- /** Those of them that are still in the stores of Scriptorium: worn from the first step. */
+ /** Pieces from the stores of Scriptorium worn from the first step, in place of the plain ones that then stay at home. */
  gear?:ItemId[];
+ /** Those of them the scribe wears; the rest is on the mercenary, or on the only one it fits. */
+ scribe?:ItemId[];
  /** Levels kept by Scriptorium; without them the party grows during the expedition as in a standalone game. */
  bodies?:{player:LinkedBody; havel:LinkedBody};
 }
-/** Who wears an owned unique piece, in place of the plain one that then stays at home. */
-const OWN_GEAR=[['silvered_sword','havel','weapon'],['pavise','havel','offhand'],['mail_shirt','havel','armor'],['silver_ring','havel','relic'],['scapular','player','relic']] as const;
 /** Called by scriptoriumLink.ts. The ticket is not signed: Scriptorium took the supplies from its
  * stores before the start and credits the result only for a ticket it has open. */
 export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState{
@@ -78,7 +78,10 @@ export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState
    refreshMember(m);
   }
  }
- for(const [id,member,slot] of OWN_GEAR)if(launch.gear?.includes(id)){next.party[member].gear[slot]=id;refreshMember(next.party[member]);}
+ for(const id of launch.gear??[]){
+  const {player,havel}=next.party,m=launch.scribe?.includes(id)||!canWear(havel,id)?player:havel;
+  if(isGear(id)&&canWear(m,id)){m.gear[itemDef(id).category as GearSlot]=id;refreshMember(m);}
+ }
  next.startedWith={items:carriedItems(next),grose:next.grose};
  return next;
 }
