@@ -1,5 +1,6 @@
 import type {ImpactVisual,DiceVisual} from './combatPresentation';
 export interface ViewportAnimState {
+  breach?:{kind:'collapse'|'impact';life:number}|null;
   impact?:ImpactVisual|null;
   dice?:DiceVisual|null;
   hitStop?:number;

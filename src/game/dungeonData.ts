@@ -327,7 +327,7 @@ export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
     tiles: floor1Tiles,
     explored: emptyExplored(floor1Tiles[0].length, floor1Tiles.length),
     entryFromAbove: { x: 1, y: 1, dir: 1 },
-    entryFromBelow: { x: 7, y: 1, dir: 2 },
+    entryFromBelow: { x: 7, y: 1, dir: 3 },
   };
 
   const floor2: FloorMap = {

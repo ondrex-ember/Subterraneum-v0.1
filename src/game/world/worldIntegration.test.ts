@@ -9,7 +9,7 @@ import {applyLinkedLaunch,buildExpeditionResult} from '../expeditionResult';
 import {CaveChunkRenderer} from './caveChunkRenderer';
 import type {GameState} from '../types';
 const readyBreach=()=>{
- const s=createInitialGameState(1465,true);s.floor=2;s.x=BREACH.returnX;s.y=BREACH.returnY;s.dir=BREACH.returnDir;
+ const s=createInitialGameState(1465,true);s.floor=2;s.x=BREACH.returnX;s.y=BREACH.returnY;s.dir=BREACH.approachDir;
  s.enemies.find(e=>e.guardsObjective)!.defeated=true;return s;
 };
 const cave=()=>{
@@ -140,7 +140,7 @@ test('abandoned pick is accessible just after entering floor II, grants no XP an
  const walk=(n:number)=>{for(let i=0;i<n;i++){const r=moveParty(s,'forward');assert.equal(r.moved,true);s=r.state;}};
  const turn=(d:-1|1)=>{s=turnParty(s,d);};
  walk(1);turn(1);walk(2);turn(-1);walk(3);turn(1);walk(2);turn(1);walk(1);turn(-1);walk(2);turn(-1);walk(1);turn(1);
- assert.deepEqual([s.x,s.y,s.dir],[BREACH.returnX,BREACH.returnY,BREACH.returnDir]);
+ assert.deepEqual([s.x,s.y,s.dir],[BREACH.returnX,BREACH.returnY,BREACH.approachDir]);
  s=interactDungeon(s).state;assert.equal(s.world.breached,true);assert.equal(s.breachAttempts,1);
  assert.equal(moveParty(s,'forward').state.floor,3);
 });

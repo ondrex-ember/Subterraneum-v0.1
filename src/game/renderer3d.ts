@@ -1,4 +1,7 @@
-import {CAVE_PICKAXE} from './world/caveData';
+import {CAVE_PICKAXE,BREACH} from './world/caveData';
+import {createBreachVisual} from './breachVisual';
+import {createMonasteryExterior,exteriorRoofMaterial,monasteryFootprint,monasteryTreeClearance,MONASTERY_EXTERIOR} from './monasteryExterior';
+import {isSlingReady} from './slingSystem';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
 import {getTile,getLocationInfo} from './world/worldStore';
 /**
@@ -158,6 +161,8 @@ export class Dungeon3DRenderer {
   private monasteryArt: MonasteryArt | null = null;
   private monasteryVisual: HomeVisual | null = null;
   private foculusHatch: THREE.Group | null = null;
+  private breachVisual:ReturnType<typeof createBreachVisual>|null=null;
+  private readonly exteriorRoof=exteriorRoofMaterial();
   private hatchRaycaster = new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
@@ -304,6 +309,7 @@ export class Dungeon3DRenderer {
     this.scene.add(this.camera);
 
     // Build unified 128x128 pixel-art atlas & derived normal/roughness PBR maps
+    this.ownedMaterials.push(this.exteriorRoof);if(this.exteriorRoof.map)this.ownedTextures.push(this.exteriorRoof.map);
     this.atlas = buildPixelAtlas();
     const aniso = this.isSoftwareGl ? 1 : 4;
 
@@ -526,7 +532,7 @@ export class Dungeon3DRenderer {
     this.scene.add(this.hemiLight);
 
     // Cool moonlight directional light (active outdoors on Floor 0)
-    this.moonDirLight = new THREE.DirectionalLight(0x7ca2d6, 0);
+    this.moonDirLight = new THREE.DirectionalLight(0xb0c3d9, 0);
     this.moonDirLight.position.set(-8, 18, -14);
     this.scene.add(this.moonDirLight);
 
@@ -708,13 +714,13 @@ export class Dungeon3DRenderer {
 
   /** Apply independent location palettes; either location retains its old art on missing files. */
   private async applyEnvironmentArtPass(aniso:number):Promise<void>{
-    const bind=(mat:THREE.MeshStandardMaterial,pixels:Uint32Array,strength:number,tint:number,roughness:number)=>{
+    const bind=(mat:THREE.MeshStandardMaterial,pixels:Uint32Array,strength:number,tint:number,roughness:number,ramp=true)=>{
       const map=createPixelDataTexture(pixels,ART_MATERIAL_SIZE,ART_MATERIAL_SIZE,true,true,aniso);
       const nr=createNormalAndRoughnessTextures(pixels,ART_MATERIAL_SIZE,ART_MATERIAL_SIZE,strength * 0.26,aniso);
       this.ownedTextures.push(map,nr.normalMap,nr.roughnessMap);
       mat.map=map;mat.normalMap=nr.normalMap;mat.roughnessMap=nr.roughnessMap;
       mat.color.setHex(tint);mat.metalness=0.015;mat.roughness=roughness;
-      mat.normalScale.set(.36,.36);this.applyPixelLightRamp(mat);mat.needsUpdate=true;
+      mat.normalScale.set(.36,.36);if(ramp)this.applyPixelLightRamp(mat);else makeMatte(mat);mat.needsUpdate=true;
     };
     await Promise.all([
       loadCryptSurfaces().then(art=>{
@@ -743,10 +749,10 @@ export class Dungeon3DRenderer {
       }).catch(e=>console.warn('Crypt art unavailable',e)),
       loadOutdoorSurfaces().then(art=>{
         if(this.disposed)return;
-        this.forestFloorMats.forEach((m,i)=>bind(m,mirrorMaterial(art.path,Boolean(i&1),Boolean(i&2)),1.25,0xdbd6c6,.94));
-        bind(this.groveGroundMat,art.ground,1.0,0xc5c4b0,.96);
-        bind(this.outdoorMossWallMat,art.wall,1.35,0xd4d8c6,.95);
-        bind(this.groveCopingMat,art.coping,1.2,0xc7c8b7,.94);
+        this.forestFloorMats.forEach((m,i)=>bind(m,mirrorMaterial(art.path,Boolean(i&1),Boolean(i&2)),1.25,0xdbd6c6,.94,false));
+        bind(this.groveGroundMat,art.ground,1.0,0xc5c4b0,.96,false);
+        bind(this.outdoorMossWallMat,art.wall,1.35,0xd4d8c6,.95,false);
+        bind(this.groveCopingMat,art.coping,1.2,0xc7c8b7,.94,false);
         this.groveArtReady=true;
       }).catch(e=>console.warn('Grove surfaces unavailable',e)),
       loadFoliageSet().then(art=>{
@@ -867,7 +873,7 @@ export class Dungeon3DRenderer {
     const floorMap=getLocationInfo(state);
     if(state.floor===3){
       if(!this.caveRenderer){
-        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;
+        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;this.breachVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
@@ -881,6 +887,8 @@ export class Dungeon3DRenderer {
       const sig=this.computeLevelSignature(state.floor,map);
       if(sig!==this.lastLevelSignature){this.rebuildLevelGeometry(state.floor,map);this.lastLevelSignature=sig;}
     }
+
+    if(state.floor===2)this.breachVisual?.update(anim.breach);
 
     // 2. Smooth 3D grid camera glide
     this._isCameraMoving = stepCameraTowards(this.cam, state.x, state.y, state.dir, state.floor, dt);
@@ -917,7 +925,7 @@ export class Dungeon3DRenderer {
         nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
     }
     const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):.52;
-    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient);
+    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
     if (state.floor === -1) {
       this.torchRig.visible = false;
       this.torchLight.visible=false;this.torchLight.intensity = 0;
@@ -931,14 +939,14 @@ export class Dungeon3DRenderer {
     } else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchRig.visible = false;
-      this.torchLight.visible=true;this.torchLight.intensity = this.groveArtReady ? 0.44 : 0.65;
-      this.torchLight.color.setHex(0x88b0e2);
+      this.torchLight.visible=true;this.torchLight.intensity = this.groveArtReady ? 0.65 : 0.80;
+      this.torchLight.color.setHex(0xa7bed2);
       this.torchLight.distance = 8.5;
       this.torchLight.position.set(.45,-.05,-.55);
-      this.hemiLight.color.setHex(0x6386bd);
-      this.hemiLight.groundColor.setHex(0x1f2b22);
-      this.hemiLight.intensity = this.groveArtReady ? 0.74 : 0.92;
-      this.moonDirLight.intensity = this.groveArtReady ? 0.58 : 0.72;
+      this.hemiLight.color.setHex(0xb3c5d6);
+      this.hemiLight.groundColor.setHex(0x626963);
+      this.hemiLight.intensity = this.groveArtReady ? 1.48 : 1.36;
+      this.moonDirLight.intensity = this.groveArtReady ? 1.08 : 1.02;
       
       this.emberPoints.visible = false;
     } else {
@@ -1489,6 +1497,7 @@ export class Dungeon3DRenderer {
     this.monasteryVisual?.dispose();
     this.monasteryVisual = null;
     this.foculusHatch = null;
+    this.breachVisual=null;
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
@@ -1530,12 +1539,24 @@ export class Dungeon3DRenderer {
       this.scene.backgroundIntensity=1;
       this.scene.fog = new THREE.FogExp2(0x263344, this.groveArtReady?0.035:0.044);
       this.buildOutdoorChroniconScene(group, map);
+      const clean=(src:THREE.MeshStandardMaterial,tint:number)=>{
+        const m=src.clone();m.vertexColors=false;m.color.setHex(tint);m.normalScale.set(.22,.22);return makeMatte(m);
+      };
+      const exterior=createMonasteryExterior({wall:clean(this.cellarWallMats[0],0xe9ddd1),trim:clean(this.propMats.stoneCarved,0xe6d7c6),base:this.groveCopingMat,wood:clean(this.propMats.oakWood,0xd8c3a6),iron:this.propMats.forgedIron,roof:this.exteriorRoof});
+      group.add(exterior);
+      for(const s of [-1,1])this.worldLights.push({x:MONASTERY_EXTERIOR.x-.63,y:2.22,z:MONASTERY_EXTERIOR.z+s*1.45,color:0xffbd78,baseIntensity:3.6,distance:6,phase:s,kind:'shrine'});
     } else {
       const isCrypt = floorId === 2;
       const fogHex = isCrypt ? 0x09141c : 0x080e18;
       this.scene.background = new THREE.Color(fogHex);
       this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.097);
       this.buildIndoorGothicDungeon(group, floorId, map);
+      if(floorId===2){
+        const kind=map.tiles[BREACH.y]?.[BREACH.x]?.kind;
+        if(kind==='breach'||kind==='breachable_wall'){
+          this.breachVisual=createBreachVisual(kind==='breach',this.cryptWallMats[0],this.mistTex);group.add(this.breachVisual.root);
+        }
+      }
     }
 
     matteTree(group);
@@ -1790,23 +1811,19 @@ export class Dungeon3DRenderer {
           const side = wallSides[si];
           const nTile = getTile(side.nx, side.ny);
           if (!isSolidRayWall(nTile)) continue;
+          if(tile.kind==='breach'&&side.ny===BREACH.y+1)continue;
 
           let wMat = wallMats[Math.floor(hashTile(side.nx, side.ny, 97 + si * 13) * wallMats.length) % wallMats.length];
           if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = isCrypt?this.secretWallMat:this.cellarSecretWallMat;
           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
 
           useVertexColor(wMat);
-          const wallMesh = new THREE.Mesh(this.aoWallGeo, wMat);
-          wallMesh.position.set(side.px, WALL_HEIGHT * 0.5, side.pz);
-          wallMesh.rotation.y = side.rotY;
-          wallMesh.receiveShadow = !this.isSoftwareGl;
-          root.add(wallMesh);
-
-          if(nTile?.kind==='breachable_wall'){
-            const crackPts=[[-.62,2.38],[-.38,1.91],[-.67,1.56],[-.15,1.18],[-.27,.55],[.13,.14]];
-            const pts=crackPts.map(([u,v])=>new THREE.Vector3(side.px+Math.cos(side.rotY)*u+Math.sin(side.rotY)*.03,v,side.pz-Math.sin(side.rotY)*u+Math.cos(side.rotY)*.03));
-            const crackGeo=new THREE.BufferGeometry().setFromPoints(pts);
-            root.add(new THREE.Line(crackGeo,new THREE.LineBasicMaterial({color:0x261710})));
+          if(nTile?.kind!=='breachable_wall'){
+            const wallMesh = new THREE.Mesh(this.aoWallGeo, wMat);
+            wallMesh.position.set(side.px, WALL_HEIGHT * 0.5, side.pz);
+            wallMesh.rotation.y = side.rotY;
+            wallMesh.receiveShadow = !this.isSoftwareGl;
+            root.add(wallMesh);
           }
           // Airtight masonry lunette spandrel sealing wall cornice up to the Gothic vault arch!
           const spandrel = new THREE.Mesh(this.spandrelPlaneGeo, spandrelMat);
@@ -2101,6 +2118,7 @@ export class Dungeon3DRenderer {
       const cx=(tx+.5)*CELL_SIZE,cz=(ty+.5)*CELL_SIZE;
       const h=hashTile(tx,ty,701);
       if(tile.kind==='bush_wall'){
+        if(monasteryTreeClearance(cx,cz))continue;
         const border=tx===0||ty===0||tx===map.width-1||ty===map.height-1;
         // A deliberate northern opening above the wayside shrine preserves the distant skyline.
         const skylineGap=ty===0&&Math.abs(tx-Math.floor(map.width/2))<=1;
@@ -2122,7 +2140,7 @@ export class Dungeon3DRenderer {
       floor.position.set(cx,0,cz);floor.receiveShadow=!this.isSoftwareGl;root.add(floor);
       for(let j=0;j<edges.length;j++){
         const [dx,dz]=edges[j];
-        if(!isSolid(tx+dx,ty+dz))continue;
+        if(!isSolid(tx+dx,ty+dz)||dx===1&&monasteryFootprint(cx+CELL_SIZE,cz))continue;
         const ry=dx!==0?Math.PI/2:0;
         const height=.84+hashTile(tx,ty,300+j*17)*.055;
         const wall=new THREE.Mesh(wallGeo,this.outdoorMossWallMat);
@@ -2134,14 +2152,6 @@ export class Dungeon3DRenderer {
           const tangential=(hashTile(tx,ty,82+j)-.5)*1.7;
           plants.push({kind:j%2===0?'fern':'meadow',x:cx+dx*1.26+dz*tangential,z:cz+dz*1.26+dx*tangential,height:.28+h*.30,seed:h*30+j});
         }
-      }
-      if (tile.kind === 'monastery_up') {
-        const stair = createStoneStairsGroup(false, this.propMats);
-        stair.position.set(cx, 0, cz);
-        root.add(stair);
-        const arch = createGothicGateGroup(true, this.propMats);
-        arch.position.set(cx, 0, cz - 0.8);
-        root.add(arch);
       }
       if(tile.kind==='hatch_down'){
         const hatch=createOutdoorHatch(this.propMats);
@@ -2171,6 +2181,7 @@ export class Dungeon3DRenderer {
       if(Math.sin(a)<-.91&&Math.abs(Math.cos(a))<.32)continue;
       const r=18.5+(i%3)*3.2;
       const kind=trees[i%trees.length];
+      if(monasteryTreeClearance(mx+Math.cos(a)*r,mz+Math.sin(a)*r))continue;
       plants.push({kind,x:mx+Math.cos(a)*r,z:mz+Math.sin(a)*r,height:kind==='thorn'?4.6+(i%3)*1.0:6.1+(i%4)*1.0,seed:i*7.31});
     }
     this.foliageBatches=buildFoliageBatches(root,this.foliageArt,plants);
@@ -2241,6 +2252,7 @@ export class Dungeon3DRenderer {
         const h = hashTile(tx, ty, 701);
 
         if (tile.kind === 'bush_wall') {
+          if(monasteryFootprint(cx,cz))continue;
           // Low mossy medieval monastery boundary stone wall (1.02m tall — NEVER flat indoor ceiling box!)
           const lowWall = new THREE.Mesh(
             new THREE.BoxGeometry(CELL_SIZE, 1.02, CELL_SIZE),
@@ -2257,6 +2269,7 @@ export class Dungeon3DRenderer {
           cap.position.set(cx, 1.06, cz);
           root.add(cap);
 
+          if(monasteryTreeClearance(cx,cz))continue;
           // Spawn 2 composite gnarled 3D hawthorn/oak trees rising organically behind the stone wall!
           treePositions.push({
             x: cx + (h - 0.5) * 0.9,
@@ -2281,15 +2294,6 @@ export class Dungeon3DRenderer {
           const floor = new THREE.Mesh(this.floorPlaneGeo, fMat);
           floor.position.set(cx, 0.0, cz);
           root.add(floor);
-
-          if (tile.kind === 'monastery_up') {
-            const stair = createStoneStairsGroup(false, this.propMats);
-            stair.position.set(cx, 0, cz);
-            root.add(stair);
-            const arch = createGothicGateGroup(true, this.propMats);
-            arch.position.set(cx, 0, cz - 0.8);
-            root.add(arch);
-          }
           if (tile.kind === 'shrine') {
             const shrine = createBoziMukaShrineGroup(this.propMats);
             shrine.position.set(cx, 0, cz);
@@ -2337,6 +2341,7 @@ export class Dungeon3DRenderer {
     for (let ring = 0; ring < 34; ring++) {
       const ang = (ring / 34) * Math.PI * 2;
       const rad = Math.max(map.width, map.height) * CELL_SIZE * 0.68 + (ring % 3) * 3.6;
+      if(monasteryTreeClearance(mapCenterX+Math.cos(ang)*rad,mapCenterZ+Math.sin(ang)*rad))continue;
       treePositions.push({
         x: mapCenterX + Math.cos(ang) * rad,
         z: mapCenterZ + Math.sin(ang) * rad,

@@ -7,7 +7,7 @@ export const CAVE_EDGES:Readonly<Record<string,number>>=Object.freeze({
 });
 export const CAVE_ENTRY={x:7,y:26,dir:0 as const};
 export const CAVE_RETURN={x:7,y:27};
-export const BREACH={x:6,y:8,returnX:6,returnY:7,returnDir:2 as const};
+export const BREACH={x:6,y:8,returnX:6,returnY:7,approachDir:2 as const,returnDir:3 as const};
 // An abandoned, one-time expedition tool on the fixed entrance corridor of Floor II.
 export const CAVE_PICKAXE={x:3,y:1,lootId:'crypt_abandoned_pickaxe'} as const;
 export const LANDMARKS=[

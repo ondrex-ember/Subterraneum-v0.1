@@ -282,6 +282,21 @@ export function isPassable(tile: DungeonTile | null): boolean {
   );
 }
 
+/** On arrival face into the destination, never a solid face or the portal just used.
+ * This also corrects the former south-facing stairs stored in older expeditions. */
+function atGardenDoor(state:GameState):boolean{
+ return state.floor===0&&state.x===HOME_POS.garden.x+1&&state.y===HOME_POS.garden.y&&state.dir===1;
+}
+export function arrivalDirection(state: GameState, preferred: Direction): Direction {
+  const portals=new Set<DungeonTile['kind']>(['hatch_up','hatch_down','stairs_up','stairs_down','monastery_up','monastery_down','foculus_up','breach','breach_return']);
+  for(const delta of [0,1,3,2]){
+    const dir=((preferred+delta)%4) as Direction,v=DIR_VECTORS[dir];
+    const tile=getTileAt(state,state.floor,state.x+v.dx,state.y+v.dy);
+    if(isPassable(tile)&&tile&&!portals.has(tile.kind))return dir;
+  }
+  return preferred;
+}
+
 export function getFrontCoords(state: GameState): { x: number; y: number } {
   const v = DIR_VECTORS[state.dir];
   return { x: state.x + v.dx, y: state.y + v.dy };
@@ -411,13 +426,13 @@ export function moveParty(
   if(next.floor===3){next.world.forageClock=(next.world.forageClock??0)+1;survivalEffort(next,targetTile?.kind==='water'?'water':'step');}
   next.visionCloudedTurns = 0;
   if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
-    delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=CAVE_ENTRY.dir;
+    delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=arrivalDirection(next,CAVE_ENTRY.dir);
     syncWorldEnemies(next);revealAround(next,3,next.x,next.y);
     appendLog(next,'narrative','Prošel jsi průlomem do obrovské přírodní jeskyně. Za třemi průchody pokračuje nekonečná Subterra.');
     return {state:next,moved:true};
   }
   if(next.floor===3&&targetTile?.kind==='breach_return'){
-    delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=BREACH.returnDir;
+    delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=arrivalDirection(next,BREACH.returnDir);
     syncWorldEnemies(next);revealAround(next,2,next.x,next.y);
     appendLog(next,'narrative','Prolezl jsi zpět do Zatopené krypty.');
     return {state:next,moved:true};
@@ -610,7 +625,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
     return 'Sestoupit moravským poklopem do podzemí';
   }
   if (state.floor === 1 && here?.kind === 'foculus_up') return 'Vystoupat žebříkem do Foculu';
-  if (here?.kind === 'monastery_up' || front?.kind === 'monastery_up') return 'Vystoupat do Foculu a kuchyně';
+  if (here?.kind === 'monastery_up' || front?.kind === 'monastery_up'||atGardenDoor(state)) return 'Vystoupat do Foculu a kuchyně';
   if (here?.kind === 'monastery_down' || front?.kind === 'monastery_down') return 'Sestoupit do klášterního háje';
   const facility = facingHomeFacility(state);
   if (facility) return FACILITIES[facility].label;
@@ -907,7 +922,7 @@ export function interactDungeon(
     next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     next.activeInscription = null;
     revealAround(next, 1, dest.x, dest.y);
     appendLog(
@@ -922,18 +937,18 @@ export function interactDungeon(
     delete next.explorationSmoke;next.floor = MONASTERY_FLOOR;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     next.activeInscription = null;
     revealAround(next, next.floor, dest.x, dest.y);
     appendLog(next, 'narrative', 'Vystoupal jsi žebříkem a zavřel za sebou moravský poklop ve Foculu.');
     return { state: next, sound: 'stairs' };
   }
-  if (next.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up')) {
+  if (next.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up'||atGardenDoor(next))) {
     const dest = HOME_POS.entry;
     delete next.explorationSmoke;next.floor = MONASTERY_FLOOR;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     next.activeInscription = null;
     revealAround(next, next.floor, dest.x, dest.y);
     appendLog(
@@ -948,7 +963,7 @@ export function interactDungeon(
     delete next.explorationSmoke;next.floor = 0;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     next.activeInscription = null;
     revealAround(next, 0, dest.x, dest.y);
     appendLog(next, 'narrative', 'Vrátil ses do klášterního háje.');
@@ -966,7 +981,7 @@ export function interactDungeon(
     delete next.explorationSmoke;next.floor = 0;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     revealAround(next, 0, dest.x, dest.y);
     appendLog(
       next,
@@ -982,7 +997,7 @@ export function interactDungeon(
     next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     revealAround(next, 1, dest.x, dest.y);
     appendLog(next, 'narrative', 'Sklouzl jsi zpět poklopem do ticha Bertoldovy chodby.');
     return { state: next, sound: 'stairs' };
@@ -993,7 +1008,7 @@ export function interactDungeon(
     delete next.explorationSmoke;next.floor = 2;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     revealAround(next, 2, dest.x, dest.y);
     appendLog(
       next,
@@ -1009,7 +1024,7 @@ export function interactDungeon(
     next.expeditionStarted=true;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = dest.dir;
+    next.dir = arrivalDirection(next,dest.dir);
     revealAround(next, 1, dest.x, dest.y);
     appendLog(next, 'narrative', 'Vystoupal jsi zpět do starých sklepů (Patro I).');
     return { state: next, sound: 'stairs' };

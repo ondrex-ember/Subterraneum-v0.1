@@ -1,3 +1,4 @@
+import {BREACH_COLLAPSE_SECONDS,BREACH_HIT_SECONDS} from './game/breachVisual';
 import {canPrepareSling,setSlingReady} from './game/slingSystem';
 import {RangedPanel} from './components/RangedPanel';
 import {FIRE_INTERACT_LABEL} from './game/caveFire';
@@ -283,6 +284,7 @@ function Game() {
     const prev=stateRef.current;
     const res = moveParty(prev,kind,undefined,chunkReadyRef.current);
     if (res.moved) {
+      if(prev.floor!==res.state.floor){animRef.current.breach=null;animRef.current.turnPulse=0;}
       animRef.current.stepPulse = 1;
       animRef.current.floatingText=null;
       animRef.current.weaponSwing=null;animRef.current.impact=null;animRef.current.dice=null;animRef.current.hitStop=0;
@@ -300,7 +302,13 @@ function Game() {
     const prev=stateRef.current;
     if(getContextualInteractLabel(prev)===FIRE_INTERACT_LABEL){setBook({tab:'fire',member:'havel'});return;}
     const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current);
+    if(prev.floor===2&&res.state.breachAttempts>prev.breachAttempts&&!prev.world.breached){
+      const collapsed=res.state.world.breached;
+      animRef.current.breach={kind:collapsed?'collapse':'impact',life:collapsed?BREACH_COLLAPSE_SECONDS:BREACH_HIT_SECONDS};
+      animRef.current.shake=collapsed?5:3;
+    }
     if (res.sound === 'stairs') {
+      if(prev.floor!==res.state.floor){animRef.current.breach=null;animRef.current.turnPulse=0;}
       animRef.current.stepPulse = 1;
       animRef.current.floatingText=null;
       animRef.current.weaponSwing=null;animRef.current.impact=null;animRef.current.dice=null;animRef.current.hitStop=0;

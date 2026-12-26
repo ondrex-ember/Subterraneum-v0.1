@@ -96,7 +96,14 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     const target=front(before),ft=getTile(before,target.x,target.y);
     switch(action.result){
       case 'door': add('gate',{position:target}); break;
-      case 'secret': add('stoneSlide',{position:target}); break;
+      case 'secret':
+        add('stoneSlide',{position:target});
+        if(ft?.kind==='breachable_wall'&&after.world.breached&&!before.world.breached){
+          add('bump',{position:target,delay:.19,gain:.82});
+          add('bump',{position:target,delay:.43,gain:.65});
+          add('stoneSlide',{position:target,delay:.42,gain:.45});
+        }
+        break;
       case 'stairs':
         if(before.floor===-1||after.floor===-1)add('gate',{gain:.5});
         else if(before.floor===0||after.floor===0)add('hatch',{gain:.82});
