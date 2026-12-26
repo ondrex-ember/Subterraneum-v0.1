@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import {makeMatte,retainMatteHook} from './matteMaterial';
 
-type WetSurface='water'|'puddle'|'caveWater'|'dampRock';
+type WetSurface='water'|'puddle'|'caveWater'|'dampRock'|'dampFloor';
 const MAX_LIGHTS=3;
 
 /** Shared, bounded, analytical reflection. It is not a second render of the
- * scene, an environment map, or re-enabled PBR gloss. Only water and the
- * vertex-masked parts of damp rock can receive it. */
+ * scene, an environment map, or re-enabled PBR gloss. Only water, damp flagstones
+ * and the vertex-masked parts of damp rock can receive it. */
 export const wetRockMask=(damp:number,kind:'floor'|'wall'|'roof'|'water'|'ledge',y:number)=>{
  const n=THREE.MathUtils.smoothstep(damp,.38,.95);
  if(kind==='floor')return n*.26;
@@ -33,7 +33,7 @@ export class TorchWetReflection{
   if(this.attached.get(mat)===mat.onBeforeCompile)return;
   makeMatte(mat);
   const old=mat.onBeforeCompile.bind(mat),key=mat.customProgramCacheKey();
-  const masked=surface==='dampRock'||surface==='caveWater',rock=surface==='dampRock';
+  const masked=surface==='dampRock'||surface==='caveWater',rock=surface==='dampRock',floor=surface==='dampFloor';
   const decl=masked?'attribute float torchWetness; varying float vTorchWetness;\n':'';
   const hook:THREE.Material['onBeforeCompile']=(shader,renderer)=>{
    old(shader,renderer);
@@ -61,6 +61,12 @@ export class TorchWetReflection{
       ${rock?`
         float wetPatch=smoothstep(.35,.76,torchWetHash(floor(q*2.7)));
         grain=wetPatch*smoothstep(.44,.9,torchWetHash(floor(q*vec2(16.0,12.0))));
+      `:floor?`
+        // Broken damp stone streaks: damp corridor pools + worn slab tops + fine bevel grain.
+        float pool=smoothstep(.24,.78,torchWetHash(floor(q*1.15)+vec2(3.1,7.4)));
+        float slab=smoothstep(.20,.86,torchWetHash(floor(q*3.4)));
+        float micro=smoothstep(.32,.90,torchWetHash(floor(q*12.0)));
+        grain=(.28+.72*pool)*(.45+.55*slab)*(.36+.64*micro);
       `:`
         float tick=floor(torchWetClock*9.0)/9.0;
         vec2 shift=vec2(0.23*sin(q.y*5.0+tick*2.5),tick*.17);
@@ -79,19 +85,19 @@ export class TorchWetReflection{
         float nDotL=max(0.0,dot(N,L));
         // Rough ripples broaden the nearby carried flame. A distant sconce
         // has a tighter elongated glimmer between itself and the viewer.
-        float lobe=pow(max(0.0,dot(N,H)),${rock?'13.0':'i==0?4.8:11.0'});
+        float lobe=pow(max(0.0,dot(N,H)),${rock?'13.0':floor?'i==0?6.8:13.5':'i==0?4.8:11.0'});
         float reach=1.0-smoothstep(c.w*.38,c.w,dist);
         float energy=min(1.0,s.w/(2.2+dist*dist*.60))*reach;
         float grazing=.46+.54*(1.0-nv)*(1.0-nv);
         float glint=energy*lobe*grazing*nDotL;
         float bands=floor(grain*4.0+.5)/4.0;
-        reflection+=c.rgb*glint*(${rock?'.08+1.45*bands':'.18+2.35*bands'});
+        reflection+=c.rgb*glint*(${rock?'.08+1.45*bands':floor?'.12+2.15*bands':'.18+2.35*bands'});
       }
-      return min(reflection,vec3(${rock?'.26':'.42'}))*moisture;
+      return min(reflection,vec3(${rock?'.26':floor?'.40':'.42'}))*moisture;
     }
    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
-     float wetAmount=${masked?'vTorchWetness':surface==='puddle'?'.68':'1.0'};
-     vec3 wetN=${rock?'normalize(inverseTransformDirection(normal,viewMatrix))':'vec3(0.0,1.0,0.0)'};
+     float wetAmount=${masked?'vTorchWetness':surface==='puddle'?'.68':floor?'.84':'1.0'};
+     vec3 wetN=${rock?'normalize(inverseTransformDirection(normal,viewMatrix))':floor?'normalize(mix(vec3(0.0,1.0,0.0),normalize(inverseTransformDirection(normal,viewMatrix)),0.68))':'vec3(0.0,1.0,0.0)'};
      outgoingLight+=torchWetGlints(vTorchWetWorld,wetN,wetAmount);
      #include <opaque_fragment>
    `);

@@ -326,6 +326,96 @@ export function createContactShadowTexture(): THREE.CanvasTexture | null {
   tex.needsUpdate = true;
   return tex;
 }
+let cachedHaloTex: THREE.CanvasTexture | null | undefined;
+/** Soft warm radial glow behind wall sconce flames (lazy-cached, zero extra render passes). */
+export function createTorchHaloTexture(): THREE.CanvasTexture | null {
+  if (cachedHaloTex !== undefined) return cachedHaloTex;
+  if (typeof document === 'undefined') { cachedHaloTex = null; return null; }
+  const size = 64;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (!ctx) { cachedHaloTex = null; return null; }
+  const g = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgba(255, 244, 195, 0.90)');
+  g.addColorStop(0.24, 'rgba(255, 166, 64, 0.52)');
+  g.addColorStop(0.58, 'rgba(220, 94, 24, 0.16)');
+  g.addColorStop(1, 'rgba(120, 34, 8, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedHaloTex = tex;
+  return tex;
+}
+
+let cachedShaftTex: THREE.CanvasTexture | null | undefined;
+/** Subtle diagonal volumetric god-ray texture for ceiling openings & stairways. */
+export function createLightShaftTexture(): THREE.CanvasTexture | null {
+  if (cachedShaftTex !== undefined) return cachedShaftTex;
+  if (typeof document === 'undefined') { cachedShaftTex = null; return null; }
+  const w = 64, h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) { cachedShaftTex = null; return null; }
+  const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+  vGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  vGrad.addColorStop(0.14, 'rgba(255, 255, 255, 0.85)');
+  vGrad.addColorStop(0.62, 'rgba(255, 255, 255, 0.34)');
+  vGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'destination-in';
+  const hGrad = ctx.createLinearGradient(0, 0, w, 0);
+  hGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  hGrad.addColorStop(0.24, 'rgba(255,255,255,0.65)');
+  hGrad.addColorStop(0.42, 'rgba(255,255,255,1)');
+  hGrad.addColorStop(0.56, 'rgba(255,255,255,0.52)');
+  hGrad.addColorStop(0.76, 'rgba(255,255,255,0.88)');
+  hGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(0, 0, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedShaftTex = tex;
+  return tex;
+}
+
+export function createLightShaftGroup(
+  colorHex = 0x8fb8e6,
+  height = WALL_HEIGHT + 0.55,
+  width = 1.6,
+  opacity = 0.14
+): THREE.Group {
+  const g = new THREE.Group();
+  const tex = createLightShaftTexture();
+  if (!tex) return g;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    color: colorHex,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  for (let i = 0; i < 2; i++) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+    plane.position.set(0, height * 0.5, 0);
+    plane.rotation.y = i * (Math.PI / 2) + 0.35;
+    plane.rotation.z = 0.22;
+    plane.renderOrder = 3;
+    g.add(plane);
+  }
+  return g;
+}
+
 
 /* ── Composite 3D Grounded Medieval Prop Factories (3–10 Parts Each!) ─────── */
 
@@ -345,31 +435,35 @@ export interface SharedPropMaterials {
 /** 3D Carved Gothic Pilaster Column (plinth + shaft + molded capital) */
 export function createPilasterMeshGroup(mats: SharedPropMaterials): THREE.Group {
   const g = new THREE.Group();
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.34, 0.43), mats.stoneDark);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.34, 0.45), mats.stoneDark);
   plinth.position.y = 0.17;
   g.add(plinth);
 
-  // Stacked chamfered masonry rather than a single smooth shaft.
-  const blocks:THREE.BufferGeometry[]=[];
-  const h=(WALL_HEIGHT-0.56)/6;
-  for(let i=0;i<6;i++) {
-    const part=new THREE.CylinderGeometry(0.205,0.21,h-0.011,6);
-    part.translate(0,0.34+h*(i+0.5),0);
+  const blocks: THREE.BufferGeometry[] = [];
+  const h = (WALL_HEIGHT - 0.58) / 6;
+  for (let i = 0; i < 6; i++) {
+    const part = new THREE.CylinderGeometry(0.205, 0.212, h - 0.011, 6);
+    part.translate(0, 0.34 + h * (i + 0.5), 0);
     blocks.push(part);
   }
-  const shaftGeo=mergeGeometries(blocks);
-  blocks.forEach(b=>b.dispose());
-  if(shaftGeo)g.add(new THREE.Mesh(shaftGeo,mats.stoneCarved));
+  const shaftGeo = mergeGeometries(blocks);
+  blocks.forEach((b) => b.dispose());
+  if (shaftGeo) g.add(new THREE.Mesh(shaftGeo, mats.stoneCarved));
 
-  const neckRing = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.18, 0.09, 6), mats.stoneDark);
-  neckRing.position.y = WALL_HEIGHT - 0.24;
+  const neckRing = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.185, 0.09, 6), mats.stoneDark);
+  neckRing.position.y = WALL_HEIGHT - 0.28;
   g.add(neckRing);
 
-  const capital = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.46), mats.stoneCarved);
-  capital.position.y = WALL_HEIGHT - 0.11;
+  const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), mats.stoneCarved);
+  corbel.position.y = WALL_HEIGHT - 0.19;
+  g.add(corbel);
+
+  const capital = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.52), mats.stoneCarved);
+  capital.position.y = WALL_HEIGHT - 0.07;
   g.add(capital);
   return g;
 }
+
 
 /** 3D Gothic Iron Portcullis Archway (locked or raised open!) */
 export function createGothicGateGroup(isOpen: boolean, mats: SharedPropMaterials): THREE.Group {
@@ -643,38 +737,67 @@ export function createBoziMukaShrineGroup(mats: SharedPropMaterials): THREE.Grou
 /** 3D Forged-Iron Wall Sconce Torch (mounted on corridor walls!) */
 export function createWallSconceGroup(mats: SharedPropMaterials): THREE.Group {
   const g = new THREE.Group();
-  // Forged, open iron basket, small curved brace and riveted backplate.
-  // Merge all the hardware into one draw call instead of the old three boxes/cup.
-  const parts:THREE.BufferGeometry[]=[];
-  const solid=(geo:THREE.BufferGeometry,x:number,y:number,z:number)=>{
-    geo.translate(x,y,z);parts.push(geo);
+  const parts: THREE.BufferGeometry[] = [];
+  const solid = (geo: THREE.BufferGeometry, x: number, y: number, z: number) => {
+    geo.translate(x, y, z);
+    parts.push(geo);
   };
-  solid(new THREE.BoxGeometry(.115,.36,.038),0,-.045,.027);
-  for(const y of [-.20,.105])solid(new THREE.SphereGeometry(.036,4,2),0,y,.052);
-  solid(new THREE.BoxGeometry(.048,.046,.33),0,-.064,.205);
-  const brace=new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0,-.205,.045),new THREE.Vector3(0,-.20,.19),
-    new THREE.Vector3(0,-.13,.27),new THREE.Vector3(0,-.064,.35),
+  solid(new THREE.BoxGeometry(.115, .38, .038), 0, -.045, .027);
+  for (const y of [-.21, .11]) solid(new THREE.SphereGeometry(.036, 4, 2), 0, y, .052);
+  solid(new THREE.BoxGeometry(.048, .046, .33), 0, -.064, .205);
+  const brace = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -.205, .045), new THREE.Vector3(0, -.20, .19),
+    new THREE.Vector3(0, -.13, .27), new THREE.Vector3(0, -.064, .35),
   ]);
-  parts.push(new THREE.TubeGeometry(brace,3,.023,4,false));
-  solid(new THREE.CylinderGeometry(.091,.035,.075,6),0,.005,.39);
-  for(const [y,r] of [[.043,.089],[.16,.128]]){
-    const ring=new THREE.TorusGeometry(r,.017,3,6);ring.rotateX(Math.PI/2);solid(ring,0,y,.39);
+  parts.push(new THREE.TubeGeometry(brace, 4, .023, 4, false));
+  // Forged Gothic scroll curl tucked under the bracket
+  const scroll = new THREE.TorusGeometry(.052, .014, 3, 8);
+  scroll.rotateY(Math.PI / 2);
+  solid(scroll, 0, -.14, .135);
+  solid(new THREE.CylinderGeometry(.091, .035, .075, 6), 0, .005, .39);
+  for (const [y, r] of [[.043, .089], [.16, .128]]) {
+    const ring = new THREE.TorusGeometry(r, .017, 3, 6);
+    ring.rotateX(Math.PI / 2);
+    solid(ring, 0, y, .39);
   }
-  for(let i=0;i<6;i++){
-    const a=i/6*Math.PI*2;
-    const v=new THREE.Vector3(Math.cos(a)*.089,.043,.39+Math.sin(a)*.089);
-    const u=new THREE.Vector3(Math.cos(a)*.128,.16,.39+Math.sin(a)*.128);
-    const d=u.clone().sub(v),bar=new THREE.BoxGeometry(.028,d.length(),.028);
-    bar.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()));
-    bar.translate(...v.add(u).multiplyScalar(.5).toArray());parts.push(bar);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2;
+    const v = new THREE.Vector3(Math.cos(a) * .089, .043, .39 + Math.sin(a) * .089);
+    const u = new THREE.Vector3(Math.cos(a) * .128, .16, .39 + Math.sin(a) * .128);
+    const d = u.clone().sub(v), bar = new THREE.BoxGeometry(.028, d.length(), .028);
+    bar.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    bar.translate(...v.add(u).multiplyScalar(.5).toArray());
+    parts.push(bar);
   }
-  // All primitives use indexed position, normal, uv buffers.
-  const metal=mergeGeometries(parts);parts.forEach(p=>p.dispose());
-  if(metal){
-    const iron=mats.forgedIron.clone();iron.color.setHex(0x35312d);
-    iron.map=null;iron.normalMap=null;iron.roughnessMap=null;iron.metalness=.34;iron.roughness=.76;iron.emissive.setHex(0x35270f);iron.emissiveIntensity=.08;
-    g.add(new THREE.Mesh(metal,iron));
+  const metal = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  if (metal) {
+    const iron = mats.forgedIron.clone();
+    iron.color.setHex(0x35312d);
+    iron.map = null; iron.normalMap = null; iron.roughnessMap = null;
+    iron.metalness = .34; iron.roughness = .76;
+    iron.emissive.setHex(0x35270f); iron.emissiveIntensity = .08;
+    g.add(new THREE.Mesh(metal, iron));
+  }
+
+  const haloTex = createTorchHaloTexture();
+  if (haloTex) {
+    const haloMat = new THREE.SpriteMaterial({
+      map: haloTex,
+      color: 0xffa64d,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: true,
+      toneMapped: false,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.set(0, 0.34, 0.38);
+    halo.scale.set(1.42, 1.42, 1);
+    halo.name = 'sconce_halo';
+    halo.renderOrder = 1;
+    g.add(halo);
   }
 
   const coreFlame = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.22, 5), mats.flameCore);
@@ -688,6 +811,7 @@ export function createWallSconceGroup(mats: SharedPropMaterials): THREE.Group {
   g.add(outerFlame);
   return g;
 }
+
 
 /** 3D Escape Ladder Leading Up Through Open Hatch (`hatch_up`) */
 export function createHatchLadderGroup(mats: SharedPropMaterials, destination:'grove'|'foculus'='grove',
@@ -732,6 +856,14 @@ export function createHatchLadderGroup(mats: SharedPropMaterials, destination:'g
      tree.position.set(-.7,rim+1.32,-1.23);g.add(tree);
    }
  }
+  const shaft = createLightShaftGroup(
+   destination === 'foculus' ? 0xf0be7a : 0x8fb8e6,
+   WALL_HEIGHT + 0.55,
+   1.55,
+   destination === 'foculus' ? 0.11 : 0.15
+ );
+ shaft.position.set(0.18, 0.05, 0.12);
+ g.add(shaft);
  return g;
 }
 

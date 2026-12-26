@@ -49,29 +49,31 @@ export function gothicStonePixels(kind:GothicStone,variant=0,secret=false){
   const mortar=edge<1;
   const bevel=clamp((edge-1)/2.3,0,1);
   // Restrained mineral shades; no white "peeling" patches or single-pixel static.
-  const stone=hash(col,row,seed);
+    const stone=hash(col,row,seed);
   const grain=Math.round(((broad-.5)*28+(medium-.5)*29+(detail-.5)*19+(small-.5)*7)/4)*4;
-  const base=(floor?89:vault?83:105)+(stone-.5)*27+grain;
-  const edgeLight=!mortar&&(vy-top<=2+chip)?11:!mortar&&(bottom-1-vy<=2+chip)?-12:0;
-  let lum=mortar?42+Math.round(broad*12):base+edgeLight-(1-bevel)*7;
+  const base=(floor?89:vault?83:105)+(stone-.5)*(floor?34:vault?30:40)+grain;
+  const edgeLight=!mortar&&(vy-top<=2+chip)?13:!mortar&&(bottom-1-vy<=2+chip)?-14:0;
+  let lum=mortar?38+Math.round(broad*12):base+edgeLight-(1-bevel)*8;
   // Fine mineral patches and short, broken hairline fractures.
   const fissure=(!mortar&&stone>.64&&edge>3&&edge<13&&Math.abs(detail-.5)<.055&&medium<.40);
-  if(fissure)lum-=10;
-  if(!mortar&&broad<.32&&medium>.55)lum-=7;
+  if(fissure)lum-=12;
+  if(!mortar&&broad<.32&&medium>.55)lum-=8;
   if(secret&&row===3&&col===1&&edge>=0&&edge<=2)lum+=mortar?-9:9;
-  // A low-key dark damp band only in the damp wall variant.
-  const damp=!floor&&!vault&&variant%2===1&&y>89?clamp((y-89)/39,0,1)*clamp((broad-.28)*1.8,0,1):0;
-  lum-=damp*20;
-  // Quiet base and cornice tone zones, varied mineral deposits and worn masonry.
+  // Damp lower stonework + subtle mossy olive patina in crevices & damp wall bases.
+  const damp=!floor&&!vault&&y>78?clamp((y-78)/50,0,1)*clamp((broad-.24)*1.9,0,1)*(variant%2===1?1.0:0.48):0;
+  const moss=damp*(mortar?1.0:clamp((medium-.40)*2.2,0,1)) + (floor&&mortar&&broad>.54?0.45:0);
+  lum-=damp*19;
   if(!floor&&!vault){
-   if(y>106)lum-=10+Math.round(broad*7);
-   if(y<16)lum-=5;
-   if(variant%4===2&&detail>.68&&broad>.65)lum-=13;
-   if(variant%4===3&&medium>.55&&broad<.32)lum+=8;
+   if(y>106)lum-=11+Math.round(broad*7);
+   if(y<16)lum-=6;
+   if(variant%4===2&&detail>.68&&broad>.65)lum-=14;
+   if(variant%4===3&&medium>.55&&broad<.32)lum+=9;
   }
-  // The channels are close to neutral: blue and amber come primarily from scene lights.
   const tint=floor?[-1,0,2]:vault?[-1,0,1]:[0,1,2];
-  color[o]=clamp(lum+tint[0]-damp*5,0,255);color[o+1]=clamp(lum+tint[1]+damp*5,0,255);color[o+2]=clamp(lum+tint[2]-damp*7,0,255);color[o+3]=255;
+  color[o]=clamp(lum+tint[0]-damp*5-moss*14,0,255);
+  color[o+1]=clamp(lum+tint[1]+damp*4+moss*11,0,255);
+  color[o+2]=clamp(lum+tint[2]-damp*7-moss*18,0,255);
+  color[o+3]=255;
   // Height is not luminance. Wide shallow grain and rounded, recessed joints.
   relief[i]=mortar?0.04:0.22+bevel*.65+(medium-.5)*.17+(detail-.5)*.055-(fissure?.045:0);
   const r=mortar?248:clamp(243+(medium-.5)*8,238,248);

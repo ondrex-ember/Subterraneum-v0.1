@@ -249,6 +249,10 @@ export class Dungeon3DRenderer {
   private readonly emberPoints: THREE.Points;
   private readonly emberPosAttr: THREE.BufferAttribute;
   private readonly emberSeeds: Float32Array;
+  private readonly dustPoints: THREE.Points;
+  private readonly dustPosAttr: THREE.BufferAttribute;
+  private readonly dustSeeds: Float32Array;
+
 
   // Dynamic level scene containers
   private levelGroup: THREE.Group | null = null;
@@ -601,6 +605,32 @@ export class Dungeon3DRenderer {
     this.emberPoints.renderOrder=100.5;
     this.camera.add(this.emberPoints);
 
+    const dustCount = 48;
+    const dustPositions = new Float32Array(dustCount * 3);
+    this.dustSeeds = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      this.dustSeeds[i * 3] = hashTile(i, 19, 101);
+      this.dustSeeds[i * 3 + 1] = hashTile(i, 37, 211);
+      this.dustSeeds[i * 3 + 2] = hashTile(i, 73, 307);
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    this.dustPosAttr = new THREE.BufferAttribute(dustPositions, 3);
+    dustGeo.setAttribute('position', this.dustPosAttr);
+    this.ownedGeometries.push(dustGeo);
+    const dustMat = new THREE.PointsMaterial({
+      color: 0xe6cfa8,
+      size: 0.032,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      fog: true,
+    });
+    this.ownedMaterials.push(dustMat);
+    this.dustPoints = new THREE.Points(dustGeo, dustMat);
+    this.dustPoints.frustumCulled = false;
+    this.scene.add(this.dustPoints);
+
+
     // Enemy & Deadbody Box containers
     this.enemyGroup = new THREE.Group();
     this.scene.add(this.enemyGroup);
@@ -658,7 +688,7 @@ export class Dungeon3DRenderer {
         this.applyPixelLightRamp(mat);mat.needsUpdate=true;
       };
       this.cellarWallMats.forEach((mat,i)=>polish(mat,'wall',i));
-      this.cellarFloorMats.forEach((mat,i)=>polish(mat,'floor',i));
+      this.cellarFloorMats.forEach((mat,i)=>{polish(mat,'floor',i);this.wetReflection.bind(mat,'dampFloor');});
       polish(this.cellarVaultMat,'vault',0);
       polish(this.cellarSecretWallMat,'wall',0,true);
       bind(this.secretWallMat, markSecretStone(art.wall), 1.8);
@@ -726,7 +756,7 @@ export class Dungeon3DRenderer {
       loadCryptSurfaces().then(art=>{
         if(this.disposed)return;
         this.cryptWallMats.forEach((m,i)=>bind(m,mirrorMaterial(art.wall,Boolean(i&1),false),1.6,0xc6d8df,0.86));
-        this.cryptFloorMats.forEach((m,i)=>bind(m,mirrorMaterial(art.floor,Boolean(i&1),Boolean(i&2)),1.4,0xc3d4d7,0.82));
+        this.cryptFloorMats.forEach((m,i)=>{bind(m,mirrorMaterial(art.floor,Boolean(i&1),Boolean(i&2)),1.4,0xc3d4d7,0.82);this.wetReflection.bind(m,'dampFloor');});
         bind(this.cryptVaultMat,art.vault,1.4,0xc8d3d5,.91);
         bind(this.cryptRibMat,jointedRibMaterial(art.vault),1.2,0xbecdd0,.89);
         bind(this.cryptSpandrelMat,art.vault,1.35,0xbdcbd0,.91);
@@ -963,7 +993,7 @@ export class Dungeon3DRenderer {
 
       this.hemiLight.color.setHex(state.floor===1?0x7895bb:isCrypt?0x88afc6:0x879bd8);
       this.hemiLight.groundColor.setHex(state.floor===1?0x25313e:isCrypt?0x314751:0x28334d);
-      this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.72 : 0.40;
+      this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.56 : 0.30;
       this.moonDirLight.intensity = 0;
       
       this.emberPoints.visible = appearance.sparks>0;
@@ -1033,6 +1063,22 @@ export class Dungeon3DRenderer {
       m.sprite.position.y = m.baseY + Math.cos(timeSec * (m.speed * 0.7) + m.phase) * 0.07;
       m.sprite.position.z = m.baseZ + Math.cos(timeSec * (m.speed * 0.85) + m.phase) * 0.35;
     }
+    
+    this.dustPoints.visible = indoor;
+    if (indoor) {
+    const dArr = this.dustPosAttr.array as Float32Array;
+    const span = 10.0;
+    for (let i = 0; i < this.dustSeeds.length / 3; i++) {
+    const sx = this.dustSeeds[i * 3], sy = this.dustSeeds[i * 3 + 1], sz = this.dustSeeds[i * 3 + 2];
+    const rx = ((sx * span + Math.sin(timeSec * 0.18 + i) * 0.4 - worldX) % span + span) % span - span * 0.5;
+    const rz = ((sz * span + Math.cos(timeSec * 0.15 + i * 1.3) * 0.4 - worldZ) % span + span) % span - span * 0.5;
+    const ry = 0.25 + ((sy + timeSec * 0.018) % 1) * 2.4;
+    dArr[i * 3] = worldX + rx;
+    dArr[i * 3 + 1] = ry;
+    dArr[i * 3 + 2] = worldZ + rz;
+    }
+    this.dustPosAttr.needsUpdate = true;
+ }
 
     // 6. Animate first-person 3D combat weapon swings (Havel flail, Písař dagger, abbey shield)
     this.updateFirstPersonWeapons(anim,state);
@@ -1966,8 +2012,8 @@ export class Dungeon3DRenderer {
               y: 1.98,
               z: lz,
               color: isCrypt ? 0xffa653 : 0xffa052,
-              baseIntensity: isCrypt ? 7.0 : 10.8,
-              distance: isCrypt ? 7.5 : 8.8,
+              baseIntensity: isCrypt ? 8.2 : 12.2,
+              distance: isCrypt ? 8.5 : 9.8,
               phase: tx * 2.1 + ty * 1.3 + si,
               kind: 'sconce',
             });
