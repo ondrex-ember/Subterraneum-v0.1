@@ -1,4 +1,4 @@
-import type { LinkedBody, LinkedLaunch } from './expeditionResult';
+import { LIFE_STATS, type LinkedBody, type LinkedLaunch } from './expeditionResult';
 import { ITEM_IDS } from './itemCatalog';
 import { MERCENARY_NAMES, type MercenaryId } from './mercenary';
 import { listExpeditionResults } from './saveState';
@@ -22,7 +22,7 @@ export interface LinkedExpedition {
 
 /** ?expedition=<ticket>&seed=<number>&mercenary=<hanus|marik>[&tools=iron_pickaxe,...][&metallurgia=1]
  * [&torches=<0-3>&bread=<0-2>][&found=pavise,...][&gear=pavise,...][&scribe=scapular,...]
- * [&player=<hp>,<ac>,<level>,<xp to the next step>&man=<the same>,<sil>,<obr>] */
+ * [&player=<hp>,<ac>,<level>,<xp to the next step>&man=<the same>,<sil>,<obr>][&life=duv,...] */
 export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const params = new URLSearchParams(search);
   const ticketId = params.get('expedition') ?? '';
@@ -48,11 +48,12 @@ export function parseLinkedExpedition(search: string): LinkedExpedition | null {
       ...(stats && { sil: within(n[4], -1, 6), obr: within(n[5], -1, 6) }),
     };
   };
+  const raised = (params.get('life') ?? '').split(',');
   const player = body('player', false), havel = body('man', true);
   return {
     seed,
     mercenary: mercenary as MercenaryId,
-    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found: items('found'), gear: items('gear'), scribe: items('scribe'), bodies: player && havel ? { player, havel } : undefined },
+    launch: { ticketId, companionId: mercenary, metallurgiaRara: params.get('metallurgia') === '1', tools, supplies, found: items('found'), gear: items('gear'), scribe: items('scribe'), bodies: player && havel ? { player, havel } : undefined, life: LIFE_STATS.filter((id) => raised.includes(id)) },
   };
 }
 

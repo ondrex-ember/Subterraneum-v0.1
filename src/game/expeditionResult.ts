@@ -55,7 +55,11 @@ export interface LinkedLaunch{
  scribe?:ItemId[];
  /** Levels kept by Scriptorium; without them the party grows during the expedition as in a standalone game. */
  bodies?:{player:LinkedBody; havel:LinkedBody};
+ /** Stats of the scribe raised by 1 for his life in the monastery. */
+ life?:LifeStat[];
 }
+export const LIFE_STATS=['odo','duv','vul','cha'] as const;
+export type LifeStat=typeof LIFE_STATS[number];
 /** Called by scriptoriumLink.ts. The ticket is not signed: Scriptorium took the supplies from its
  * stores before the start and credits the result only for a ticket it has open. */
 export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState{
@@ -78,6 +82,8 @@ export function applyLinkedLaunch(state:GameState,launch:LinkedLaunch):GameState
    refreshMember(m);
   }
  }
+ for(const stat of launch.life??[])next.party.player.base.stats[stat]+=1;
+ refreshMember(next.party.player);
  for(const id of launch.gear??[]){
   const {player,havel}=next.party,m=launch.scribe?.includes(id)||!canWear(havel,id)?player:havel;
   if(isGear(id)&&canWear(m,id)){m.gear[itemDef(id).category as GearSlot]=id;refreshMember(m);}

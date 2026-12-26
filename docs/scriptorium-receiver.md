@@ -6,12 +6,13 @@ Stav: Scriptorium výsledek skutečně připisuje (`SubterraneumBridge.js`), vch
 
 Scriptorium otevře dungeon v rámu a vše předá adresou:
 
-`?expedition=<číslo>&seed=<n>&mercenary=<hanus|marik>&tools=<krumpáč>&metallurgia=<0|1>&torches=<0-3>&bread=<0-2>&found=<jedinečné kusy>&gear=<výbava>&scribe=<co z ní má Písař>&player=<životy>,<obrana>,<úroveň>,<XP do dalšího zářezu>&man=<totéž>,<SIL>,<OBR>`
+`?expedition=<číslo>&seed=<n>&mercenary=<hanus|marik>&tools=<krumpáč>&metallurgia=<0|1>&torches=<0-3>&bread=<0-2>&found=<jedinečné kusy>&gear=<výbava>&scribe=<co z ní má Písař>&player=<životy>,<obrana>,<úroveň>,<XP do dalšího zářezu>&man=<totéž>,<SIL>,<OBR>&life=<vlastnosti Písaře>`
 
 - `torches` a `bread` jsou odečtené ze skladu Scriptoria a nahrazují volné zásoby samostatné hry (3 louče, 2 chleby). Bez `torches` platí volné zásoby.
 - `found` jsou jedinečné kusy z dřívějších výprav (`pavise`, `mail_shirt`, `silvered_sword`, `silver_ring`, `scapular`, `worn_iron_pickaxe`). Z těl zmizí, krumpáč v kryptě je označený jako sebraný.
 - `gear` je výbava ze skladu Scriptoria, kterou mají oba na sobě od začátku (hráč ji volí v Družině); základní kus na stejném místě zůstává doma. Co je i v `scribe`, má Písař, ostatní žoldnéř. Kus mimo `scribe`, který žoldnéř nosit nemůže (škapulíř), dostane Písař; jinak se kus, který určený nosit nemůže, vynechá. Ve výsledku se neobjeví a Scriptorium je nikdy neodečítá.
 - `player` a `man` jsou postavy, jak je vypěstovalo Scriptorium (obrana bez výbavy). S nimi se XP během výpravy jen sčítá, úroveň se nemění a výsledek nese `xp` (získané každým z družiny, i po prohře). Bez nich postavy rostou během výpravy jako v samostatné hře a `xp` je `null`.
+- `life` jsou vlastnosti Písaře (`odo`, `duv`, `vul`, `cha`), ke kterým mu život v klášteře přidal 1. Víc než +1 poslat nejde a jiná jména se vynechají.
 
 `scriptoriumLink.ts` z toho složí `applyLinkedLaunch`. Po konci posílá záznam z archivu přes postMessage, dokud Scriptorium nepotvrdí totéž číslo; potvrzení přijme jen z `myscriptorium.cz` a localhostu. Scriptorium připíše výsledek jen k výpravě, kterou má otevřenou, právě jednou, a potvrdí ho až po uložení hry. Dungeon mimo rám nic neposílá. Lístek není podepsaný.
 

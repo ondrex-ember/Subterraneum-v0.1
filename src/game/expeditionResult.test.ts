@@ -225,3 +225,14 @@ test('gear chosen in Scriptorium: each piece on the one it was given to, never o
   const odd = wear('&gear=silvered_sword,scapular,bread&scribe=silvered_sword').party;
   assert.deepEqual([odd.player.gear.weapon, odd.player.gear.relic, odd.havel.gear.weapon], ['pilgrim_staff', 'scapular', 'iron_flail']);
 });
+
+test('life in the monastery raises the stats of the scribe by 1 at most, and only his', () => {
+  const go = (more: string) => {
+    const x = parseLinkedExpedition('?expedition=exp-000006&seed=77&mercenary=hanus' + more)!;
+    return applyLinkedLaunch(createInitialGameState(x.seed, true, x.mercenary), x.launch).party;
+  };
+  const plain = go(''), raised = go('&life=duv,duv,vul,sil,hp&gear=scapular');
+  assert.deepEqual(raised.player.base.stats, { ...plain.player.base.stats, duv: plain.player.base.stats.duv + 1, vul: plain.player.base.stats.vul + 1 });
+  assert.equal(raised.player.stats.vul, plain.player.stats.vul + 2, 'the scapular still adds its own');
+  assert.deepEqual(raised.havel.stats, plain.havel.stats);
+});
