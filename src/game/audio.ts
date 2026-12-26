@@ -112,17 +112,19 @@ export class DungeonAudio {
     if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!this.running&&!allowEnding))return;
     const epoch=this.generation, bank=this.bank, mixer=this.mixer, context=this.ctx;
     const ready=this.resumeJob??Promise.resolve(context.state==='running');
-    for(const cue of cues){
-      const def=SOUND_CATALOG[cue.id],file=bank.nextFile(cue.id);
-      // Resolve asset first; skip stale requests instead of hearing events from a previous room.
-      void Promise.all([ready,bank.load(file)]).then(([unlocked,buffer])=>{
-        if(!unlocked||!buffer||this.disposed||this.ctx!==context||epoch!==this.generation||this.settings.muted||this.hidden||
-          (!this.running&&!allowEnding)||context.state!=='running')return;
+    const requests=cues.map(cue=>({cue,def:SOUND_CATALOG[cue.id],file:bank.nextFile(cue.id)}));
+    // Decode one committed action as a batch. A slow first-use sample must not
+    // make its impact precede its attack cry or its body impact precede its fall.
+    void Promise.all([ready,Promise.all(requests.map(r=>bank.load(r.file)))]).then(([unlocked,buffers])=>{
+      if(!unlocked||this.disposed||this.ctx!==context||epoch!==this.generation||this.settings.muted||this.hidden||
+        (!this.running&&!allowEnding)||context.state!=='running')return;
+      requests.forEach(({cue,def,file},index)=>{
+        const buffer=buffers[index];if(!buffer)return;
         const rate=def.rate[0]+Math.random()*(def.rate[1]-def.rate[0]);
         const v=mixer.play(buffer,{bus:def.bus,gain:def.gain*(cue.gain??1),delay:cue.delay,rate,pan:cue.pan,position:cue.position});
         if(v){this.count++;this.seen.push({id:cue.id,file});if(this.seen.length>40)this.seen.shift();}
-      }).catch(()=>{/* audio failure must never block the game */});
-    }
+      });
+    }).catch(()=>{/* audio failure must never block the game */});
   }
 
   /** Future composition hook. Supply only authorized local/original music URLs; no score

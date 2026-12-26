@@ -36,6 +36,7 @@ import {newExpeditionId} from './expeditionResult';
 import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot} from './world/worldStore';
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
 import {advanceEnemyExploration} from './enemyRoaming';
+import {recordEnemyAttackSound,recordEnemyDefenseSound} from './audio/combatTrace';
 import {
   ContainerIconKind,
   ContainerItem,
@@ -1517,6 +1518,7 @@ export function performCombatAction(
       checkMoraleAfterPlayerAttack(next, enemy, dmg, roll);
     } else {
       sound = 'miss';
+      if(d20!==1)recordEnemyDefenseSound(next);
       pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Mimo!', tone: 'miss', shake: 2, hitFlash: false });
       appendLog(next, 'roll', 'Havlova rána sklouzla po krytu nepřítele.', badge);
     }
@@ -1560,6 +1562,7 @@ export function performCombatAction(
       appendLog(next, 'combo', `Podrazil jsi mu nohy! ${enemy.name} vrávorá a Havel má otevřeno (Průraz zbrojí).`, badge);
     } else {
       sound = 'miss';
+      if(d20!==1)recordEnemyDefenseSound(next);
       pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Vyhnul se', tone: 'miss', shake: 1, hitFlash: false });
       appendLog(next, 'roll', 'Hůl jen zametla dlažbu.', badge);
     }
@@ -1893,6 +1896,12 @@ function resolveEnemyTurn(
     Boolean(intent.disruptable) &&
     (enemy.conditions.includes('blinded') || enemy.conditions.includes('unbalanced'));
 
+  // Presentation only: capture the resolved attack before health/guarding changes.
+  recordEnemyAttackSound(state,{
+    enemy:{id:enemy.id,sprite:enemy.sprite,floor:enemy.floor,x:enemy.x,y:enemy.y},
+    intent:intent.kind,target:target.id,hit:total>=effectiveAc,guarded:target.guarding,
+    opportunity:isOpportunityAttack,
+  });
   if (total >= effectiveAc) {
     const [minD, maxD] = intent.damageRange;
     // Fixed off-by-one: strictly maps 1..100 -> [minD, maxD]
