@@ -9,6 +9,7 @@ interface DungeonViewportProps {
   hasHotspotAction: boolean;
   chunkReadyRef:React.MutableRefObject<(x:number,y:number)=>boolean>;
   onCanvasInteract: () => void;
+  onCatInteract:()=>void;
 }
 
 const TONE_COLORS: Record<NonNullable<ViewportAnimState['floatingText']>['tone'], string> = {
@@ -26,6 +27,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   hasHotspotAction,
   chunkReadyRef,
   onCanvasInteract,
+  onCatInteract,
 }) => {
   const [artStatus,setArtStatus]=useState<'loading'|'ready'|'degraded'>('loading');
   const [missing,setMissing]=useState<string[]>([]);
@@ -158,6 +160,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const rect = container.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    if(renderer.isPointOnCat(x/rect.width,y/rect.height,stateRef.current)){
+      onCatInteract();return;
+    }
     if (renderer.isPointInHotspot(x, y, stateRef.current)) {
       interactRef.current();
     }

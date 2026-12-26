@@ -1,3 +1,5 @@
+import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
+import {FriendlyCatButton,FriendlyCatInfo} from './components/FriendlyCatPanel';
 import {BREACH_COLLAPSE_SECONDS,BREACH_HIT_SECONDS} from './game/breachVisual';
 import {canPrepareSling,setSlingReady} from './game/slingSystem';
 import {RangedPanel} from './components/RangedPanel';
@@ -99,6 +101,7 @@ function Game() {
   const settingsRef=useRef(audioSettings);
   const [saveWarning,setSaveWarning]=useState<string|null>(null);
   const [leavingAt,setLeavingAt]=useState<number|null>(null);
+  const [catInfo,setCatInfo]=useState(false);
   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
   const previousVisualState = useRef(game);
@@ -136,7 +139,7 @@ function Game() {
     const w=window as Window & {__subterraDev?:unknown};
     w.__subterraDev={getState:()=>structuredClone(stateRef.current),stage:(x:number,y:number,dir:0|1|2|3)=>{
       const s=structuredClone(stateRef.current);s.floor=3;s.world.breached=true;s.x=x;s.y=y;s.dir=dir;s.activeEnemyId=null;s.mode='playing';s.torchFuel=100;delete s.torchReserve;
-      s.enemies=s.enemies.filter(e=>e.floor!==3);syncWorldEnemies(s);reveal(s,x,y,1);stateRef.current=s;setGame(s);
+      s.enemies=s.enemies.filter(e=>e.floor!==3);syncWorldEnemies(s);reveal(s,x,y,1);const next=reconcileFriendlyCat(s,stateRef.current);stateRef.current=next;setGame(next);
     }};
     return ()=>{delete w.__subterraDev;};
   },[]);
@@ -172,6 +175,7 @@ function Game() {
 
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
+    next=reconcileFriendlyCat(next,before);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
     if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
     stateRef.current=next;
@@ -211,7 +215,7 @@ function Game() {
     stateRef.current = saved;
     setSeed(saved.seed);
     setGame(saved);
-    setPresentation(null);
+    setPresentation(null);setCatInfo(false);
   }, []);
 
   const startMonastery = useCallback(() => {
@@ -221,7 +225,7 @@ function Game() {
     audioRef.current?.resetScene(fresh);
     stateRef.current = fresh;
     setGame(fresh);
-    setPresentation(null);
+    setPresentation(null);setCatInfo(false);
   }, [seed]);
 
   const restartRun = useCallback((nextSeed?: number) => {
@@ -475,6 +479,10 @@ function Game() {
         return;
       }
 
+      if(catInfo){
+        if(e.key==='Escape'){e.preventDefault();setCatInfo(false);}
+        return;
+      }
       if (book) {
         if (e.key === 'Escape' || e.key.toLowerCase() === 'i') {
           e.preventDefault();
@@ -584,7 +592,7 @@ function Game() {
     handleOutOfCombatBandage,
     handleCloseContainer,
     handleTakeAll,
-    book,
+    book,catInfo,
     openBook,
     closeBook,
   ]);
@@ -622,6 +630,8 @@ function Game() {
   const interactLabel = getContextualInteractLabel(game);
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
+  const cat=localFriendlyCat(game);
+  const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
   const canForceLockedDoor = frontTile?.kind === 'door_locked' && bagCount(game, 'cellar_key') === 0;
@@ -638,6 +648,7 @@ function Game() {
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             onCanvasInteract={() => handleInteract('default')}
+            onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>
@@ -707,6 +718,7 @@ function Game() {
             </button>
           </div>
 
+          {canInspectCat&&<FriendlyCatButton onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
           {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus) && (
             <div className="ap03-context absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3">
@@ -821,6 +833,8 @@ function Game() {
         onBandage={handleOutOfCombatBandage}
         onBook={openBook}
       />
+
+      {catInfo&&canInspectCat&&cat&&<FriendlyCatInfo cat={cat} onClose={()=>setCatInfo(false)}/>}
 
       {/* ── PAUSE MODAL ───────────────────────────────────────────────────── */}
       {game.mode === 'paused' && (

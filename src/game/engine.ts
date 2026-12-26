@@ -1,3 +1,4 @@
+import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
 import {slingBlocker,slingTarget,rangedOpponent} from './slingSystem';
 import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM} from './caveFire';
@@ -159,6 +160,7 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
     secretsFound: 0,
     totalSecrets: 1,
     monastery: createMonasteryState(),
+    friendlyCat:createFriendlyCat(),
     bag: { flint_steel:1, torch_resin: 3, bandage: 3, smoke_pellet: 2, lockpick: 2, bread: 2 },
     quick: ['smoke_pellet', 'bandage'],
     deathSaves: null,
@@ -374,6 +376,12 @@ export function turnParty(state: GameState, delta: -1 | 1): GameState {
 }
 
 export function moveParty(
+  state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean
+):ReturnType<typeof movePartyCore>{
+  const result=movePartyCore(state,moveKind,customRoll,chunkReady);
+  return result.state===state?result:{...result,state:reconcileFriendlyCat(result.state,state)};
+}
+function movePartyCore(
   state: GameState,
   moveKind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right',
   customRoll?: RollFn,
@@ -885,6 +893,12 @@ export function containerItemLabel(item: ContainerItem): string {
 }
 
 export function interactDungeon(
+  state:GameState, mode:'default'|'force'='default', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean
+):ReturnType<typeof interactDungeonCore>{
+  const result=interactDungeonCore(state,mode,customRoll,chunkReady);
+  return result.state===state?result:{...result,state:reconcileFriendlyCat(result.state,state)};
+}
+function interactDungeonCore(
   state: GameState,
   mode: 'default' | 'force' = 'default',
   customRoll?: RollFn,
@@ -2290,7 +2304,7 @@ export function createMonasteryVisit(seed = 1465): GameState {
     'narrative',
     'Foculus. Krb hřeje, z kuchyně se ozývá práce. Moravský poklop na západě vede do starých sklepů, schody na jihu do háje.'
   );
-  return next;
+  return reconcileFriendlyCat(next);
 }
 
 /** Only available at the currently inspected real fixture. No remote state or resource transfer. */

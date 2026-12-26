@@ -1,3 +1,5 @@
+import {FriendlyCatModel} from './friendlyCatModel';
+import {localFriendlyCat} from './friendlyCat';
 import {CAVE_PICKAXE,BREACH} from './world/caveData';
 import {createBreachVisual} from './breachVisual';
 import {createMonasteryExterior,exteriorRoofMaterial,monasteryFootprint,monasteryTreeClearance,MONASTERY_EXTERIOR} from './monasteryExterior';
@@ -164,6 +166,8 @@ export class Dungeon3DRenderer {
   private breachVisual:ReturnType<typeof createBreachVisual>|null=null;
   private readonly exteriorRoof=exteriorRoofMaterial();
   private hatchRaycaster = new THREE.Raycaster();
+  private readonly catModel=new FriendlyCatModel();
+  private readonly catRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -303,6 +307,7 @@ export class Dungeon3DRenderer {
     this.domElement.style.imageRendering = 'pixelated';
 
     this.scene = new THREE.Scene();
+    this.scene.add(this.catModel.root);
     this.scene.background = new THREE.Color(0x0b0e1d);
     this.scene.fog = new THREE.FogExp2(0x0b0e1d, 0.088);
 
@@ -823,6 +828,24 @@ export class Dungeon3DRenderer {
     this.renderer.setSize(targetW, targetH, false);
   }
 
+  /** True mesh picking, not a clickable rectangle in front of other hotspots. */
+  public isPointOnCat(nx:number,ny:number,state:GameState):boolean{
+    const c=localFriendlyCat(state);
+    if(!c||state.mode!=='playing'||state.activeEnemyId||this.cam.floorId!==state.floor)return false;
+    this.catRaycaster.setFromCamera(new THREE.Vector2(nx*2-1,1-ny*2),this.camera);
+    const hit=this.catModel.hit(this.catRaycaster);
+    if(!hit)return false;
+    // Ignore translucent atmospheric cards and test real opaque world surfaces.
+    const world=this.caveRenderer?.root??this.levelGroup;
+    const cover=world&&this.catRaycaster.intersectObject(world,true).find(h=>{
+      if(h.distance>=hit.distance)return false;
+      const mesh=h.object as THREE.Mesh;
+      const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+      return mesh.visible&&materials.some(m=>m&&m.visible&&!m.transparent&&m.alphaTest===0&&m.opacity>=.99);
+    });
+    return !cover;
+  }
+
   /** Center interaction zone so clicking on chests, lecterns, grates or stairs triggers interact */
   public isPointInHotspot(x: number, y: number, state?: GameState): boolean {
     const nx = x / Math.max(1, this.viewportW);
@@ -1089,6 +1112,7 @@ export class Dungeon3DRenderer {
     this.updateSlingProjectile(state,anim);
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
+    this.catModel.update(state,timeSec,dt);
 
     if(state.floor===2 && this.cryptArtReady){
       const o=waterOffsets(timeSec);
@@ -2526,6 +2550,7 @@ export class Dungeon3DRenderer {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.catModel.dispose();
     if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;}
     this.monasteryVisual?.dispose();
     this.monasteryVisual = null;

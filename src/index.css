@@ -752,3 +752,29 @@
 .subterra-ranged-panel button:focus-visible { outline:2px solid #ebc78e; }
 .subterra-ranged-actions button { flex:1; }
 .subterra-ranged-hint { color:#d5b79a; }
+
+/* FELIS · local friendly companion, same pixel-art and bronze UI palette */
+.felis-access{position:absolute;z-index:11;bottom:64px;left:12px;display:flex;align-items:center;gap:4px;padding:2px 9px 2px 3px;border:1px solid #9a8056a0;background:#17130fe8;color:#e4d7ba;box-shadow:0 3px 12px #0009;cursor:pointer;font:600 11px/1.1 var(--font-display)}
+.felis-access:hover,.felis-access:focus-visible{border-color:#d6b77a;color:#fff4d8}
+.felis-portrait{display:inline-flex;flex:none;width:38px;height:38px;overflow:hidden;position:relative;background:radial-gradient(ellipse,#81735a 0,#443b30 52%,#251e18 100%);border:1px solid #937a5066}
+.felis-portrait img{position:absolute;width:100px;height:100px;max-width:none;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;pointer-events:none}
+.felis-scrim{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:12px;background:#080706b5}
+.felis-panel{width:min(100%,360px);max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #b69a64;background:linear-gradient(155deg,#2c241b,#19140f 68%);padding:16px;color:#e9dcc2;box-shadow:0 18px 56px #000b}
+.felis-panel header{display:flex;align-items:center;gap:11px;position:relative;padding-right:24px}
+.felis-panel header .felis-portrait{width:72px;height:72px}
+.felis-panel header .felis-portrait img{width:200px;height:200px}
+.felis-panel h2{font:600 20px/1.15 var(--font-display);margin:0;color:#f5e5c1}
+.felis-panel header i{display:block;color:#b9a98c;font-size:12px;margin:3px 0}
+.felis-friendly{color:#afc995;font-size:12px;display:block}
+.felis-close{position:absolute;right:0;top:0;width:30px;height:30px;border:1px solid #a48a56;color:#ecd9b1;background:#1f1913;font-size:22px;line-height:1;cursor:pointer}
+.felis-vitals{display:grid;grid-template-columns:1.6fr 1fr;gap:12px;margin:15px 0 12px}
+.felis-vitals>div{border:1px solid #ad93604a;padding:9px}
+.felis-vitals small{display:block;color:#ab9a7e;font-size:11px}
+.felis-vitals strong{display:block;font:600 16px/1.4 var(--font-display)}
+.felis-vitals meter{width:100%;height:8px;display:block;accent-color:#7b9566}
+.felis-stats{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.felis-stats>div{display:flex;justify-content:space-between;align-items:center;border:1px solid #ad936038;padding:8px}
+.felis-stats dt{color:#b4a387;font-size:11px}
+.felis-stats dd{margin:0;color:#f3e5c5;font-weight:600;font-size:14px}
+.felis-panel p{margin:13px 0 0;font-size:12px;color:#b8ab94;line-height:1.5}
+@media(max-width:640px){.felis-access{bottom:51px;left:8px;padding:1px 5px 1px 1px}.felis-access .felis-portrait{width:32px;height:32px}}
