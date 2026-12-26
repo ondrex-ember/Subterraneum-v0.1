@@ -6,6 +6,7 @@ import { AudioSettings, AudioBus, MusicScene, MusicScore, MusicStem, SOUND_CATAL
 import type { SoundCue, SoundPosition } from './audio/events';
 import { SampleBank } from './audio/bank';
 import { AudioMixer, Voice } from './audio/mixer';
+import {cueVoiceOptions} from './audio/renderCue';
 
 type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>;
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
@@ -96,6 +97,7 @@ export class DungeonAudio {
     this.updateGate();
     if(this.scene&&this.mixer){
       this.mixer.setRoom(this.scene.floor);
+      this.mixer.setCombat(!!this.scene.activeEnemyId);
       this.mixer.setListener(this.scene.x,this.scene.y,this.scene.dir);
     }
   }
@@ -112,16 +114,15 @@ export class DungeonAudio {
     if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!this.running&&!allowEnding))return;
     const epoch=this.generation, bank=this.bank, mixer=this.mixer, context=this.ctx;
     const ready=this.resumeJob??Promise.resolve(context.state==='running');
-    const requests=cues.map(cue=>({cue,def:SOUND_CATALOG[cue.id],file:bank.nextFile(cue.id)}));
+    const requests=cues.map(cue=>({cue,file:bank.nextFile(cue.id)}));
     // Decode one committed action as a batch. A slow first-use sample must not
     // make its impact precede its attack cry or its body impact precede its fall.
     void Promise.all([ready,Promise.all(requests.map(r=>bank.load(r.file)))]).then(([unlocked,buffers])=>{
       if(!unlocked||this.disposed||this.ctx!==context||epoch!==this.generation||this.settings.muted||this.hidden||
         (!this.running&&!allowEnding)||context.state!=='running')return;
-      requests.forEach(({cue,def,file},index)=>{
+      requests.forEach(({cue,file},index)=>{
         const buffer=buffers[index];if(!buffer)return;
-        const rate=def.rate[0]+Math.random()*(def.rate[1]-def.rate[0]);
-        const v=mixer.play(buffer,{bus:def.bus,gain:def.gain*(cue.gain??1),delay:cue.delay,rate,pan:cue.pan,position:cue.position});
+        const v=mixer.play(buffer,cueVoiceOptions(cue,Math.random()));
         if(v){this.count++;this.seen.push({id:cue.id,file});if(this.seen.length>40)this.seen.shift();}
       });
     }).catch(()=>{/* audio failure must never block the game */});

@@ -5,15 +5,16 @@ import type { Direction, LocationId } from '../types';
 export interface VoiceOptions {
   bus:AudioBus; gain:number; delay?:number; rate?:number; pan?:number;
   position?:SoundPosition; loop?:boolean; loopStart?:number; loopEnd?:number;
-  fadeIn?:number;
+  fadeIn?:number;near?:boolean;priority?:number;
 }
 export interface Voice {
   setGain(gain:number,seconds?:number):void;
   stop(fade?:number):void;
   readonly loop:boolean;
+  readonly priority:number;
 }
 const finite=(v:number|undefined,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?v:fallback;
-const floorClamp=(n:number)=>Math.max(0,Math.min(1.5,n));
+const floorClamp=(n:number)=>Math.max(0,Math.min(1.8,n));
 export function directionVector(dir:Direction):{x:number;z:number} {
   return [{x:0,z:-1},{x:1,z:0},{x:0,z:1},{x:-1,z:0}][dir];
 }
@@ -52,6 +53,8 @@ export class AudioMixer {
   private readonly audibleGate:GainNode;
   private readonly buses:Record<AudioBus,GainNode>;
   private readonly roomSend:Record<'cellar'|'crypt',GainNode>;
+  private readonly nearBuses:Record<'foley'|'creatures',GainNode>;
+  private readonly nearRoom:GainNode;
   private readonly rooms:ConvolverNode[];
   private readonly limiter:DynamicsCompressorNode;
   private readonly analyser:AnalyserNode;
@@ -59,6 +62,7 @@ export class AudioMixer {
   private readonly owned:AudioNode[];
   private settings:AudioSettings;
   private disposed=false;
+  private combat=false;
   private readonly sample:Float32Array<ArrayBuffer>;
 
   constructor(readonly ctx:AudioContext,settings:AudioSettings) {
@@ -66,24 +70,36 @@ export class AudioMixer {
     this.master=ctx.createGain();
     this.audibleGate=ctx.createGain();this.audibleGate.gain.value=0;
     this.limiter=ctx.createDynamicsCompressor();
-    this.limiter.threshold.value=-14;this.limiter.knee.value=8;this.limiter.ratio.value=8;
-    this.limiter.attack.value=.003;this.limiter.release.value=.15;
+    this.limiter.threshold.value=-6;this.limiter.knee.value=5;this.limiter.ratio.value=5;
+    this.limiter.attack.value=.002;this.limiter.release.value=.10;
+    // Transparent below 0.85; only catches accidental summed peaks.
+    const safety=ctx.createWaveShaper();
+    const curve=new Float32Array(4097);for(let i=0;i<curve.length;i++){
+      const x=i/(curve.length-1)*2-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.85?a:.85+.14*Math.tanh((a-.85)/.14));
+    }
+    safety.curve=curve;safety.oversample='2x';
     this.analyser=ctx.createAnalyser();this.analyser.fftSize=1024;
     this.sample=new Float32Array(this.analyser.fftSize);
-    this.master.connect(this.audibleGate);this.audibleGate.connect(this.limiter);this.limiter.connect(this.analyser);this.analyser.connect(ctx.destination);
+    this.master.connect(this.audibleGate);this.audibleGate.connect(this.limiter);this.limiter.connect(safety);safety.connect(this.analyser);this.analyser.connect(ctx.destination);
     this.buses={foley:ctx.createGain(),ambience:ctx.createGain(),creatures:ctx.createGain(),music:ctx.createGain()};
     Object.values(this.buses).forEach(n=>n.connect(this.master));
+    // Ear-level combat Foley stays direct, not attenuated by an HRTF source 3 m
+    // away and not washed out by the room. It still obeys the corresponding slider.
+    this.nearBuses={foley:ctx.createGain(),creatures:ctx.createGain()};
+    this.nearRoom=ctx.createGain();this.nearRoom.gain.value=.18;
+    Object.values(this.nearBuses).forEach(n=>{n.connect(this.master);n.connect(this.nearRoom);});
     this.roomSend={cellar:ctx.createGain(),crypt:ctx.createGain()};
     this.roomSend.cellar.gain.value=0;this.roomSend.crypt.gain.value=0;
     const cellar=ctx.createConvolver();cellar.buffer=createStoneImpulse(ctx,1.05,6.1,19);
     const crypt=ctx.createConvolver();crypt.buffer=createStoneImpulse(ctx,1.9,3.8,53);
     this.rooms=[cellar,crypt];
     this.roomSend.cellar.connect(cellar);this.roomSend.crypt.connect(crypt);
+    this.nearRoom.connect(this.roomSend.cellar);this.nearRoom.connect(this.roomSend.crypt);
     cellar.connect(this.master);crypt.connect(this.master);
     for(const bus of [this.buses.foley,this.buses.creatures]){
       bus.connect(this.roomSend.cellar);bus.connect(this.roomSend.crypt);
     }
-    this.owned=[this.master,this.audibleGate,this.limiter,this.analyser,...Object.values(this.buses),...Object.values(this.roomSend),...this.rooms];
+    this.owned=[this.master,this.audibleGate,this.limiter,safety,this.analyser,...Object.values(this.buses),...Object.values(this.nearBuses),this.nearRoom,...Object.values(this.roomSend),...this.rooms];
     this.applySettings(this.settings,true);
   }
   applySettings(settings:AudioSettings,immediate=false):void {
@@ -91,7 +107,12 @@ export class AudioMixer {
     const t=this.ctx.currentTime;
     const set=(p:AudioParam,v:number)=>{p.cancelScheduledValues(t);if(immediate)p.setValueAtTime(v,t);else p.setTargetAtTime(v,t,.035);};
     set(this.master.gain,this.settings.muted?0:this.settings.master);
-    for(const key of Object.keys(this.buses) as AudioBus[]) set(this.buses[key].gain,this.settings[key]);
+    for(const key of Object.keys(this.buses) as AudioBus[]) set(this.buses[key].gain,this.settings[key]*(key==='ambience'&&this.combat ? .48 : 1));
+    set(this.nearBuses.foley.gain,this.settings.foley);set(this.nearBuses.creatures.gain,this.settings.creatures);
+  }
+  setCombat(active:boolean):void {
+    if(this.combat===active)return;this.combat=active;
+    this.buses.ambience.gain.setTargetAtTime(this.settings.ambience*(active ? .48 : 1),this.ctx.currentTime,.11);
   }
   setAudible(active:boolean):void {
     const t=this.ctx.currentTime;this.audibleGate.gain.setTargetAtTime(active?1:0,t,.018);
@@ -116,7 +137,12 @@ export class AudioMixer {
     if(this.disposed||this.ctx.state==='closed'||buffer.length===0)return null;
     // Bound polyphony and never evict beds or music to fit a footstep.
     const shots=[...this.voices].filter(v=>!v.loop);
-    if(!opt.loop&&shots.length>=22)shots[0].stop(.015);
+    const priority=finite(opt.priority,1);
+    if(!opt.loop&&shots.length>=30){
+      const weakest=shots.reduce((a,b)=>a.priority<=b.priority?a:b);
+      if(weakest.priority>priority)return null;
+      weakest.stop(.012);
+    }
     const ctx=this.ctx, src=ctx.createBufferSource(), gain=ctx.createGain();
     src.buffer=buffer;src.loop=!!opt.loop;
     src.playbackRate.value=Math.max(.5,Math.min(2,finite(opt.rate,1)));
@@ -127,9 +153,9 @@ export class AudioMixer {
     }
     const nodes:AudioNode[]=[src,gain]; let route:AudioNode=gain;
     // World position in tile units; 3 m per tile, positive map Y = positive world Z.
-    if(opt.position){
+    if(opt.position&&!opt.near){
       const p=ctx.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';
-      p.refDistance=2.2;p.maxDistance=30;p.rolloffFactor=.80;
+      p.refDistance=3.0;p.maxDistance=30;p.rolloffFactor=.70;
       const {x,y,z}=opt.position;
       if(p.positionX){p.positionX.value=(x+.5)*3;p.positionY.value=z??1.05;p.positionZ.value=(y+.5)*3;}
       else p.setPosition((x+.5)*3,z??1.05,(y+.5)*3);
@@ -137,14 +163,15 @@ export class AudioMixer {
     }else if(typeof ctx.createStereoPanner==='function'&&opt.pan!==undefined){
       const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,opt.pan));gain.connect(p);route=p;nodes.push(p);
     }
-    src.connect(gain);route.connect(this.buses[opt.bus]);
-    const now=ctx.currentTime,when=now+Math.max(0,Math.min(2,finite(opt.delay,0)));
-    const dest=floorClamp(opt.gain),fade=Math.max(.005,finite(opt.fadeIn,.012));
+    src.connect(gain);
+    route.connect(opt.near&&(opt.bus==='foley'||opt.bus==='creatures')?this.nearBuses[opt.bus]:this.buses[opt.bus]);
+    const now=ctx.currentTime,when=now+Math.max(0,Math.min(3,finite(opt.delay,0)));
+    const dest=floorClamp(opt.gain),fade=Math.max(.001,finite(opt.fadeIn,opt.loop ? .012 : .003));
     gain.gain.value=0;gain.gain.setValueAtTime(0,when);gain.gain.linearRampToValueAtTime(dest,when+fade);
     let stopped=false;let ended=false;
     const cleanup=()=>{if(ended)return;ended=true;this.voices.delete(voice);src.onended=null;nodes.forEach(n=>{try{n.disconnect();}catch{/* already disconnected */}});};
     const voice:Voice={
-      loop:!!opt.loop,
+      loop:!!opt.loop,priority,
       setGain:(value,seconds=.08)=>{
         if(stopped||ended)return;
         const t=ctx.currentTime;
@@ -170,7 +197,7 @@ export class AudioMixer {
     let peak=0,sum=0;
     for(const a of this.sample){const n=Math.abs(a);peak=Math.max(peak,n);sum+=a*a;}
     return {voices:[...this.voices].filter(v=>!v.loop).length,loops:[...this.voices].filter(v=>v.loop).length,peak,rms:Math.sqrt(sum/this.sample.length),
-      buses:{...this.settings}};
+      buses:{...this.settings},combat:this.combat,ambienceGain:this.buses.ambience.gain.value};
   }
   dispose():void {
     if(this.disposed)return;this.disposed=true;this.stopAll(.005);

@@ -6,9 +6,9 @@ import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
 import {itemDef} from '../itemCatalog';
 import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
-import {enemySounds,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
+import {enemySounds,enemySoundId,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
 export interface SoundPosition {x:number;y:number;z?:number;}
-export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;}
+export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;}
 export type AudioAction=
   | {kind:'move';moved:boolean;bumpReason?:string}
   | {kind:'turn'}
@@ -29,33 +29,45 @@ export function footstep(s:GameState):SoundId {
   return cell(s)?.kind==='water'?'stepWater':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
 }
 type AddCue=(id:SoundId,opts?:Omit<SoundCue,'id'>)=>void;
-function enemyAttackCues(add:AddCue,attack:EnemyAttackSoundEvent,offset:number){
-  const position={x:attack.enemy.x,y:attack.enemy.y};
+const near=(pan=0,priority=3):Omit<SoundCue,'id'>=>({near:true,pan,priority});
+function enemyAttackCues(add:AddCue,attack:EnemyAttackSoundEvent,offset:number,alreadyAlerted=false){
+  const position={x:attack.enemy.x,y:attack.enemy.y,z:.85};
   const voice=enemySounds(attack.enemy);
   const heavy=attack.intent==='heavy';
-  const power=heavy?1.08:.90;
-  add(voice.attack,{delay:offset,position,gain:power});
-  // A missed swing is audible, but never invent a contact/impact on a miss.
+  const power=heavy?1.12:1;
+  const targetPan=attack.target==='havel'?-.13:.04;
+  // Growl is sustained on the wolf's growling/howl intent, not a short yelp.
+  const windUp=attack.enemy.sprite==='wolf'&&enemySoundId(attack.enemy)==='wolf'&&attack.intent==='howl';
+  // At opening initiative the new wolf alert is already growling; avoid two
+  // simultaneous long growls from the same mouth.
+  if(!(windUp&&alreadyAlerted))add(windUp?'wolfThreat':voice.attack,{delay:offset,position,gain:power,priority:2});
+  // Every resolved charge/motion has its own physical origin at the creature.
+  if(!windUp)add(voice.lunge,{delay:offset+.055,position:{...position,z:.17},gain:.88,priority:1});
   const swing=enemyWeaponSwing(attack.enemy,attack.intent);
-  if(swing)add(swing,{delay:offset+.07,position,gain:power*.83});
+  if(swing)add(swing,{delay:offset+.075,position,gain:.81,priority:2});
+  // Contact belongs to the TARGET's ears/body. No distant panner or quiet
+  // room-only impact: direct stereo, forceful dynamics, restrained reflections.
   if(attack.guarded){
-    add('shieldImpact',{delay:offset+.24,pan:attack.target==='havel'?-.17:.12,gain:attack.hit ? .96 : .81});
+    add('shieldBlock',{...near(targetPan),delay:offset+.245,gain:attack.hit?1.04:.90});
+    // Guarding halves damage on a hit; do not fabricate body impact on a block.
+    if(attack.hit)add(enemyWeaponImpact(attack.enemy,attack.intent),{...near(targetPan,2),delay:offset+.29,gain:.43});
   }else if(attack.hit){
-    add(enemyWeaponImpact(attack.enemy,attack.intent),{delay:offset+.24,pan:attack.target==='havel'?-.17:.12,gain:power});
+    add(enemyWeaponImpact(attack.enemy,attack.intent),{...near(targetPan),delay:offset+.245,gain:power});
   }else{
-    // At the player's position, the final near-miss swish passes the ear.
-    add('weaponMiss',{delay:offset+.20,pan:attack.target==='havel'?-.24:.20,gain:swing ? .65 : .82});
+    add('nearMissClose',{...near(targetPan*.8,2),delay:offset+.20,gain:1});
   }
 }
-function nearestRoamingEnemy(before:GameState,after:GameState):DungeonEnemy|undefined{
-  if(before.floor!==after.floor||before.activeEnemyId||after.activeEnemyId)return;
-  // At most one quiet positional step per player action. No sound from streamed-in
-  // enemies, a turn-in-place, or a distant shuffle.
+function roamingEnemies(before:GameState,after:GameState):DungeonEnemy[]{
+  if(before.floor!==after.floor||before.activeEnemyId)return [];
+  const previous=new Map(before.enemies.map(e=>[e.id,e]));
+  // All actually moved enemies in hearing range, including the one that has
+  // just entered combat, are spatial audio sources. Newly streamed actors
+  // and cosmetic breathing/bobbing are not new movements.
   return after.enemies.filter(e=>{
-    const old=before.enemies.find(b=>b.id===e.id);
+    const old=previous.get(e.id);
     return !!old&&!e.defeated&&e.hp>0&&e.floor===after.floor&&old.floor===e.floor&&
-      (old.x!==e.x||old.y!==e.y)&&Math.abs(e.x-after.x)+Math.abs(e.y-after.y)<=4;
-  }).sort((a,b)=>Math.abs(a.x-after.x)+Math.abs(a.y-after.y)-Math.abs(b.x-after.x)-Math.abs(b.y-after.y))[0];
+      (old.x!==e.x||old.y!==e.y)&&Math.abs(e.x-after.x)+Math.abs(e.y-after.y)<=9;
+  }).sort((a,b)=>Math.abs(a.x-after.x)+Math.abs(a.y-after.y)-Math.abs(b.x-after.x)-Math.abs(b.y-after.y));
 }
 /** Pure projection of confirmed game actions. No mutation, RNG, XP sound or guessed success. */
 export function deriveAudioCues(before:GameState,after:GameState,action:AudioAction):SoundCue[]{
@@ -100,63 +112,90 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         if(before.actedThisRound.havel)break;
         {const weapon=before.party.havel.gear.weapon;
         const flail=weapon&&itemDef(weapon).swing==='flail';
-        add(flail?'flailSwing':'daggerSwing',{pan:-.20});
-        if(hit)add(flail?'flailImpact':'daggerImpact',{delay:.16,position,gain:weight});
-        else if(trace.enemyDefended)add(enemySounds(foe).defense,{delay:.14,position,gain:.81});}
+        add(flail?'flailHeavySwing':'daggerSwing',{...near(-.17,2),gain:1.04});
+        if(hit){
+          // The local swing and thump are the player's tactile feedback;
+          // the creature's reaction remains independently positional.
+          add(flail?'flailBodyHit':weapon?'bladeBodyHit':'bodyBluntClose',{...near(-.04),delay:.18,gain:weight});
+        }else if(trace.enemyDefended){
+          if(foe.dnd.archetype==='humanoid')add(enemySounds(foe).defense,{...near(.06),delay:.16,gain:1.02});
+          else{
+            add('nearMissClose',{...near(.07,2),delay:.14,gain:.82});
+            add(enemySounds(foe).step,{position,delay:.15,gain:.89,priority:1});
+          }
+        }else add('nearMissClose',{...near(.07,2),delay:.14,gain:.88});}
         break;
       case 'scribe_trip':
         if(before.actedThisRound.player)break;
-        add('daggerSwing',{pan:.13});
-        if(hit)add('shieldImpact',{delay:.12,position,gain:weight*.7}); // wood on a shin, no blade
-        else if(trace.enemyDefended)add('cloth',{delay:.12,position,gain:.7});
+        add('staffSweep',{...near(.12,2)});
+        add(hit?'staffTripHit':'staffTripMiss',{...near(.04),delay:.17,gain:hit?weight:.94});
+        if(!hit&&trace.enemyDefended)add(enemySounds(foe).step,{position,delay:.15,gain:.85,priority:1});
         break;
       case 'havel_guard':
-        if(!before.actedThisRound.havel)add('shieldRaise',{pan:-.20});
+        if(!before.actedThisRound.havel)add('shieldSet',{...near(-.16,2)});
         break;
       case 'player_smoke':
-        if(bagCount(after,'smoke_pellet')<bagCount(before,'smoke_pellet'))add('smoke',{position,delay:.1});
+        if(bagCount(after,'smoke_pellet')<bagCount(before,'smoke_pellet'))add('smokeThrow',{...near(.09,2),delay:.04});
         break;
       case 'player_bandage':
-        if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandage',{pan:-.1});
+        if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandageWrap',{...near(-.05,2),gain:1.04});
         break;
       case 'player_torch':
-        add('torchIgnition',{pan:.42});
+        add('torchIgniteClose',{...near(.34,2)});
         break;
       case 'player_tactic':
         if(!before.actedThisRound.player){
-          if(foe.dnd.archetype==='beast')add('torchIgnition',{pan:.25,gain:.8});
-          else if(foe.dnd.archetype==='undead')add('breath',{pan:.1,gain:.72});
-          else add('cloth',{pan:.05,gain:.65});
+          if(foe.dnd.archetype==='beast'){
+            add('torchFlourish',{...near(.21,2)});
+            if(action.result==='miss')add(enemySounds(foe).attack,{position,delay:.34,gain:.94,priority:1});
+          }else if(foe.dnd.archetype==='undead'){
+            add('prayerBreath',{...near(.02,2)});
+          }else{
+            // A close nonverbal appeal and a distinct actual outcome response,
+            // not generic fabric rustling or invented spoken dialogue.
+            add('parleyAppeal',{...near(0,2)});
+            const response=action.result==='heal'?'parleyYield':action.result==='miss'?'parleyReject':'parleyHesitate';
+            add(response,{position,delay:.78,gain:1.10,priority:2});
+          }
         }
         break;
-      case 'retreat':
-        if(after.x!==before.x||after.y!==before.y)add(footstep(after),{pan:-.10,gain:.78,delay:trace.enemyAttack?.opportunity ? .43 : 0});
-        else add('cloth',{gain:.60,delay:trace.enemyAttack?.opportunity ? .43 : 0});
+      case 'retreat':{
+        const delay=trace.enemyAttack?.opportunity ? .38 : 0;
+        if(after.x!==before.x||after.y!==before.y){
+          add(footstep(after),{...near(-.12,2),gain:1.01,delay});
+          add(footstep(after),{...near(.10,2),gain:.87,delay:delay+.20});
+        }else add('cloth',{...near(0,2),gain:.85,delay});
         break;
+      }
     }
     const foeAfter=after.enemies.find(e=>e.id===foe.id);
     const voices=enemySounds(foe);
     if(foeAfter?.defeated&&!foe.defeated){
       if(foeAfter.fled){
-        add(voices.pain,{delay:.18,position,gain:.64});
+        add(enemySoundId(foe)==='wolf'?'wolfRetreat':voices.pain,{delay:.18,position,gain:.93,priority:2});
         if(foe.dnd.archetype==='undead')add('ghostFade',{delay:.46,position,gain:.60});
         else{
-          add(voices.step,{delay:.38,position,gain:.58});
-          add(voices.step,{delay:.65,position,gain:.37});
+          add(voices.step,{delay:.38,position,gain:.93});
+          add(voices.step,{delay:.68,position,gain:.68});
         }
       }else if(foeAfter.spared){
-        add('cloth',{delay:.22,position,gain:.68});
-        add(voices.step,{delay:.50,position,gain:.54});
+        add('cloth',{delay:.26,position,gain:.80});
+        add(voices.step,{delay:.95,position,gain:.78});
       }else{
-        add(voices.death,{delay:.26,position});
-        add(voices.fall,{delay:.61,position:{...position,z:.16}});
+        add(voices.death,{delay:.27,position,gain:1.08,priority:2});
+        add(voices.fall,{delay:.56,position:{...position,z:.16},gain:1.14,priority:2});
       }
     }else if(foeAfter&&foeAfter.hp<foe.hp){
       // A real injury (including a fire/sacred tactic or bleeding tick) not
       // merely a combo notification or successful non-damaging trip.
-      add(voices.pain,{delay:.22,position,gain:weight});
+      add(voices.pain,{delay:.25,position,gain:weight*1.14,priority:2});
     }
-    if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,trace.enemyAttack.opportunity ? .04 : .64);
+    if(foeAfter&&!foeAfter.defeated&&foeAfter.moraleState==='surrendering'&&foe.moraleState!=='surrendering'&&action.action!=='player_tactic')
+      add('parleyYield',{position,delay:.66,gain:.95,priority:2});
+    if(trace.enemyAttack){
+      const answer=action.action==='player_tactic'&&foe.dnd.archetype==='humanoid'?1.05:.39;
+      enemyAttackCues(add,trace.enemyAttack,trace.enemyAttack.opportunity ? .04 : answer);
+    }
     // No cue for XP, levels, coins, combo confirmation or magical reward.
   }else if(action.kind==='home'){
     const a=action.action,pos=front(before);
@@ -170,30 +209,31 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     else if(a.kind==='candle')add(after.monastery.candleLit?'torchIgnition':'extinguish',{gain:.45,position:pos});
     else if(a.kind==='rest')add('cloth',{gain:.42,position:pos});
   }else if(action.kind==='bandage_oob'){
-    if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandage',{pan:-.08});
+    if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandageWrap',{...near(-.08,2)});
   }else if(action.kind==='gear'){
     if(before.bag!==after.bag)add('cloth',{gain:.6});
   }else if(action.kind==='container_take'){
     add(action.tookLoot?'rummage':'cloth',{gain:.62});
   }else if(action.kind==='torch'){
-    if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin'))add('torchIgnition',{pan:.42});
+    if(bagCount(after,'torch_resin')<bagCount(before,'torch_resin'))add('torchIgniteClose',{...near(.34,2)});
   }else if(action.kind==='chalk'){
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
   }
   if((action.kind==='move'||action.kind==='interact')&&!before.activeEnemyId){
+    if((action.kind==='move'&&action.moved)||(action.kind==='interact'&&action.result==='fail')){
+      for(const [index,moving] of roamingEnemies(before,after).entries()){
+        const watery=getTile(after,moving.x,moving.y)?.kind==='water';
+        const delay=(action.kind==='interact' ? .20 : .055)+Math.min(.18,index*.035);
+        const position={x:moving.x,y:moving.y,z:.20};
+        add(enemySounds(moving).step,{delay,position,gain:.96,priority:0});
+        if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48,priority:0});
+      }
+    }
     const newcomer=after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy;
     if(newcomer&&newcomer.floor===after.floor){
-      const offset=action.kind==='move'&&action.moved ? .12 : action.kind==='interact' ? .20 : 0;
-      add(enemySounds(newcomer).alert,{delay:offset,position:{x:newcomer.x,y:newcomer.y},gain:1.04});
-      // Opening initiative hits and guards must be audible too, not only
-      // attacks after the user presses a combat button.
-      if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,offset+.68);
-    }else if((action.kind==='move'&&action.moved)||(action.kind==='interact'&&action.result==='fail')){
-      const moving=nearestRoamingEnemy(before,after);
-      if(moving&&moving.dnd.archetype!=='undead'){
-        const step=getTile(after,moving.x,moving.y)?.kind==='water'?'stepWater':enemySounds(moving).step;
-        add(step,{delay:action.kind==='interact' ? .32 : .23,position:{x:moving.x,y:moving.y,z:.15},gain:.37});
-      }
+      const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;
+      add(enemySounds(newcomer).alert,{delay:offset,position:{x:newcomer.x,y:newcomer.y},gain:1.12,priority:2});
+      if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,offset+.28,true);
     }
   }
   if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0&&after.floor!==-1)add('extinguish',{delay:.15,pan:.42});

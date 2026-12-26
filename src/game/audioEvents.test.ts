@@ -6,9 +6,9 @@ import { deriveAudioCues, footstep } from './audio/events';
 import { createInitialGameState, moveParty, turnParty, interactDungeon, performCombatAction, relightTorch, toggleChalkMark } from './engine';
 const fresh=()=>createInitialGameState(1465,true);
 const ids=(c:ReturnType<typeof deriveAudioCues>)=>c.map(x=>x.id);
-test('sound bank contains 85 valid, nonempty wav assets and only physical sound names',()=>{
+test('sound bank contains 130 valid, nonempty wav assets and only physical sound names',()=>{
   const base=new URL('../assets/subterraneum/audio/',import.meta.url);
-  assert.equal(CLIP_NAMES.length,85);
+  assert.equal(CLIP_NAMES.length,130);
   assert.deepEqual(readdirSync(base).filter(x=>x.endsWith('.wav')).sort(),CLIP_NAMES.map(x=>x+'.wav').sort());
   for(const name of CLIP_NAMES){
     const wav=readFileSync(new URL(name+'.wav',base));
@@ -73,24 +73,24 @@ function engage(){
 test('strike, trip, duplicate action, combo and miss add vocal reactions only to actual injuries',()=>{
   let s=engage();
   const r=performCombatAction(s,'havel_strike',()=>15);
-  assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'combat',action:'havel_strike',result:r.sound})),['flailSwing','flailImpact','vitPain']);
+  assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'combat',action:'havel_strike',result:r.sound})),['flailHeavySwing','flailBodyHit','vitPain']);
   s=r.state;
   const duplicate=performCombatAction(s,'havel_strike',()=>20);
   assert.deepEqual(deriveAudioCues(s,duplicate.state,{kind:'combat',action:'havel_strike',result:duplicate.sound}),[]);
   const tripFrom=engage(),trip=performCombatAction(tripFrom,'scribe_trip',()=>12);
   assert.equal(trip.sound,'hit');
-  assert.deepEqual(ids(deriveAudioCues(tripFrom,trip.state,{kind:'combat',action:'scribe_trip',result:trip.sound})),['daggerSwing','shieldImpact']);
+  assert.deepEqual(ids(deriveAudioCues(tripFrom,trip.state,{kind:'combat',action:'scribe_trip',result:trip.sound})),['staffSweep','staffTripHit']);
   const combo=performCombatAction(trip.state,'havel_strike',()=>12);
   assert.equal(combo.sound,'combo');
   const heard=ids(deriveAudioCues(trip.state,combo.state,{kind:'combat',action:'havel_strike',result:combo.sound}));
-  assert.deepEqual(heard.slice(0,2),['flailSwing','flailImpact']);
+  assert.deepEqual(heard.slice(0,2),['flailHeavySwing','flailBodyHit']);
   s=engage();const miss=performCombatAction(s,'havel_strike',()=>1);
   assert.equal(miss.sound,'miss');
-  assert.deepEqual(ids(deriveAudioCues(s,miss.state,{kind:'combat',action:'havel_strike',result:miss.sound})),['flailSwing']);
+  assert.deepEqual(ids(deriveAudioCues(s,miss.state,{kind:'combat',action:'havel_strike',result:miss.sound})),['flailHeavySwing','nearMissClose']);
 });
 test('bandage, smoke and guard do not trigger reward or magic tones',()=>{
   const s=engage();
-  for(const [action,expected] of [['player_bandage','bandage'],['player_smoke','smoke'],['havel_guard','shieldRaise']] as const){
+  for(const [action,expected] of [['player_bandage','bandageWrap'],['player_smoke','smokeThrow'],['havel_guard','shieldSet']] as const){
     const r=performCombatAction(s,action,()=>15);
     assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'combat',action,result:r.sound})),[expected]);
   }
@@ -99,12 +99,12 @@ test('enemy response independently adds swing and material impact',()=>{
   const s=engage(),guard=performCombatAction(s,'havel_guard',()=>20).state;
   const r=performCombatAction(guard,'player_bandage',()=>20);
   const heard=ids(deriveAudioCues(guard,r.state,{kind:'combat',action:'player_bandage',result:r.sound}));
-  assert.deepEqual(heard,['bandage','vitStrike','flailSwing','shieldImpact']);
+  assert.deepEqual(heard,['bandageWrap','vitStrike','enemyBootLunge','flailHeavySwing','shieldBlock','bodyBluntClose']);
 });
 test('extinguishing, ignition and chalk reflect actual state change',()=>{
   const s=fresh();s.torchFuel=2;const r=moveParty(s,'forward');
   assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'move',moved:r.moved})),['stepStone','extinguish']);
-  const relit=relightTorch(r.state);assert.deepEqual(ids(deriveAudioCues(r.state,relit,{kind:'torch'})),['torchIgnition']);
+  const relit=relightTorch(r.state);assert.deepEqual(ids(deriveAudioCues(r.state,relit,{kind:'torch'})),['torchIgniteClose']);
   assert.deepEqual(ids(deriveAudioCues(s,toggleChalkMark(s),{kind:'chalk'})),['chalk']);
 });
 
@@ -145,14 +145,14 @@ test('attack misses produce a near-miss swish, only actual shield contact produc
   const a=combatSoundTrace(miss.state).enemyAttack!;
   assert.ok(a);assert.equal(a.hit,false);assert.equal(a.guarded,false);
   const m=ids(deriveAudioCues(s,miss.state,{kind:'combat',action:'player_bandage',result:miss.sound}));
-  assert.ok(m.includes('vitStrike'));assert.ok(m.includes('weaponMiss'));
-  assert.ok(!m.includes('shieldImpact'));assert.ok(!m.includes('flailImpact'));
+  assert.ok(m.includes('vitStrike'));assert.ok(m.includes('nearMissClose'));
+  assert.ok(!m.includes('shieldBlock'));assert.ok(!m.includes('bodyBluntClose'));
   const g=engage(),guard=performCombatAction(g,'havel_guard',()=>20).state;
   const blocked=performCombatAction(guard,'player_bandage',()=>1);
   const block=combatSoundTrace(blocked.state).enemyAttack!;
   assert.equal(block.guarded,true);assert.equal(block.hit,false);
   const b=ids(deriveAudioCues(guard,blocked.state,{kind:'combat',action:'player_bandage',result:blocked.sound}));
-  assert.ok(b.includes('shieldImpact'));assert.ok(!b.includes('weaponMiss'));assert.ok(!b.includes('flailImpact'));
+  assert.ok(b.includes('shieldBlock'));assert.ok(!b.includes('nearMissClose'));assert.ok(!b.includes('bodyBluntClose'));
   assert.equal(foe.hp,s.enemies.find(e=>e.id===foe.id)!.hp);
 });
 test('first initiative and opportunity attacks are announced without requiring an intent-index advance',async()=>{
@@ -168,23 +168,23 @@ test('first initiative and opportunity attacks are announced without requiring a
   const strike=combatSoundTrace(retreat.state).enemyAttack!;
   assert.equal(strike.opportunity,true);assert.equal(strike.hit,false);
   const r=ids(deriveAudioCues(g,retreat.state,{kind:'combat',action:'retreat',result:retreat.sound}));
-  assert.ok(r.includes('weaponMiss'));assert.ok(r.includes('vitStrike'));
+  assert.ok(r.includes('nearMissClose'));assert.ok(r.includes('vitStrike'));
   // An ordinary cloned/saved state never carries forward audio-only metadata.
   assert.deepEqual(combatSoundTrace(structuredClone(retreat.state)),{});
 });
 test('fumbled strike is only a swish; ordinary human defense has a parry',()=>{
   const s=engage();s.enemies.find(e=>e.id===s.activeEnemyId)!.ac=30;
   const fumble=performCombatAction(s,'havel_strike',()=>1);
-  assert.deepEqual(ids(deriveAudioCues(s,fumble.state,{kind:'combat',action:'havel_strike',result:fumble.sound})),['flailSwing']);
+  assert.deepEqual(ids(deriveAudioCues(s,fumble.state,{kind:'combat',action:'havel_strike',result:fumble.sound})),['flailHeavySwing','nearMissClose']);
   const defended=performCombatAction(s,'havel_strike',()=>3);
-  assert.deepEqual(ids(deriveAudioCues(s,defended.state,{kind:'combat',action:'havel_strike',result:defended.sound})),['flailSwing','weaponParry']);
+  assert.deepEqual(ids(deriveAudioCues(s,defended.state,{kind:'combat',action:'havel_strike',result:defended.sound})),['flailHeavySwing','metalParryClose']);
 });
 test('true death has vocalization and body fall, surrender does not',()=>{
   const s=engage(),e=s.enemies.find(e=>e.id===s.activeEnemyId)!;e.hp=1;
   const killed=performCombatAction(s,'havel_strike',()=>20);
   const cues=deriveAudioCues(s,killed.state,{kind:'combat',action:'havel_strike',result:killed.sound});
   assert.ok(killed.state.enemies.find(x=>x.id===e.id)?.defeated);
-  assert.deepEqual(ids(cues),['flailSwing','flailImpact','vitDeath','humanFall']);
+  assert.deepEqual(ids(cues),['flailHeavySwing','flailBodyHit','vitDeath','humanFall']);
   assert.ok(cues[3].delay!>cues[2].delay!);
   const spared=engage(),hum=spared.enemies.find(x=>x.id===spared.activeEnemyId)!;hum.moraleState='surrendering';
   const parley=performCombatAction(spared,'player_tactic',()=>20);
@@ -228,4 +228,69 @@ test('lock noise can announce a humanoid who investigates and makes contact; no 
   const heard=ids(deriveAudioCues(s,r.state,{kind:'interact',result:r.sound}));
   assert.ok(heard.includes('locked'));assert.ok(heard.includes('vitAlert'));
   assert.deepEqual(deriveAudioCues(r.state,r.state,{kind:'interact',result:'fail'}),[]);
+});
+
+test('player and enemy contacts are ear-level, while growls and lunges remain at the enemy',async()=>{
+  const {cueVoiceOptions}=await import('./audio/renderCue');
+  const s=engage();const hit=performCombatAction(s,'havel_strike',()=>15);
+  const own=deriveAudioCues(s,hit.state,{kind:'combat',action:'havel_strike',result:hit.sound});
+  const impact=own.find(c=>c.id==='flailBodyHit')!,pain=own.find(c=>c.id==='vitPain')!;
+  assert.ok(impact.near&&!impact.position&&impact.priority===3);
+  assert.ok(pain.position&&!pain.near);
+  assert.equal(cueVoiceOptions(impact,.5).position,undefined);
+  assert.equal(cueVoiceOptions(impact,.5).near,true);
+  const g=engage();g.actedThisRound.havel=true;
+  const r=performCombatAction(g,'player_bandage',()=>20);
+  const cues=deriveAudioCues(g,r.state,{kind:'combat',action:'player_bandage',result:r.sound});
+  assert.ok(cues.find(c=>c.id==='bodyBluntClose')?.near);
+  assert.ok(cues.find(c=>c.id==='enemyBootLunge')?.position);
+  assert.ok(cues.find(c=>c.id==='vitStrike')?.position);
+});
+test('successful staff trip, failed wooden sweep, and all other player commands are distinct and near',()=>{
+  const s=engage(),trip=performCombatAction(s,'scribe_trip',()=>20);
+  assert.ok(deriveAudioCues(s,trip.state,{kind:'combat',action:'scribe_trip',result:trip.sound}).some(c=>c.id==='staffTripHit'&&c.near));
+  const failed=performCombatAction(s,'scribe_trip',()=>1);
+  const cues=deriveAudioCues(s,failed.state,{kind:'combat',action:'scribe_trip',result:failed.sound});
+  assert.ok(cues.some(c=>c.id==='staffTripMiss'&&c.near));assert.ok(!cues.some(c=>c.id==='staffTripHit'));
+  for(const [action,id] of [['havel_guard','shieldSet'],['player_bandage','bandageWrap'],['player_smoke','smokeThrow'],['player_tactic','parleyAppeal']] as const){
+    const r=performCombatAction(s,action,()=>20);
+    assert.ok(deriveAudioCues(s,r.state,{kind:'combat',action,result:r.sound}).some(c=>c.id===id&&c.near),action);
+  }
+  const dark=engage();dark.torchFuel=0;dark.quick=['torch_resin','bandage'];const relit=performCombatAction(dark,'player_torch',()=>20);
+  assert.ok(deriveAudioCues(dark,relit.state,{kind:'combat',action:'player_torch',result:relit.sound}).some(c=>c.id==='torchIgniteClose'&&c.near));
+});
+test('negotiation gets distinct outcomes and no fictitious impact',()=>{
+  for(const [roll,hp,expected] of [[1,52,'parleyReject'],[20,52,'parleyHesitate'],[20,10,'parleyYield']] as const){
+    const s=engage();s.enemies.find(e=>e.id===s.activeEnemyId)!.hp=hp;
+    const r=performCombatAction(s,'player_tactic',()=>roll);
+    const c=deriveAudioCues(s,r.state,{kind:'combat',action:'player_tactic',result:r.sound});
+    assert.ok(c.some(x=>x.id==='parleyAppeal'&&x.near));
+    assert.ok(c.some(x=>x.id===expected&&x.position&&!x.near),JSON.stringify(c));
+    assert.ok(!c.some(x=>x.id==='flailBodyHit'||x.id==='humanFall'));
+  }
+});
+test('every real moving enemy, even a wraith or newly contacting foe, has its own spatial step',async()=>{
+  const {enemySounds}=await import('./audio/enemySounds');
+  const a=fresh();a.x=5;a.y=5;a.floor=1;a.enemies=[];
+  const template=fresh().enemies[0];
+  const specs=[['smuggler','humanoid'],['wolf','beast'],['giant_rat','beast'],['giant_snake','beast'],['giant_toad','beast'],['wraith','undead']] as const;
+  a.enemies=specs.map(([sprite,archetype],i)=>({...structuredClone(template),id:'movement-'+i,sprite,dnd:{...template.dnd,archetype},floor:1,x:4+i,y:3}));
+  const b=structuredClone(a);b.x=5;b.y=4;b.enemies.forEach(e=>e.y++);
+  b.enemies.push({...b.enemies[0],id:'streamed'});b.activeEnemyId=b.enemies[0].id;
+  const cues=deriveAudioCues(a,b,{kind:'move',moved:true});
+  for(const e of a.enemies){
+    assert.ok(cues.some(c=>c.id===enemySounds(e).step&&c.position?.x===e.x&&c.position.y===e.y+1&&c.priority===0),e.id);
+  }
+  assert.equal(cues.filter(c=>c.priority===0).length,a.enemies.length);
+  assert.ok(cues.some(c=>c.id==='vitAlert'));
+  assert.ok(!deriveAudioCues(a,structuredClone(a),{kind:'move',moved:true}).some(c=>c.priority===0));
+  assert.ok(!deriveAudioCues(a,b,{kind:'turn'}).some(c=>c.priority===0));
+});
+test('new wolf growls and bandage are substantially longer than the previous samples',()=>{
+  const base=new URL('../assets/subterraneum/audio/',import.meta.url);
+  const duration=(name:string)=>{const wav=readFileSync(new URL(name+'.wav',base));return (wav.length-44)/wav.readUInt32LE(28);};
+  assert.ok(duration('wolf-growl-deep-a')>2.3);assert.ok(duration('wolf-growl-deep-b')>2.3);
+  assert.ok(duration('bandage-wrap-long-a')>1.8);
+  assert.ok(SOUND_CATALOG.wolfThreat.rate[1]<.94);
+  assert.ok(SOUND_CATALOG.flailBodyHit.gain>SOUND_CATALOG.flailImpact.gain);
 });
