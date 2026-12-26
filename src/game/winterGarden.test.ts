@@ -1,0 +1,67 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readdirSync} from 'node:fs';
+import {createMonasteryVisit,getContextualInteractLabel,interactDungeon,moveParty,performHomeAction,turnParty} from './engine';
+import {HERBS,HERB_IDS,HERB_YIELD,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,createWinterGarden,growSeconds,troughStage,validWinterGarden} from './winterGarden';
+import {createMonasteryFloor,currentMonasteryRoom,installWinterGarden} from './monasteryData';
+import {catPlacement,reconcileFriendlyCat} from './friendlyCat';
+import {loadExpeditionState,serializeExpedition,STORAGE_KEY} from './saveState';
+import type {GameState} from './types';
+
+const at=(i:number):GameState=>{const s=createMonasteryVisit();s.x=TROUGH_FIRST_X+i;s.y=TROUGH_Y;s.dir=2;return interactDungeon(reconcileFriendlyCat(s)).state;};
+
+test('Corridor is reached on foot from the kitchen, all troughs work and the refectory door explains itself',()=>{
+ let s=createMonasteryVisit();s.x=8;s.y=5;s.dir=2;
+ for(let i=0;i<3;i++){const r=moveParty(s,'forward');assert.equal(r.moved,true);s=r.state;}
+ assert.deepEqual([s.x,s.y],[8,TROUGH_Y]);assert.equal(currentMonasteryRoom(s),'hibernaculum');
+ assert.equal(moveParty(s,'forward').moved,false);
+ for(let i=0;i<TROUGH_COUNT;i++)assert.equal(at(i).activeInscription?.facility,'trough');
+ s=createMonasteryVisit();s.x=11;s.y=7;s.dir=1;
+ assert.equal(moveParty(s,'forward').moved,false);assert.equal(interactDungeon(s).state.activeInscription?.facility,'refectoryDoor');
+});
+test('Harvest, sow, water and grow one trough; nothing leaks into the bag, XP or groats',()=>{
+ let s=at(0);const bag=structuredClone(s.bag),xp=s.party.player.xp,grose=s.grose;
+ assert.equal(getContextualInteractLabel(s),'Heřmánek · ke sklizni');
+ assert.equal(performHomeAction(s,{kind:'water'}),s);assert.equal(performHomeAction(s,{kind:'sow',herb:'mint'}),s);
+ s=performHomeAction(s,{kind:'harvest'});
+ assert.equal(s.monastery.garden!.herbs.chamomile,HERB_YIELD);assert.equal(s.monastery.garden!.seeds.chamomile,2);
+ assert.equal(performHomeAction(s,{kind:'harvest'}),s);
+ assert.equal(performHomeAction(s,{kind:'sow',herb:'fennel'}),s); // no such seed at home
+ s=performHomeAction(s,{kind:'sow',herb:'mint'});assert.equal(s.monastery.garden!.seeds.mint,0);
+ const waits=performHomeAction(s,{kind:'wait',seconds:3600});assert.equal(troughStage(waits.monastery.garden!.troughs[0],waits.monastery.time),'dry');
+ s=performHomeAction(s,{kind:'water'});assert.equal(troughStage(s.monastery.garden!.troughs[0],s.monastery.time),'sprout');
+ s=performHomeAction(s,{kind:'wait',seconds:3600});assert.equal(troughStage(s.monastery.garden!.troughs[0],s.monastery.time),'growing');
+ s=performHomeAction(s,{kind:'wait',seconds:3600});assert.equal(troughStage(s.monastery.garden!.troughs[0],s.monastery.time),'ripe');
+ assert.deepEqual(s.bag,bag);assert.equal(s.party.player.xp,xp);assert.equal(s.grose,grose);
+ s=turnParty(s,1);assert.equal(performHomeAction(s,{kind:'harvest'}),s);
+});
+test('Every herb has both drawings',()=>{
+ const files=new Set(readdirSync(new URL('../assets/subterraneum/monastery/garden/',import.meta.url)));
+ for(const id of HERB_IDS)for(const stage of ['growing','ripe'])assert.ok(files.has(id+'-'+stage+'.png'),id+'-'+stage);
+ assert.ok(files.has('sprout.png'));assert.ok(HERB_IDS.every(id=>growSeconds(id)>0&&HERBS[id].label));
+});
+test('An expedition saved before the Winter Garden gets the corridor and keeps everything else',()=>{
+ const store=new Map<string,string>(),g=globalThis as unknown as {window?:unknown},had=g.window;
+ g.window={localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>void store.set(k,v),removeItem:(k:string)=>void store.delete(k)}};
+ try{
+  const s=createMonasteryVisit();s.monastery.time=5000;s.monastery.stock.ash=7;
+  const old=JSON.parse(serializeExpedition(s));delete old.monastery.garden;
+  const m=old.floors['-1'];m.height=8;m.tiles=m.tiles.slice(0,8);m.explored=m.explored.slice(0,8);
+  for(const row of [6,7])m.tiles[row]=m.tiles[row].map((t:{kind:string})=>t.kind==='monastery_down'?t:{kind:'wall'});
+  store.set(STORAGE_KEY,JSON.stringify(old));
+  const loaded=loadExpeditionState()!;assert.ok(loaded);
+  assert.deepEqual(loaded.floors[-1],createMonasteryFloor());assert.ok(validWinterGarden(loaded.monastery.garden));
+  assert.equal(troughStage(loaded.monastery.garden!.troughs[0],loaded.monastery.time),'ripe');
+  assert.equal(loaded.monastery.stock.ash,7);assert.deepEqual(loaded.party,s.party);assert.deepEqual([loaded.x,loaded.y],[s.x,s.y]);
+  loaded.monastery.garden!.herbs.sage=4;const again=structuredClone(loaded);installWinterGarden(again);assert.deepEqual(again,loaded);
+  store.set(STORAGE_KEY,serializeExpedition(loaded));assert.equal(loadExpeditionState()!.monastery.garden!.herbs.sage,4);
+  const broken=JSON.parse(serializeExpedition(loaded));broken.monastery.garden.troughs[0].herb='tomato';
+  store.set(STORAGE_KEY,JSON.stringify(broken));assert.equal(loadExpeditionState(),null);
+ }finally{if(had===undefined)delete g.window;else g.window=had;}
+ assert.ok(validWinterGarden(createWinterGarden()));
+});
+test('Felis takes the window sill, not the inside of a trough',()=>{
+ const s=at(2),c=s.friendlyCat!;assert.deepEqual([c.x,c.y],[s.x,s.y]);
+ const p=catPlacement(s,c);assert.ok(p.lift!>.9);assert.deepEqual([Math.floor(p.x),Math.floor(p.y)],[c.x,c.y]);
+ assert.equal(catPlacement({...s,dir:0},c).lift,undefined);
+});

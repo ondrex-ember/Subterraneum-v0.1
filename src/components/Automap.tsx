@@ -2,6 +2,7 @@ import React from 'react';
 import type {MapView} from '../game/world/worldStore';
 import { CaveFire, Direction, DungeonEnemy, WorldContainer } from '../game/types';
 import {awarenessOf} from '../game/enemyRoaming';
+import {FACILITIES} from '../game/monasteryData';
 
 interface AutomapProps {
   floor: MapView;
@@ -175,7 +176,7 @@ export const Automap: React.FC<AutomapProps> = ({
                     </text>
                   )}
 
-                  {tile.wallFacility?.face===2&&<g><title>Okno do zahrady</title><line x1={px+2} y1={py+cell-1} x2={px+cell-3} y2={py+cell-1} stroke="#517b7c" strokeWidth="2.7"/></g>}
+                  {tile.wallFacility?.face===2&&<g><title>{FACILITIES[tile.wallFacility.facility].label}</title><line x1={px+2} y1={py+cell-1} x2={px+cell-3} y2={py+cell-1} stroke="#517b7c" strokeWidth="2.7"/></g>}
                   {tile.facility && (
                     <g>
                       <title>{tile.note?.title}</title>
@@ -200,6 +201,7 @@ export const Automap: React.FC<AutomapProps> = ({
             <g fill="#4a3520" fontSize="9.5" fontWeight="bold" textAnchor="middle">
               <text x={pad + 3.5 * cell} y={pad + 4.3 * cell}>FOCULUS</text>
               <text x={pad + 9.5 * cell} y={pad + 4.3 * cell}>COQUINA</text>
+              <text x={pad + 9.5 * cell} y={pad + 8.2 * cell} fontSize="8">HIBERNACULUM</text>
             </g>
           )}
 

@@ -1,7 +1,8 @@
+import {createWinterGarden,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,type GardenAction,type WinterGarden} from './winterGarden';
 import type { Direction, DungeonTile, FloorMap, GameState, TileNote } from './types';
 
 export const MONASTERY_FLOOR=-1 as const;
-export type FacilityId='hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry';
+export type FacilityId='hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'refectoryDoor';
 export type FuelId='stick'|'log'|'charcoal'|'wood';
 export const FUEL_SECONDS:Record<FuelId,number>={stick:3600,log:14400,charcoal:28800,wood:7200};
 export const FUEL_LABEL:Record<FuelId,string>={stick:'Větev',log:'Kulatina',charcoal:'Uhel',wood:'Dřevo'};
@@ -23,6 +24,8 @@ export const FACILITIES:Record<FacilityId,{label:string;latin:string;description
   lordKitchen:{label:'Panská kuchyně',latin:'COQUINA · TIER IV',description:'Velký hmoždíř na koření a rožeň, recepty Platiny pro slavnostní tabuli. V ukázce lze připravit mandlovou pastu.'},
   cheese:{label:'Sýrárna',latin:'CASEARIUM',description:'Police pro zrající bochníky sýra, samostatný systém Casearium. Je zde jen návštěvnická ukázka; produkce a dozrávání zůstávají ve Scriptoriu.'},
   pantry:{label:'Přípravný stůl a zásoby',latin:'PROMPTUARIUM',description:'Dřevěná deska, keramika, koše s chlebem, cibulí a solí. Všechny položky patří pouze lokálnímu prototypu.'},
+  trough:{label:'Truhlík s bylinami',latin:'HIBERNACULUM',description:'Dubový truhlík pod oknem na jih. Bratři sem kdysi na podzim odstavili pár nádob a zjistili, že bylinám se tu daří i v zimě.'},
+  refectoryDoor:{label:'Dveře do refektáře',latin:'REFECTORIUM',description:'Dubové dveře na konci chodby. Refektář je zatím zavřený. Zpátky se dostaneš dveřmi do kuchyně.'},
 };
 export type LocalJobId='tea'|'coffee'|'porridge'|'smoked'|'cured'|'almond';
 export type HomeJob={id:LocalJobId;readyAt:number;collected:boolean};
@@ -30,10 +33,12 @@ export type HomeStock=Record<FuelId|'water'|'chamomile'|'acorn'|'oats'|'salt'|'s
 export interface MonasteryState {
   time:number; fuel:number; windowOpen:boolean; gardenWindowOpen:boolean; candleLit:boolean; incenseUntil:number; lastSweep:number|null;
   stock:HomeStock; jobs:HomeJob[];
+  /** Optional: expeditions saved before the Winter Garden get it on load. */
+  garden?:WinterGarden;
 }
 export function createMonasteryState():MonasteryState {
   return {time:0,fuel:8*3600,windowOpen:true,gardenWindowOpen:true,candleLit:true,incenseUntil:0,lastSweep:null,
-    stock:{stick:5,log:3,charcoal:1,wood:2,water:5,chamomile:3,acorn:3,oats:6,salt:4,saltedPork:3,almond:6,incense:3,ash:0,carbonBlack:0,tea:0,coffee:0,porridge:0,smoked:0,cured:0,almondPaste:0},jobs:[]};
+    stock:{stick:5,log:3,charcoal:1,wood:2,water:5,chamomile:3,acorn:3,oats:6,salt:4,saltedPork:3,almond:6,incense:3,ash:0,carbonBlack:0,tea:0,coffee:0,porridge:0,smoked:0,cured:0,almondPaste:0},jobs:[],garden:createWinterGarden()};
 }
 export function facilityNote(id:FacilityId):TileNote {
  const f=FACILITIES[id];return {title:f.label,body:f.description,latin:f.latin,facility:id};
@@ -45,7 +50,9 @@ const rows=[
   '#X....+.....#',
   '#B...I#C...P#',
   '#G....#...R.#',
-  '###V#########',
+  '###V####.####',
+  '#######.....#',
+  '#######.....#',
   '#############'
 ];
 const ids:Record<string,FacilityId>={D:'drying',W:'window',H:'hearth',E:'tea',S:'shelves',B:'bench',I:'incense',G:'gossip',O:'blackKitchen',K:'cookfire',U:'smokehouse',C:'cheese',P:'pantry',R:'lordKitchen'};
@@ -59,10 +66,19 @@ export function createMonasteryFloor():FloorMap {
  }));
  // Window hangs on the southern wall; the player's square stays walkable.
  tiles[5][5].wallFacility={face:2,facility:'gardenWindow'};
- return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · horní patro · Foculus a kuchyně',era:'L. P. 1465 · Večer',isOutdoors:false,width:13,height:8,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry};
+ // The troughs hang on the wall as well: the squares under the windows stay walkable.
+ for(let i=0;i<TROUGH_COUNT;i++)tiles[TROUGH_Y][TROUGH_FIRST_X+i].wallFacility={face:2,facility:'trough'};
+ tiles[7][11].wallFacility={face:1,facility:'refectoryDoor'};
+ return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně a zimní zahrada',era:'L. P. 1465 · Večer',isOutdoors:false,width:13,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry};
 }
-export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'>):'foculus'|'coquina'|null{
-  return state.floor!==MONASTERY_FLOOR?null:state.x<6?'foculus':'coquina';
+export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'foculus'|'coquina'|'hibernaculum'|null{
+  return state.floor!==MONASTERY_FLOOR?null:state.y>=7?'hibernaculum':state.x<6?'foculus':'coquina';
+}
+/** Expeditions saved with the older, smaller floor get the corridor and its troughs; nothing else on it ever changes. */
+export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>){
+  const old=state.floors[MONASTERY_FLOOR],fresh=createMonasteryFloor();
+  if(old.height<fresh.height)state.floors[MONASTERY_FLOOR]=fresh;
+  state.monastery.garden??=createWinterGarden(state.monastery.time);
 }
 export function advanceMonastery(home:MonasteryState,seconds:number){
   const n=Math.max(0,Math.floor(seconds));
@@ -77,7 +93,7 @@ export const JOB_DEFS:Record<LocalJobId,{label:string;duration:number;inputs:Par
  cured:{label:'Uzené maso',duration:16*3600,inputs:{saltedPork:1,log:2},output:'cured',facility:'smokehouse'},
  almond:{label:'Mandlová pasta',duration:3600,inputs:{almond:3},output:'almondPaste',facility:'lordKitchen'},
 };
-export type HomeAction={kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'};
+export type HomeAction={kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'}|GardenAction;
 export function canStartJob(home:MonasteryState,id:LocalJobId):boolean {
  const d=JOB_DEFS[id];return (!d.needsFire||home.fuel>0)&&!home.jobs.some(j=>j.id===id&&!j.collected)&&Object.entries(d.inputs).every(([k,n])=>home.stock[k as keyof HomeStock]>=n!);
 }

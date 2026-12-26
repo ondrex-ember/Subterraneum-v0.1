@@ -8,12 +8,15 @@ export type ObjectArt=typeof objects[number];
 export interface MonasteryArt {
   surfaces:Record<Surface,THREE.MeshStandardMaterial>;
   objects:Record<ObjectArt,{material:THREE.SpriteMaterial;aspect:number}>;
+  /** Winter Garden plants by file name (herb-stage, sprout) and the leafless tree outside. */
+  garden:Record<string,{map:THREE.Texture;width:number;height:number}>;
   materials:THREE.Material[];textures:THREE.Texture[];
 }
 const urls=import.meta.glob<string>('../assets/subterraneum/monastery/*.png',{eager:true,query:'?url',import:'default'});
+const gardenUrls=import.meta.glob<string>('../assets/subterraneum/monastery/garden/*.png',{eager:true,query:'?url',import:'default'});
 const url=(name:string)=>urls['../assets/subterraneum/monastery/'+name+'.png'];
 export async function loadMonasteryArt(aniso:number):Promise<MonasteryArt>{
- const art={surfaces:{},objects:{},materials:[],textures:[]} as unknown as MonasteryArt;
+ const art={surfaces:{},objects:{},garden:{},materials:[],textures:[]} as unknown as MonasteryArt;
  try{
   await Promise.all(surfaces.map(async name=>{
    const im=await loadLocalImage(url(name)); const c=document.createElement('canvas');
@@ -32,6 +35,11 @@ export async function loadMonasteryArt(aniso:number):Promise<MonasteryArt>{
    map.colorSpace=THREE.SRGBColorSpace;map.magFilter=THREE.NearestFilter;map.minFilter=THREE.NearestMipmapLinearFilter;map.needsUpdate=true;
    const material=new THREE.SpriteMaterial({map,alphaTest:.5,color:0xdfc9ad,depthWrite:true});
    art.objects[name]={material,aspect:im.naturalWidth/im.naturalHeight};art.materials.push(material);art.textures.push(map);
+  }));
+  await Promise.all(Object.entries(gardenUrls).map(async ([path,href])=>{
+   const im=await loadLocalImage(href);const map=new THREE.Texture(im);
+   map.colorSpace=THREE.SRGBColorSpace;map.magFilter=THREE.NearestFilter;map.minFilter=THREE.NearestMipmapLinearFilter;map.needsUpdate=true;
+   art.garden[path.split('/').pop()!.replace('.png','')]={map,width:im.naturalWidth,height:im.naturalHeight};art.textures.push(map);
   }));
   return art;
  }catch(error){art.materials.forEach(m=>m.dispose());art.textures.forEach(t=>t.dispose());throw error;}

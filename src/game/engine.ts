@@ -1,3 +1,4 @@
+import {tendTrough,troughIndex,troughLabel} from './winterGarden';
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
 import {slingBlocker,slingTarget,rangedOpponent} from './slingSystem';
@@ -636,6 +637,8 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (here?.kind === 'monastery_up' || front?.kind === 'monastery_up'||atGardenDoor(state)) return 'Vystoupat do Foculu a kuchyně';
   if (here?.kind === 'monastery_down' || front?.kind === 'monastery_down') return 'Sestoupit do klášterního háje';
   const facility = facingHomeFacility(state);
+  const trough = facility === 'trough' ? state.monastery.garden?.troughs[troughIndex(state.x, state.y) ?? -1] : undefined;
+  if (trough) return troughLabel(trough, state.monastery.time);
   if (facility) return FACILITIES[facility].label;
 
   if (here?.kind === 'hatch_up') return 'Vylézt žebříkem nahoru do křovin (Chronicon)';
@@ -2360,7 +2363,7 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       message = 'Rozžhavil jsi kadidelnici.';
       break;
     case 'wait':
-      if (fixture === 'window' || fixture === 'gardenWindow' || fixture === 'gossip') return state;
+      if (fixture === 'window' || fixture === 'gardenWindow' || fixture === 'gossip' || fixture === 'refectoryDoor') return state;
       advanceMonastery(h, action.seconds);
       message = 'Čas v klášteře pokročil o ' + action.seconds / 60 + ' min.';
       break;
@@ -2387,6 +2390,15 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       j.collected = true;
       h.stock[d.output]++;
       message = 'Hotovo: ' + d.label + '.';
+      break;
+    }
+    case 'sow':
+    case 'water':
+    case 'harvest': {
+      const index = troughIndex(state.x, state.y);
+      const done = fixture === 'trough' && index !== null && h.garden ? tendTrough(h.garden, index, h.time, action) : null;
+      if (!done) return state;
+      message = done;
       break;
     }
   }

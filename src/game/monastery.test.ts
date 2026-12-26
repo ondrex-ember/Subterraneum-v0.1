@@ -19,7 +19,7 @@ test('Both rooms are connected, actual fixtures block steps, and the route spend
  assert.equal(interactDungeon(s).state.activeInscription?.facility,'cookfire');
  assert.equal(s.torchFuel,fuel);assert.equal(s.party.player.xp,xp);
  const found=s.floors[-1].tiles.flat().map(t=>t.facility??t.wallFacility?.facility).filter(Boolean);
- assert.deepEqual([...found].sort(),Object.keys(FACILITIES).sort());
+ assert.deepEqual([...new Set(found)].sort(),Object.keys(FACILITIES).sort());
 });
 test('The same player returns from upper hall to the original grove and re-enters',()=>{
  let s=createMonasteryVisit();s.x=3;s.y=5;s.dir=2;

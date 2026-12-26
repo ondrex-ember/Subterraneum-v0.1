@@ -66,12 +66,14 @@ export function localFriendlyCat(s:GameState):FriendlyCat|null {
 }
 /** Continuous world placement in tile units. Stay inside the selected grid square,
  * using its left rim instead of hiding the cat under the first-person camera. */
-export function catPlacement(s:GameState,cat:FriendlyCat):{x:number;y:number;side:number} {
+export function catPlacement(s:GameState,cat:FriendlyCat):{x:number;y:number;side:number;lift?:number} {
   const [fx,fy]=CAT_DELTAS[s.dir],lx=fy,ly=-fx;
   // The held torch occupies the right side on narrow phone screens.
   const side=1;
   const lateral=.17+.035*Math.sin(s.steps*1.35);
   const own=cat.x===s.x&&cat.y===s.y;
+  // The rim under a Winter Garden window belongs to the trough: she takes the sill above it.
+  if(own&&tileAt(s,s.floor,s.x,s.y)?.wallFacility?.facility==='trough'&&s.dir===2)return {x:cat.x+.5+.25,y:cat.y+.955,side,lift:1.01};
   // Same tile: approach the forward rim, never pass through the wall.
   const forward=own?.32:-.10;
   return {x:cat.x+.5+fx*forward+lx*lateral*side,y:cat.y+.5+fy*forward+ly*lateral*side,side};

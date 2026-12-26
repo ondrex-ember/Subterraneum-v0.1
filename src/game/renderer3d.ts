@@ -988,7 +988,7 @@ export class Dungeon3DRenderer {
       this.moonDirLight.intensity = 0;
       
       this.emberPoints.visible = false;
-      this.monasteryVisual?.update(state.monastery, timeSec);
+      this.monasteryVisual?.update(state.monastery, timeSec, state.y);
     } else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchRig.visible = false;
@@ -1585,9 +1585,10 @@ export class Dungeon3DRenderer {
     if (floorId === -1) {
       this.scene.background = new THREE.Color(0x211810);
       this.scene.fog = new THREE.FogExp2(0x221b18, 0.032);
-      this.monasteryVisual = buildMonasteryLevel(group, map, this.monasteryArt, () => this.authoredProps.createWorldFlame());
+      const snow=[11,0,1].includes(new Date().getMonth());
+      this.monasteryVisual = buildMonasteryLevel(group, map, this.monasteryArt, () => this.authoredProps.createWorldFlame(), snow);
       this.worldLights = this.monasteryVisual.lights;
-      const viewArt={ground:this.groveGroundMat,path:this.forestFloorMats[0],stone:this.outdoorMossWallMat,coping:this.groveCopingMat,foliage:this.foliageArt,sky:this.skyArt};
+      const viewArt={ground:this.groveGroundMat,path:this.forestFloorMats[0],stone:this.outdoorMossWallMat,coping:this.groveCopingMat,foliage:this.foliageArt,sky:this.skyArt,snow,bareTree:this.monasteryArt?.garden['bare-tree']};
       const groveView=createExteriorView(viewArt,'grove');groveView.position.set(7.5,0,3);group.add(groveView);
       const gardenView=createExteriorView(viewArt,'garden');gardenView.position.set(16.5,0,18);gardenView.rotation.y=Math.PI;group.add(gardenView);
       // Exact authored oak/iron hatch used in the original Moravian grove.

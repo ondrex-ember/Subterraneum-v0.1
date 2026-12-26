@@ -175,11 +175,15 @@ export class FriendlyCatModel {
       this.turn(Math.atan2(dx,dz),dt*10);
     }
   }
+  // Up to a window sill (and down again) in one jump at the end of the walk.
+  const jump=1-Math.min(1,Math.hypot(this.target.x-this.root.position.x,this.target.z-this.root.position.z)/.9);
+  const height=(place.lift??0)*jump*jump*(3-2*jump);
+  this.root.position.y=place.lift?height:Math.max(0,this.root.position.y-dt*4);
   this.speed=THREE.MathUtils.lerp(this.speed,moving?1:0,1-Math.exp(-dt*12));
   if(!moving){
     const dx=(s.x+.5)*CELL_SIZE-this.root.position.x,dz=(s.y+.5)*CELL_SIZE-this.root.position.z;
     // Relax in three-quarter profile, with occasional head movement.
-    this.turn(Math.atan2(dx,dz)+place.side*.82,dt*2);
+    this.turn(Math.atan2(dx,dz)+place.side*(place.lift?.55:.82),dt*2);
   }
   const bob=Math.sin(this.gait*2)*.012*this.speed;
   this.body.position.y=bob+Math.sin(t*2.8)*.003;

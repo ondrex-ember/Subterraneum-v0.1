@@ -1,4 +1,6 @@
 import {reconcileFriendlyCat} from './friendlyCat';
+import {installWinterGarden} from './monasteryData';
+import {validWinterGarden} from './winterGarden';
 import {canPrepareSling,rangedOpponent} from './slingSystem';
 import {STARVATION_INTERVAL} from './survival';
 import {FIRE_LIMIT,FIRE_RULES,fireKey} from './caveFire';
@@ -81,6 +83,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  if(s.slingReady!==undefined&&s.slingReady!==true||s.rangedEnemyId!==undefined&&(typeof s.rangedEnemyId!=='string'||s.rangedEnemyId.length>200))return false;
  if(s.torchKind!==undefined&&!isTorch(s.torchKind))return false;
  if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return false;
+ if(record(s.monastery)&&s.monastery.garden!==undefined&&!validWinterGarden(s.monastery.garden))return false;
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
  if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return false;
@@ -149,7 +152,7 @@ export function loadExpeditionState():GameState|null{
   }
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover')installCavePickaxe(s);
+  if(s.mode!=='gameover'){installCavePickaxe(s);installWinterGarden(s);}
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
  }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}
