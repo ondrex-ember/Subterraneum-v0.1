@@ -158,6 +158,8 @@ type Pack={floors:{id:number;name:string;subtitle:string;era:string;rows:string[
 function shippedScrub():FloorMap{
  const f=(staticFloors as unknown as Pack).floors.find(q=>q.id===0)!;
  const tiles=f.rows.map((row,y)=>[...row].map((c,x):DungeonTile=>({kind:(c==='#'?'bush_wall':c==='.'?'floor':f.legend[c]) as DungeonTile['kind'],...structuredClone(f.tileProps?.[x+','+y]??{})})));
+ // The map file does not say that a hiding place is still full, and a save is refused without it
+ for(const row of tiles)for(const t of row)if(t.loot)t.loot.collected??=false;
  return {id:0,name:f.name,subtitle:f.subtitle,era:f.era,isOutdoors:true,width:f.rows[0].length,height:f.rows.length,tiles,explored:tiles.map(r=>r.map(()=>false)),entryFromBelow:f.entryFromBelow as FloorMap['entryFromBelow']};
 }
 const fitsIn=(f:FloorMap):boolean=>f.width===9&&f.height===8&&f.tiles[LADDER.y-SCRUB.y]?.[LADDER.x-SCRUB.x]?.kind==='hatch_down'&&!f.tiles.some(r=>r.some(t=>t.portal));

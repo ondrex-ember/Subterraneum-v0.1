@@ -5,7 +5,7 @@ import {buildFloorFromBlueprint,appendSilva,extendSilvaArboretum,upgradeSilvaTra
 import {SILVA_ORIGINAL_ROWS,silvaAsset,validSilva} from './silvaData';
 import {HOME_DOORS,LADDER,MAIN_GATE,PLAN,POSTERN,PRECINCT,PRECINCT_H,PRECINCT_W,SITES,createPrecinct,enclosed,fromScrub,gateOpen,installPrecinct,onMap,siteById,woodland} from './precinctData';
 import {createRealtimeCombatRuntime,stepRealtimeCombat} from './realtimeCombat';
-import {loadExpeditionState,saveExpeditionState,serializeExpedition,STORAGE_KEY} from './saveState';
+import {getSaveIssue,loadExpeditionState,saveExpeditionState,serializeExpedition,STORAGE_KEY} from './saveState';
 import type {GameState} from './types';
 
 const storage=(fn:(m:Map<string,string>)=>void)=>{
@@ -71,7 +71,7 @@ test('Older saves: scrub, forest and arboretum were pasted in square for square,
   assert.deepEqual([s.floor,s.x,s.y],[PRECINCT,p.x,p.y]);assert.equal(woodland(s.x+PLAN.x0,s.y+PLAN.y0),wood);
   const c=fromScrub(5,6),l=fromScrub(4,1);assert.equal(s.floors[PRECINCT].tiles[c.y][c.x].chalkMark,true);assert.equal(s.floors[PRECINCT].tiles[l.y][l.x].loot?.collected,true);
   const wolf=s.enemies.find(e=>e.id==='wolf_morava')!;assert.deepEqual([wolf.floor,wolf.x,wolf.y],[PRECINCT,...Object.values(onMap(-1,-8))]);
-  const again=structuredClone({...s,floors:{...s.floors}});installPrecinct(again);assert.deepEqual([again.x,again.y,again.enemies],[s.x,s.y,s.enemies]);
+  assert.ok(saveExpeditionState(s),getSaveIssue()??'');assert.ok(loadExpeditionState());const again=structuredClone({...s,floors:{...s.floors}});installPrecinct(again);assert.deepEqual([again.x,again.y,again.enemies],[s.x,s.y,s.enemies]);
  }
  // The first grounds were 49 × 43 squares; there the garden began at 18,12
  const s=save(s=>{s.floor=-2;s.x=20+3;s.y=5+7;s.precinct={chalk:['23,12','20,10']};delete s.floors['-2'];});
