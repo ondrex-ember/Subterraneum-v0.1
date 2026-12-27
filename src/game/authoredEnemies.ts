@@ -10,6 +10,8 @@ import { loadLocalTexture } from './localArtLoader';
  * and archetype, so damage, behavior in combat and rewards are unchanged. */
 export type EnemyArtId=EnemySpriteId|'miner'|'cave_dog'|'miner_wraith'|'fire_guardian_olda';
 export function enemyArtId(enemy:Pick<DungeonEnemy,'floor'|'sprite'>&Partial<Pick<DungeonEnemy,'id'>>):EnemyArtId{
+ // Named actors keep their authored identity even when a scenario places them in Subterra.
+ if(enemy.id==='smuggler_vit'&&enemy.sprite==='smuggler'||enemy.id==='wolf_morava'&&enemy.sprite==='wolf'||enemy.id==='wraith_censer'&&enemy.sprite==='wraith')return enemy.sprite;
  if(enemy.floor!==3)return enemy.sprite;
  // Olda's design guards the first authored forge; deeper forges have the realistic variant.
  if(enemy.sprite==='fire_guardian'&&enemy.id?.startsWith('f:1,3:'))return 'fire_guardian_olda';

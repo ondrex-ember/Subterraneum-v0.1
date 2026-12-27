@@ -14,6 +14,7 @@ import {
 } from '../game/freeLook';
 import { DIR_TO_RAD } from '../game/raycasterMath';
 import { Direction, GameState } from '../game/types';
+import type {ActorContact} from '../game/bestiaryLocomotion';
 
 interface DungeonViewportProps {
   stateRef: React.MutableRefObject<GameState>;
@@ -26,6 +27,8 @@ interface DungeonViewportProps {
   onCatInteract: () => void;
   onFreeStepTile: (dx: number, dy: number) => void;
   onFreeSetDir: (dir: Direction) => void;
+  actorIdsRef:React.MutableRefObject<ReadonlySet<string>>;
+  onActorContacts:(falls:ActorContact[])=>void;
 }
 
 const TONE_COLORS: Record<NonNullable<ViewportAnimState['floatingText']>['tone'], string> = {
@@ -67,6 +70,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatInteract,
   onFreeStepTile,
   onFreeSetDir,
+  actorIdsRef,onActorContacts,
 }) => {
   const [artStatus, setArtStatus] = useState<'loading' | 'ready' | 'degraded'>('loading');
   const [missing, setMissing] = useState<string[]>([]);
@@ -80,6 +84,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const diceValueRef = useRef<HTMLSpanElement | null>(null);
   const diceDetailRef = useRef<HTMLSpanElement | null>(null);
   const rendererRef = useRef<Dungeon3DRenderer | null>(null);
+  const actorAudioRef=useRef(onActorContacts);actorAudioRef.current=onActorContacts;
   const interactRef = useRef(onCanvasInteract);
   interactRef.current = onCanvasInteract;
   const catInteractRef = useRef(onCatInteract);
@@ -512,6 +517,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         }
 
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose);
+        actorIdsRef.current=renderer.activeActorIds();
+        const falls=renderer.drainActorContacts();
+        if(falls.length&&stateRef.current.mode==='playing')actorAudioRef.current(falls);
       }
 
       cancelNext = renderer.scheduleNextFrame(tick);
@@ -529,11 +537,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         mount.removeChild(renderer.domElement);
       }
       renderer.dispose();
-      rendererRef.current = null;
+      rendererRef.current = null;actorIdsRef.current=new Set();
       chunkReadyRef.current = () => false;
       delete debugWindow.__subterraRender;
     };
-  }, [stateRef, animRef, chunkReadyRef]);
+  }, [stateRef, animRef, chunkReadyRef, actorIdsRef]);
 
   const canFreeLookNow = () => {
     const s = stateRef.current;

@@ -123,6 +123,7 @@ export const SOUND_CATALOG={
   metalParryClose:{bus:'foley',files:['metal-parry-close'],gain:1.19,rate:[0.95,1.05]},
   nearMissClose:{bus:'foley',files:['near-miss-close'],gain:1.00,rate:[0.92,1.08]},
   enemyBootStep:{bus:'foley',files:['enemy-boot-step-a', 'enemy-boot-step-b'],gain:0.91,rate:[0.92,1.06]},
+  wolfPawContact:{bus:'foley',files:['wolf-paw-contact-1','wolf-paw-contact-2','wolf-paw-contact-3','wolf-paw-contact-4'],gain:.85,rate:[.94,1.07]},
   wolfPaws:{bus:'foley',files:['wolf-paws-a', 'wolf-paws-b'],gain:0.94,rate:[0.92,1.08]},
   dogPaws:{bus:'foley',files:['dog-paws-stone'],gain:0.89,rate:[0.94,1.08]},
   ratSkitter:{bus:'foley',files:['rat-skitter'],gain:0.86,rate:[0.94,1.10]},

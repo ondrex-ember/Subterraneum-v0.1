@@ -4,7 +4,7 @@ export interface ViewportAnimState {
   impact?:ImpactVisual|null;
   dice?:DiceVisual|null;
   hitStop?:number;
-  vitAttack?:{logId:number;delay:number};
+  actorAttack?:{enemyId:string;logId:number;delay:number};
   stepPulse: number;
   turnPulse: number;
   shake: number;

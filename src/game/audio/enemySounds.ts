@@ -1,6 +1,6 @@
 import type {DungeonEnemy,EnemyIntentKind} from '../types';
 import type {SoundId} from './catalog';
-type EnemyIdentity=Pick<DungeonEnemy,'sprite'|'floor'>;
+type EnemyIdentity=Pick<DungeonEnemy,'sprite'|'floor'>&Partial<Pick<DungeonEnemy,'id'>>;
 export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith'|'fireguardian';
 interface EnemySoundProfile {
   alert:SoundId;attack:SoundId;pain:SoundId;death:SoundId;fall:SoundId;
@@ -23,6 +23,9 @@ export const ENEMY_SOUNDS:Record<EnemySoundProfileId,EnemySoundProfile>={
   minerwraith:{alert:'minerwraithAlert',attack:'minerwraithStrike',pain:'minerwraithPain',death:'minerwraithDeath',fall:'ghostFade',defense:'ghostFade',impact:'spiritClose',step:'wraithGlide',lunge:'wraithGlide'},
 };
 export function enemySoundId(e:EnemyIdentity):EnemySoundProfileId{
+  if(e.id==='smuggler_vit'&&e.sprite==='smuggler')return 'vit';
+  if(e.id==='wolf_morava'&&e.sprite==='wolf')return 'wolf';
+  if(e.id==='wraith_censer'&&e.sprite==='wraith')return 'wraith';
   switch(e.sprite){
     case 'fire_guardian':return 'fireguardian';
     case 'smuggler':return e.floor===3?'miner':'vit';

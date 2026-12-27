@@ -29,7 +29,9 @@ import { BookTab, PartyBook } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
-import { AudioAction, deriveAudioCues } from './game/audio/events';
+import { AudioAction, deriveAudioCues, actorContactCues } from './game/audio/events';
+import {combatSoundTrace} from './game/audio/combatTrace';
+import {modelApproachDelay,modelAudible} from './game/bestiaryLocomotion';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
 import { ControlSettingsPanel } from './components/ControlSettingsPanel';
 import type { HomeAction } from './game/monasteryData';
@@ -191,6 +193,7 @@ function Game() {
   },[presentation]);
 
   const chunkReadyRef=useRef<(x:number,y:number)=>boolean>(()=>false);
+  const actorIdsRef=useRef<ReadonlySet<string>>(new Set());
   const stateRef = useRef<GameState>(game);
   stateRef.current = game;
 
@@ -232,7 +235,7 @@ function Game() {
     document.addEventListener('visibilitychange',visibility);
     const debugWindow=window as Window & {__subterraneumAudioDiagnostics?:()=>unknown};
     if(new URLSearchParams(location.search).get('audioDebug')==='1'){
-      debugWindow.__subterraneumAudioDiagnostics=()=>audioRef.current?.diagnostics();
+      debugWindow.__subterraneumAudioDiagnostics=()=>({...audioRef.current?.diagnostics(),actor3dIds:[...actorIdsRef.current]});
     }
     return ()=>{
       document.removeEventListener('visibilitychange',visibility);
@@ -247,9 +250,15 @@ function Game() {
     if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
     if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
+    const enemyAttack=combatSoundTrace(next).enemyAttack;
+    if(enemyAttack&&modelAudible(actorIdsRef.current,enemyAttack.enemy.id)){
+      const delay=enemyAttack.opportunity ? .04 : action?.kind==='combat' ? (action.action==='player_tactic'&&enemyAttack.enemy.sprite==='smuggler'?1.05:.39) :
+        action?.kind==='move'&&action.moved ? .37 : action?.kind==='interact' ? .44 : .28;
+      animRef.current.actorAttack={enemyId:enemyAttack.enemy.id,logId:next.nextLogId,delay:delay+modelApproachDelay(before,next,enemyAttack.enemy.id,actorIdsRef.current)};
+    }
     stateRef.current=next;
     audioRef.current?.syncScene(next);
-    if(action)audioRef.current?.emit(deriveAudioCues(before,next,action),next.mode==='gameover');
+    if(action)audioRef.current?.emit(deriveAudioCues(before,next,action,actorIdsRef.current),next.mode==='gameover');
     setGame(next);
   },[]);
   const unlockAudio=useCallback(()=>{
@@ -351,6 +360,8 @@ function Game() {
   /** Timed presentation of the actual resolved events. This never delays the
    * engine or the committed save. Discard delayed effects across floor/run changes. */
   const playFx = useCallback((before:GameState,after:GameState,action?:CombatActionId)=>{
+    const attacker=combatSoundTrace(after).enemyAttack?.enemy.id;
+    const approach=attacker?modelApproachDelay(before,after,attacker,actorIdsRef.current):0;
     for(const moment of combatVisualMoments(before,after,action)){
       window.setTimeout(()=>{
         const current=stateRef.current;
@@ -361,7 +372,7 @@ function Game() {
         if(moment.impact){anim.impact={...moment.impact};if(moment.impact.target==='enemy'&&moment.impact.kind!=='smoke')anim.hitFlash=Math.max(anim.hitFlash,.75);}
         if(moment.dice)anim.dice={...moment.dice};
         if(moment.hitStop)anim.hitStop=moment.hitStop;
-      },moment.delay*1000);
+      },(moment.delay+(moment.delay>=.28?approach:0))*1000);
     }
   }, []);
 
@@ -796,6 +807,8 @@ function Game() {
           <DungeonViewport
             stateRef={stateRef}
             chunkReadyRef={chunkReadyRef}
+            actorIdsRef={actorIdsRef}
+            onActorContacts={falls=>audioRef.current?.emit(actorContactCues(stateRef.current,falls))}
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}

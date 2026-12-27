@@ -152,6 +152,8 @@ export const Live3DPreview: React.FC<Live3DPreviewProps> = ({
       lastTs = now;
       visualTime += dt;
       renderer.render(stateRef.current, visualTime, dt, animRef.current);
+      // Preview has no audio mixer; discard model motion pulses to keep queues bounded.
+      renderer.drainActorContacts();
       cancelNext = renderer.scheduleNextFrame(tick);
     };
     tick();
