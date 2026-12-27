@@ -1,3 +1,5 @@
+import {silvaWeather} from './silvaData';
+import {buildSilvaForest} from './silvaRenderer';
 import {SpiderModel} from './spiderModel';
 import {isSpider} from './spiderNest';
 import {createSpiderWeb} from './spiderWeb';
@@ -953,7 +955,7 @@ export class Dungeon3DRenderer {
     const floorMap = getLocationInfo(state);
       if(state.floor===3){
       if(!this.caveRenderer){
-        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.foculusHatch=null;this.breachVisual=null;
+        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
@@ -969,6 +971,7 @@ export class Dungeon3DRenderer {
       if(sig!==this.lastLevelSignature){this.rebuildLevelGeometry(state.floor,map);this.lastLevelSignature=sig;}
     }
 
+    this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,!!getTile(state,state.x,state.y)?.silva&&silvaWeather(state.steps)==='rain',!!getTile(state,state.x,state.y)?.silva);
     if(state.floor===2)this.breachVisual?.update(anim.breach);
 
     // 2. Smooth 3D grid camera glide or Free 3D Look pose
@@ -1075,6 +1078,16 @@ export class Dungeon3DRenderer {
       this.hemiLight.intensity = this.groveArtReady ? 1.48 : 1.36;
       this.moonDirLight.intensity = this.groveArtReady ? 1.08 : 1.02;
       
+      if(getTile(state,state.x,state.y)?.silva){
+        this.hemiLight.color.setHex(0xd0cec1);this.hemiLight.groundColor.setHex(0x81755b);
+        this.hemiLight.intensity=1.85;this.moonDirLight.intensity=1.23;
+        this.torchLight.color.setHex(0xc5c8bb);
+        this.scene.backgroundIntensity=.82;
+        if(this.scene.fog instanceof THREE.FogExp2){const weather=silvaWeather(state.steps);this.scene.fog.color.setHex(weather==='mist'?0x424c4c:0x29353a);this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,weather==='mist'?.075:weather==='rain'?.058:.048,Math.min(1,dt*1.1));}
+      }else{
+        this.scene.backgroundIntensity=1;
+        if(this.scene.fog instanceof THREE.FogExp2){this.scene.fog.color.setHex(0x263344);this.scene.fog.density=this.groveArtReady?.035:.044;}
+      }
       this.emberPoints.visible = false;
     } else {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
@@ -1711,12 +1724,14 @@ export class Dungeon3DRenderer {
     return tex;
   }
 
+  private silvaVisual: ReturnType<typeof buildSilvaForest> = null;
+
   private computeLevelSignature(floorId: number, map: FloorMap): string {
     let s = `${floorId}:${map.width}x${map.height}:`;
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const t = map.tiles[y][x];
-        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '');
+        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.silva?JSON.stringify(t.silva):'');
       }
     }
     return s;
@@ -1725,6 +1740,7 @@ export class Dungeon3DRenderer {
   /** Rebuilds the complete 3D Gothic Vaulted level, Foculus monastery hall, or Chronicon 3D outdoor twilight grove */
   private rebuildLevelGeometry(floorId: number, map: FloorMap): void {
     this.monasteryVisual?.dispose();
+    this.silvaVisual=null;
     this.monasteryVisual = null;
     this.foculusHatch = null;
     this.breachVisual=null;
@@ -1740,6 +1756,7 @@ export class Dungeon3DRenderer {
     this.foliageBatches=[];
 
     const group = new THREE.Group();
+    this.scene.backgroundIntensity=1;
     this.levelGroup = group;
 
     if (floorId === -1) {
@@ -1770,6 +1787,7 @@ export class Dungeon3DRenderer {
       this.scene.backgroundIntensity=1;
       this.scene.fog = new THREE.FogExp2(0x263344, this.groveArtReady?0.035:0.044);
       this.buildOutdoorChroniconScene(group, map);
+      this.silvaVisual=buildSilvaForest(group,map);
       const clean=(src:THREE.MeshStandardMaterial,tint:number)=>{
         const m=src.clone();m.vertexColors=false;m.color.setHex(tint);m.normalScale.set(.22,.22);return makeMatte(m);
       };
@@ -2329,7 +2347,8 @@ export class Dungeon3DRenderer {
       this.buildOutdoorChroniconLegacy(root,map);
       return;
     }
-    const mx=map.width*CELL_SIZE*.5,mz=map.height*CELL_SIZE*.5;
+    const hasSilva=map.tiles.some(row=>row.some(t=>t.silva));
+    const mx=map.width*CELL_SIZE*.5,mz=(hasSilva?8:map.height)*CELL_SIZE*.5;
     const groundGeo=new THREE.PlaneGeometry(90,90);
     groundGeo.rotateX(-Math.PI/2);
     const uv=groundGeo.getAttribute('uv');
@@ -2337,7 +2356,7 @@ export class Dungeon3DRenderer {
     uv.needsUpdate=true;
     const forest=new THREE.Mesh(groundGeo,this.groveGroundMat);
     forest.position.set(mx,-.025,mz);forest.receiveShadow=!this.isSoftwareGl;root.add(forest);
-    const isSolid=(x:number,y:number)=>map.tiles[y]?.[x]?.kind==='bush_wall'||!map.tiles[y]?.[x];
+    const isSolid=(x:number,y:number)=>!map.tiles[y]?.[x]?.silva&&(map.tiles[y]?.[x]?.kind==='bush_wall'||!map.tiles[y]?.[x]);
     const plants:FoliagePlacement[]=[];
     const trees:FoliageKind[]=['oak','hornbeam','thorn'];
     const edges=[[0,-1], [1,0], [0,1], [-1,0]] as const;
@@ -2346,6 +2365,7 @@ export class Dungeon3DRenderer {
     const capGeo=new THREE.BoxGeometry(CELL_SIZE-.014,.12,.49);
     for(let ty=0;ty<map.height;ty++)for(let tx=0;tx<map.width;tx++){
       const tile=map.tiles[ty][tx];
+      if(tile.silva)continue;
       const cx=(tx+.5)*CELL_SIZE,cz=(ty+.5)*CELL_SIZE;
       const h=hashTile(tx,ty,701);
       if(tile.kind==='bush_wall'){
@@ -2412,7 +2432,7 @@ export class Dungeon3DRenderer {
       if(Math.sin(a)<-.91&&Math.abs(Math.cos(a))<.32)continue;
       const r=18.5+(i%3)*3.2;
       const kind=trees[i%trees.length];
-      if(monasteryTreeClearance(mx+Math.cos(a)*r,mz+Math.sin(a)*r))continue;
+      if(monasteryTreeClearance(mx+Math.cos(a)*r,mz+Math.sin(a)*r)||hasSilva&&mz+Math.sin(a)*r>=7*CELL_SIZE)continue;
       plants.push({kind,x:mx+Math.cos(a)*r,z:mz+Math.sin(a)*r,height:kind==='thorn'?4.6+(i%3)*1.0:6.1+(i%4)*1.0,seed:i*7.31});
     }
     this.foliageBatches=buildFoliageBatches(root,this.foliageArt,plants);
@@ -2458,7 +2478,8 @@ export class Dungeon3DRenderer {
   /** Original outdoor scene fallback preserved when a complete art set cannot load. */
   private buildOutdoorChroniconLegacy(root: THREE.Group, map: FloorMap): void {
     const mapCenterX = map.width * CELL_SIZE * 0.5;
-    const mapCenterZ = map.height * CELL_SIZE * 0.5;
+    const hasSilva=map.tiles.some(row=>row.some(t=>t.silva));
+    const mapCenterZ = (hasSilva?8:map.height) * CELL_SIZE * 0.5;
 
     // 1. Extended seamless twilight ground plane (76m x 76m — NEVER floating in a void!)
     const extGroundGeo = new THREE.PlaneGeometry(76, 76);
@@ -2478,6 +2499,7 @@ export class Dungeon3DRenderer {
     for (let ty = 0; ty < map.height; ty++) {
       for (let tx = 0; tx < map.width; tx++) {
         const tile = map.tiles[ty][tx];
+        if(tile.silva)continue;
         const cx = (tx + 0.5) * CELL_SIZE;
         const cz = (ty + 0.5) * CELL_SIZE;
         const h = hashTile(tx, ty, 701);
@@ -2571,8 +2593,8 @@ export class Dungeon3DRenderer {
     // 3. Outer ring of silhouetted Moravian forest trees beyond perimeter walls
     for (let ring = 0; ring < 34; ring++) {
       const ang = (ring / 34) * Math.PI * 2;
-      const rad = Math.max(map.width, map.height) * CELL_SIZE * 0.68 + (ring % 3) * 3.6;
-      if(monasteryTreeClearance(mapCenterX+Math.cos(ang)*rad,mapCenterZ+Math.sin(ang)*rad))continue;
+      const rad = Math.max(map.width, hasSilva?8:map.height) * CELL_SIZE * 0.68 + (ring % 3) * 3.6;
+      if(monasteryTreeClearance(mapCenterX+Math.cos(ang)*rad,mapCenterZ+Math.sin(ang)*rad)||hasSilva&&mapCenterZ+Math.sin(ang)*rad>=7*CELL_SIZE)continue;
       treePositions.push({
         x: mapCenterX + Math.cos(ang) * rad,
         z: mapCenterZ + Math.sin(ang) * rad,
@@ -2690,6 +2712,7 @@ export class Dungeon3DRenderer {
     const sharedMats = new Set<THREE.Material>([...this.ownedMaterials,...this.authoredProps.sharedMaterials]);
 
     group.traverse((obj) => {
+      for(const tex of (obj.userData.silvaTextures??[]) as THREE.Texture[])tex.dispose();
       if ((obj as THREE.Mesh).isMesh || (obj as THREE.Sprite).isSprite || (obj as THREE.Points).isPoints || (obj as THREE.Line).isLine) {
         const mesh = obj as THREE.Mesh;
         if ((obj as THREE.InstancedMesh).isInstancedMesh) (obj as THREE.InstancedMesh).dispose();

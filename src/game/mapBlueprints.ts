@@ -1,3 +1,4 @@
+import {validSilva, silvaSampleTile, SILVA_ORIGINAL_ROWS, SILVA_EXTENSION_ROWS, type SilvaTile} from './silvaData';
 import {isSpider,spiderEnemy,planSpiderNest,linkStaticSpiders,type SpiderNestDraft} from './spiderNest';
 /**
  * Single Source of Truth for static floor blueprints (Floors 0, 1, 2)
@@ -30,6 +31,7 @@ export interface TileLootBlueprint {
 
 export interface TileBlueprintProps {
   kind?: TileKind;
+  silva?: SilvaTile;
   note?: TileNote;
   loot?: TileLootBlueprint;
   portal?: TilePortal;
@@ -185,6 +187,7 @@ export function buildFloorFromBlueprint(bp: StaticFloorBlueprint): FloorMap {
 
       const props = propsMap[tileCoordKey(x, y)];
       const tile: DungeonTile = { kind: props?.kind ?? kind };
+      if (bp.isOutdoors && ['floor','wall','bush_wall'].includes(tile.kind) && validSilva(props?.silva)) tile.silva = { ...props.silva };
       if (props?.note) tile.note = { ...props.note };
       if (props?.loot) {
         tile.loot = {
@@ -249,6 +252,7 @@ export function serializeFloorToBlueprint(
         }
 
         const props: TileBlueprintProps = {};
+        if (floor.isOutdoors && ['floor','wall','bush_wall'].includes(tile.kind) && validSilva(tile.silva)) props.silva = {...tile.silva};
         // Store explicit kind override when tile kind cannot be represented by ASCII char (e.g. wall in bush_wall floor)
         const decodedKind =
           ch === '#' ? wallKind : ch === '.' ? 'floor' : legend[ch] ?? 'floor';
@@ -405,6 +409,8 @@ export function validateStaticFloor(
   for (let y = 0; y < floor.height; y++) {
     for (let x = 0; x < floor.width; x++) {
       const t = floor.tiles[y][x];
+      const rawSilva=bp.tileProps?.[tileCoordKey(x,y)]?.silva;
+      if(rawSilva!==undefined&&(!bp.isOutdoors||!validSilva(rawSilva))) issues.push({severity:'error',floorId:bp.id,x,y,message:'Neplatný lesní materiál / model SILVA.'});
       if (isTileEditorWalkable(t.kind, true)) walkableTiles++;
       if (t.kind === 'secret_wall') secrets++;
       if (t.kind === 'door_locked') lockedDoors++;
@@ -1396,3 +1402,42 @@ export function findPortalGhostAlignment(
   return null;
 }
 
+
+/** Add the default forest only to the unchanged original footprint. Never
+ * overwrite an imported/custom map, or re-add a forest on an edited map. */
+export function appendSilva(floor:FloorMap):boolean {
+ if(floor.id!==0||!floor.isOutdoors||floor.width!==9||floor.height!==8)return false;
+ const original=buildFloorFromBlueprint({id:0,name:'',subtitle:'',era:'',isOutdoors:true,wallKind:'bush_wall',rows:SILVA_ORIGINAL_ROWS});
+ if(floor.tiles.some((row,y)=>row.some((t,x)=>t.kind!==original.tiles[y][x].kind||t.silva)))return false;
+ const passage=floor.tiles[7][6];
+ if(passage.portal||passage.note||passage.loot||passage.facility||passage.wallFacility)return false;
+ floor.tiles[7][6]={...passage,kind:'floor',silva:silvaSampleTile(6,7,false)};
+ for(let x=0;x<9;x++)if(x!==6&&floor.tiles[7][x].kind==='bush_wall')floor.tiles[7][x]={...floor.tiles[7][x],silva:silvaSampleTile(x,7,true)};
+ for(let i=1;i<SILVA_EXTENSION_ROWS.length;i++){
+  const y=7+i;
+  floor.tiles.push([...SILVA_EXTENSION_ROWS[i]].map((ch,x)=>({kind:ch==='#'?'bush_wall':'floor',silva:silvaSampleTile(x,y,ch==='#')})));
+  floor.explored.push(Array(9).fill(false));
+ }
+ floor.height=floor.tiles.length;
+ floor.rooms=[...(floor.rooms??[]),
+  {id:'silva_birch',name:'Březový háj',color:'#9b9b70',x0:1,y0:8,x1:6,y1:10},
+  {id:'silva_rocks',name:'Mechové skalky',color:'#82917d',x0:1,y0:11,x1:3,y1:14},
+  {id:'silva_deep',name:'Smíšený les',color:'#768357',x0:4,y0:11,x1:6,y1:14},
+ ];return true;
+}
+/** Refresh only an entirely unedited v7.11 sample. Never overwrite an
+ * author's model, topology or new relief fields; retain exploration, marks, loot. */
+export function upgradeSilvaTrails(floor:FloorMap):boolean {
+ if(floor.id!==0||!floor.isOutdoors||floor.width!==9||floor.height!==16)return false;
+ for(let y=7;y<16;y++)for(let x=0;x<9;x++){
+  const t=floor.tiles[y][x],blocked=SILVA_EXTENSION_ROWS[y-7][x]==='#',old=silvaSampleTile(x,y,blocked,true);
+  if(t.kind!==(blocked?'bush_wall':'floor')||!t.silva||Object.keys(t.silva).length!==Object.keys(old).length||
+     Object.keys(old).some(k=>t.silva![k as keyof SilvaTile]!==old[k as keyof SilvaTile]))return false;
+ }
+ for(let y=7;y<16;y++)for(let x=0;x<9;x++)floor.tiles[y][x].silva=silvaSampleTile(x,y,floor.tiles[y][x].kind==='bush_wall');
+ return true;
+}
+export function appendSilvaBlueprint(bp:StaticFloorBlueprint):StaticFloorBlueprint {
+ const floor=buildFloorFromBlueprint(bp);
+ return appendSilva(floor)?serializeFloorToBlueprint(floor,bp.wallKind,bp.proceduralZone):bp;
+}

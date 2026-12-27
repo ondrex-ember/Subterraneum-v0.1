@@ -1,3 +1,4 @@
+import {SilvaInspector} from './SilvaPanel';
 import {planSpiderNest} from '../game/spiderNest';
 import React, { useState } from 'react';
 import {
@@ -206,6 +207,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </select>
                 </label>
 
+                {floorBp?.isOutdoors&&<SilvaInspector tile={selectedTile} onChange={updater=>onUpdateTile(selectedCell.x,selectedCell.y,updater)}/>}
                 {/* Lock / Secret DC */}
                 {selectedTile.kind === 'door_locked' && (
                   <label className="block space-y-1">

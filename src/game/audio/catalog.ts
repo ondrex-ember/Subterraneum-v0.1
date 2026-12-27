@@ -149,6 +149,7 @@ export const SOUND_CATALOG={
   prayerBreath:{bus:'creatures',files:['prayer-breath'],gain:0.94,rate:[0.96,1.04]},
   cellarBed:{bus:'ambience',files:['amb-cellar'],gain:.43,rate:[1,1]},
   cryptBed:{bus:'ambience',files:['amb-crypt'],gain:.52,rate:[1,1]},
+  silvaBed:{bus:'ambience',files:['amb-silva'],gain:.72,rate:[1,1]},
   groveBed:{bus:'ambience',files:['amb-grove'],gain:.56,rate:[1,1]},
   torchBed:{bus:'ambience',files:['amb-torch'],gain:.48,rate:[1,1]},
 } as const satisfies Record<string,SoundSpec>;

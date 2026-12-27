@@ -1,3 +1,6 @@
+import {SilvaBrushPanel} from './SilvaPanel';
+import {applySilvaBrush,type SilvaBrush} from './silvaBrush';
+import {appendSilvaBlueprint} from '../game/mapBlueprints';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
@@ -90,6 +93,7 @@ export const MapBuilderApp: React.FC = () => {
 
   const [tool, setTool] = useState<EditorTool>('brush');
   const [activeTileBrush, setActiveTileBrush] = useState<TileKind>('floor');
+  const [silvaBrush,setSilvaBrush]=useState<SilvaBrush|null>(null);
   const [activeCaveBrush, setActiveCaveBrush] = useState<'#' | '.' | '~'>('.');
   const [activeRoomStampId, setActiveRoomStampId] = useState<string>(ROOM_STAMP_PRESETS[1].id);
   const [showNewFloorModal, setShowNewFloorModal] = useState(false);
@@ -120,7 +124,7 @@ export const MapBuilderApp: React.FC = () => {
         if (payload?.ok && payload.staticFloors && payload.caveRooms) {
           setStaticPack(payload.staticFloors);
           setCavePack(payload.caveRooms);
-        }
+        } else throw new Error('Editor API unavailable');
       })
       .catch(() => {
         try {
@@ -290,8 +294,9 @@ export const MapBuilderApp: React.FC = () => {
         const floor = buildFloorFromBlueprint(bp);
         if (y < 0 || x < 0 || y >= floor.height || x >= floor.width) return bp;
         const cur = floor.tiles[y][x];
+        if(bp.isOutdoors&&silvaBrush){floor.tiles[y][x]=applySilvaBrush(cur,silvaBrush);return serializeFloorToBlueprint(floor,bp.wallKind,bp.proceduralZone);}
         if (cur.kind === activeTileBrush) return bp;
-        const next: DungeonTile = { kind: activeTileBrush };
+        const next: DungeonTile = { kind: activeTileBrush, ...(bp.isOutdoors&&cur.silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...cur.silva}}:{}) };
         // Preserve note/loot when tweaking walkable tiles
         if (cur.note && activeTileBrush !== 'wall' && activeTileBrush !== 'bush_wall') next.note = cur.note;
         if (cur.loot && activeTileBrush !== 'wall' && activeTileBrush !== 'bush_wall') next.loot = cur.loot;
@@ -301,7 +306,7 @@ export const MapBuilderApp: React.FC = () => {
         return serializeFloorToBlueprint(floor, bp.wallKind, bp.proceduralZone);
       });
     },
-    [mutateActiveFloor, activeTileBrush]
+    [mutateActiveFloor, activeTileBrush,silvaBrush]
   );
 
   const paintCaveCell = useCallback(
@@ -339,8 +344,10 @@ export const MapBuilderApp: React.FC = () => {
           for (let y = minY; y <= maxY; y++) {
             for (let x = minX; x <= maxX; x++) {
               if (y >= 0 && x >= 0 && y < floor.height && x < floor.width) {
+                if(bp.isOutdoors&&silvaBrush){floor.tiles[y][x]=applySilvaBrush(floor.tiles[y][x],silvaBrush);continue;}
                 floor.tiles[y][x] = {
                   kind: activeTileBrush,
+                  ...(bp.isOutdoors&&floor.tiles[y][x].silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...floor.tiles[y][x].silva!}}:{}),
                   ...(activeTileBrush === 'door_locked' ? { lockDc: 13 } : {}),
                   ...(activeTileBrush === 'secret_wall' ? { secretDc: 12 } : {}),
                 };
@@ -363,7 +370,7 @@ export const MapBuilderApp: React.FC = () => {
         });
       }
     },
-    [mode, mutateActiveFloor, mutateActiveCaveRoom, activeTileBrush, activeCaveBrush]
+    [mode, mutateActiveFloor, mutateActiveCaveRoom, activeTileBrush, activeCaveBrush,silvaBrush]
   );
 
   const handleFloodFill = useCallback(
@@ -372,12 +379,13 @@ export const MapBuilderApp: React.FC = () => {
         mutateActiveFloor((bp) => {
           const floor = buildFloorFromBlueprint(bp);
           const targetKind = floor.tiles[sy]?.[sx]?.kind;
-          if (!targetKind || targetKind === activeTileBrush) return bp;
+          const brush=bp.isOutdoors?silvaBrush:null;const startGround=floor.tiles[sy]?.[sx]?.silva?.ground;
+          if (!targetKind || (!brush&&targetKind === activeTileBrush)) return bp;
           const queue: [number, number][] = [[sx, sy]];
           const seen = new Set<string>([`${sx},${sy}`]);
           while (queue.length > 0) {
             const [cx, cy] = queue.shift()!;
-            floor.tiles[cy][cx] = { kind: activeTileBrush };
+            floor.tiles[cy][cx] = brush?applySilvaBrush(floor.tiles[cy][cx],brush):{kind:activeTileBrush,...(bp.isOutdoors&&floor.tiles[cy][cx].silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...floor.tiles[cy][cx].silva!}}:{})};
             for (const [dx, dy] of [
               [0, -1],
               [1, 0],
@@ -388,7 +396,7 @@ export const MapBuilderApp: React.FC = () => {
               const ny = cy + dy;
               if (nx < 0 || ny < 0 || nx >= floor.width || ny >= floor.height) continue;
               const k = `${nx},${ny}`;
-              if (seen.has(k) || floor.tiles[ny][nx].kind !== targetKind) continue;
+              if (seen.has(k) || floor.tiles[ny][nx].kind !== targetKind || brush&&floor.tiles[ny][nx].silva?.ground!==startGround) continue;
               seen.add(k);
               queue.push([nx, ny]);
             }
@@ -424,7 +432,7 @@ export const MapBuilderApp: React.FC = () => {
         });
       }
     },
-    [mode, mutateActiveFloor, mutateActiveCaveRoom, activeTileBrush, activeCaveBrush]
+    [mode, mutateActiveFloor, mutateActiveCaveRoom, activeTileBrush, activeCaveBrush,silvaBrush]
   );
 
   const handleEyedropper = useCallback(
@@ -434,6 +442,7 @@ export const MapBuilderApp: React.FC = () => {
         const t = floor.tiles[y]?.[x];
         if (t) {
           setActiveTileBrush(t.kind);
+          setSilvaBrush(t.silva?{type:'ground',ground:t.silva.ground,density:t.silva.density,pathWidth:t.silva.pathWidth,pathCurve:t.silva.pathCurve,bank:t.silva.bank}:null);
           setTool('brush');
         }
       } else if (mode === 'caveRooms' && activeCaveRoom) {
@@ -970,6 +979,12 @@ export const MapBuilderApp: React.FC = () => {
                   </div>
                 )}
 
+                {activeFloorBp?.isOutdoors&&<SilvaBrushPanel brush={silvaBrush}
+                  hasForest={Object.values(activeFloorBp.tileProps??{}).some(p=>!!p.silva)}
+                  onBrush={b=>{setSilvaBrush(b);if(!['brush','rect','fill'].includes(tool))setTool('brush');}}
+                  onGo={()=>{const found=Object.entries(activeFloorBp.tileProps??{}).find(([key,p])=>p.silva?.ground==='path'&&p.kind!=='wall'&&activeFloorBp.rows[+key.split(',')[1]]?.[+key.split(',')[0]]!== '#');if(found){const [x,y]=found[0].split(',').map(Number);setCamera({x,y,dir:2});setSelectedCell({x,y});}}}
+                  onAppend={()=>{const next=appendSilvaBlueprint(activeFloorBp);if(next===activeFloorBp){setStatusMessage('Ukázkový les lze připojit pouze k původní mapě Kraje 9 × 8. Použij lesní štětce pro vlastní mapu.');return;}pushHistory();mutateActiveFloor(()=>next);setCamera({x:6,y:7,dir:2});setSelectedCell({x:6,y:7});}}
+                />}
                 {(
                   [
                     ['architecture', 'Stavba a průchody'],
@@ -983,7 +998,7 @@ export const MapBuilderApp: React.FC = () => {
                     <div className="grid grid-cols-2 gap-1.5">
                       {TILE_PALETTE.filter((item) => item.group === group).map((item) => {
                         const active =
-                          activeTileBrush === item.kind &&
+                          (!silvaBrush||!activeFloorBp?.isOutdoors) && activeTileBrush === item.kind &&
                           tool !== 'select' &&
                           tool !== 'camera' &&
                           tool !== 'roomStamp' &&
@@ -993,7 +1008,7 @@ export const MapBuilderApp: React.FC = () => {
                             key={item.kind}
                             type="button"
                             onClick={() => {
-                              setActiveTileBrush(item.kind);
+                              setSilvaBrush(null);setActiveTileBrush(item.kind);
                               if (
                                 tool === 'select' ||
                                 tool === 'eyedropper' ||

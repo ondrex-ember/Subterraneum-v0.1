@@ -1,3 +1,4 @@
+import type { SilvaTile } from './silvaData';
 import type {FriendlyCat} from './friendlyCat';
 import type {CatBond} from './catBond';
 import type {TorchItemId} from './torchSystem';
@@ -240,6 +241,7 @@ export type FloorVisualTheme = 'cellar' | 'crypt' | 'outdoors';
 
 export interface DungeonTile {
   kind: TileKind;
+  silva?: SilvaTile;
   facility?: FacilityId;
   wallFacility?: {face:Direction;facility:FacilityId};
   note?: TileNote;

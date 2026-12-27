@@ -36,7 +36,8 @@ const front=(s:GameState)=>{
   return {x:s.x+d.x,y:s.y+d.y};
 };
 export function footstep(s:GameState):SoundId {
-  return cell(s)?.kind==='water'?'stepWater':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
+  const tile=cell(s);
+  return tile?.kind==='water'?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
 }
 type AddCue=(id:SoundId,opts?:Omit<SoundCue,'id'>)=>void;
 const near=(pan=0,priority=3):Omit<SoundCue,'id'>=>({near:true,pan,priority});

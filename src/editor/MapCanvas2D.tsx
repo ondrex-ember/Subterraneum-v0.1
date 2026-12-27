@@ -1,3 +1,5 @@
+import {silvaTrailLinks} from '../game/silvaTrails';
+import {SILVA_GROUNDS,silvaAsset} from '../game/silvaData';
 import {planSpiderNest} from '../game/spiderNest';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
@@ -237,8 +239,15 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
             const sx = pan.x + x * zoom;
             const sy = pan.y + y * zoom;
 
-            ctx.fillStyle = style.fill;
+            ctx.fillStyle = tile.silva?SILVA_GROUNDS.find(g=>g.id===(tile.silva?.ground==='path'?'leaves':tile.silva?.ground))?.color??style.fill:style.fill;
             ctx.fillRect(sx, sy, zoom, zoom);
+            if(tile.silva?.ground==='path'&&tile.kind==='floor'){
+              ctx.save();ctx.beginPath();ctx.rect(sx,sy,zoom,zoom);ctx.clip();ctx.strokeStyle='#a28860';ctx.lineCap='round';ctx.lineJoin='round';
+              for(const link of silvaTrailLinks(floor,x,y))for(let i=1;i<link.points.length;i++){const a=link.points[i-1],b=link.points[i];ctx.lineWidth=(a.width+b.width)*.5*zoom;ctx.beginPath();ctx.moveTo(pan.x+a.x*zoom,pan.y+a.y*zoom);ctx.lineTo(pan.x+b.x*zoom,pan.y+b.y*zoom);ctx.stroke();}
+              ctx.restore();
+            }
+            if(tile.silva&&(tile.kind==='bush_wall'||tile.kind==='wall')){ctx.fillStyle='rgba(12,18,12,.42)';ctx.fillRect(sx,sy,zoom,zoom);}
+            if(tile.silva?.asset&&zoom>=14){const a=silvaAsset(tile.silva.asset);ctx.fillStyle='#d2dabc';ctx.font='bold '+Math.max(9,zoom*.38)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(a&&['birch','beech','oak','spruce','fir'].includes(a.family)?'♠':a?.family==='rock'?'◆':'✦',sx+zoom/2,sy+zoom/2);}
 
             if (layers.grid) {
               ctx.strokeStyle = style.stroke;
@@ -247,7 +256,7 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
             }
 
             // Glyph
-            if (zoom >= 20 && style.glyph !== '·') {
+            if (zoom >= 20 && style.glyph !== '·' && !tile.silva?.asset) {
               ctx.fillStyle = style.textColor;
               ctx.font = `600 ${Math.max(10, Math.floor(zoom * 0.38))}px "JetBrains Mono", monospace`;
               ctx.textAlign = 'center';

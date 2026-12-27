@@ -70,8 +70,11 @@ export class SpiderLocomotion{
 }
 function spiderTexture(young:boolean,variant=0){
  const W=64,H=64,data=new Uint8Array(W*H*4);
- const palette=young?[[15,14,16],[23,22,25],[31,31,34],[42,40,41],[56,50,48],[76,66,59]]:
- [[19,16,15],[30,25,22],[41,34,29],[56,45,36],[72,59,46],[95,79,61]];
+ // These are sRGB *albedo* values, not already-lit pixels. The cave's
+ // PBR/ACES pipeline supplies the darkness; baking that darkness into
+ // the texture again virtually erased the legs in torchlight.
+ const palette=young?[[25,24,27],[45,43,47],[71,70,72],[99,96,92],[128,123,115],[153,145,133]]:
+ [[31,27,24],[50,42,37],[74,62,51],[98,81,65],[124,103,81],[154,130,101]];
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const h=hash32(817+variant,Math.floor(x/3),Math.floor(y/3)),streak=hash32(829+variant,x,Math.floor(y/5));
   const edge=Math.sin(x*.45+y*.14)*.45,shadow=.55*Math.sin(y*.19),n=clamp(Math.round(2.1+(h%100)/100*2+edge+shadow-(streak%12===0?1.6:0)),0,5);
@@ -93,8 +96,21 @@ export class SpiderModel{
   this.scale=mother?1:.46;this.locomotion=new SpiderLocomotion(id,this.scale);
   this.root.name=mother?'Aranea / Matka':'Aranea / mládě';this.root.scale.setScalar(this.scale);this.root.add(this.body);
   const t=spiderTexture(!mother),t2=spiderTexture(!mother,2);this.maps.push(t,t2);
-  const material=(color:number,map?:THREE.Texture,emissive=0)=>{const m=makeMatte(new THREE.MeshStandardMaterial({color,map:map??null,roughness:.98,metalness:0,flatShading:true,emissive:emissive?color:0,emissiveIntensity:emissive}));this.materials.push(m);this.materialColors.set(m,m.color.clone());return m;};
-  const fur=material(0xffffff,t),shell=material(0xc8bcac,t2),joint=material(mother?0x2b211a:0x1d1b20,t2),tip=material(0x261d17),fang=material(mother?0x98775a:0x68544d),fangTip=material(0x49332b),eye=material(0x111016,undefined,.10),glint=material(0xb7aa8a,undefined,.16);
+  const material=(color:number,map?:THREE.Texture)=>{
+   const m=new THREE.MeshStandardMaterial({color,map:map??null,roughness:1,metalness:0,flatShading:true,emissive:0,emissiveIntensity:0});
+   const directGain=mother?1.32:1.75;
+   // Slightly lift only the real light reflected by this creature. No
+   // emissive floor, extra PointLight or extra draw call; shadows, torch
+   // range, flicker, colour and darkness still come from the scene.
+   m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+     reflectedLight.directDiffuse *= ${directGain.toFixed(2)};
+   `);};
+   m.customProgramCacheKey=()=> 'aranea-diffuse-lux-v1:'+directGain;
+   makeMatte(m);this.materials.push(m);this.materialColors.set(m,m.color.clone());return m;
+  };
+  // Texture × colour is multiplied in linear space. A dark second tint
+  // used to make the tiny joints practically black even next to a torch.
+  const fur=material(0xffffff,t),shell=material(0xe4dbd3,t2),joint=material(mother?0xc0ad9d:0xcecbc6,t2),tip=material(mother?0x584638:0x615e59),fang=material(mother?0xac8966:0x846e60),fangTip=material(0x674c3c),eye=material(0x29272b),glint=material(0xc7b99b);
   const ellipsoid=(parent:THREE.Object3D,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat:THREE.Material,seg=12,rings=8)=>{
    const g=new THREE.SphereGeometry(1,seg,rings);g.scale(sx,sy,sz);this.geos.add(g);const mesh=new THREE.Mesh(g,mat);mesh.position.set(x,y,z);parent.add(mesh);return mesh;};
   // Organic abdomen, narrow pedicel, head and shield-shaped carapace.
@@ -154,7 +170,7 @@ export class SpiderModel{
     const n=vec(a.x/.49,(a.y-.61)/.42,(a.z+.35)/.64).normalize();if(n.y<-.3)continue;
     const side=vec(-n.z,0,n.x).normalize().multiplyScalar(.018);const top=a.clone().addScaledVector(n,.035+(i%7)*.006).add(vec(.008,.013,-.012));
     const a0=a.clone().add(side),a1=a.clone().sub(side);ps.push(...a0.toArray(),...a1.toArray(),...top.toArray());
-    c.setHex(i%5===0?0x7d6953:i%3===0?0x524336:0x3e3027);cs.push(c.r,c.g,c.b,c.r,c.g,c.b,c.r,c.g,c.b);
+    c.setHex(i%5===0?0xa89172:i%3===0?0x75614e:0x554439);cs.push(c.r,c.g,c.b,c.r,c.g,c.b,c.r,c.g,c.b);
    }
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(ps,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cs,3));g.computeVertexNormals();this.geos.add(g);
    const m=material(0xffffff);m.side=THREE.DoubleSide;m.vertexColors=true;this.body.add(new THREE.Mesh(g,m));
@@ -166,7 +182,7 @@ export class SpiderModel{
    const surface=(x:number,z:number)=>.61+.42*Math.sqrt(Math.max(.02,1-(x/.49)**2-((z+.35)/.64)**2))+.008;
    for(let row=0;row<pixels.length;row++)for(let x=0;x<pixels[row].length;x++)if(pixels[row][x]==='#'){
     const a=(x-5)*.045,b=a+.044,z=-.72+row*.069,w=z+.068;
-    for(const [u,v] of [[a,z],[b,z],[b,w],[a,z],[b,w],[a,w]]){pos.push(u,surface(u,v),v);col.setHex((row+x)%5===0?0x78140d:(row+x)%3===0?0xb7150c:0x920f0b);rgb.push(col.r,col.g,col.b);}
+    for(const [u,v] of [[a,z],[b,z],[b,w],[a,z],[b,w],[a,w]]){pos.push(u,surface(u,v),v);col.setHex((row+x)%5===0?0xa32417:(row+x)%3===0?0xcf3522:0xb51d13);rgb.push(col.r,col.g,col.b);}
    }
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.computeVertexNormals();this.geos.add(g);const m=material(0xffffff);m.side=THREE.DoubleSide;m.vertexColors=true;this.body.add(new THREE.Mesh(g,m));
   }

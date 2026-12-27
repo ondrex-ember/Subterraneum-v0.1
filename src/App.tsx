@@ -783,6 +783,7 @@ function Game() {
   }
 
   const currentFloor = getLocationInfo(game);
+  const inSilva=game.floor===0&&!!getTile(game,game.x,game.y)?.silva;
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
     : null;
@@ -836,14 +837,14 @@ function Game() {
           <div className="ap03-location pointer-events-none absolute top-3 left-4 right-24 flex flex-col">
             <div className="flex items-baseline gap-2.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
               <span className="font-display text-sm font-semibold tracking-wider text-[#f3e4c6] sm:text-base">
-                {currentFloor.name}
+                {inSilva?'Silva · Les za klášterem':currentFloor.name}
               </span>
               <span className="font-mono-num text-xs text-[#c5a059]">
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
               </span>
             </div>
             <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-              {currentFloor.subtitle}
+              {inSilva?'Kraj · Olomoucko 1465':currentFloor.subtitle}
             </div>
           </div>
 

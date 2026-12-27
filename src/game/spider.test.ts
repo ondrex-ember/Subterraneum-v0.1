@@ -99,3 +99,37 @@ test('Aranea: visible woven 8x8 silk, egg sacs and bounded spatial leg clips',()
  const web=createSpiderWeb(m.spiderBrood!,(x,y)=>dry[y*16+x]);assert.equal(web.group.userData.size,8);assert.ok(web.group.userData.webPatches>8);assert.ok(web.group.children.length>8);web.dispose();
  const {s,young}=fixture(),c=actorContactCues(s,[{enemyId:young[0].id,x:(young[0].x+.5)*3,z:(young[0].y+.5)*3,kind:'spider',motion:'walk'}]);assert.equal(c[0].id,'spiderTarsus');
 });
+
+test('Aranea Lux: calibrated reflective albedo, readable joints and no self-light in darkness',()=>{
+ for(const mother of [true,false]){
+  const m=new SpiderModel(mother,'lux');const mats=new Set<THREE.MeshStandardMaterial>();
+  m.root.traverse(o=>{
+   assert.ok(!(o instanceof THREE.Light),'spider must not illuminate the cave');
+   if(o instanceof THREE.Mesh)for(const mat of Array.isArray(o.material)?o.material:[o.material]){
+    assert.ok(mat instanceof THREE.MeshStandardMaterial);mats.add(mat);
+   }
+  });
+  assert.ok(mats.size>=8);let mapped=0;
+  for(const mat of mats){
+   assert.equal(mat.emissiveIntensity,0);assert.equal(mat.emissive.getHex(),0);
+   assert.equal(mat.metalness,0);assert.equal(mat.roughness,1);
+   const shader={fragmentShader:'#include <lights_fragment_end>'};
+   mat.onBeforeCompile(shader as Parameters<typeof mat.onBeforeCompile>[0],null as unknown as THREE.WebGLRenderer);
+   assert.equal(shader.fragmentShader.match(/directDiffuse \*= /g)?.length,1);
+   assert.ok(shader.fragmentShader.includes(mother?'directDiffuse *= 1.32':'directDiffuse *= 1.75'));
+   assert.ok(shader.fragmentShader.includes('directSpecular = vec3(0.0)'));
+   if(mat.map){
+    mapped++;
+    assert.equal(mat.map.colorSpace,THREE.SRGBColorSpace);assert.equal(mat.map.magFilter,THREE.NearestFilter);
+    // Linear color tints must not multiply away the already-dark albedo.
+    assert.ok(Math.min(mat.color.r,mat.color.g,mat.color.b)>.27);
+    const data=(mat.map.image as {data:Uint8Array}).data;
+    let sum=0;for(let i=0;i<data.length;i+=4)sum+=data[i];
+    assert.ok(sum/(data.length/4)>70&&sum/(data.length/4)<130);
+   }
+  }
+  assert.equal(mapped,3);
+  m.appearance(new THREE.Color(0xffffff),new THREE.Color(0xffffff),3);
+  assert.ok([...mats].every(mat=>mat.emissiveIntensity===0));m.dispose();
+ }
+});
