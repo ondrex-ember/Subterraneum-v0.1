@@ -376,6 +376,13 @@ export function turnParty(state: GameState, delta: -1 | 1): GameState {
   return next;
 }
 
+export function setPartyDirection(state: GameState, dir: Direction): GameState {
+  if (state.mode !== 'playing' || state.activeEnemyId || state.dir === dir) return state;
+  const next = cloneState(state);
+  next.dir = dir;
+  return next;
+}
+
 export function moveParty(
   state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean
 ):ReturnType<typeof movePartyCore>{

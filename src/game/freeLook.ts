@@ -1,0 +1,270 @@
+/**
+ * Free 3D First-Person Look & Continuous Movement Controller (Ultima Underworld Mode)
+ * Pure TypeScript math & collision utilities (zero React / DOM dependencies except localStorage helpers).
+ */
+
+import { getTileAt, isPassable } from './engine';
+import { DIR_TO_RAD } from './raycasterMath';
+import { Direction, GameState } from './types';
+
+export type CameraControlMode = 'grid' | 'free3d';
+
+export interface ControlSettings {
+  cameraMode: CameraControlMode;
+  mouseSensitivity: number;
+  invertY: boolean;
+}
+
+export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
+  cameraMode: 'grid',
+  mouseSensitivity: 1.0,
+  invertY: false,
+};
+
+const CONTROL_STORAGE_KEY = 'subterraneum.controls.v1';
+
+export const FREE_LOOK_MIN_PITCH = -1.12; // ~ -64° looking down into basins/floors
+export const FREE_LOOK_MAX_PITCH = 1.18;  // ~ +68° looking up into vaults, domes & sky
+export const FREE_PLAYER_RADIUS = 0.27;   // tile units (~0.81m in a 3m corridor)
+export const FREE_WALK_SPEED = 1.68;      // tiles / second
+export const FREE_SPRINT_MULT = 1.42;
+
+export interface FreeCameraPose {
+  active: boolean;
+  /** Continuous tile-space coordinates (tile center = tx + 0.5, ty + 0.5) */
+  x: number;
+  y: number;
+  /** Horizontal heading in radians matching DIR_TO_RAD (0=+X East, -PI/2=-Z North) */
+  yaw: number;
+  /** Vertical pitch in radians (+up, -down) */
+  pitch: number;
+  /** Vertical eye offset in meters (dips in sunken basins, lifts slightly on stairs) */
+  eyeOffsetY: number;
+  /** Head-bob phase & amplitude for footsteps and torch sway */
+  bobPhase: number;
+  bobAmp: number;
+  /** Smoothly damped mouse look angular velocity for tactile 3D torch lag */
+  swayYaw: number;
+  swayPitch: number;
+}
+
+export interface FreeMoveInput {
+  forward: number; // -1..1
+  strafe: number;  // -1..1 (+1 = right)
+  turnYaw: number; // -1..1 (+1 = right)
+  turnPitch: number; // -1..1 (+1 = up)
+  sprint: boolean;
+}
+
+export function clampPitch(pitch: number): number {
+  return Math.max(FREE_LOOK_MIN_PITCH, Math.min(FREE_LOOK_MAX_PITCH, pitch));
+}
+
+export function normalizeAngle(a: number): number {
+  let r = a;
+  while (r > Math.PI) r -= Math.PI * 2;
+  while (r < -Math.PI) r += Math.PI * 2;
+  return r;
+}
+
+/**
+ * Maps continuous yaw (matching DIR_TO_RAD: 0=East, PI/2=South, PI=West, -PI/2=North)
+ * to the nearest cardinal Direction (0=N, 1=E, 2=S, 3=W).
+ */
+export function yawToCardinal(yaw: number): Direction {
+  const a = normalizeAngle(yaw);
+  if (a >= -Math.PI * 0.75 && a < -Math.PI * 0.25) return 0; // North (-PI/2)
+  if (a >= -Math.PI * 0.25 && a < Math.PI * 0.25) return 1;  // East (0)
+  if (a >= Math.PI * 0.25 && a < Math.PI * 0.75) return 2;   // South (+PI/2)
+  return 3; // West (±PI)
+}
+
+/**
+ * Maps a unit orthogonal tile delta (dx, dy) to the relative moveKind expected by moveParty().
+ */
+export function deltaToMoveKind(
+  currentDir: Direction,
+  dx: number,
+  dy: number
+): 'forward' | 'backward' | 'strafe_left' | 'strafe_right' | null {
+  let targetDir: Direction | null = null;
+  if (dx === 0 && dy === -1) targetDir = 0;
+  else if (dx === 1 && dy === 0) targetDir = 1;
+  else if (dx === 0 && dy === 1) targetDir = 2;
+  else if (dx === -1 && dy === 0) targetDir = 3;
+  if (targetDir === null) return null;
+
+  const rel = ((targetDir - currentDir) % 4 + 4) % 4;
+  if (rel === 0) return 'forward';
+  if (rel === 1) return 'strafe_right';
+  if (rel === 2) return 'backward';
+  return 'strafe_left';
+}
+
+export function createFreeCameraFromState(state: GameState): FreeCameraPose {
+  return {
+    active: true,
+    x: state.x + 0.5,
+    y: state.y + 0.5,
+    yaw: DIR_TO_RAD[state.dir],
+    pitch: 0,
+    eyeOffsetY: getTileEyeOffsetY(state, state.x, state.y),
+    bobPhase: 0,
+    bobAmp: 0,
+    swayYaw: 0,
+    swayPitch: 0,
+  };
+}
+
+/** Returns subtle vertical eye offset (meters) for sunken water/gas basins & stairs */
+export function getTileEyeOffsetY(state: GameState, tx: number, ty: number): number {
+  const tile = getTileAt(state, state.floor, tx, ty);
+  if (!tile) return 0;
+  if ((state.floor === 1 || state.floor === 2) && (tile.kind === 'water' || tile.kind === 'gas')) {
+    return -0.24;
+  }
+  if (tile.kind === 'stairs_up') return 0.14;
+  if (tile.kind === 'stairs_down') return -0.10;
+  return 0;
+}
+
+/** Returns whether a continuous circle point can occupy tile (tx, ty) */
+export function isFreeTileWalkable(
+  state: GameState,
+  tx: number,
+  ty: number,
+  chunkReady?: (x: number, y: number) => boolean
+): boolean {
+  if (state.floor === 3 && chunkReady && !chunkReady(tx, ty)) return false;
+  const tile = getTileAt(state, state.floor, tx, ty);
+  return isPassable(tile);
+}
+
+/** Checks circle-vs-grid collision against any non-walkable neighboring tile */
+export function collidesAt(
+  x: number,
+  y: number,
+  radius: number,
+  isWalkable: (tx: number, ty: number) => boolean
+): boolean {
+  const minTx = Math.floor(x - radius);
+  const maxTx = Math.floor(x + radius);
+  const minTy = Math.floor(y - radius);
+  const maxTy = Math.floor(y + radius);
+
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      if (isWalkable(tx, ty)) continue;
+      // Closest point on solid tile AABB [tx, tx+1] x [ty, ty+1]
+      const cx = Math.max(tx, Math.min(x, tx + 1));
+      const cy = Math.max(ty, Math.min(y, ty + 1));
+      const dx = x - cx;
+      const dy = y - cy;
+      if (dx * dx + dy * dy < radius * radius) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export interface FreeStepResult {
+  x: number;
+  y: number;
+  movedDistance: number;
+  blocked: boolean;
+}
+
+/**
+ * Advances continuous 2D tile-space position with smooth axis-separated wall sliding.
+ * Prevents corner snagging and never clips into solid walls or locked portcullises.
+ */
+export function stepFree3DPosition(
+  curX: number,
+  curY: number,
+  yaw: number,
+  input: Pick<FreeMoveInput, 'forward' | 'strafe' | 'sprint'>,
+  dt: number,
+  isWalkable: (tx: number, ty: number) => boolean,
+  radius = FREE_PLAYER_RADIUS
+): FreeStepResult {
+  const clampedDt = Math.min(Math.max(dt, 0), 0.08);
+  let f = input.forward;
+  let s = input.strafe;
+  const mag = Math.hypot(f, s);
+  if (mag < 1e-4 || clampedDt <= 0) {
+    return { x: curX, y: curY, movedDistance: 0, blocked: false };
+  }
+  if (mag > 1) {
+    f /= mag;
+    s /= mag;
+  }
+
+  const speed = FREE_WALK_SPEED * (input.sprint ? FREE_SPRINT_MULT : 1);
+  const fwdX = Math.cos(yaw);
+  const fwdY = Math.sin(yaw);
+  const rightX = -fwdY;
+  const rightY = fwdX;
+
+  const totalDx = (fwdX * f + rightX * s) * speed * clampedDt;
+  const totalDy = (fwdY * f + rightY * s) * speed * clampedDt;
+
+  // Sub-step if moving fast so we never tunnel through corners
+  const steps = Math.max(1, Math.ceil(Math.hypot(totalDx, totalDy) / 0.08));
+  const stepDx = totalDx / steps;
+  const stepDy = totalDy / steps;
+
+  let nx = curX;
+  let ny = curY;
+  let blocked = false;
+
+  for (let i = 0; i < steps; i++) {
+    const tryX = nx + stepDx;
+    if (!collidesAt(tryX, ny, radius, isWalkable)) {
+      nx = tryX;
+    } else {
+      blocked = true;
+    }
+
+    const tryY = ny + stepDy;
+    if (!collidesAt(nx, tryY, radius, isWalkable)) {
+      ny = tryY;
+    } else {
+      blocked = true;
+    }
+  }
+
+  return {
+    x: nx,
+    y: ny,
+    movedDistance: Math.hypot(nx - curX, ny - curY),
+    blocked,
+  };
+}
+
+export function readControlSettings(): ControlSettings {
+  if (typeof window === 'undefined') return { ...DEFAULT_CONTROL_SETTINGS };
+  try {
+    const raw = window.localStorage.getItem(CONTROL_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_CONTROL_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<ControlSettings>;
+    const cameraMode: CameraControlMode = parsed.cameraMode === 'free3d' ? 'free3d' : 'grid';
+    const mouseSensitivity =
+      typeof parsed.mouseSensitivity === 'number' && Number.isFinite(parsed.mouseSensitivity)
+        ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
+        : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
+    const invertY = Boolean(parsed.invertY);
+    return { cameraMode, mouseSensitivity, invertY };
+  } catch {
+    return { ...DEFAULT_CONTROL_SETTINGS };
+  }
+}
+
+export function saveControlSettings(settings: ControlSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CONTROL_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota / privacy mode failures cleanly
+  }
+}

@@ -25,6 +25,7 @@ import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
 import { AudioAction, deriveAudioCues } from './game/audio/events';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
+import { ControlSettingsPanel } from './components/ControlSettingsPanel';
 import type { HomeAction } from './game/monasteryData';
 import {
   closeContainer,
@@ -43,6 +44,7 @@ import {
   receiveLinkedGarden,
   relightTorch,
   extinguishTorch,
+  setPartyDirection,
   throwExplorationSmoke,
   takeAllContainerItems,
   takeContainerItem,
@@ -50,6 +52,12 @@ import {
   turnParty,
   useBandageOutOfCombat,
 } from './game/engine';
+import {
+  ControlSettings,
+  deltaToMoveKind,
+  readControlSettings,
+  saveControlSettings,
+} from './game/freeLook';
 import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
@@ -59,7 +67,7 @@ import { readLinkedExpedition, startGardenLink, startResultHandover } from './ga
 import { troughIndex } from './game/winterGarden';
 import { ViewportAnimState } from './game/viewportAnimState';
 import {combatVisualMoments,readRollBadge} from './game/combatPresentation';
-import { GameState } from './game/types';
+import { Direction, GameState } from './game/types';
 
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   if (typeof window === 'undefined') return 'title';
@@ -102,9 +110,12 @@ function Game() {
     return {...createInitialGameState(1465,startMode==='autostart'),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
   })()));
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
+  const [controlSettings, setControlSettings] = useState<ControlSettings>(readControlSettings);
   const [audioActive, setAudioActive] = useState(false);
   const muted = audioSettings.muted;
   const settingsRef=useRef(audioSettings);
+  const controlSettingsRef = useRef(controlSettings);
+  controlSettingsRef.current = controlSettings;
   const [saveWarning,setSaveWarning]=useState<string|null>(null);
   const [leavingAt,setLeavingAt]=useState<number|null>(null);
   const [catInfo,setCatInfo]=useState(false);
@@ -204,6 +215,18 @@ function Game() {
     if(settings.muted)setAudioActive(false);
     else void audioRef.current?.unlock().then((ok)=>setAudioActive(ok&&!settingsRef.current.muted));
   },[]);
+  const changeControlSettings = useCallback((settings: ControlSettings) => {
+    controlSettingsRef.current = settings;
+    setControlSettings(settings);
+    saveControlSettings(settings);
+  }, []);
+  const toggleCameraMode = useCallback(() => {
+    const cur = controlSettingsRef.current;
+    changeControlSettings({
+      ...cur,
+      cameraMode: cur.cameraMode === 'free3d' ? 'grid' : 'free3d',
+    });
+  }, [changeControlSettings]);
   const startGame = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
@@ -307,6 +330,44 @@ function Game() {
     playFx(prev, res.state);
     commit(prev,res.state,{kind:'move',moved:res.moved,bumpReason:res.bumpReason});
   },[commit,playFx]);
+
+  const handleFreeStepTile = useCallback(
+    (dx: number, dy: number) => {
+      const prev = stateRef.current;
+      const moveKind = deltaToMoveKind(prev.dir, dx, dy);
+      if (!moveKind) return;
+      void audioRef.current?.unlock();
+      const res = moveParty(prev, moveKind, undefined, chunkReadyRef.current);
+      if (res.moved) {
+        if (prev.floor !== res.state.floor) {
+          animRef.current.breach = null;
+          animRef.current.turnPulse = 0;
+        }
+        animRef.current.stepPulse = 0.5;
+        animRef.current.floatingText = null;
+        animRef.current.weaponSwing = null;
+        animRef.current.impact = null;
+        animRef.current.dice = null;
+        animRef.current.hitStop = 0;
+      } else if (res.bumpReason === 'combat_start') {
+        animRef.current.shake = 6;
+      }
+      playFx(prev, res.state);
+      commit(prev, res.state, { kind: 'move', moved: res.moved, bumpReason: res.bumpReason });
+    },
+    [commit, playFx]
+  );
+
+  const handleFreeSetDir = useCallback(
+    (dir: Direction) => {
+      const prev = stateRef.current;
+      const next = setPartyDirection(prev, dir);
+      if (next !== prev) {
+        commit(prev, next);
+      }
+    },
+    [commit]
+  );
 
   const handleInteract = useCallback((mode: 'default' | 'force' = 'default') => {
     void audioRef.current?.unlock();
@@ -579,24 +640,25 @@ function Game() {
       }
 
       const k = e.key.toLowerCase();
-      if (k === 'w' || e.key === 'ArrowUp') {
+      const free3D = controlSettingsRef.current.cameraMode === 'free3d';
+      if (!free3D && (k === 'w' || e.key === 'ArrowUp')) {
         e.preventDefault();
         handleMove('forward');
-      } else if (k === 's' || e.key === 'ArrowDown') {
+      } else if (!free3D && (k === 's' || e.key === 'ArrowDown')) {
         e.preventDefault();
         handleMove('backward');
-      } else if (k === 'q' || k === 'a' || e.key === 'ArrowLeft') {
+      } else if (!free3D && (k === 'q' || k === 'a' || e.key === 'ArrowLeft')) {
         e.preventDefault();
         handleTurn(-1);
-      } else if (k === 'e' || k === 'd' || e.key === 'ArrowRight') {
+      } else if (!free3D && (k === 'e' || k === 'd' || e.key === 'ArrowRight')) {
         e.preventDefault();
         handleTurn(1);
       } else if (k === 'f' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         handleInteract('default');
-      } else if(k==='r'){
+      } else if (!free3D && k === 'r') {
         e.preventDefault();handleSling();
-      } else if(k==='v'){
+      } else if (!free3D && k === 'v') {
         e.preventDefault();handleRangedWait();
       } else if (k === 't') {
         handleRelightTorch();
@@ -684,8 +746,12 @@ function Game() {
             chunkReadyRef={chunkReadyRef}
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
+            controlSettings={controlSettings}
+            modalOpen={Boolean(book || catInfo)}
             onCanvasInteract={() => handleInteract('default')}
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
+            onFreeStepTile={handleFreeStepTile}
+            onFreeSetDir={handleFreeSetDir}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>
@@ -718,6 +784,32 @@ function Game() {
 
           {/* Top-right compact utility SVG icon buttons */}
           <div className="absolute top-3 right-3 flex items-center gap-1.5">
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="camera-mode-toggle"
+              aria-label={
+                controlSettings.cameraMode === 'free3d'
+                  ? 'Přepnout na klasický krokový pohled'
+                  : 'Přepnout na volný 3D pohled myší a klávesami'
+              }
+              title={
+                controlSettings.cameraMode === 'free3d'
+                  ? 'Volný 3D pohled (kliknutím přepneš na klasický krok)'
+                  : 'Klasický krok (kliknutím přepneš na volný 3D pohled)'
+              }
+              onClick={(e) => {
+                e.currentTarget.blur();
+                toggleCameraMode();
+              }}
+              className={`font-display flex h-9 cursor-pointer items-center justify-center border px-2 text-[11px] font-semibold tracking-wider transition-colors ${
+                controlSettings.cameraMode === 'free3d'
+                  ? 'border-[#c5a059] bg-[#362417]/92 text-[#f7e5c0]'
+                  : 'border-[#c5a059]/35 bg-[#16110d]/85 text-[#e8dcc4] hover:border-[#c5a059] hover:text-[#f7ecd7]'
+              }`}
+            >
+              {controlSettings.cameraMode === 'free3d' ? '3D' : 'KROK'}
+            </button>
             <button
               type="button"
               tabIndex={-1}
@@ -887,6 +979,7 @@ function Game() {
               {currentFloor.name} · Kroků: <span className="font-mono-num">{game.steps}</span> ·
               Tajemství: <span className="font-mono-num">{game.secretsFound}/{game.totalSecrets}</span>
             </p>
+            <ControlSettingsPanel settings={controlSettings} onChange={changeControlSettings} />
             <MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>
             <AudioSettingsPanel settings={audioSettings} onChange={changeAudioSettings} musicConfigured={audioRef.current.musicConfigured} />
             <div className="mt-4 flex flex-col gap-2.5">

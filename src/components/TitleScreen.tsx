@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, BookOpen, Dices, Flame, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, Dices, Flame, Volume1, Volume2, VolumeX } from 'lucide-react';
+import scriptoriumLogo from '../assets/subterraneum/interface/scriptorium-logo.png';
 import { ItemIcon } from './ItemIcon';
 import { TitleTorchBackdrop } from './TitleTorchBackdrop';
 
@@ -85,7 +86,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div className="ap05-title-content">
         <header className="ap05-title-header">
           <div className="ap05-brand">
-            <BookOpen strokeWidth={1.45} size={20} />
+            <img className="ap05-brand-logo" src={scriptoriumLogo} alt="" draggable={false} />
             <span>Scriptorium</span>
           </div>
 

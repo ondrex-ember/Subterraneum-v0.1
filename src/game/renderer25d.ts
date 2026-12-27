@@ -252,6 +252,7 @@ export class Dungeon25DRenderer {
       return;
     }
 
+    if (state.floor === 3) return;
     const floor = state.floors[state.floor];
     const W = this.fbW;
     const H = this.fbH;
