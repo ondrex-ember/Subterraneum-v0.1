@@ -1,0 +1,441 @@
+/**
+ * Live Olomouc weather (Open-Meteo, zero API key) + Czech everyday & monastic canonical hours
+ * + interactive atmosphere preview presets for the Subterraneum title screen.
+ */
+
+export type WeatherKind = 'clear' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'storm';
+export type DayPhase = 'dawn' | 'day' | 'dusk' | 'night';
+export type TimeLabelMode = 'both' | 'canonical' | 'everyday';
+
+export type AtmospherePresetId =
+  | 'live'
+  | 'sunny_day'
+  | 'dawn_mist'
+  | 'dusk_glow'
+  | 'rainy_day'
+  | 'storm_night'
+  | 'moonlit_night'
+  | 'dark_rain_night';
+
+export interface TitleAtmosphere {
+  presetId: AtmospherePresetId;
+  source: 'live' | 'scriptorium' | 'fallback' | 'preview';
+  hour: number;
+  dayPhase: DayPhase;
+  weather: WeatherKind;
+  weatherLabel: string;
+  everydayLabel: string;
+  canonicalLabel: string;
+  temperatureC: number | null;
+  windKmh: number;
+  /** Synodic lunar illumination 0..1 */
+  moonIllumination: number;
+  /** Whether votive candles flanking the stone cross should be lit */
+  candlesLit: boolean;
+  /** Audio intensities 0..1 */
+  rainIntensity: number;
+  windIntensity: number;
+  stormIntensity: number;
+}
+
+const OLOMOUC_LAT = 49.5938;
+const OLOMOUC_LON = 17.2509;
+const WEATHER_CACHE_KEY = 'subterraneum.olomouc.weather.v1';
+const TIME_MODE_KEY = 'subterraneum.title.timeMode.v1';
+const CACHE_TTL_MS = 30 * 60 * 1000;
+
+interface CachedWeather {
+  fetchedAt: number;
+  weather: WeatherKind;
+  temperatureC: number;
+  windKmh: number;
+}
+
+export const WEATHER_LABELS: Record<WeatherKind, string> = {
+  clear: 'Jasno',
+  cloudy: 'Zataženo',
+  fog: 'Mlha',
+  rain: 'Déšť',
+  snow: 'Sníh',
+  storm: 'Bouřka',
+};
+
+export const ATMOSPHERE_PRESET_ORDER: readonly AtmospherePresetId[] = [
+  'live',
+  'sunny_day',
+  'dawn_mist',
+  'dusk_glow',
+  'rainy_day',
+  'storm_night',
+  'moonlit_night',
+  'dark_rain_night',
+];
+
+export const ATMOSPHERE_PRESET_NAMES: Record<AtmospherePresetId, string> = {
+  live: 'Živě · Olomouc',
+  sunny_day: 'Náhled · Slunečný den',
+  dawn_mist: 'Náhled · Ranní mlha',
+  dusk_glow: 'Náhled · Podvečer',
+  rainy_day: 'Náhled · Déšť',
+  storm_night: 'Náhled · Bouřka',
+  moonlit_night: 'Náhled · Měsíční noc',
+  dark_rain_night: 'Náhled · Temná noc',
+};
+
+/** Maps WMO weather interpretation code (Open-Meteo) into our 6 visual/audio states. */
+export function wmoToWeatherKind(code: number): WeatherKind {
+  if (!Number.isFinite(code)) return 'cloudy';
+  if (code === 0 || code === 1) return 'clear';
+  if (code === 2 || code === 3) return 'cloudy';
+  if (code === 45 || code === 48) return 'fog';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if (code === 95 || code === 96 || code === 99) return 'storm';
+  return 'cloudy';
+}
+
+export function hourToDayPhase(hour: number): DayPhase {
+  const h = ((hour % 24) + 24) % 24;
+  if (h >= 5 && h < 8) return 'dawn';
+  if (h >= 8 && h < 17) return 'day';
+  if (h >= 17 && h < 20.5) return 'dusk';
+  return 'night';
+}
+
+export function hourToEverydayLabel(hour: number): string {
+  const h = Math.floor(((hour % 24) + 24) % 24);
+  if (h < 5) return 'Noc';
+  if (h < 7) return 'Úsvit';
+  if (h < 10) return 'Ráno';
+  if (h < 12) return 'Dopoledne';
+  if (h < 14) return 'Poledne';
+  if (h < 17) return 'Odpoledne';
+  if (h < 19) return 'Podvečer';
+  if (h < 21) return 'Večer';
+  return 'Noc';
+}
+
+export function hourToCanonicalLabel(hour: number): string {
+  const h = Math.floor(((hour % 24) + 24) % 24);
+  if (h < 4) return 'Matutinum';
+  if (h < 6) return 'Laudes';
+  if (h < 9) return 'Prima';
+  if (h < 11) return 'Tercie';
+  if (h < 14) return 'Sexta';
+  if (h < 17) return 'Nona';
+  if (h < 20) return 'Nešpory';
+  if (h < 22) return 'Kompleta';
+  return 'Vigiliae';
+}
+
+export function formatTimePhaseLabel(atmo: Pick<TitleAtmosphere, 'everydayLabel' | 'canonicalLabel'>, mode: TimeLabelMode): string {
+  if (mode === 'canonical') return atmo.canonicalLabel;
+  if (mode === 'everyday') return atmo.everydayLabel;
+  return `${atmo.everydayLabel} · ${atmo.canonicalLabel}`;
+}
+
+export function nextTimeLabelMode(mode: TimeLabelMode): TimeLabelMode {
+  if (mode === 'both') return 'canonical';
+  if (mode === 'canonical') return 'everyday';
+  return 'both';
+}
+
+export function nextAtmospherePreset(id: AtmospherePresetId): AtmospherePresetId {
+  const idx = ATMOSPHERE_PRESET_ORDER.indexOf(id);
+  return ATMOSPHERE_PRESET_ORDER[(idx + 1) % ATMOSPHERE_PRESET_ORDER.length];
+}
+
+/** Synodic moon illumination (0 = new moon, 1 = full moon). */
+export function computeMoonIllumination(date: Date = new Date()): number {
+  const synodicDays = 29.53058867;
+  const knownNewMoonMs = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const days = (date.getTime() - knownNewMoonMs) / 86_400_000;
+  const phase = (((days % synodicDays) + synodicDays) % synodicDays) / synodicDays;
+  return 0.5 * (1 - Math.cos(phase * Math.PI * 2));
+}
+
+export function buildAtmosphere(params: {
+  presetId: AtmospherePresetId;
+  source: TitleAtmosphere['source'];
+  hour: number;
+  weather: WeatherKind;
+  temperatureC: number | null;
+  windKmh?: number;
+  moonIllumination?: number;
+}): TitleAtmosphere {
+  const hour = ((params.hour % 24) + 24) % 24;
+  const dayPhase = hourToDayPhase(hour);
+  const weather = params.weather;
+  const windKmh = Math.max(0, params.windKmh ?? (weather === 'storm' ? 32 : weather === 'rain' ? 16 : 8));
+  const moonIllumination = Math.max(0, Math.min(1, params.moonIllumination ?? computeMoonIllumination()));
+
+  const candlesLit =
+    dayPhase === 'night' ||
+    dayPhase === 'dusk' ||
+    weather === 'storm' ||
+    (weather === 'fog' && dayPhase === 'dawn') ||
+    (weather === 'rain' && dayPhase === 'dawn');
+
+  const rainIntensity = weather === 'storm' ? 1.0 : weather === 'rain' ? 0.72 : 0;
+  const stormIntensity = weather === 'storm' ? 1.0 : 0;
+  const windIntensity =
+    weather === 'storm'
+      ? 0.85
+      : weather === 'rain'
+        ? 0.35
+        : weather === 'fog'
+          ? 0.28
+          : weather === 'snow'
+            ? 0.32
+            : dayPhase === 'night'
+              ? 0.18
+              : Math.min(0.45, Math.max(0, (windKmh - 14) / 35));
+
+  return {
+    presetId: params.presetId,
+    source: params.source,
+    hour,
+    dayPhase,
+    weather,
+    weatherLabel: WEATHER_LABELS[weather],
+    everydayLabel: hourToEverydayLabel(hour),
+    canonicalLabel: hourToCanonicalLabel(hour),
+    temperatureC: params.temperatureC !== null ? Math.round(params.temperatureC) : null,
+    windKmh,
+    moonIllumination,
+    candlesLit,
+    rainIntensity,
+    windIntensity,
+    stormIntensity,
+  };
+}
+
+export function getPresetAtmosphere(presetId: Exclude<AtmospherePresetId, 'live'>): TitleAtmosphere {
+  switch (presetId) {
+    case 'sunny_day':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 13.0,
+        weather: 'clear',
+        temperatureC: 18,
+        windKmh: 7,
+      });
+    case 'dawn_mist':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 6.25,
+        weather: 'fog',
+        temperatureC: 7,
+        windKmh: 5,
+      });
+    case 'dusk_glow':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 18.5,
+        weather: 'clear',
+        temperatureC: 12,
+        windKmh: 9,
+      });
+    case 'rainy_day':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 15.0,
+        weather: 'rain',
+        temperatureC: 9,
+        windKmh: 18,
+      });
+    case 'storm_night':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 22.5,
+        weather: 'storm',
+        temperatureC: 6,
+        windKmh: 36,
+        moonIllumination: 0.12,
+      });
+    case 'moonlit_night':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 23.25,
+        weather: 'clear',
+        temperatureC: 4,
+        windKmh: 6,
+        moonIllumination: 0.94,
+      });
+    case 'dark_rain_night':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 1.5,
+        weather: 'rain',
+        temperatureC: 5,
+        windKmh: 21,
+        moonIllumination: 0.05,
+      });
+  }
+}
+
+/** Optional query-string override when launched from Scriptorium (?weather=rain&hour=21&temp=8). */
+export function parseScriptoriumAtmosphere(search: string, now: Date = new Date()): TitleAtmosphere | null {
+  const params = new URLSearchParams(search);
+  const rawWeather = (params.get('weather') ?? '').toLowerCase();
+  const validWeather: WeatherKind | null =
+    rawWeather === 'clear' ||
+    rawWeather === 'cloudy' ||
+    rawWeather === 'fog' ||
+    rawWeather === 'rain' ||
+    rawWeather === 'snow' ||
+    rawWeather === 'storm'
+      ? rawWeather
+      : null;
+
+  const rawHour = params.get('hour');
+  const parsedHour = rawHour !== null && rawHour !== '' ? Number(rawHour) : NaN;
+  const hasHour = Number.isFinite(parsedHour) && parsedHour >= 0 && parsedHour < 24;
+
+  if (!validWeather && !hasHour) return null;
+
+  const rawTemp = params.get('temp');
+  const parsedTemp = rawTemp !== null && rawTemp !== '' ? Number(rawTemp) : NaN;
+  const hour = hasHour ? parsedHour : now.getHours() + now.getMinutes() / 60;
+
+  return buildAtmosphere({
+    presetId: 'live',
+    source: 'scriptorium',
+    hour,
+    weather: validWeather ?? 'cloudy',
+    temperatureC: Number.isFinite(parsedTemp) ? Math.max(-30, Math.min(45, parsedTemp)) : null,
+    moonIllumination: computeMoonIllumination(now),
+  });
+}
+
+/** Offline deterministic fallback based on date & season so title screen always feels alive. */
+export function fallbackOlomoucAtmosphere(now: Date = new Date()): TitleAtmosphere {
+  const hour = now.getHours() + now.getMinutes() / 60;
+  const month = now.getMonth(); // 0..11
+  const dayHash = (now.getFullYear() * 372 + month * 31 + now.getDate()) % 12;
+  const weather: WeatherKind =
+    dayHash < 4 ? 'clear' : dayHash < 7 ? 'cloudy' : dayHash < 9 ? 'fog' : dayHash < 11 ? 'rain' : month <= 1 || month === 11 ? 'snow' : 'rain';
+  const seasonalBase = [0, 2, 7, 12, 17, 20, 22, 21, 16, 10, 5, 1][month] ?? 10;
+  const diurnalOffset = Math.sin(((hour - 8) / 24) * Math.PI * 2) * 3.5;
+
+  return buildAtmosphere({
+    presetId: 'live',
+    source: 'fallback',
+    hour,
+    weather,
+    temperatureC: Math.round(seasonalBase + diurnalOffset),
+    moonIllumination: computeMoonIllumination(now),
+  });
+}
+
+function readWeatherCache(nowMs: number): CachedWeather | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(WEATHER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedWeather>;
+    if (
+      typeof parsed.fetchedAt === 'number' &&
+      nowMs - parsed.fetchedAt < CACHE_TTL_MS &&
+      typeof parsed.temperatureC === 'number' &&
+      typeof parsed.windKmh === 'number' &&
+      typeof parsed.weather === 'string' &&
+      Object.hasOwn(WEATHER_LABELS, parsed.weather)
+    ) {
+      return parsed as CachedWeather;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWeatherCache(entry: CachedWeather): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(entry));
+  } catch {
+    // Ignore storage failures cleanly
+  }
+}
+
+export function readTimeLabelMode(): TimeLabelMode {
+  if (typeof window === 'undefined') return 'both';
+  try {
+    const raw = window.localStorage.getItem(TIME_MODE_KEY);
+    if (raw === 'both' || raw === 'canonical' || raw === 'everyday') return raw;
+    return 'both';
+  } catch {
+    return 'both';
+  }
+}
+
+export function saveTimeLabelMode(mode: TimeLabelMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(TIME_MODE_KEY, mode);
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+/**
+ * Fetches live Olomouc weather from Open-Meteo (free, no API key) with 30-min cache and clean fallback.
+ */
+export async function fetchLiveOlomoucAtmosphere(signal?: AbortSignal): Promise<TitleAtmosphere> {
+  const now = new Date();
+  if (typeof window !== 'undefined') {
+    const linked = parseScriptoriumAtmosphere(window.location.search, now);
+    if (linked) return linked;
+  }
+
+  const hour = now.getHours() + now.getMinutes() / 60;
+  const cached = readWeatherCache(now.getTime());
+  if (cached) {
+    return buildAtmosphere({
+      presetId: 'live',
+      source: 'live',
+      hour,
+      weather: cached.weather,
+      temperatureC: cached.temperatureC,
+      windKmh: cached.windKmh,
+      moonIllumination: computeMoonIllumination(now),
+    });
+  }
+
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${OLOMOUC_LAT}&longitude=${OLOMOUC_LON}&current=temperature_2m,weather_code,wind_speed_10m&timezone=Europe%2FPrague`;
+  try {
+    const res = await fetch(url, { signal, cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as {
+      current?: { temperature_2m?: number; weather_code?: number; wind_speed_10m?: number };
+    };
+    const cur = data.current;
+    if (!cur || typeof cur.weather_code !== 'number') {
+      throw new Error('Missing Open-Meteo current block');
+    }
+    const weather = wmoToWeatherKind(cur.weather_code);
+    const temperatureC = typeof cur.temperature_2m === 'number' ? cur.temperature_2m : 10;
+    const windKmh = typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : 10;
+    writeWeatherCache({ fetchedAt: now.getTime(), weather, temperatureC, windKmh });
+
+    return buildAtmosphere({
+      presetId: 'live',
+      source: 'live',
+      hour,
+      weather,
+      temperatureC,
+      windKmh,
+      moonIllumination: computeMoonIllumination(now),
+    });
+  } catch {
+    return fallbackOlomoucAtmosphere(now);
+  }
+}

@@ -1,4 +1,4 @@
-import { ControlSettings, DEFAULT_CONTROL_SETTINGS } from '../game/freeLook';
+import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout } from '../game/freeLook';
 
 export function ControlSettingsPanel({
   settings,
@@ -9,6 +9,7 @@ export function ControlSettingsPanel({
 }) {
   const isFree = settings.cameraMode === 'free3d';
   const isRt = settings.combatMode === 'realtime3d';
+  const isCompact = settings.hudLayout === 'compact';
 
   return (
     <details className="ap07-audio-settings" open data-testid="control-settings">
@@ -108,8 +109,41 @@ export function ControlSettingsPanel({
               : 'Klasický krokový režim Dungeon Master / Grimrock — ideální i pro dotykové obrazovky.'}
         </small>
 
+        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Rozložení obrazovky (HUD)</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            data-testid="hud-compact-btn"
+            onClick={() => onChange({ ...settings, hudLayout: 'compact' })}
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+              isCompact
+                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+            }`}
+          >
+            <div>Kompaktní (více 3D)</div>
+            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Vysouvací panely v 3D okně</div>
+          </button>
+          <button
+            type="button"
+            data-testid="hud-classic-btn"
+            onClick={() => onChange({ ...settings, hudLayout: 'classic' })}
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+              !isCompact
+                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+            }`}
+          >
+            <div>Klasický</div>
+            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Plná spodní lišta a hlavička</div>
+          </button>
+        </div>
+
         <div className="ap07-audio-actions">
-          <button type="button" onClick={() => onChange({ ...DEFAULT_CONTROL_SETTINGS })}>
+          <button
+            type="button"
+            onClick={() => onChange({ ...DEFAULT_CONTROL_SETTINGS, hudLayout: defaultHudLayout() })}
+          >
             Výchozí (UW2 3D)
           </button>
         </div>

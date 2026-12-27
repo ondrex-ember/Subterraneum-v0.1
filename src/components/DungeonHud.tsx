@@ -4,12 +4,13 @@ import {caveFireEnabled,fireRemaining} from '../game/caveFire';
 import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
 import {getMapView} from '../game/world/worldStore';
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, Maximize2, Minimize2, X } from 'lucide-react';
 import { Automap } from './Automap';
 import { ItemIcon, ItemIconName } from './ItemIcon';
 import { getCalmModifiers } from '../game/dndRules';
 import { canRelight,canExtinguishTorch,canThrowExplorationSmoke } from '../game/engine';
 import {visibleEnemyIds,partyNoiseRadius} from '../game/enemyRoaming';
+import type { HudLayoutMode } from '../game/freeLook';
 import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import type { BookTab } from './PartyBook';
@@ -24,6 +25,8 @@ type Panel = 'map' | 'chronicle';
 interface HudProps {
   game: GameState;
   combat: boolean;
+  hudLayout?: HudLayoutMode;
+  onToggleHudLayout?: () => void;
   onTurn: (delta: -1 | 1) => void;
   onMove: (move: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => void;
   onTorch: () => void;
@@ -104,7 +107,7 @@ function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:numbe
    <span className="superstes-need-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(value)}><i style={{width:value+'%'}}/></span>
  </button>;
 }
-export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,onSmoke,onSling,onChalk, onBandage, onBook}: HudProps) {
+export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayout, onTurn, onMove, onTorch, onExtinguish,onSmoke,onSling,onChalk, onBandage, onBook}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
@@ -195,11 +198,26 @@ export function DungeonHud({game, combat, onTurn, onMove, onTorch, onExtinguish,
             {game.logs.slice(0,6).map(entry => <div key={entry.id} data-kind={entry.kind}><div>{entry.text}</div>{entry.rollBadge&&<small>{entry.rollBadge}</small>}</div>)}
           </div>
         </section>
-        <nav className="ap03-mobile-tabs" aria-label="Informace o výpravě">
+        <nav className="ap03-mobile-tabs" data-has-layout={onToggleHudLayout ? 'true' : undefined} aria-label="Informace o výpravě">
           {([{id:'map',label:'Mapa',Icon:MapIcon},{id:'chronicle',label:'Kronika',Icon:null}] as const).map(({id,label,Icon})=>(
             <button key={id} type="button" onClick={()=>toggle(id)} aria-controls={`ap03-${id}-panel`} aria-expanded={panel===id} data-selected={panel===id?'true':'false'}>{Icon?<Icon size={16} strokeWidth={1.6}/>:<ItemIcon name="chronicle"/>}{label}</button>
           ))}
           <button type="button" data-testid="open-bag-mobile" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh</button>
+          {onToggleHudLayout && (
+            <button
+              type="button"
+              className="ap03-layout-toggle"
+              data-testid="mobile-hud-layout-toggle"
+              data-selected={hudLayout === 'compact' ? 'true' : 'false'}
+              aria-pressed={hudLayout === 'compact'}
+              aria-label={hudLayout === 'compact' ? 'Přepnout na klasické zobrazení HUD' : 'Přepnout na kompaktní 3D zobrazení'}
+              title={hudLayout === 'compact' ? 'Kompaktní 3D (přepnout na klasický)' : 'Klasický HUD (přepnout na kompaktní 3D)'}
+              onClick={onToggleHudLayout}
+            >
+              {hudLayout === 'compact' ? <Minimize2 size={15} strokeWidth={1.8} /> : <Maximize2 size={15} strokeWidth={1.8} />}
+              <span>{hudLayout === 'compact' ? '3D' : 'HUD'}</span>
+            </button>
+          )}
         </nav>
       </div>
     </aside>

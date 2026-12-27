@@ -210,6 +210,7 @@ export class AudioMixer {
     try{src.start(when,src.loop?src.loopStart:0);}catch{cleanup();return null;}
     return voice;
   }
+  get ambienceInput(): AudioNode { return this.buses.ambience; }
   stopShots(fade=.035):void {for(const v of [...this.voices])if(!v.loop)v.stop(fade);}
   stopAll(fade=.035):void {for(const v of [...this.voices])v.stop(fade);}
   diagnostics(){

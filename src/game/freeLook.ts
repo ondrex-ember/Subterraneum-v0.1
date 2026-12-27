@@ -9,10 +9,17 @@ import { Direction, GameState } from './types';
 
 export type CameraControlMode = 'grid' | 'free3d';
 export type CombatControlMode = 'realtime3d' | 'turn_based';
+export type HudLayoutMode = 'classic' | 'compact';
+
+export function defaultHudLayout(): HudLayoutMode {
+  if (typeof window === 'undefined') return 'classic';
+  return window.innerWidth < 1024 ? 'compact' : 'classic';
+}
 
 export interface ControlSettings {
   cameraMode: CameraControlMode;
   combatMode: CombatControlMode;
+  hudLayout: HudLayoutMode;
   mouseSensitivity: number;
   invertY: boolean;
 }
@@ -20,6 +27,7 @@ export interface ControlSettings {
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   cameraMode: 'free3d',
   combatMode: 'realtime3d',
+  hudLayout: 'classic',
   mouseSensitivity: 1.0,
   invertY: false,
 };
@@ -246,21 +254,24 @@ export function stepFree3DPosition(
 }
 
 export function readControlSettings(): ControlSettings {
-  if (typeof window === 'undefined') return { ...DEFAULT_CONTROL_SETTINGS };
+  const autoLayout = defaultHudLayout();
+  if (typeof window === 'undefined') return { ...DEFAULT_CONTROL_SETTINGS, hudLayout: autoLayout };
   try {
     const raw = window.localStorage.getItem(CONTROL_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CONTROL_SETTINGS };
+    if (!raw) return { ...DEFAULT_CONTROL_SETTINGS, hudLayout: autoLayout };
     const parsed = JSON.parse(raw) as Partial<ControlSettings>;
     const cameraMode: CameraControlMode = parsed.cameraMode === 'grid' ? 'grid' : 'free3d';
     const combatMode: CombatControlMode = parsed.combatMode === 'turn_based' ? 'turn_based' : 'realtime3d';
+    const hudLayout: HudLayoutMode =
+      parsed.hudLayout === 'classic' || parsed.hudLayout === 'compact' ? parsed.hudLayout : autoLayout;
     const mouseSensitivity =
       typeof parsed.mouseSensitivity === 'number' && Number.isFinite(parsed.mouseSensitivity)
         ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
-    return { cameraMode, combatMode, mouseSensitivity, invertY };
+    return { cameraMode, combatMode, hudLayout, mouseSensitivity, invertY };
   } catch {
-    return { ...DEFAULT_CONTROL_SETTINGS };
+    return { ...DEFAULT_CONTROL_SETTINGS, hudLayout: autoLayout };
   }
 }
 

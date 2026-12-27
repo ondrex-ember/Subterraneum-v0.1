@@ -14,6 +14,7 @@ import { SampleBank } from './audio/bank';
 import { AudioMixer, Voice } from './audio/mixer';
 import {cueVoiceOptions} from './audio/renderCue';
 import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} from './audio/acoustics';
+import {TitleWeatherAudio} from './audio/titleWeatherAudio';
 
 type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean};
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
@@ -52,6 +53,8 @@ export class DungeonAudio {
   private unsupported=false;
   private seen: {id:SoundId;file:string}[]=[];
   private count=0;
+  private titleWeather:TitleWeatherAudio|null=null;
+  private titleWeatherLevels={rain:0,wind:0};
 
   constructor(settings:AudioSettings){this.settings=normalizeSettings(settings);}
   get muted(){return this.settings.muted;}
@@ -96,6 +99,25 @@ export class DungeonAudio {
       this.musica.setLevel(mode==='title'?1.32:mode==='paused'?1.15:mode==='playing'&&!!this.scene?.activeEnemyId ? .64 : 1.05);
       this.musica.setActive(!!active);
     }
+    this.reconcileTitleWeather();
+  }
+  setTitleWeather(rain:number,wind:number):void{
+    this.titleWeatherLevels={rain:Math.max(0,Math.min(1,rain)),wind:Math.max(0,Math.min(1,wind))};
+    this.reconcileTitleWeather();
+  }
+  triggerTitleThunder(delaySec=1.7):void{
+    if(this.scene?.mode!=='title'||this.settings.muted||this.hidden||this.disposed||this.ctx?.state!=='running')return;
+    this.reconcileTitleWeather();
+    this.titleWeather?.triggerThunder(delaySec);
+  }
+  private reconcileTitleWeather():void{
+    const active=this.scene?.mode==='title'&&!this.settings.muted&&!this.hidden&&!this.disposed&&this.ctx?.state==='running';
+    const wantAudio=active&&(this.titleWeatherLevels.rain>0.01||this.titleWeatherLevels.wind>0.01);
+    if(wantAudio&&this.ctx&&this.mixer&&!this.titleWeather){
+      try{this.titleWeather=new TitleWeatherAudio(this.ctx,this.mixer.ambienceInput);}
+      catch{/* optional weather audio must never block */}
+    }
+    this.titleWeather?.setState(active,this.titleWeatherLevels.rain,this.titleWeatherLevels.wind);
   }
   private get running(){return !!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title')&&!this.hidden&&!this.settings.muted&&!this.disposed;}
   /** Invoke only from a real click/tap/key event. One context throughout a run/session. */
@@ -274,7 +296,7 @@ export class DungeonAudio {
   }
   dispose():void{
     if(this.disposed)return;
-    this.disposed=true;this.musica?.dispose();this.musica=null;this.cancelScene(.005);this.mixer?.dispose();
+    this.disposed=true;this.titleWeather?.dispose();this.titleWeather=null;this.musica?.dispose();this.musica=null;this.cancelScene(.005);this.mixer?.dispose();
     if(this.ctx)void this.ctx.close().catch(()=>{});
     this.ctx=null;this.mixer=null;this.bank=null;
   }

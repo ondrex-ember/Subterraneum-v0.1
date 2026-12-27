@@ -20,6 +20,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
 import { DungeonViewport } from './components/DungeonViewport';
+import { ViewportHudDrawers } from './components/ViewportHudDrawers';
 import { TitleScreen } from './components/TitleScreen';
 import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
@@ -314,6 +315,19 @@ function Game() {
       changeControlSettings({ ...cur, combatMode: 'realtime3d', cameraMode: 'free3d' });
     }
   }, [changeControlSettings]);
+  const toggleHudLayout = useCallback(() => {
+    const cur = controlSettingsRef.current;
+    changeControlSettings({
+      ...cur,
+      hudLayout: cur.hudLayout === 'compact' ? 'classic' : 'compact',
+    });
+  }, [changeControlSettings]);
+  const handleTitleAtmosphere = useCallback((rain: number, wind: number) => {
+    audioRef.current?.setTitleWeather(rain, wind);
+  }, []);
+  const handleTitleLightning = useCallback(() => {
+    audioRef.current?.triggerTitleThunder(1.4 + Math.random() * 1.15);
+  }, []);
   const startGame = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
@@ -931,6 +945,8 @@ function Game() {
         audioActive={audioActive}
         onToggleMute={toggleMute}
         onUnlockAudio={unlockAudio}
+        onAtmosphereChange={handleTitleAtmosphere}
+        onLightning={handleTitleLightning}
         onContinue={continueRun}
         onStart={startGame}
         onMonastery={startMonastery}
@@ -963,7 +979,7 @@ function Game() {
   const canForceLockedDoor = frontTile?.kind === 'door_locked' && bagCount(game, 'cellar_key') === 0;
 
   return (
-    <div className="ap03-shell">
+    <div className="ap03-shell" data-hud-layout={controlSettings.hudLayout}>
       {saveWarning&&<div role="alert" className="absolute top-0 inset-x-0 z-50 bg-[#391f16] p-2 text-xs text-[#f4e6ca]">{saveWarning}</div>}
       {/* ── MAIN STAGE: 2.5D Dungeon Master Viewport ──────────────────────── */}
       <div className="ap03-stage">
@@ -1084,6 +1100,14 @@ function Game() {
             </button>
           </div>
 
+          {controlSettings.hudLayout === 'compact' && (
+            <ViewportHudDrawers
+              game={game}
+              enemy={activeEnemy}
+              onOpenBook={openBook}
+            />
+          )}
+
           {canInspectCat&&<FriendlyCatButton state={game} onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
           {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus) && (
@@ -1197,6 +1221,8 @@ function Game() {
       <DungeonHud
         game={game}
         combat={Boolean(activeEnemy)}
+        hudLayout={controlSettings.hudLayout}
+        onToggleHudLayout={toggleHudLayout}
         onTurn={handleTurn}
         onMove={handleMove}
         onTorch={handleRelightTorch}

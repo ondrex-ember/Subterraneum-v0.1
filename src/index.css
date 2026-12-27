@@ -891,3 +891,479 @@
 :has([data-testid="rt-combat-dock"])>.felis-access{bottom:106px}
 :has([data-testid="rt-combat-dock"])>.ap03-context{bottom:106px}
 @media(max-width:640px){:has([data-testid="rt-combat-dock"])>.felis-access{bottom:140px}:has([data-testid="rt-combat-dock"])>.ap03-context{bottom:184px}}
+
+/* ─── Dynamic Olomouc Weather & Cross Time Toggle on Title Screen ─── */
+.ap05-title-place-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.ap05-title-place-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ap05-title-cross-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 4px;
+  border: 1px solid rgba(197, 160, 89, 0.35);
+  background: rgba(18, 13, 10, 0.65);
+  color: #e4c58a;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+.ap05-title-cross-toggle:hover,
+.ap05-title-cross-toggle:focus-visible {
+  border-color: #c5a059;
+  color: #fff2d4;
+  background: rgba(54, 36, 23, 0.88);
+  outline: none;
+}
+.ap05-title-atmo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: #cbb897;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+  transition: color 160ms ease;
+  white-space: nowrap;
+}
+.ap05-title-atmo-btn:hover,
+.ap05-title-atmo-btn:focus-visible {
+  color: #f7e6c4;
+  outline: none;
+}
+.ap05-title-atmo-btn[data-preview='true'] {
+  color: #f0cf8e;
+}
+.ap05-title-atmo-tag {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #c5a059;
+  margin-left: 2px;
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .ap05-title-place-wrap {
+    align-items: flex-end;
+  }
+  .ap05-title-place-row .ap05-title-place {
+    display: inline;
+    font-size: 10px;
+  }
+  .ap05-title-atmo-btn {
+    font-size: 10px;
+    gap: 4px;
+    max-width: 58vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ─── Mobile Tabs 4th Button (Compact / Classic HUD Toggle) ─── */
+.ap03-mobile-tabs[data-has-layout='true'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(52px, auto);
+}
+.ap03-layout-toggle {
+  padding-inline: 8px !important;
+  gap: 3px !important;
+  font-size: 10px !important;
+}
+
+/* ─── Compact HUD Mode (saves ~150-220px vertical space for 3D viewport) ─── */
+.ap03-shell[data-hud-layout='compact'] .ap03-party-compact {
+  display: none !important;
+}
+.ap03-shell[data-hud-layout='compact'] .ap05-combat-header {
+  display: none !important;
+}
+.ap03-shell[data-hud-layout='compact'] .ap03-dock[data-combat='true'] .ap03-tools {
+  display: none !important;
+}
+.ap03-shell[data-hud-layout='compact'] .ap03-dock[data-combat='true'] .ap03-vital-sub {
+  display: none !important;
+}
+.ap03-shell[data-hud-layout='compact'] .ap05-combat {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.ap03-shell[data-hud-layout='compact'] .ap05-action-grid {
+  margin-top: 0;
+}
+@media (max-width: 1023px) {
+  .ap03-shell[data-hud-layout='compact'] .ap03-dock-inner {
+    gap: 5px;
+    padding-top: 6px;
+  }
+  .ap03-shell[data-hud-layout='compact'] .ap03-combat {
+    max-height: 46%;
+  }
+}
+@media (pointer: coarse) {
+  .ap05-action kbd,
+  .ap03-moves button small {
+    display: none;
+  }
+}
+
+/* ─── Collapsible 3D Viewport Drawers (Party right / Enemy+Intent left) ─── */
+.vdraw-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+}
+.vdraw-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  background: rgba(6, 4, 3, 0.24);
+  z-index: 26;
+}
+.vdraw-panel {
+  position: absolute;
+  top: 56px;
+  max-height: calc(100% - 64px);
+  display: flex;
+  z-index: 30;
+  pointer-events: auto;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.vdraw-left {
+  left: 0;
+}
+.vdraw-right {
+  right: 0;
+}
+.vdraw-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  background: rgba(21, 15, 11, 0.9);
+  border-top: 1px solid rgba(197, 160, 89, 0.45);
+  border-bottom: 1px solid rgba(197, 160, 89, 0.45);
+  color: #f3e4c6;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  padding: 5px 6px;
+  min-width: 52px;
+  min-height: 44px;
+  text-align: left;
+}
+.vdraw-tab-left {
+  border-right: 1px solid rgba(197, 160, 89, 0.5);
+  border-left: 0;
+  max-width: 82px;
+}
+.vdraw-tab-right {
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  border-left: 1px solid rgba(197, 160, 89, 0.5);
+  border-right: 0;
+  padding: 5px 5px 5px 3px;
+}
+.vdraw-tab:hover,
+.vdraw-tab:focus-visible {
+  background: rgba(38, 26, 18, 0.95);
+  border-color: #c5a059;
+  outline: none;
+}
+.vdraw-tab-head {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.vdraw-tab-hp {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #f6dfbf;
+}
+.vdraw-chev {
+  color: #c5a059;
+  flex: none;
+}
+.vdraw-chev-party {
+  margin-right: 1px;
+}
+.vdraw-mini-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(197, 160, 89, 0.25);
+  overflow: hidden;
+}
+.vdraw-mini-track i {
+  display: block;
+  height: 100%;
+}
+.vdraw-mini-enemy-fill {
+  background: linear-gradient(90deg, #8e2d20, #c84b36);
+}
+.vdraw-mini-hp-fill {
+  background: linear-gradient(90deg, #5d7c3f, #8eb25c);
+}
+.vdraw-mini-hp-low {
+  background: linear-gradient(90deg, #982c22, #dc4e3b);
+}
+.vdraw-mini-intent {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  color: #ecc07e;
+  white-space: nowrap;
+}
+.vdraw-mini-target {
+  color: #d8c8ad;
+  font-size: 9.5px;
+}
+.vdraw-mini-cond {
+  font-size: 9px;
+  color: #d9a468;
+  line-height: 1;
+}
+.vdraw-party-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vdraw-mini-member {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 38px;
+}
+.vdraw-mini-avatar {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(197, 160, 89, 0.45);
+  background: #120d09;
+  overflow: hidden;
+}
+.vdraw-mini-danger .vdraw-mini-avatar {
+  border-color: #d64e3d;
+  box-shadow: 0 0 8px rgba(214, 78, 61, 0.55);
+}
+.vdraw-mini-guard .vdraw-mini-avatar {
+  border-color: #9dc2e0;
+}
+.vdraw-mini-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  display: block;
+}
+.vdraw-mini-lvl {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  background: rgba(14, 10, 7, 0.88);
+  color: #e9cfa0;
+  font: 700 9px/1 var(--font-mono);
+  padding: 1px 2px;
+}
+.vdraw-mini-shield {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  background: rgba(18, 30, 42, 0.88);
+  color: #a9d0ef;
+  padding: 1px;
+  display: inline-flex;
+}
+.vdraw-mini-num {
+  font-size: 9.5px;
+  line-height: 1;
+  color: #e5d4b6;
+}
+.vdraw-expanded {
+  width: min(268px, 76vw);
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  background: rgba(20, 14, 10, 0.96);
+  border-top: 1px solid #c5a059;
+  border-bottom: 1px solid #c5a059;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.85);
+  padding: 8px 9px;
+  color: #f3e4c6;
+}
+.vdraw-expanded-left {
+  border-right: 1px solid #c5a059;
+}
+.vdraw-expanded-right {
+  border-left: 1px solid #c5a059;
+}
+.vdraw-expanded-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(197, 160, 89, 0.25);
+}
+.vdraw-enemy-name,
+.vdraw-party-heading {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: #f6e7c8;
+}
+.vdraw-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid rgba(197, 160, 89, 0.35);
+  background: rgba(34, 24, 16, 0.9);
+  color: #e5caa0;
+  cursor: pointer;
+}
+.vdraw-close-btn:hover {
+  border-color: #c5a059;
+  color: #fff3da;
+}
+.vdraw-enemy-meta {
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: #c2b093;
+}
+.vdraw-enemy-hp {
+  margin-top: 6px;
+}
+.vdraw-conds {
+  margin-top: 5px;
+}
+.vdraw-intent-full {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(197, 160, 89, 0.22);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #e9c183;
+}
+.vdraw-intent-full > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.vdraw-intent-kicker {
+  display: block;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #b79c73;
+}
+.vdraw-intent-full strong {
+  display: block;
+  font-size: 11.5px;
+  color: #f6e3be;
+}
+.vdraw-intent-full em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #cbbba0;
+}
+.vdraw-party-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.vdraw-member-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid rgba(197, 160, 89, 0.28);
+  background: rgba(31, 22, 16, 0.88);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vdraw-member-card:hover {
+  border-color: #c5a059;
+  background: rgba(46, 33, 23, 0.94);
+}
+.vdraw-portrait-lg {
+  width: 38px !important;
+  height: 38px !important;
+  flex: none;
+}
+.vdraw-member-body {
+  flex: 1;
+  min-width: 0;
+}
+.vdraw-member-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.vdraw-member-name {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  color: #f5e6c8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vdraw-member-ac {
+  font-size: 10px;
+  color: #c5a059;
+  white-space: nowrap;
+}
+.vdraw-member-sub {
+  margin-top: 2px;
+  font-size: 9.5px;
+  color: #b7a487;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vdraw-needs-strip {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(197, 160, 89, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vdraw-needs-strip button {
+  border: 1px solid rgba(197, 160, 89, 0.22);
+  background: rgba(34, 24, 16, 0.75);
+  color: #d9c4a1;
+  font-size: 10px;
+  padding: 3px 6px;
+  text-align: left;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vdraw-panel {
+    transition: none;
+  }
+}
+

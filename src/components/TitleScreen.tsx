@@ -1,6 +1,34 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, Dices, Flame, Volume1, Volume2, VolumeX } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  Dices,
+  Flame,
+  Moon,
+  Sun,
+  Volume1,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import scriptoriumLogo from '../assets/subterraneum/interface/scriptorium-logo.png';
+import {
+  ATMOSPHERE_PRESET_NAMES,
+  AtmospherePresetId,
+  fallbackOlomoucAtmosphere,
+  fetchLiveOlomoucAtmosphere,
+  formatTimePhaseLabel,
+  getPresetAtmosphere,
+  nextAtmospherePreset,
+  nextTimeLabelMode,
+  readTimeLabelMode,
+  saveTimeLabelMode,
+  TimeLabelMode,
+  TitleAtmosphere,
+} from '../game/titleAtmosphere';
 import { ItemIcon } from './ItemIcon';
 import { TitleTorchBackdrop } from './TitleTorchBackdrop';
 
@@ -11,12 +39,31 @@ interface TitleScreenProps {
   audioActive: boolean;
   onToggleMute: () => void;
   onUnlockAudio: () => void;
+  onAtmosphereChange?: (rain: number, wind: number) => void;
+  onLightning?: () => void;
   onContinue: () => void;
   onStart: () => void;
   onMonastery: () => void;
   onRerollSeed: () => void;
-  musicPlayer:React.ReactNode;
-  archive:React.ReactNode;
+  musicPlayer: React.ReactNode;
+  archive: React.ReactNode;
+}
+
+const TIME_MODE_LABELS: Record<TimeLabelMode, string> = {
+  both: 'Obojí (občanský i klášterní čas)',
+  canonical: 'Klášterní hodinky',
+  everyday: 'Občanský čas',
+};
+
+function WeatherGlyph({ atmo }: { atmo: TitleAtmosphere }) {
+  const props = { size: 13, strokeWidth: 1.7, 'aria-hidden': true as const };
+  if (atmo.weather === 'storm') return <CloudLightning {...props} />;
+  if (atmo.weather === 'rain') return <CloudRain {...props} />;
+  if (atmo.weather === 'snow') return <CloudSnow {...props} />;
+  if (atmo.weather === 'fog') return <CloudFog {...props} />;
+  if (atmo.weather === 'cloudy') return <Cloud {...props} />;
+  if (atmo.dayPhase === 'night') return <Moon {...props} />;
+  return <Sun {...props} />;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -26,16 +73,61 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   audioActive,
   onToggleMute,
   onUnlockAudio,
+  onAtmosphereChange,
+  onLightning,
   onContinue,
   onStart,
   onMonastery,
   onRerollSeed,
-  musicPlayer,archive,
+  musicPlayer,
+  archive,
 }) => {
   // A new run overwrites the saved one, so it takes a second press.
   const [confirming, setConfirming] = useState<'start' | 'monastery' | null>(null);
+  const [liveAtmosphere, setLiveAtmosphere] = useState<TitleAtmosphere>(() => fallbackOlomoucAtmosphere());
+  const [presetId, setPresetId] = useState<AtmospherePresetId>('live');
+  const [timeMode, setTimeMode] = useState<TimeLabelMode>(() => readTimeLabelMode());
 
-  // Wake crackling torch audio on the first real user gesture if autoplay was deferred.
+  // Fetch free live Olomouc weather from Open-Meteo on mount + refresh every 15 minutes
+  useEffect(() => {
+    const controller = new AbortController();
+    let mounted = true;
+    const load = () => {
+      void fetchLiveOlomoucAtmosphere(controller.signal).then((atmo) => {
+        if (mounted) setLiveAtmosphere(atmo);
+      });
+    };
+    load();
+    const timer = window.setInterval(load, 15 * 60 * 1000);
+    return () => {
+      mounted = false;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const atmosphere = useMemo<TitleAtmosphere>(
+    () => (presetId === 'live' ? liveAtmosphere : getPresetAtmosphere(presetId)),
+    [presetId, liveAtmosphere]
+  );
+
+  useEffect(() => {
+    onAtmosphereChange?.(atmosphere.rainIntensity, atmosphere.windIntensity);
+  }, [atmosphere.rainIntensity, atmosphere.windIntensity, onAtmosphereChange]);
+
+  const cycleAtmosphere = useCallback(() => {
+    setPresetId((cur) => nextAtmospherePreset(cur));
+  }, []);
+
+  const cycleTimeMode = useCallback(() => {
+    setTimeMode((cur) => {
+      const next = nextTimeLabelMode(cur);
+      saveTimeLabelMode(next);
+      return next;
+    });
+  }, []);
+
+  // Wake crackling torch & window rain audio on the first real user gesture if autoplay was deferred.
   useEffect(() => {
     if (muted || audioActive) return;
     const wake = (ev: Event) => {
@@ -77,9 +169,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const overwriteShort = 'Přepsat výpravu?';
   const overwriteFull = 'Přepsat uloženou výpravu?';
 
+  const timePhaseText = formatTimePhaseLabel(atmosphere, timeMode);
+  const tempText = atmosphere.temperatureC !== null ? `${atmosphere.temperatureC} °C` : null;
+  const isPreview = presetId !== 'live';
+
   return (
     <main className="ap05-title">
-      <TitleTorchBackdrop />
+      <TitleTorchBackdrop atmosphere={atmosphere} onLightning={onLightning} />
       <div className="ap05-title-shade" aria-hidden="true" />
       <div className="ap05-title-frame" aria-hidden="true" />
 
@@ -91,7 +187,43 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
 
           <div className="ap05-title-header-right">
-            <span className="ap05-title-place">Olomouc · L. P. 1465</span>
+            <div className="ap05-title-place-wrap">
+              <div className="ap05-title-place-row">
+                <span className="ap05-title-place">Olomouc · L. P. 1465</span>
+                <button
+                  type="button"
+                  className="ap05-title-cross-toggle"
+                  data-testid="title-time-mode-toggle"
+                  data-mode={timeMode}
+                  aria-label={`Přepnout označení denní doby (nyní: ${TIME_MODE_LABELS[timeMode]})`}
+                  title={`Přepnout čas na křížku · ${TIME_MODE_LABELS[timeMode]}`}
+                  onClick={cycleTimeMode}
+                >
+                  ✟
+                </button>
+              </div>
+              <button
+                type="button"
+                className="ap05-title-atmo-btn"
+                data-testid="title-atmosphere-cycle"
+                data-preview={isPreview ? 'true' : undefined}
+                aria-label={`${ATMOSPHERE_PRESET_NAMES[presetId]}: ${timePhaseText}, ${atmosphere.weatherLabel}${tempText ? `, ${tempText}` : ''}. Kliknutím přepneš náhled atmosféry.`}
+                title={`${ATMOSPHERE_PRESET_NAMES[presetId]} — kliknutím přepneš náhled počasí a denní doby`}
+                onClick={cycleAtmosphere}
+              >
+                <WeatherGlyph atmo={atmosphere} />
+                <span>{timePhaseText}</span>
+                <span aria-hidden="true">·</span>
+                <span>{atmosphere.weatherLabel}</span>
+                {tempText && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-num">{tempText}</span>
+                  </>
+                )}
+                {isPreview && <span className="ap05-title-atmo-tag">náhled</span>}
+              </button>
+            </div>
             <span className="ap05-title-divider" aria-hidden="true" />
             <button
               type="button"
@@ -198,35 +330,38 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
         <footer className="ap05-title-footer">
           <div className="ap05-title-footer-main">
-          {musicPlayer}
-          <div className="ap05-title-controls">
-            <span>
-              <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> Pohyb
-            </span>
-            <span>
-              <kbd>LMB</kbd> Úder
-            </span>
-            <span>
-              <kbd>RMB</kbd> Štít
-            </span>
-            <span>
-              <kbd>Space</kbd> Úskok
-            </span>
-            <span>
-              <kbd>1</kbd>–<kbd>3</kbd> Styl
-            </span>
-            <span>
-              <kbd>4</kbd>–<kbd>7</kbd> Písař
-            </span>
-            <span>
-              <kbd>F</kbd> Akce
-            </span>
-            <span>
-              <kbd>Tab</kbd> Takt. pauza
-            </span>
+            {musicPlayer}
+            <div className="ap05-title-controls">
+              <span>
+                <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> Pohyb
+              </span>
+              <span>
+                <kbd>LMB</kbd> Úder
+              </span>
+              <span>
+                <kbd>RMB</kbd> Štít
+              </span>
+              <span>
+                <kbd>Space</kbd> Úskok
+              </span>
+              <span>
+                <kbd>1</kbd>–<kbd>3</kbd> Styl
+              </span>
+              <span>
+                <kbd>4</kbd>–<kbd>7</kbd> Písař
+              </span>
+              <span>
+                <kbd>F</kbd> Akce
+              </span>
+              <span>
+                <kbd>Tab</kbd> Takt. pauza
+              </span>
+            </div>
           </div>
+          <div className="ap05-title-footer-meta">
+            {archive}
+            <span className="ap05-title-version">UW2 Real-Time 3D Fork · v0.9.1</span>
           </div>
-          <div className="ap05-title-footer-meta">{archive}<span className="ap05-title-version">UW2 Real-Time 3D Fork · v0.9.0</span></div>
         </footer>
       </div>
     </main>
