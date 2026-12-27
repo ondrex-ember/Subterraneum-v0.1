@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {makeMatte} from './matteMaterial';
 import {buildSilvaLand} from './silvaTrails';
+import {rootedTree,exposedRoots,stone,mossCushion,grassTuft,type GroundStamp,type RockShape} from './silvaTerrainForms';
 import {SILVA_GROUNDS,silvaAsset,type SilvaAsset} from './silvaData';
 import type {FloorMap} from './types';
 import {CELL_SIZE} from './gothicVaultGeo';
@@ -18,7 +19,7 @@ const rng=(seed:number)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return
 const hex=(n:number):V=>[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];
 const texture=(id:string):THREE.DataTexture=>{
  const n=128,buf=new Uint8Array(n*n*4),r=rng([...id].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0),149));
- const palette:Record<string,number[]>={path:[0x7d6953,0x927c60,0xa18b70,0x6e5a48],leaves:[0x684a37,0x79563e,0x93704c,0xa37e58,0x624735],needles:[0x504433,0x67563c,0x796448,0x514333],soil:[0x483b30,0x584a3c,0x685747,0x40372c],moss:[0x4b4d35,0x5a5e3b,0x6c7047,0x79784e],slate:[0x4d5148,0x5e6256,0x73776a,0x848577],birch:[0xb9b8a5,0x99978c,0x767970,0x383c35,0x3e413b],beech:[0x656861,0x52564e,0x77796b,0x333e35],bark:[0x504237,0x392f28,0x6c5540,0x80705a],wood:[0x9d7750,0x6b5034,0xb08a61,0x4c3a2a],rock:[0x5d6055,0x42463e,0x74776a,0x868777],leaf:[0x996038,0x784727,0x495534,0xc1894f],needle:[0x35462e,0x4e5e37,0x627348,0x283c29],green:[0x42552e,0x637341,0x8c9155,0x35462b],fungi:[0x9f7756,0xc8ab80,0x76513b,0x533e2c]};
+ const palette:Record<string,number[]>={path:[0x7d6953,0x927c60,0xa18b70,0x6e5a48],leaves:[0x684a37,0x79563e,0x93704c,0xa37e58,0x624735],needles:[0x504433,0x67563c,0x796448,0x514333],soil:[0x483b30,0x584a3c,0x685747,0x40372c],moss:[0x4b4d35,0x5a5e3b,0x6c7047,0x79784e],slate:[0x4d5148,0x5e6256,0x73776a,0x848577],birch:[0xb9b8a5,0x99978c,0x767970,0x383c35,0x3e413b],beech:[0x656861,0x52564e,0x77796b,0x333e35],bark:[0x504237,0x392f28,0x6c5540,0x80705a],wood:[0x9d7750,0x6b5034,0xb08a61,0x4c3a2a],rock:[0x62645c,0x454942,0x75796e,0x8b8b7b],rock_strata:[0x626864,0x484e49,0x777e76,0x8e9080],rock_moss:[0x64685b,0x454d40,0x78836a,0x92937c],grass:[0x5b6540,0x414d32,0x788250,0x8f8b61],leaf:[0x996038,0x784727,0x495534,0xc1894f],needle:[0x35462e,0x4e5e37,0x627348,0x283c29],green:[0x42552e,0x637341,0x8c9155,0x35462b],fungi:[0x9f7756,0xc8ab80,0x76513b,0x533e2c]};
  const pal=palette[id]??palette.soil;
  const put=(x:number,y:number,c:number)=>{x=(x%n+n)%n;y=(y%n+n)%n;const i=(y*n+x)*4;buf[i]=c>>16&255;buf[i+1]=c>>8&255;buf[i+2]=c&255;buf[i+3]=255;};
  const pick=()=>pal[Math.floor(r()*pal.length)];
@@ -37,8 +38,31 @@ const texture=(id:string):THREE.DataTexture=>{
    }
   }
   if(id==='beech')for(let i=0;i<30;i++)line(Math.floor(r()*n),Math.floor(r()*n),3+Math.floor(r()*8),Math.floor(r()*3)-1,1,pal[3]);
- }else if(id==='rock'||id==='slate'){
-  for(let i=0;i<51;i++){const x=Math.floor(r()*n),y=Math.floor(r()*n),w=7+Math.floor(r()*24),h=3+Math.floor(r()*15);for(let j=0;j<h;j++)rect(x+Math.floor(j*.35),y+j,w-Math.floor(j*.3),1,pick());line(x,y,w,Math.floor(w*.22),1,pal[3]);line(x+2,y+h,w-2,Math.floor(w*.13),1,pal[0]);}
+ }else if(id==='rock'||id==='rock_strata'||id==='rock_moss'||id==='slate'){
+  // Broad mineral clouds, chipped small faces and discontinuous hairline cracks.
+  // Distinct layered slate and compact rounded rock; no wallpaper-like rows.
+  const hash=(x:number,y:number)=>{let h=Math.imul(x+187,374761393)^Math.imul(y+613,668265263);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
+  const noise=(x:number,y:number,k:number)=>{
+   const qx=x*k/n,qy=y*k/n,ix=Math.floor(qx),iy=Math.floor(qy),tx=qx-ix,ty=qy-iy,a=tx*tx*(3-2*tx),b=ty*ty*(3-2*ty);
+   const v=(dx:number,dy:number)=>hash((ix+dx+k)%k,(iy+dy+k)%k);
+   return (v(0,0)*(1-a)+v(1,0)*a)*(1-b)+(v(0,1)*(1-a)+v(1,1)*a)*b;
+  };
+  const strata=id==='rock_strata'||id==='slate';
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const broad=noise(x,y,5),mid=noise(x,y,13),fine=noise(x,y,41);
+   const v=.46*broad+.36*mid+.18*fine,layer=Math.sin(y*.30+x*.10+3.1*noise(x,y,4)+mid);
+   const tone=Math.max(0,Math.min(3,Math.floor((v+(strata?layer*.09:0))*4.3))),base=pal[[1,0,2,3][tone]],c=hex(base);
+   const damp=id==='rock_moss'?Math.max(0,Math.min(.80,(noise(x,y,6)*.68+mid*.32-.35)*2.1)):0;
+   const fleck=fine>.80?.10:fine<.19?-.085:0;const shade=.92+mid*.14+fleck+(strata&&layer<-.97?-.12:0);
+   const moss=hex(0x596747),color=mix(c,moss,damp);
+   const rgb=color.map(k=>Math.round(Math.max(0,Math.min(1,k*shade))*255/5)*5);
+   put(x,y,(rgb[0]<<16)|(rgb[1]<<8)|rgb[2]);
+  }
+  for(let i=0;i<13;i++){
+   let x=Math.floor(r()*n),y=Math.floor(r()*n),len=5+Math.floor(r()*23);const a=strata?-.21+r()*.65:r()*TAU,dx=Math.cos(a),dy=Math.sin(a);
+   for(let j=0;j<len;j++){if(r()>.17)put(Math.round(x),Math.round(y),pal[1]);x+=dx+(r()-.5)*.8;y+=dy+(r()-.5)*.75;}
+  }
+  if(id!=='rock')for(let i=0;i<56;i++){const x=Math.floor(r()*n),y=Math.floor(r()*n);rect(x,y,1+Math.floor(r()*3),1+Math.floor(r()*2),id==='rock_moss'?(i%2?0x687453:0x858676):pal[2]);}
  }else if(id==='wood'){
   for(let i=0;i<25;i++){const x=Math.floor(r()*n);line(x,0,Math.floor(r()*5)-2,n,1,pick());}
  }else if(id==='leaves'||id==='path'||id==='needles'||id==='soil'||id==='moss'){
@@ -59,6 +83,12 @@ type Batch={p:number[];uv:number[];color:number[]};
 class GeometryWriter{
  batches=new Map<string,Batch>();
  pos:V=[0,0,0];rotation=0;scale=1;
+ ground:(x:number,z:number)=>number=()=>0;
+ readonly stamps:GroundStamp[]=[];
+ // Match the exact visual ground mesh, including slope beneath each root/toe.
+ localGround(x:number,z:number){const p=this.point([x,0,z]);return (this.ground(p[0],p[2])-this.pos[1])/this.scale+.006;}
+ stamp(x:number,z:number,rx:number,rz:number,moss:number,shade:number,angle=0){const p=this.point([x,0,z]);this.stamps.push({x:p[0],z:p[2],rx:rx*this.scale,rz:rz*this.scale,angle:angle+this.rotation,moss,shade});}
+
  point(v:V):V{const c=Math.cos(this.rotation),s=Math.sin(this.rotation);return add(this.pos,mul([v[0]*c-v[2]*s,v[1],v[0]*s+v[2]*c],this.scale));}
  tri(m:string,a:V,b:V,c:V,uv:number[],shade=1,tint:V=[1,1,1]){let d=this.batches.get(m);if(!d){d={p:[],uv:[],color:[]};this.batches.set(m,d);}d.p.push(...this.point(a),...this.point(b),...this.point(c));d.uv.push(...uv);for(let i=0;i<3;i++)d.color.push(...mul(tint,shade));}
  quad(m:string,a:V,b:V,c:V,d:V,uv:number[]=[0,0,1,0,1,1,0,1],shade=1,tint:V=[1,1,1]){
@@ -68,16 +98,13 @@ class GeometryWriter{
   let rings:V[][]=[],vs=[0];for(let j=0;j<pts.length;j++){const dir=norm(sub(pts[Math.min(j+1,pts.length-1)],pts[Math.max(j-1,0)]));const u=norm(cross(dir,Math.abs(dir[1])>.92?[1,0,0]:[0,1,0])),v=cross(dir,u);
    rings.push(Array.from({length:sides},(_,i)=>add(pts[j],mul(add(mul(u,Math.cos(i/sides*TAU)),mul(v,Math.sin(i/sides*TAU))),rads[j]*(1+.095*Math.sin(i*3.1+j*.7))))));if(j)vs.push(vs[j-1]+Math.hypot(...sub(pts[j],pts[j-1]))*.7);
   }
-  for(let j=0;j<rings.length-1;j++)for(let i=0;i<sides;i++){const k=(i+1)%sides;this.quad(m,rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i],[i/sides,vs[j],(i+1)/sides,vs[j],(i+1)/sides,vs[j+1],i/sides,vs[j+1]],j===0?.81:1,mossBase&&j===0?[tint[0]*.78,tint[1]*1.12,tint[2]*.61]:tint);}
+  for(let j=0;j<rings.length-1;j++)for(let i=0;i<sides;i++){const k=(i+1)%sides;this.quad(m,rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i],[i/sides,vs[j],(i+1)/sides,vs[j],(i+1)/sides,vs[j+1],i/sides,vs[j+1]],j===0?.81:1,mossBase&&j<3?mul(tint,1-(3-j)*.025).map((v,k)=>v*(k===1?1.02:1-(3-j)*(.022+.016*Math.sin(i*2.7+j)))) as V:tint);}
   const end=rings.length-1;for(let i=0;i<sides;i++)this.tri(m,rings[end][i],rings[end][(i+1)%sides],pts[end],[0,0,1,0,.5,.5],.8,tint);
  }
  blade(m:string,at:V,dir:V,w:number,l:number,tint:V=[1,1,1]){
   const axis=norm(dir),side=mul(norm(cross(axis,Math.abs(axis[1])>.95?[0,0,1]:[0,1,0])),w*.5),mid=add(at,mul(axis,l*.52)),tip=add(at,mul(axis,l));
   this.quad(m,at,add(mid,side),tip,sub(mid,side),[.5,0,1,.5,.5,1,0,.5],1,tint);
  }
-}
-function roots(w:GeometryWriter,m:string,r:()=>number,rad:number){
- for(let i=0;i<7;i++){const a=i/7*TAU+r()*.4,l=Math.min(1.75,rad*(2.0+r()*2.1)),p:V=[Math.cos(a),0,Math.sin(a)];w.tube(m,[[p[0]*rad*.3,rad*.62,p[2]*rad*.3],[p[0]*l*.43,rad*.25,p[2]*l*.43],[p[0]*l,.025,p[2]*l]],[rad*.42,rad*.22,.013],5);}
 }
 function tree(w:GeometryWriter,a:SilvaAsset,r:()=>number,far=false){
  const conifer=a.family==='spruce'||a.family==='fir',birch=a.family==='birch',oak=a.family==='oak',dead=birch&&a.variant===3;
@@ -86,7 +113,16 @@ function tree(w:GeometryWriter,a:SilvaAsset,r:()=>number,far=false){
  const rad=conifer?(a.variant?.31:.17):birch?(a.variant?.21:.12):oak?.58:[.24,.39,.62,.47,.58,.77][a.variant];
  const bark=birch?'birch':conifer||oak?'bark':'beech',bend=birch&&a.variant===2?.76:.22;
  const pts:V[]=[[0,-.07,0],[.03,h*.085,.02],[(r()-.5)*.24,h*.23,-.08],[bend*.28,h*.43,-.15],[bend*.7,h*.72,.12],[bend,h*(dead?.87:1),-.14]];
- w.tube(bark,pts,[rad*1.42,rad*.98,rad*.86,rad*.66,rad*.36,dead?.075:.013],far?6:11,[1,1,1],giant||oak);if(!far)roots(w,bark,r,rad);
+ // The basal flare is short, uneven and intersects the buried root shoulders,
+ // rather than one straight green truncated cone a metre tall.
+ if(far)w.tube(bark,pts,[rad*1.32,rad*.98,rad*.86,rad*.66,rad*.36,dead?.075:.013],6);
+ else{
+  // Embed the trunk base even when a bank rises against one side.
+  const buried=Math.min(-rad*.18,w.localGround(rad*.95,0),w.localGround(-rad*.95,0),w.localGround(0,rad*.95),w.localGround(0,-rad*.95))-.055;
+  const trunk:V[]=[[0,buried,0],[.008,rad*.08,0],[.018,rad*.43,.01],[.026,rad*.86,.02],...pts.slice(1)];
+  w.tube(bark,trunk,[rad*1.34,rad*1.39,rad*1.18,rad*1.04,rad*.98,rad*.86,rad*.66,rad*.36,dead?.075:.013],11,[1,1,1],giant||oak);
+  rootedTree(w,birch?'bark':bark,r,rad);
+ }
  if(conifer){
   const tiers=far?5:11;
   for(let level=0;level<tiers;level++){const t=level/tiers,y=h*(.22+t*.72),span=h*(.27*(1-t)+.025);const count=far?4:6;
@@ -137,11 +173,6 @@ function tree(w:GeometryWriter,a:SilvaAsset,r:()=>number,far=false){
   for(let i=0;i<5;i++){const p:V=[-.7,h*(.45+i*.08),.3];w.tube(bark,[p,add(p,[-.65,.45,(i%2?1:-1)*.55]),add(p,[-1.2,.95,(i%2?1:-1)*1.0])],[.075,.035,.008],5);}
  }
 }
-function rock(w:GeometryWriter,r:()=>number,center:V,width:number,height:number,depth:number,moss:boolean){
- const sides=6, rings:V[][]=[];for(let j=0;j<3;j++){const f=[.8,1,.58][j],y=[.015,height*.47,height][j];rings.push(Array.from({length:sides},(_,i)=>{const a=i/sides*TAU;return add(center,[Math.cos(a)*width*f*(.79+r()*.35),y*(.83+r()*.17),Math.sin(a)*depth*f*(.78+r()*.38)]);}));}
- for(let j=0;j<2;j++)for(let i=0;i<sides;i++){const k=(i+1)%sides;w.quad('rock',rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i],[i*.33,j*.5,(i+1)*.33,j*.5,(i+1)*.33,(j+1)*.5,i*.33,(j+1)*.5],.75+r()*.25);}
- const top=add(center,[0,height*.93,0]);for(let i=0;i<sides;i++)w.tri(moss&&i%3!==0?'moss':'rock',rings[2][i],rings[2][(i+1)%sides],top,[0,0,1,0,.5,1],.85+r()*.15);
-}
 function prop(w:GeometryWriter,a:SilvaAsset,r:()=>number){
  const f=a.family,v=a.variant;
  if(['birch','beech','oak','spruce','fir'].includes(f)){tree(w,a,r);return;}
@@ -153,28 +184,61 @@ function prop(w:GeometryWriter,a:SilvaAsset,r:()=>number){
   };
   box(0,.12,0,.4,.12,.32);box(0,.35,0,.3,.11,.25);box(0,.83,0,.18,.45,.17);box(0,1.25,0,.28,.10,.22);
   box(0,1.57,0,.075,.28,.075);box(0,1.65,0,.25,.065,.075);
-  for(let i=0;i<5;i++)rock(w,r,[(r()-.5)*.65,.23,(r()-.5)*.44],.12,.06,.10,true);
+  for(let i=0;i<5;i++)stone(w,r,[(r()-.5)*.65,.23,(r()-.5)*.44],.12,.06,.10,{moss:true,shape:'round',grounded:false});
   return;
  }
- if(f==='rock'){const h=[.6,1.65,.78,.62,.18,.23,.95,1.3][v];rock(w,r,[0,0,0],v===5?.26:.67,h,.47,v!==0&&v!==4);if([3,5,6,7].includes(v))for(let i=0;i<3;i++)rock(w,r,[(r()-.5)*1.45,0,(r()-.5)*1.2],.24+r()*.24,h*(.3+r()*.55),.28,true);return;}
- if(f==='stump'){const rad=.29+v*.08,h=.38+v*.13;roots(w,v===0?'birch':'bark',r,rad);w.tube(v===0?'birch':'bark',[[0,0,0],[.02,h*.58,.03],[.06,h,.01]],[rad*1.16,rad*.87,rad*.8],9);const c:V=[.06,h+.012,.01];for(let ring=0;ring<5;ring++)for(let i=0;i<12;i++){const aa=i/12*TAU,bb=(i+1)/12*TAU,q=(a:number,s:number):V=>add(c,[Math.cos(a)*rad*s*.79,0,Math.sin(a)*rad*s*.79]);w.quad('wood',q(aa,ring/5),q(bb,ring/5),q(bb,(ring+1)/5),q(aa,(ring+1)/5),undefined,ring%2?.74:1);}return;}
- if(f==='log'){w.tube(v===0?'birch':'bark',[[-1.16,.22,0],[-.24,.31,.06],[1.08,.24,-.08]],[.24,.28,.19],8);for(let i=0;i<4;i++){const p:V=[-.7+i*.42,.29,.02];w.tube('bark',[p,add(p,[.21,.2,(i%2?1:-1)*.34])],[.08,.018],5);}for(let i=0;i<9;i++)rock(w,r,[-.9+i*.21,.40+r()*.06,-.07],.11,.07,.17,true);return;}
- if(f==='root'||f==='twigs'||f==='shrub'){
-  const count=f==='root'?(v===3?8:5):f==='shrub'?8:4+v*3;
-  for(let i=0;i<count;i++){const a=r()*TAU,l=.24+r()*(f==='root'?1.0:.7),p:V=[Math.cos(a)*l,0,Math.sin(a)*l],h=f==='shrub'?.45+r()*.64:f==='root'?.15:.06;
-   const tip=add(p,[0,h,.04]),start:V=[(r()-.5)*.24,.025,(r()-.5)*.24];w.tube(f==='twigs'&&v===1?'birch':'bark',[start,mix(start,tip,.52).map((q,j)=>j===1?q+h*.25:q) as V,tip],[f==='root'?.08:.027,.025,.006],5);
+ if(f==='rock'){
+  const spec:readonly [RockShape,number,number,number,boolean][]=[
+   ['slab',.79,.36,.53,false],['upright',.57,1.42,.50,false],['round',.73,.63,.61,true],['angular',.53,.50,.46,true],
+   ['slab',.57,.14,.39,false],['angular',.19,.13,.16,true],['angular',.64,.74,.56,true],['ledge',.97,.70,.65,true],
+   ['round',.65,.53,.58,false],['long',.97,.39,.39,true],['round',.88,.98,.79,true],['slab',.88,.16,.52,true],
+   ['ledge',1.14,.91,.73,true],['round',.54,.47,.49,true],
+  ];
+  const [shape,rx,h,rz,moss]=spec[v]??spec[0];
+  const size=.85+r()*.30;
+  stone(w,r,[0,0,0],rx*size,h*(.84+r()*.24),rz*size,{shape,moss});
+  if([3,5,6,7,12,13].includes(v))for(let i=0;i<(v===5?5:3);i++){
+   const a=i*2.4+r()*.7,d=(v===5?.20:.50)+r()*(v===5?.24:.42),scale=v===5?.065+r()*.14:.18+r()*.24;
+   stone(w,r,[Math.cos(a)*d,0,Math.sin(a)*d],scale*(1+r()*.65),scale*(.48+r()*.66),scale,{shape:i===1?'slab':'round',moss:i%2===0});
+  }
+  if(moss&&v!==5){for(let i=0;i<2;i++){const a=r()*TAU;grassTuft(w,r,Math.cos(a)*rx*.92,Math.sin(a)*rz*.92,.17+r()*.13,5);}}
+  return;
+ }
+ if(f==='stump'){const rad=.29+v*.08,h=.38+v*.13;rootedTree(w,'bark',r,rad*.85);w.tube(v===0?'birch':'bark',[[0,Math.min(-.12,w.localGround(rad,0),w.localGround(-rad,0)),0],[.02,h*.58,.03],[.06,h,.01]],[rad*1.16,rad*.87,rad*.8],9);const c:V=[.06,h+.012,.01];for(let ring=0;ring<5;ring++)for(let i=0;i<12;i++){const aa=i/12*TAU,bb=(i+1)/12*TAU,q=(a:number,s:number):V=>add(c,[Math.cos(a)*rad*s*.79,0,Math.sin(a)*rad*s*.79]);w.quad('wood',q(aa,ring/5),q(bb,ring/5),q(bb,(ring+1)/5),q(aa,(ring+1)/5),undefined,ring%2?.74:1);}return;}
+ if(f==='log'){w.tube(v===0?'birch':'bark',[[-1.16,.22,0],[-.24,.31,.06],[1.08,.24,-.08]],[.24,.28,.19],8);for(let i=0;i<4;i++){const p:V=[-.7+i*.42,.29,.02];w.tube('bark',[p,add(p,[.21,.2,(i%2?1:-1)*.34])],[.08,.018],5);}for(let i=0;i<7;i++)stone(w,r,[-.9+i*.24,.39+r()*.03,-.07],.10,.035,.15,{shape:'slab',moss:true,grounded:false});return;}
+ if(f==='root'){exposedRoots(w,r,v);return;}
+ if(f==='twigs'||f==='shrub'){
+  const count=f==='shrub'?8:4+v*3;
+  for(let i=0;i<count;i++){const a=r()*TAU,l=.24+r()*.7,p:V=[Math.cos(a)*l,0,Math.sin(a)*l],h=f==='shrub'?.45+r()*.64:.06;
+   const tip=add(p,[0,h,.04]),start:V=[(r()-.5)*.24,.025,(r()-.5)*.24];w.tube(f==='twigs'&&v===1?'birch':'bark',[start,mix(start,tip,.52).map((q,j)=>j===1?q+h*.25:q) as V,tip],[.027,.025,.006],5);
    if(f==='shrub')for(let j=0;j<4;j++){const at=mix(start,tip,.25+j*.18);w.tube('bark',[at,add(at,[(r()-.5)*.36,.21,(r()-.5)*.36])],[.012,.004],3);if(v)w.blade('leaf',at,[r()-.5,.2,r()-.5],.11,.18);}
   }return;
  }
  if(f==='fern'){for(let i=0;i<9;i++){const a=i/9*TAU+r()*.2,d:V=[Math.cos(a),0,Math.sin(a)],s:V=[-d[2],0,d[0]],l=.35+r()*.38;let old:V=[0,.03,0];for(let j=1;j<=7;j++){const t=j/7,p:V=[d[0]*l*t,.04+Math.sin(t*Math.PI*.80)*l*.56,d[2]*l*t];w.blade(v?'leaf':'green',old,sub(p,old),.018,Math.hypot(...sub(p,old)));for(const sign of [-1,1])w.blade(v?'leaf':'green',p,add(mul(d,.5),mul(s,sign)),.045,(1-t*.75)*.18);old=p;}}return;}
- if(f==='moss'){for(let i=0;i<9;i++)rock(w,r,[(r()-.5)*.75,0,(r()-.5)*.75],.14+r()*.20,v?.12:.045,.16+r()*.14,true);return;}
+ if(f==='moss'){for(let i=0;i<6;i++)mossCushion(w,r,(r()-.5)*.83,(r()-.5)*.83,.14+r()*.23,.13+r()*.18,v?.063:.025);if(v)stone(w,r,[.11,0,.06],.24,.15,.19,{shape:'round',moss:true});return;}
+ if(f==='grass'){for(let i=0;i<(v?5:2);i++)grassTuft(w,r,(r()-.5)*.63,(r()-.5)*.63,.18+r()*.13,7);return;}
  if(f==='fungi')for(let i=0;i<6;i++){const x=(r()-.5)*.56,z=(r()-.5)*.56,h=.10+r()*.22;w.tube('wood',[[x,0,z],[x,h,z]],[.038,.021],5);w.tube('fungi',[[x,h*.83,z],[x,h,z],[x,h+.07,z]],[.10,.14,.045],7);}
 }
 /** Bake diffuse terrain transitions and contact shadows into one compact
  * pixel atlas. Adjacent tile borders share the same blend; no shader passes. */
-function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>){
+function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps:readonly GroundStamp[]){
  const N=Math.max(8,Math.min(96,Math.floor(4096/Math.max(map.width,map.height)))),W=map.width*N,H=map.height*N,buf=new Uint8Array(W*H*4);
  const mats=new Map(SILVA_GROUNDS.map(g=>[g.id,texture(g.id)]));
+ // Bake contact AO and ground-hugging moss into the existing terrain atlas:
+ // no transparent decals, extra draw calls or runtime shadows.
+ const mossMask=new Float32Array(W*H),shadeMask=new Float32Array(W*H),ppm=N/CELL_SIZE;
+ for(const {x,z,rx,rz,angle,moss,shade} of stamps){
+  const radius=Math.max(rx,rz)*1.25,cs=Math.cos(angle),sn=Math.sin(angle);
+  const x0=Math.max(0,Math.floor((x-radius)*ppm)),x1=Math.min(W-1,Math.ceil((x+radius)*ppm));
+  const y0=Math.max(0,Math.floor((z-radius)*ppm)),y1=Math.min(H-1,Math.ceil((z+radius)*ppm));
+  for(let py=y0;py<=y1;py++)for(let px=x0;px<=x1;px++){
+   const dx=(px+.5)/ppm-x,dz=(py+.5)/ppm-z,dd=Math.hypot((dx*cs+dz*sn)/rx,(dz*cs-dx*sn)/rz);
+   const noise=.10*Math.sin(px*.31+Math.cos(py*.27)*2)+.07*Math.cos(py*.41+px*.37),f=Math.max(0,Math.min(1,(1.05-dd+noise)*1.55)),k=py*W+px;
+   mossMask[k]=Math.max(mossMask[k],moss*f*f);
+   shadeMask[k]=Math.max(shadeMask[k],shade*f);
+  }
+ }
+
  const fract=(v:number)=>((v%128)+128)%128;
  const sample=(x:number,y:number,gx:number,gy:number):V=>{
   const tile=map.tiles[y]?.[x],m=mats.get(tile?.silva?.ground==='path'?'leaves':tile?.silva?.ground??'leaves')!;
@@ -196,7 +260,9 @@ function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>){
    const d=pathEdge(x+fx,y+fy)+noise*.7;
    const t=Math.max(0,Math.min(1,(.075-d)/.16)),pathMix=t*t*(3-2*t);
    if(pathMix>0){const p=mats.get('path')!.image.data as Uint8Array,i=(fract(gy*2)*128+fract(gx*2))*4;c=mix(c,[p[i],p[i+1],p[i+2]],pathMix*.91);}
-   const sh=1-shade*Math.max(0,1-Math.hypot(fx-.5,fy-.5)*2.1);
+   const idx=gy*W+gx,mi=mossMask[idx]*(1-pathMix*.96);
+   if(mi>.015){const p=mats.get('moss')!.image.data as Uint8Array,i=(fract(gy*2)*128+fract(gx*2))*4;c=mix(c,[p[i],p[i+1],p[i+2]],mi*.91);}
+   const sh=(1-shade*Math.max(0,1-Math.hypot(fx-.5,fy-.5)*2.1))*(1-shadeMask[idx]*.83);
    const at=(gy*W+gx)*4;buf[at]=c[0]*sh;buf[at+1]=c[1]*sh;buf[at+2]=c[2]*sh;buf[at+3]=255;
   }
  }
@@ -207,14 +273,22 @@ function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>){
 export function buildSilvaForest(root:THREE.Group,map:FloorMap){
  const w=new GeometryWriter(),textures:THREE.Texture[]=[],time={value:0};let cells=0;const land=buildSilvaLand(map);
  const ground=(x:number,z:number)=>land.height(x/CELL_SIZE,z/CELL_SIZE);
- const anchor=(x:number,z:number)=>{w.pos=[x,.012+ground(x,z),z];};
+ const Q=8,step=CELL_SIZE/Q,heights=new Map<string,number>();
+ const gridHeight=(i:number,j:number)=>{const k=i+','+j;let h=heights.get(k);if(h===undefined){h=ground(i*step,j*step);heights.set(k,h);}return h;};
+ // Sample the exact terrain triangles rendered below, not an approximation
+ // that can leave a root or a rock visibly above the ground at a steep bank.
+ const meshGround=(x:number,z:number)=>{
+  const ix=Math.floor(x/step),iz=Math.floor(z/step),u=x/step-ix,v=z/step-iz,a=gridHeight(ix,iz),b=gridHeight(ix+1,iz),c=gridHeight(ix+1,iz+1),d=gridHeight(ix,iz+1);
+  return .008+(v>=u?a*(1-v)+d*(v-u)+c*u:a*(1-u)+b*(u-v)+c*v);
+ };
+ w.ground=meshGround;
+ const anchor=(x:number,z:number)=>{w.pos=[x,.006+meshGround(x,z),z];};
  for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
   const tile=map.tiles[y][x],s=tile.silva;if(!s)continue;cells++;
   const r=rng(s.seed??(x*17131+y*4111+417));const cx=(x+.5)*CELL_SIZE,cz=(y+.5)*CELL_SIZE;
   w.pos=[cx,.008,cz];w.scale=1;w.rotation=0;const m=CELL_SIZE/2;
   const u=x/map.width,v=y/map.height,du=1/map.width,dv=1/map.height;
-  const Q=8;
-  const vertices=Array.from({length:Q+1},(_,j)=>Array.from({length:Q+1},(_,i):V=>{const px=-m+i/Q*CELL_SIZE,pz=-m+j/Q*CELL_SIZE;return [px,ground(cx+px,cz+pz),pz];}));
+  const vertices=Array.from({length:Q+1},(_,j)=>Array.from({length:Q+1},(_,i):V=>{const px=-m+i/Q*CELL_SIZE,pz=-m+j/Q*CELL_SIZE;return [px,gridHeight(x*Q+i,y*Q+j),pz];}));
   for(let j=0;j<Q;j++)for(let i=0;i<Q;i++){const u0=u+du*i/Q,v0=v+dv*j/Q,u1=u0+du/Q,v1=v0+dv/Q;w.quad('terrain',vertices[j][i],vertices[j+1][i],vertices[j+1][i+1],vertices[j][i+1],[u0,v0,u0,v1,u1,v1,u1,v0],1);}
   anchor(cx,cz);
   const a=silvaAsset(s.asset),blocked=tile.kind==='bush_wall'||tile.kind==='wall';
@@ -226,7 +300,15 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap){
   if(!blocked&&!a&&s.density==='sparse'&&s.ground!=='path'&&r()<.65){anchor(cx+(r()>.5?1:-1)*1.16,cz+(r()>.5?1:-1)*1.06);w.scale=.58+r()*.13;w.rotation=r()*TAU;tree(w,silvaAsset(r()<.7?'birch_young':'beech_young')!,r,true);}
   const count=s.density==='clearing'?2:s.density==='sparse'?3:4;
   for(let j=0;j<count;j++){const px=cx+(j%2?1:-1)*(.94+r()*.38),pz=cz+(r()-.5)*2.5;
-   if(land.edge(px/CELL_SIZE,pz/CELL_SIZE)<.035)continue;anchor(px,pz);w.scale=.45+r()*.38;w.rotation=r()*TAU;const detail=silvaAsset(['fern_green','moss_pad','twigs_small','rock_rubble','fungi_cluster'][Math.floor(r()*5)])!;prop(w,detail,r);}
+   if(land.edge(px/CELL_SIZE,pz/CELL_SIZE)<.035)continue;anchor(px,pz);w.scale=.45+r()*.38;w.rotation=r()*TAU;const detail=silvaAsset(['fern_green','moss_pad','twigs_small','rock_rubble','fungi_cluster','grass_patch','rock_flat','rock_round'][Math.floor(r()*8)])!;prop(w,detail,r);}
+  // A low fringe around banks/rocks and old trunks, sparse in the open
+  // arboretum so it does not become a corridor of identical plants.
+  const gr=rng((s.seed??x*17131+y*4111)^0x4ab0132);
+  for(let j=0;j<(blocked?3:s.density==='clearing'?1:2);j++){
+   const angle=gr()*TAU,dist=.78+gr()*.43,px=cx+Math.cos(angle)*dist,pz=cz+Math.sin(angle)*dist;
+   if(land.edge(px/CELL_SIZE,pz/CELL_SIZE)<.06)continue;
+   anchor(px,pz);w.scale=.58+gr()*.40;w.rotation=gr()*TAU;grassTuft(w,gr,0,0,.16+gr()*.12,5+Math.floor(gr()*4));
+  }
   if(blocked&&!a){anchor(cx,cz);w.scale=.8;w.rotation=r()*TAU;prop(w,silvaAsset('shrub_bare')!,r);}
  }
  if(!cells)return null;
@@ -253,9 +335,9 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap){
  const group=new THREE.Group();group.name='SILVA · matný 3D les';
  for(const [id,b] of w.batches){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(b.color,3));g.computeVertexNormals();g.computeBoundingSphere();
-  const tex=id==='terrain'?terrainAtlas(map,land):texture(id);textures.push(tex);
+  const tex=id==='terrain'?terrainAtlas(map,land,w.stamps):texture(id);textures.push(tex);
   const mat=new THREE.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,metalness:0,side:THREE.DoubleSide});
-  if(['leaf','needle','green','birch','bark','beech'].includes(id)){mat.onBeforeCompile=shader=>{shader.uniforms.silvaTime=time;shader.vertexShader='uniform float silvaTime;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n float sway = clamp(position.y*.19,0.,1.); transformed.x += sin(silvaTime*.9+position.x*.57+position.z*.42)*.045*sway; transformed.z += cos(silvaTime*.68+position.z*.6)*.025*sway;');};mat.customProgramCacheKey=()=> 'silva-wind-v1';}
+  if(['leaf','needle','green','grass','birch','bark','beech'].includes(id)){mat.onBeforeCompile=shader=>{shader.uniforms.silvaTime=time;shader.vertexShader='uniform float silvaTime;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n float sway = clamp((position.y-1.6)*.19,0.,1.); transformed.x += sin(silvaTime*.9+position.x*.57+position.z*.42)*.045*sway; transformed.z += cos(silvaTime*.68+position.z*.6)*.025*sway;');};mat.customProgramCacheKey=()=> 'silva-wind-v1';}
   makeMatte(mat);
   const mesh=new THREE.Mesh(g,mat);mesh.name='SILVA '+id;group.add(mesh);
  }

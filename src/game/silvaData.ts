@@ -11,7 +11,7 @@ export const SILVA_GROUNDS = [
 export type SilvaGround=typeof SILVA_GROUNDS[number]['id'];
 export const SILVA_DENSITIES=['clearing','sparse','dense'] as const;
 export type SilvaDensity=typeof SILVA_DENSITIES[number];
-type Family='birch'|'beech'|'oak'|'spruce'|'fir'|'stump'|'log'|'rock'|'fern'|'shrub'|'moss'|'fungi'|'root'|'twigs'|'shrine';
+type Family='birch'|'beech'|'oak'|'spruce'|'fir'|'stump'|'log'|'rock'|'fern'|'shrub'|'moss'|'fungi'|'root'|'twigs'|'shrine'|'grass';
 const asset=(id:string,label:string,family:Family,variant:number,blocking:boolean)=>({id,label,family,variant,blocking});
 export const SILVA_ASSETS=[
  asset('birch_young','Bříza · mladá','birch',0,true),asset('birch_tall','Bříza · vzrostlá','birch',1,true),asset('birch_bent','Bříza · pokřivená','birch',2,true),asset('birch_dead','Bříza · mrtvá','birch',3,true),
@@ -21,6 +21,8 @@ export const SILVA_ASSETS=[
  asset('spruce_young','Smrk · mladý','spruce',0,true),asset('spruce_tall','Smrk · vzrostlý','spruce',1,true),asset('fir_young','Jedle · mladá','fir',0,true),asset('fir_tall','Jedle · vzrostlá','fir',1,true),
  asset('stump_birch','Březový pařez','stump',0,true),asset('stump_old','Rozpadlý pařez','stump',1,true),asset('stump_beech','Bukový pařez','stump',2,true),asset('log_birch','Padlá bříza','log',0,true),asset('log_dark','Tlející kmen','log',1,true),asset('log_split','Zlomený kmen','log',2,true),
  asset('rock_slab','Břidlicová deska','rock',0,true),asset('rock_tall','Skalní žebro','rock',1,true),asset('rock_moss','Mechový balvan','rock',2,true),asset('rock_cluster','Skupina balvanů','rock',3,true),asset('rock_flat','Plochý kámen','rock',4,false),asset('rock_rubble','Kamenná suť','rock',5,false),asset('rock_split','Rozštípnutý balvan','rock',6,true),asset('rock_ledge','Skalní výchoz','rock',7,true),
+ asset('rock_round','Oblý valoun','rock',8,true),asset('rock_long','Podlouhlý balvan','rock',9,true),asset('rock_boulder','Velký zaoblený balvan','rock',10,true),asset('rock_lying','Ležatá kamenná plotna','rock',11,false),asset('rock_outcrop','Rozsáhlý skalní výchoz','rock',12,true),asset('rock_lichen','Lišejníkové balvany','rock',13,true),
+ asset('grass_tuft','Trs lesní trávy','grass',0,false),asset('grass_patch','Lesní tráva · skupina','grass',1,false),
  asset('fern_green','Kapradina · zelená','fern',0,false),asset('fern_dry','Kapradina · suchá','fern',1,false),asset('shrub_bare','Holé křoví','shrub',0,false),asset('shrub_copper','Rezavé křoví','shrub',1,false),asset('moss_pad','Mechový polštář','moss',0,false),asset('moss_rocks','Mech na kameni','moss',1,false),asset('fungi_shelf','Choroše','fungi',0,false),asset('fungi_cluster','Houby v listí','fungi',1,false),
  asset('root_arch','Obnažený kořen','root',0,false),asset('root_tangle','Spleť kořenů','root',1,false),asset('root_dark','Staré kořeny','root',2,false),asset('root_steps','Kořenové schůdky','root',3,false),asset('wayside_shrine','Kamenná boží muka','shrine',0,true),asset('twigs_small','Spadané větvičky','twigs',0,false),asset('twigs_birch','Březové větve','twigs',1,false),asset('twigs_heap','Hromádka větví','twigs',2,false),
 ] as const;
@@ -81,4 +83,39 @@ export function silvaSampleTile(x:number,y:number,blocked:boolean,legacy=false):
  * or random rolls). Three long phases repeat and never affect movement/combat. */
 export function silvaWeather(steps:number):'calm'|'mist'|'rain'{
  return (['calm','mist','rain'] as const)[Math.floor(Math.max(0,steps)/28)%3];
+}
+
+
+/** Extension of the existing southern border only: a natural monastic tree
+ * collection, a wide opening, two side walks and an old specimen beech. */
+export const SILVA_ARBORETUM_ROWS=[
+ '###...###', // old boundary at y=15, opened only at x=3..5
+ '##.....##',
+ '#.......#',
+ '#.#...#.#',
+ '#.......#',
+ '#...#...#',
+ '#.......#',
+ '##.....##',
+ '#########',
+] as const;
+const arboretumPath=new Set([
+ '4,15','4,16','3,16','5,16','3,17','5,17','3,18','5,18','3,19','5,19','3,20','5,20','3,21','5,21','3,22','4,22','5,22',
+]);
+const arboretumAssets:Record<string,string>={
+ '0,16':'beech_fork','1,16':'rock_outcrop','7,16':'rock_boulder','8,16':'fir_tall',
+ '0,17':'fir_tall','8,17':'birch_bent','1,17':'grass_patch','7,17':'rock_lying',
+ '0,18':'oak_old','2,18':'birch_tall','6,18':'fir_tall','8,18':'beech_arch','4,18':'moss_pad',
+ '0,19':'rock_long','8,19':'rock_round','2,19':'fern_green','6,19':'grass_patch',
+ '0,20':'beech_old','4,20':'beech_moss','8,20':'oak_wide','1,20':'rock_rubble','7,20':'rock_lying',
+ '0,21':'spruce_tall','8,21':'beech_fork','2,21':'grass_patch','6,21':'moss_rocks',
+ '0,22':'rock_outcrop','1,22':'beech_giant','7,22':'rock_lichen','8,22':'spruce_young',
+ '0,23':'rock_ledge','1,23':'oak_wide','2,23':'beech_arch','3,23':'rock_long','4,23':'beech_fork','5,23':'rock_boulder','6,23':'birch_dead','7,23':'fir_tall','8,23':'beech_old',
+};
+export function silvaArboretumTile(x:number,y:number,blocked:boolean):SilvaTile{
+ const k=x+','+y,n=(x*71+y*131)%65536,onPath=arboretumPath.has(k);
+ const a=arboretumAssets[k]??(blocked?['birch_young','beech_young','rock_round','spruce_young','beech_old'][n%5]:undefined);
+ const asset=a&&(!silvaAsset(a)?.blocking||blocked)?a:undefined;
+ const ground:SilvaGround=onPath?'path':blocked&&(x===0||x===8)&&n%3===0?'slate':!blocked&&n%4===0?'moss':n%5===0?'needles':'leaves';
+ return {ground,density:blocked?'dense':'clearing',bank:blocked?.38+(n%5)*.11:onPath?.12:.16,...(onPath?{pathWidth:y===15||y===16?2.45:1.75+(n%3)*.13,pathCurve:((n%5)-2)*.13}:{}),...(asset?{asset,scale:blocked?.90+(n%4)*.10:.70+(n%3)*.09,rotation:(n*19)%360,seed:n}:{})};
 }

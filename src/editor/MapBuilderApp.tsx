@@ -981,9 +981,11 @@ export const MapBuilderApp: React.FC = () => {
 
                 {activeFloorBp?.isOutdoors&&<SilvaBrushPanel brush={silvaBrush}
                   hasForest={Object.values(activeFloorBp.tileProps??{}).some(p=>!!p.silva)}
+                  canAppendArboretum={activeFloorBp.id===0&&activeFloorBp.rows.length===16&&activeFloorBp.rows[0]?.length===9}
+                  onArboretum={activeFloorBp.rooms?.some(r=>r.id==='silva_arboretum')?()=>{setCamera({x:4,y:16,dir:2});setSelectedCell({x:4,y:16});}:undefined}
                   onBrush={b=>{setSilvaBrush(b);if(!['brush','rect','fill'].includes(tool))setTool('brush');}}
                   onGo={()=>{const found=Object.entries(activeFloorBp.tileProps??{}).find(([key,p])=>p.silva?.ground==='path'&&p.kind!=='wall'&&activeFloorBp.rows[+key.split(',')[1]]?.[+key.split(',')[0]]!== '#');if(found){const [x,y]=found[0].split(',').map(Number);setCamera({x,y,dir:2});setSelectedCell({x,y});}}}
-                  onAppend={()=>{const next=appendSilvaBlueprint(activeFloorBp);if(next===activeFloorBp){setStatusMessage('Ukázkový les lze připojit pouze k původní mapě Kraje 9 × 8. Použij lesní štětce pro vlastní mapu.');return;}pushHistory();mutateActiveFloor(()=>next);setCamera({x:6,y:7,dir:2});setSelectedCell({x:6,y:7});}}
+                  onAppend={()=>{const next=appendSilvaBlueprint(activeFloorBp);if(next===activeFloorBp){setStatusMessage('Ukázkový les / arboretum lze připojit pouze k původnímu Kraji nebo nezměněnému lesu SILVA. Vlastní mapu ponecháváme beze změny.');return;}pushHistory();const previouslyForest=activeFloorBp.rows.length===16;mutateActiveFloor(()=>next);const x=previouslyForest?4:6,y=previouslyForest?16:7;setCamera({x,y,dir:2});setSelectedCell({x,y});}}
                 />}
                 {(
                   [

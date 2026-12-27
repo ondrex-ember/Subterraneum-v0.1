@@ -1,4 +1,4 @@
-import {validSilva, silvaSampleTile, SILVA_ORIGINAL_ROWS, SILVA_EXTENSION_ROWS, type SilvaTile} from './silvaData';
+import {validSilva, silvaSampleTile, SILVA_ORIGINAL_ROWS, SILVA_EXTENSION_ROWS, SILVA_ARBORETUM_ROWS, silvaArboretumTile, type SilvaTile} from './silvaData';
 import {isSpider,spiderEnemy,planSpiderNest,linkStaticSpiders,type SpiderNestDraft} from './spiderNest';
 /**
  * Single Source of Truth for static floor blueprints (Floors 0, 1, 2)
@@ -1437,7 +1437,34 @@ export function upgradeSilvaTrails(floor:FloorMap):boolean {
  for(let y=7;y<16;y++)for(let x=0;x<9;x++)floor.tiles[y][x].silva=silvaSampleTile(x,y,floor.tiles[y][x].kind==='bush_wall');
  return true;
 }
+/**
+ * Open exactly the former southern boundary and append the arboretum. Only
+ * an untouched SILVA sample is eligible (including legacy saves that were
+ * previously upgraded). Do not remove any authored props, notes or marks.
+ */
+export function extendSilvaArboretum(floor:FloorMap):boolean{
+ if(floor.id!==0||!floor.isOutdoors||floor.width!==9||floor.height!==16)return false;
+ for(let y=7;y<16;y++)for(let x=0;x<9;x++){
+  const t=floor.tiles[y][x],blocked=SILVA_EXTENSION_ROWS[y-7][x]==='#',expected=silvaSampleTile(x,y,blocked);
+  if(t.kind!==(blocked?'bush_wall':'floor')||!t.silva||Object.keys(t.silva).length!==Object.keys(expected).length||
+     Object.keys(expected).some(k=>t.silva![k as keyof SilvaTile]!==expected[k as keyof SilvaTile]))return false;
+ }
+ for(let x=3;x<=5;x++){
+  const t=floor.tiles[15][x];
+  if(t.note||t.portal||t.loot||t.facility||t.wallFacility||Object.keys(t).some(k=>!['kind','silva','chalkMark'].includes(k)))return false;
+ }
+ for(let x=3;x<=5;x++)floor.tiles[15][x]={...floor.tiles[15][x],kind:'floor',silva:silvaArboretumTile(x,15,false)};
+ for(let i=1;i<SILVA_ARBORETUM_ROWS.length;i++){
+  const y=15+i;
+  floor.tiles.push([...SILVA_ARBORETUM_ROWS[i]].map((ch,x)=>({kind:ch==='#'?'bush_wall':'floor',silva:silvaArboretumTile(x,y,ch==='#')})));
+  floor.explored.push(Array(9).fill(false));
+ }
+ floor.height=floor.tiles.length;
+ floor.rooms=[...(floor.rooms??[]),{id:'silva_arboretum',name:'Klášterní arboretum',color:'#9a9d77',x0:1,y0:16,x1:7,y1:22}];
+ return true;
+}
 export function appendSilvaBlueprint(bp:StaticFloorBlueprint):StaticFloorBlueprint {
  const floor=buildFloorFromBlueprint(bp);
- return appendSilva(floor)?serializeFloorToBlueprint(floor,bp.wallKind,bp.proceduralZone):bp;
+ const added=appendSilva(floor);const updated=upgradeSilvaTrails(floor);const expanded=extendSilvaArboretum(floor);
+ return added||updated||expanded?serializeFloorToBlueprint(floor,bp.wallKind,bp.proceduralZone):bp;
 }

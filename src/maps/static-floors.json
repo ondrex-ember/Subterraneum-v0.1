@@ -24,6 +24,14 @@
         "#...#..##",
         "#.#....##",
         "##....###",
+        "###...###",
+        "##.....##",
+        "#.......#",
+        "#.#...#.#",
+        "#.......#",
+        "#...#...#",
+        "#.......#",
+        "##.....##",
         "#########"
       ],
       "legend": {
@@ -828,35 +836,25 @@
         },
         "3,15": {
           "silva": {
-            "ground": "slate",
-            "density": "dense",
-            "bank": 0.6900000000000001,
-            "asset": "fir_tall",
-            "scale": 1.03,
-            "rotation": 342,
-            "seed": 2178
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
           }
         },
         "4,15": {
           "silva": {
-            "ground": "leaves",
-            "density": "dense",
-            "bank": 0.8300000000000001,
-            "asset": "oak_old",
-            "scale": 1.1,
-            "rotation": 251,
-            "seed": 2249
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.45,
+            "pathCurve": 0.26
           }
         },
         "5,15": {
           "silva": {
-            "ground": "needles",
-            "density": "dense",
-            "bank": 0.9700000000000001,
-            "asset": "beech_fork",
-            "scale": 0.82,
-            "rotation": 160,
-            "seed": 2320
+            "ground": "moss",
+            "density": "clearing",
+            "bank": 0.16
           }
         },
         "6,15": {
@@ -890,6 +888,698 @@
             "scale": 1.03,
             "rotation": 247,
             "seed": 2533
+          }
+        },
+        "0,16": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.49,
+            "asset": "beech_fork",
+            "scale": 0.9,
+            "rotation": 224,
+            "seed": 2096
+          }
+        },
+        "1,16": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.6,
+            "asset": "rock_outcrop",
+            "scale": 1.2000000000000002,
+            "rotation": 133,
+            "seed": 2167
+          }
+        },
+        "2,16": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "3,16": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.45,
+            "pathCurve": 0.26
+          }
+        },
+        "4,16": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.45,
+            "pathCurve": -0.26
+          }
+        },
+        "5,16": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.45,
+            "pathCurve": -0.13
+          }
+        },
+        "6,16": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "7,16": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.71,
+            "asset": "rock_boulder",
+            "scale": 1,
+            "rotation": 307,
+            "seed": 2593
+          }
+        },
+        "8,16": {
+          "silva": {
+            "ground": "slate",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "fir_tall",
+            "scale": 0.9,
+            "rotation": 216,
+            "seed": 2664
+          }
+        },
+        "0,17": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.6,
+            "asset": "fir_tall",
+            "scale": 1.2000000000000002,
+            "rotation": 193,
+            "seed": 2227
+          }
+        },
+        "1,17": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "grass_patch",
+            "scale": 0.7,
+            "rotation": 102,
+            "seed": 2298
+          }
+        },
+        "2,17": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "3,17": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.88,
+            "pathCurve": -0.26
+          }
+        },
+        "4,17": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "5,17": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.01,
+            "pathCurve": 0
+          }
+        },
+        "6,17": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "7,17": {
+          "silva": {
+            "ground": "moss",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "rock_lying",
+            "scale": 0.7,
+            "rotation": 276,
+            "seed": 2724
+          }
+        },
+        "8,17": {
+          "silva": {
+            "ground": "needles",
+            "density": "dense",
+            "bank": 0.38,
+            "asset": "birch_bent",
+            "scale": 1.2000000000000002,
+            "rotation": 185,
+            "seed": 2795
+          }
+        },
+        "0,18": {
+          "silva": {
+            "ground": "slate",
+            "density": "dense",
+            "bank": 0.71,
+            "asset": "oak_old",
+            "scale": 1.1,
+            "rotation": 162,
+            "seed": 2358
+          }
+        },
+        "1,18": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "2,18": {
+          "silva": {
+            "ground": "needles",
+            "density": "dense",
+            "bank": 0.38,
+            "asset": "birch_tall",
+            "scale": 0.9,
+            "rotation": 340,
+            "seed": 2500
+          }
+        },
+        "3,18": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.75,
+            "pathCurve": -0.13
+          }
+        },
+        "4,18": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "moss_pad",
+            "scale": 0.8799999999999999,
+            "rotation": 158,
+            "seed": 2642
+          }
+        },
+        "5,18": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.88,
+            "pathCurve": 0.13
+          }
+        },
+        "6,18": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "fir_tall",
+            "scale": 0.9,
+            "rotation": 336,
+            "seed": 2784
+          }
+        },
+        "7,18": {
+          "silva": {
+            "ground": "needles",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "8,18": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.49,
+            "asset": "beech_arch",
+            "scale": 1.1,
+            "rotation": 154,
+            "seed": 2926
+          }
+        },
+        "0,19": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "rock_long",
+            "scale": 1,
+            "rotation": 131,
+            "seed": 2489
+          }
+        },
+        "1,19": {
+          "silva": {
+            "ground": "moss",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "2,19": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "fern_green",
+            "scale": 0.7,
+            "rotation": 309,
+            "seed": 2631
+          }
+        },
+        "3,19": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.01,
+            "pathCurve": 0
+          }
+        },
+        "4,19": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "5,19": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.75,
+            "pathCurve": 0.26
+          }
+        },
+        "6,19": {
+          "silva": {
+            "ground": "needles",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "grass_patch",
+            "scale": 0.8799999999999999,
+            "rotation": 305,
+            "seed": 2915
+          }
+        },
+        "7,19": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "8,19": {
+          "silva": {
+            "ground": "slate",
+            "density": "dense",
+            "bank": 0.6,
+            "asset": "rock_round",
+            "scale": 1,
+            "rotation": 123,
+            "seed": 3057
+          }
+        },
+        "0,20": {
+          "silva": {
+            "ground": "needles",
+            "density": "dense",
+            "bank": 0.38,
+            "asset": "beech_old",
+            "scale": 0.9,
+            "rotation": 100,
+            "seed": 2620
+          }
+        },
+        "1,20": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "rock_rubble",
+            "scale": 0.7,
+            "rotation": 9,
+            "seed": 2691
+          }
+        },
+        "2,20": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "3,20": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.88,
+            "pathCurve": 0.13
+          }
+        },
+        "4,20": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "beech_moss",
+            "scale": 0.9,
+            "rotation": 96,
+            "seed": 2904
+          }
+        },
+        "5,20": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.01,
+            "pathCurve": -0.26
+          }
+        },
+        "6,20": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "7,20": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "rock_lying",
+            "scale": 0.7,
+            "rotation": 183,
+            "seed": 3117
+          }
+        },
+        "8,20": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.71,
+            "asset": "oak_wide",
+            "scale": 0.9,
+            "rotation": 92,
+            "seed": 3188
+          }
+        },
+        "0,21": {
+          "silva": {
+            "ground": "slate",
+            "density": "dense",
+            "bank": 0.49,
+            "asset": "spruce_tall",
+            "scale": 1.2000000000000002,
+            "rotation": 69,
+            "seed": 2751
+          }
+        },
+        "1,21": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "2,21": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "grass_patch",
+            "scale": 0.7899999999999999,
+            "rotation": 247,
+            "seed": 2893
+          }
+        },
+        "3,21": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.75,
+            "pathCurve": 0.26
+          }
+        },
+        "4,21": {
+          "silva": {
+            "ground": "needles",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "5,21": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.88,
+            "pathCurve": -0.13
+          }
+        },
+        "6,21": {
+          "silva": {
+            "ground": "leaves",
+            "density": "clearing",
+            "bank": 0.16,
+            "asset": "moss_rocks",
+            "scale": 0.7,
+            "rotation": 243,
+            "seed": 3177
+          }
+        },
+        "7,21": {
+          "silva": {
+            "ground": "moss",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "8,21": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "beech_fork",
+            "scale": 1.2000000000000002,
+            "rotation": 61,
+            "seed": 3319
+          }
+        },
+        "0,22": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.6,
+            "asset": "rock_outcrop",
+            "scale": 1.1,
+            "rotation": 38,
+            "seed": 2882
+          }
+        },
+        "1,22": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.71,
+            "asset": "beech_giant",
+            "scale": 1,
+            "rotation": 307,
+            "seed": 2953
+          }
+        },
+        "2,22": {
+          "silva": {
+            "ground": "moss",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "3,22": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 2.01,
+            "pathCurve": -0.26
+          }
+        },
+        "4,22": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.88,
+            "pathCurve": -0.13
+          }
+        },
+        "5,22": {
+          "silva": {
+            "ground": "path",
+            "density": "clearing",
+            "bank": 0.12,
+            "pathWidth": 1.75,
+            "pathCurve": 0
+          }
+        },
+        "6,22": {
+          "silva": {
+            "ground": "moss",
+            "density": "clearing",
+            "bank": 0.16
+          }
+        },
+        "7,22": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "rock_lichen",
+            "scale": 1.2000000000000002,
+            "rotation": 121,
+            "seed": 3379
+          }
+        },
+        "8,22": {
+          "silva": {
+            "ground": "slate",
+            "density": "dense",
+            "bank": 0.38,
+            "asset": "spruce_young",
+            "scale": 1.1,
+            "rotation": 30,
+            "seed": 3450
+          }
+        },
+        "0,23": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.71,
+            "asset": "rock_ledge",
+            "scale": 1,
+            "rotation": 7,
+            "seed": 3013
+          }
+        },
+        "1,23": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "oak_wide",
+            "scale": 0.9,
+            "rotation": 276,
+            "seed": 3084
+          }
+        },
+        "2,23": {
+          "silva": {
+            "ground": "needles",
+            "density": "dense",
+            "bank": 0.38,
+            "asset": "beech_arch",
+            "scale": 1.2000000000000002,
+            "rotation": 185,
+            "seed": 3155
+          }
+        },
+        "3,23": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.49,
+            "asset": "rock_long",
+            "scale": 1.1,
+            "rotation": 94,
+            "seed": 3226
+          }
+        },
+        "4,23": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.6,
+            "asset": "beech_fork",
+            "scale": 1,
+            "rotation": 3,
+            "seed": 3297
+          }
+        },
+        "5,23": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.71,
+            "asset": "rock_boulder",
+            "scale": 0.9,
+            "rotation": 272,
+            "seed": 3368
+          }
+        },
+        "6,23": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.8200000000000001,
+            "asset": "birch_dead",
+            "scale": 1.2000000000000002,
+            "rotation": 181,
+            "seed": 3439
+          }
+        },
+        "7,23": {
+          "silva": {
+            "ground": "needles",
+            "density": "dense",
+            "bank": 0.38,
+            "asset": "fir_tall",
+            "scale": 1.1,
+            "rotation": 90,
+            "seed": 3510
+          }
+        },
+        "8,23": {
+          "silva": {
+            "ground": "leaves",
+            "density": "dense",
+            "bank": 0.49,
+            "asset": "beech_old",
+            "scale": 1,
+            "rotation": 359,
+            "seed": 3581
           }
         }
       },
@@ -925,6 +1615,15 @@
           "y0": 11,
           "x1": 6,
           "y1": 14
+        },
+        {
+          "id": "silva_arboretum",
+          "name": "Klášterní arboretum",
+          "color": "#9a9d77",
+          "x0": 1,
+          "y0": 16,
+          "x1": 7,
+          "y1": 22
         }
       ]
     },
