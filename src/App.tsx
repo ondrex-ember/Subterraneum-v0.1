@@ -1,5 +1,8 @@
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
-import {answerWhisper,feedCat,hiddenScroll,readScroll,strokeCat,witnessCat} from './game/catBond';
+import {answerWhisper,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
+import {catSees,endCatPower,resolveCatPower,resolveCatSwipe,scoutRings,type CatEvent,type CatOrder} from './game/catPowers';
+import type {PadMove} from './game/freeLook';
+import {CatVigil} from './components/CatVigil';
 import {moveIn,rememberHome} from './game/homeKeep';
 import {leftOutside,moveStock} from './game/stores';
 import type {MoveItem} from './components/StoreTransfer';
@@ -38,6 +41,8 @@ import { AudioSettingsPanel } from './components/AudioSettingsPanel';
 import { ControlSettingsPanel } from './components/ControlSettingsPanel';
 import type { HomeAction } from './game/monasteryData';
 import {
+  appendLog,
+  cloneState,
   closeContainer,
   expireRealtimeEnemyCondition,
   fireSling,
@@ -189,6 +194,8 @@ function Game() {
   const [saveWarning,setSaveWarning]=useState<string|null>(null);
   const [leavingAt,setLeavingAt]=useState<number|null>(null);
   const [catInfo,setCatInfo]=useState(false);
+  /** The scene of a scroll read by the fire: the level it opened. */
+  const [vigil,setVigil]=useState<CatLevel|null>(null);
   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
   const previousVisualState = useRef(game);
@@ -209,6 +216,7 @@ function Game() {
   },[presentation]);
 
   const chunkReadyRef=useRef<(x:number,y:number)=>boolean>(()=>false);
+  const padRef=useRef<((move:PadMove)=>boolean)|null>(null);
   const actorIdsRef=useRef<ReadonlySet<string>>(new Set());
   const stateRef = useRef<GameState>(game);
   stateRef.current = game;
@@ -394,6 +402,7 @@ function Game() {
 
   const handleTurn = useCallback((delta: -1 | 1) => {
     void audioRef.current?.unlock();
+    if(padRef.current?.(delta>0?'turn_right':'turn_left'))return;
     const prev=stateRef.current;
     const next = turnParty(prev, delta);
     if (next !== prev) {
@@ -425,8 +434,9 @@ function Game() {
 
   const handleMove = useCallback((kind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => {
     void audioRef.current?.unlock();
+    if(padRef.current?.(kind))return;
     const prev=stateRef.current;
-    const res = moveParty(prev,kind,undefined,chunkReadyRef.current);
+    const res = moveParty(prev,kind,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode==='realtime3d');
     if (res.moved) {
       if(prev.floor!==res.state.floor){animRef.current.breach=null;animRef.current.turnPulse=0;}
       animRef.current.stepPulse = 1;
@@ -554,6 +564,32 @@ function Game() {
     },
     [commit, playFx]
   );
+
+  const scoutFromRef=useRef<{x:number;y:number}|null>(null);
+  const handleCatPower=useCallback((order:CatOrder)=>{
+    void audioRef.current?.unlock();
+    const prev=stateRef.current,next=resolveCatPower(prev,order);
+    if(next===prev)return;
+    if(order.id==='scout')scoutFromRef.current={x:prev.x,y:prev.y};
+    if(order.id==='roar'||order.id==='giant')animRef.current.shake=Math.max(animRef.current.shake,order.id==='roar'?9:5);
+    playFx(prev,next);commit(prev,next,{kind:'cat',sound:order.id,enemyId:order.targets[0]});
+  },[commit,playFx]);
+  const handleCatEvent=useCallback((e:CatEvent)=>{
+    const prev=stateRef.current;
+    if(e.kind==='warn'){audioRef.current?.emit(deriveAudioCues(prev,prev,{kind:'cat',sound:'warn',enemyId:e.enemyId}));return;}
+    const from=scoutFromRef.current??prev;
+    const next=e.kind==='swipe'?resolveCatSwipe(prev,e.enemyId):e.kind==='scout'?catSees(prev,scoutRings(prev,from.x,from.y,e.ring)[e.ring]??[]):endCatPower(prev,e.power,from);
+    if(next===prev)return;
+    if(e.kind==='swipe')playFx(prev,next);
+    commit(prev,next,e.kind==='scout'?undefined:{kind:'cat',sound:e.kind==='swipe'?'swipe':'end',...(e.kind==='swipe'&&{enemyId:e.enemyId})});
+  },[commit,playFx]);
+  const handleCatSees=useCallback((x:number,y:number)=>{const prev=stateRef.current;commit(prev,catSees(prev,[{x,y}]));},[commit]);
+  const handleCatReturn=useCallback((touched:boolean)=>{
+    const prev=stateRef.current;if(prev.mode!=='playing')return;
+    const next=cloneState(prev);
+    appendLog(next,touched?'warning':'narrative',touched?'Něco sahá na tvoje tělo. Jsi zpátky.':'Strop je zase tam, kde býval. Jsi zpátky ve svém těle.');
+    commit(prev,next,{kind:'cat',sound:'end'});
+  },[commit]);
 
   const handleRealtimeBleed = useCallback(
     (enemyId: string) => {
@@ -770,11 +806,21 @@ function Game() {
     commit(prev, change(prev));
   }, [commit]);
   const moveItem: MoveItem = (which, id, amount, into) => changeCat((s) => moveStock(s, which, id, amount, into));
+  const showVigil = (level: CatLevel) => {
+    setBook(null);setCatInfo(false);setVigil(level);
+    const s=stateRef.current;audioRef.current?.emit(deriveAudioCues(s,s,{kind:'cat',sound:'read'}));
+  };
   const catActions: CatActions = {
     onWhisper: (answer) => changeCat((s) => answerWhisper(s, answer)),
     onStroke: () => changeCat(strokeCat),
     onFeed: (id) => changeCat((s) => feedCat(s, id)),
-    onRead: () => changeCat(readScroll),
+    onRead: () => {
+      const level=stateRef.current.catBond?.level;
+      changeCat(readScroll);
+      const now=stateRef.current.catBond?.level;
+      if(now&&now!==level)showVigil(now);
+    },
+    onRecall: showVigil,
     onMove: moveItem,
   };
 
@@ -820,10 +866,13 @@ function Game() {
         return;
       }
 
+      if(vigil)return;
       if(catInfo){
         if(e.key==='Escape'){e.preventDefault();setCatInfo(false);}
         return;
       }
+      // Looking through her eyes he has no hands; [8] and [9] belong to the 3D view
+      if(animRef.current.realtimeView?.soul&&!['Escape','p','P','m','M'].includes(e.key))return;
       if (book) {
         if (e.key === 'Escape' || e.key.toLowerCase() === 'i') {
           e.preventDefault();
@@ -941,7 +990,7 @@ function Game() {
     handleOutOfCombatBandage,
     handleCloseContainer,
     handleTakeAll,
-    book,catInfo,
+    book,catInfo,vigil,
     openBook,
     closeBook,
   ]);
@@ -986,7 +1035,7 @@ function Game() {
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
   const cat=localFriendlyCat(game);
-  const scrollNote=hiddenScroll(game);
+  const scrollNote=hiddenScroll(game),gateNote=gateSentence(game);
   const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
@@ -1006,7 +1055,7 @@ function Game() {
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}
-            modalOpen={Boolean(book || catInfo)}
+            modalOpen={Boolean(book || catInfo || vigil)}
             onCanvasInteract={() => handleInteract('default')}
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
@@ -1019,6 +1068,11 @@ function Game() {
             onRealtimeEnemyFled={handleRealtimeEnemyFled}
             onRealtimeEnemyTileMoved={handleRealtimeEnemyTileMoved}
             onRealtimeDeathSave={handleRealtimeDeathSave}
+            onCatPower={handleCatPower}
+            onCatEvent={handleCatEvent}
+            onCatSees={handleCatSees}
+            onCatReturn={handleCatReturn}
+            padRef={padRef}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>
@@ -1191,6 +1245,7 @@ function Game() {
               <p className="mt-2 text-xs leading-relaxed text-[#3a2c1e]">
                 {game.activeInscription.body}
               </p>
+              {gateNote&&<blockquote data-testid="gate-sentence" className="mt-2 border-t border-[#6e5232]/40 pt-2 text-xs leading-relaxed text-[#3b2415]"><p lang="la" className="font-semibold italic">{gateNote.latin}</p><p className="mt-1">{gateNote.meaning}</p><p className="mt-1 text-[#6e5232]">{gateNote.work}</p></blockquote>}
               {scrollNote&&<p data-testid="hidden-scroll" className="mt-2 border-t border-[#6e5232]/40 pt-2 text-xs font-semibold leading-relaxed text-[#3b2415]">{scrollNote.found?'🐾 ':'✦ '}{scrollNote.text}</p>}
               {frontTile?.kind==='sealed_deep'&&game.objectiveReached&&<p className="mt-2 text-xs font-semibold">Cíl dosažen. Výpravu ukonči až po návratu do Foculu.</p>}
             </div>
@@ -1253,6 +1308,7 @@ function Game() {
         onBook={openBook}
       />
 
+      {vigil&&game.catBond&&<CatVigil level={vigil} name={game.catBond.name} coat={game.catBond.coat} onClose={()=>setVigil(null)}/>}
       {catInfo&&canInspectCat&&<FriendlyCatInfo state={game} actions={catActions} onClose={()=>setCatInfo(false)}/>}
 
       {/* ── PAUSE MODAL ───────────────────────────────────────────────────── */}

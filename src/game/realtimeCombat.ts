@@ -46,6 +46,8 @@ export interface RealtimeEnemyActor {
   bleedTimer: number;
   fleeTimer: number;
   conditionTimers: Partial<Record<EnemyCondition, number>>;
+  /** Seconds left of moving and striking at half speed. */
+  slowTimer: number;
 }
 
 export interface RealtimePlayerCombat {
@@ -81,6 +83,10 @@ export interface RealtimeCombatRuntime {
   focusedEnemyId: string | null;
   combatActive: boolean;
   tacticalPaused: boolean;
+  /** The great cat standing in a passage: nobody walks through her square and one enemy fights her instead of the party. */
+  guard: { x: number; y: number; heldId: string | null } | null;
+  /** Tiles by which a creature that does not hunt yet notices the party later. */
+  stealth: number;
 }
 
 export interface StrikeStyleSpec {
@@ -236,6 +242,8 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
     focusedEnemyId: null,
     combatActive: false,
     tacticalPaused: false,
+    guard: null,
+    stealth: 0,
   };
   syncEnemiesToRuntime(rt, state);
   return rt;
@@ -249,6 +257,8 @@ export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState
     rt.enemies.clear();
     rt.focusedEnemyId = null;
     rt.combatActive = false;
+    rt.guard = null;
+    rt.stealth = 0;
     rt.player.charging = false;
     rt.player.chargeTime = 0;
     rt.player.chargeRatio = 0;
@@ -282,6 +292,7 @@ export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState
         bleedTimer: 3.0,
         fleeTimer: 0,
         conditionTimers: {},
+        slowTimer: 0,
       });
     } else {
       // Sync newly applied conditions so they get real-time expiration timers
@@ -669,6 +680,10 @@ export function stepRealtimeCombat(
   let anyActiveAggro = false;
   const torchLit = state.torchFuel > 0;
   const actors = [...rt.enemies.values()];
+  const guard = rt.guard;
+  const isWalkableForFoe = guard
+    ? (tx: number, ty: number) => isWalkable(tx, ty) && !(tx === Math.floor(guard.x) && ty === Math.floor(guard.y))
+    : isWalkable;
 
   for (const actor of actors) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
@@ -698,13 +713,18 @@ export function stepRealtimeCombat(
     }
 
     const mob = getEnemyMobility(enemy);
-    const dx = playerX - actor.wx;
-    const dz = playerY - actor.wz;
+    // The one held by the great cat goes for her, everybody else for the party
+    const lured = guard !== null && guard.heldId === actor.id;
+    const aimX = lured ? guard.x : playerX;
+    const aimY = lured ? guard.y : playerY;
+    const dx = aimX - actor.wx;
+    const dz = aimY - actor.wz;
     const dist = Math.hypot(dx, dz);
     const dirX = dist > 1e-4 ? dx / dist : 0;
     const dirZ = dist > 1e-4 ? dz / dist : 1;
     const angleToPlayer = Math.atan2(dz, dx);
-    const canSee = dist <= (torchLit ? mob.detectRange : mob.detectRange * 0.65) && hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkable);
+    const sight = (torchLit ? mob.detectRange : mob.detectRange * 0.65) - (actor.aiState === 'idle' ? rt.stealth : 0);
+    const canSee = dist <= sight && (lured || hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkableForFoe));
     const blinded = enemy.conditions.includes('blinded');
 
     // Behind its grate a creature only watches; no chase, no fight, whatever the distance
@@ -735,7 +755,7 @@ export function stepRealtimeCombat(
       actor.fleeTimer += dt;
       const moveX = -dirX * mob.moveSpeed * 1.15 * dt;
       const moveZ = -dirZ * mob.moveSpeed * 1.15 * dt;
-      const moved = moveActorWithCollision(actor, moveX, moveZ, playerX, playerY, actors, isWalkable);
+      const moved = moveActorWithCollision(actor, moveX, moveZ, playerX, playerY, actors, isWalkableForFoe);
       actor.facingYaw = Math.atan2(-dirZ, -dirX);
       if (dist > 6.2 || actor.fleeTimer >= 3.2 || (!moved && actor.fleeTimer >= 1.5)) {
         callbacks.onEnemyFled(actor.id);
@@ -753,6 +773,11 @@ export function stepRealtimeCombat(
       }
       continue;
     }
+
+    // Slowed: its own time runs at half the pace
+    const pace = actor.slowTimer > 0 ? 0.5 : 1;
+    if (actor.slowTimer > 0) actor.slowTimer = Math.max(0, actor.slowTimer - dt);
+    const step = dt * pace;
 
     if (actor.aiState === 'idle') {
       if (canSee || dist <= 2.3) {
@@ -780,12 +805,12 @@ export function stepRealtimeCombat(
       if (dist > mob.meleeRange) {
         moveActorWithCollision(
           actor,
-          dirX * mob.moveSpeed * speedMult * dt,
-          dirZ * mob.moveSpeed * speedMult * dt,
-          playerX,
-          playerY,
+          dirX * mob.moveSpeed * speedMult * step,
+          dirZ * mob.moveSpeed * speedMult * step,
+          aimX,
+          aimY,
           actors,
-          isWalkable
+          isWalkableForFoe
         );
       } else if (canSee) {
         // Brief strafe/orbit beat or go directly into attack wind-up
@@ -799,31 +824,31 @@ export function stepRealtimeCombat(
         }
       }
     } else if (actor.aiState === 'orbit') {
-      actor.stateTimer -= dt;
+      actor.stateTimer -= step;
       const tangentX = -dirZ * actor.orbitDir;
       const tangentZ = dirX * actor.orbitDir;
       const radialCorrection = dist > mob.meleeRange + 0.18 ? 0.45 : dist < mob.meleeRange - 0.16 ? -0.35 : 0;
-      const mx = (tangentX * 0.65 + dirX * radialCorrection) * mob.moveSpeed * 0.75 * dt;
-      const mz = (tangentZ * 0.65 + dirZ * radialCorrection) * mob.moveSpeed * 0.75 * dt;
-      moveActorWithCollision(actor, mx, mz, playerX, playerY, actors, isWalkable);
+      const mx = (tangentX * 0.65 + dirX * radialCorrection) * mob.moveSpeed * 0.75 * step;
+      const mz = (tangentZ * 0.65 + dirZ * radialCorrection) * mob.moveSpeed * 0.75 * step;
+      moveActorWithCollision(actor, mx, mz, aimX, aimY, actors, isWalkableForFoe);
       if (dist > mob.strikeReach + 0.4) {
         actor.aiState = 'chase';
       } else if (actor.stateTimer <= 0) {
         enterWindup(actor, enemy);
       }
     } else if (actor.aiState === 'windup') {
-      actor.stateTimer -= dt;
+      actor.stateTimer -= step;
       actor.windupProgress = Math.max(0, Math.min(1, 1 - actor.stateTimer / Math.max(0.05, actor.stateDuration)));
       // Subtle closing step during early wind-up
       if (dist > mob.meleeRange * 0.95 && actor.windupProgress < 0.55) {
         moveActorWithCollision(
           actor,
-          dirX * mob.moveSpeed * 0.35 * dt,
-          dirZ * mob.moveSpeed * 0.35 * dt,
-          playerX,
-          playerY,
+          dirX * mob.moveSpeed * 0.35 * step,
+          dirZ * mob.moveSpeed * 0.35 * step,
+          aimX,
+          aimY,
           actors,
-          isWalkable
+          isWalkableForFoe
         );
       }
       if (actor.stateTimer <= 0) {
@@ -834,10 +859,13 @@ export function stepRealtimeCombat(
         actor.windupProgress = 0;
         actor.lungeAmount = 1;
 
+        // Blows at the great cat go into her fur
+        if (lured) continue;
+
         const intent = getEnemyCurrentIntent(enemy);
         const isRangedOrAura = intent.kind === 'curse' || intent.kind === 'howl' || intent.kind === 'drain_light';
         const effectiveReach = isRangedOrAura ? mob.strikeReach + 1.2 : mob.strikeReach;
-        const dodged = dist > effectiveReach || !hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkable);
+        const dodged = dist > effectiveReach || !hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkableForFoe);
         const perfectParry = !dodged && p.blocking && p.blockHeldTime <= PERFECT_PARRY_WINDOW_SEC;
         const blocking = !dodged && p.blocking;
 
@@ -851,7 +879,7 @@ export function stepRealtimeCombat(
         callbacks.onEnemyStrikeImpact(actor.id, { blocking, perfectParry, dodged });
       }
     } else if (actor.aiState === 'strike') {
-      actor.stateTimer -= dt;
+      actor.stateTimer -= step;
       actor.lungeAmount = Math.max(0, actor.stateTimer / Math.max(0.05, actor.stateDuration));
       if (actor.stateTimer <= 0) {
         actor.aiState = 'recover';
@@ -860,7 +888,7 @@ export function stepRealtimeCombat(
         actor.lungeAmount = 0;
       }
     } else if (actor.aiState === 'recover') {
-      actor.stateTimer -= dt;
+      actor.stateTimer -= step;
       if (actor.stateTimer <= 0) {
         actor.aiState = 'chase';
       }

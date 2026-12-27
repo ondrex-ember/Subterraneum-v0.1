@@ -75,7 +75,12 @@ export interface CatBond {
  /** As it was at the start of the expedition; catBondNow() adds what this one brought. */
  bond:number;level:CatLevel;scrolls:ScrollId[];lore:string[];
  whisper:Whisper|null;
- trip:{deed?:true;lore?:true;care?:true};
+ /** `giant` and `glow` are the powers she lends once in an expedition, see catPowers.ts. */
+ trip:{deed?:true;lore?:true;care?:true;giant?:true;glow?:true};
+ /** Her eyes shine right now; never survives a load. */
+ shining?:true;
+ /** Set by ?felis=N for looking at the higher levels; such a bond is not remembered. */
+ trial?:true;
  pocket:Partial<Record<ItemId,number>>;
 }
 /** What is remembered between expeditions. */
@@ -171,6 +176,20 @@ export function feedCat(s:GameState,id:ItemId):GameState{
  if(wanted)whisperStep(next);
  return next;
 }
+
+/** What she lets him see when a scroll is read: whom she chose before him. The years and Blažej's ember are from the notes
+ * below ground, the plague and the walled chest are fiction of the game. */
+export interface CatMemoryScene {who:string;year:number;lines:readonly string[]}
+export const CAT_MEMORIES:Partial<Record<CatLevel,CatMemoryScene>>={
+ 2:{who:'Blažej',year:1189,lines:['„Šel lesem a myslel si, že vidí uhlík.','Dívala jsem se na něj celou noc.','Ráno tu položil první kámen.“']},
+ 3:{who:'Bertold',year:1241,lines:['„Když přišel strach z Tatarů, začal kopat a nevěděl kudy.','Šla jsem první.','Ta chodba vede na sever, protože tam chodím na myši.“']},
+ 4:{who:'Jindřich',year:1335,lines:['„Za Jindřicha zavřeli mor dovnitř a dveře zvenku.','Seděla jsem u posledního, dokud dýchal.','Některé dveře mě od té doby nezastaví.“']},
+ 5:{who:'Silvestr',year:1425,lines:['„Zazdil truhlu s knihami a myslel si, že ho nikdo nevidí.','Viděla jsem i to, komu dal klíče.','Dvanáct jsem si jich vybrala. Ty jsi třináctý.“']},
+};
+/** Aberdeen University Library MS 24, f. 102v, checked against the library's transcription (abdn.ac.uk/bestiary/ms24/f102v). */
+export const CARBUNCLE={latin:'Carbunculus invenitur in Libia … mittit radios ut carbo vivus, et hoc de nocte non de die.',meaning:'Karbunkul se nachází tam, kde lidé žijí v jeskyních. Září jako živý uhlík, a to v noci, ne ve dne.',work:'De lapidibus · bestiář, kolem 1200'};
+/** The last sentence waits at the sealed gate for him who has read all four. Nobody explains it. */
+export const gateSentence=(s:GameState)=>s.catBond?.level===5&&!s.catBond.locked&&s.activeInscription&&LORE[s.activeInscription.title]?.id==='gate'?CARBUNCLE:null;
 
 /** What stands between her and the next level; null on the last one. */
 export function nextCatLevel(s:GameState):{level:CatLevel;name:string;bond:number;scroll:ScrollId;needs:{label:string;done:boolean}[];ready:boolean}|null{

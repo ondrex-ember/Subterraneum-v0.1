@@ -2,6 +2,7 @@ import type { ImpactVisual, DiceVisual } from './combatPresentation';
 import type { RealtimeStrikeStyle } from './engine';
 import type { EnemyAiState } from './realtimeCombat';
 import type { TorchView } from './freeLook';
+import type { CatPose } from './catPowers';
 
 export interface RealtimeEnemyRenderSnapshot {
   wx: number;
@@ -29,6 +30,10 @@ export interface RealtimeViewportVisual {
   swayYaw: number;
   swayPitch: number;
   enemies: Map<string, RealtimeEnemyRenderSnapshot>;
+  /** Felis while she uses one of her powers; null leaves her to her own walk. */
+  cat: CatPose | null;
+  /** The scribe is looking through her eyes; here his body stands (tiles). */
+  soul: { x: number; y: number; yaw: number } | null;
 }
 
 export interface ViewportAnimState {

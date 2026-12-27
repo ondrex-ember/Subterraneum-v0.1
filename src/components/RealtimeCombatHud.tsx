@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Shield, Swords, Flame, Pause, Play } from 'lucide-react';
 import { RealtimeScribeActionId, RealtimeStrikeStyle } from '../game/engine';
 import { bagCount } from '../game/inventory';
@@ -38,6 +38,19 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   onQuickStrike,
   onToggleBlock,
 }) => {
+  // The dock grows with long labels; what floats above it reads its height from --rt-dock.
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    const root = document.documentElement;
+    const ro = new ResizeObserver(() => root.style.setProperty('--rt-dock', `${dock.offsetHeight}px`));
+    ro.observe(dock);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--rt-dock');
+    };
+  }, []);
   const focus = hud.focusedEnemy;
   const focusEnemyObj = focus ? state.enemies.find((e) => e.id === focus.id && !e.defeated) ?? null : null;
   const tacticMeta = focusEnemyObj ? getTacticalActionMeta(focusEnemyObj, state) : null;
@@ -151,6 +164,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
 
       {/* ── BOTTOM COMPACT ULTIMA UNDERWORLD II COMBAT DOCK ──────────────────── */}
       <div
+        ref={dockRef}
         data-testid="rt-combat-dock"
         className="pointer-events-auto absolute bottom-2 left-1/2 z-20 w-[min(780px,96%)] -translate-x-1/2 border border-[#c5a059]/45 bg-[#120d0a]/92 px-2.5 py-2 text-[#e8d9be] shadow-[0_8px_24px_rgba(0,0,0,0.88)]"
         onPointerDown={(e) => e.stopPropagation()}

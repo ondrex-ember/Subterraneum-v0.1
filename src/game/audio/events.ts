@@ -6,6 +6,7 @@ import type { CombatActionId } from '../engine';
 import type { HomeAction } from '../monasteryData';
 import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
+import type { CatPowerId } from '../catPowers';
 import {itemDef} from '../itemCatalog';
 import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
 import {enemySounds,enemySoundId,enemyRetreatSound,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
@@ -21,6 +22,7 @@ export type AudioAction=
   | {kind:'interact';result:'none'|'door'|'secret'|'stairs'|'loot'|'fail'}
   | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
   | {kind:'torch'}
+  | {kind:'cat';sound:'warn'|'swipe'|'end'|'read'|CatPowerId;enemyId?:string}
   | {kind:'smoke_oob'}
   | {kind:'chalk'}
   | {kind:'bandage_oob'}
@@ -294,6 +296,16 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if(after.torchFuel>0&&(before.torchFuel===0||torchCount(after)<torchCount(before)))add('torchIgniteClose',{...near(.34,2)});
   }else if(action.kind==='chalk'){
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
+  }else if(action.kind==='cat'){
+    const foe=action.enemyId?after.enemies.find(e=>e.id===action.enemyId)??before.enemies.find(e=>e.id===action.enemyId):undefined;
+    const there=foe?{position:{x:foe.x,y:foe.y,z:.4}}:near(.1,2);
+    if(action.sound==='warn')add('catHiss',{...near(.12,2),priority:2});
+    else if(action.sound==='swipe')add('catSwipe',{...there,delay:.16,priority:1});
+    else if(action.sound==='eyes'){add('catHiss',{...near(.1,2),gain:.8});add('catSwipe',{...there,delay:.24,priority:2});if(foe)add(enemySounds(foe).pain,{...there,delay:.36,gain:.9,priority:2});}
+    else if(action.sound==='roar')add('catRoar',{...near(.05,3),priority:3});
+    else if(action.sound==='giant')add('catGiant',{...near(0,3),priority:3});
+    else if(action.sound==='still'||action.sound==='glow'||action.sound==='become')add('catStare',{...near(0,2),priority:2});
+    else if(action.sound==='scout'||action.sound==='end'||action.sound==='read')add('catPurr',{...near(.1,1),gain:action.sound==='end'?.6:.9});
   }else if(action.kind==='realtime_combat'){
     const foe=action.enemyId?before.enemies.find(e=>e.id===action.enemyId):undefined;
     const foeAfter=action.enemyId?after.enemies.find(e=>e.id===action.enemyId):undefined;

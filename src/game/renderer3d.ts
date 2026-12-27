@@ -4,6 +4,7 @@ import {SpiderModel} from './spiderModel';
 import {isSpider} from './spiderNest';
 import {createSpiderWeb} from './spiderWeb';
 import {FriendlyCatModel} from './friendlyCatModel';
+import {CatStage,createEmptyBody} from './catStage';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
 import {CAVE_PICKAXE,BREACH} from './world/caveData';
@@ -176,6 +177,7 @@ function hashTile(x: number, y: number, salt: number): number {
 }
 
 /** Pre-allocated scratch vectors (zero per-frame GC allocations!) */
+const _vBody=new THREE.Vector3();
 const _vLook = new THREE.Vector3();
 const _sconceTint=new THREE.Color(0xffc17b);
 const _vPos = new THREE.Vector3();
@@ -192,6 +194,8 @@ export class Dungeon3DRenderer {
   private readonly exteriorRoof=exteriorRoofMaterial();
   private hatchRaycaster = new THREE.Raycaster();
   private readonly catModel=new FriendlyCatModel();
+  private readonly catStage=new CatStage(this.catModel.root);
+  private readonly emptyBody=createEmptyBody();
   private catPetted:boolean|null=null;
   private readonly catRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
@@ -343,6 +347,7 @@ export class Dungeon3DRenderer {
 
     this.scene = new THREE.Scene();
     this.scene.add(this.catModel.root);
+    this.scene.add(this.emptyBody);
     this.scene.background = new THREE.Color(0x0b0e1d);
     this.scene.fog = new THREE.FogExp2(0x0b0e1d, 0.088);
 
@@ -1170,6 +1175,8 @@ export class Dungeon3DRenderer {
       this.emberPosAttr.needsUpdate=true;colors.needsUpdate=true;
     }
 
+    this.lightByCat(state,anim,appearance.lit,timeSec);
+
     // 4. Update 5 closest dynamic world lights (wall sconces, shrines, Carbunculus crimson glow)
     this.updatePooledWorldLights(worldX, worldZ, timeSec);
     this.wetReflection.beginFrame(timeSec);
@@ -1227,6 +1234,10 @@ export class Dungeon3DRenderer {
     this.updateCrates(state, timeSec);
     this.camera.getWorldDirection(_vLook);const flat=Math.hypot(_vLook.x,_vLook.z)||1;
     this.catModel.update(state,timeSec,dt,{x:worldX,z:worldZ,fx:_vLook.x/flat,fz:_vLook.z/flat,moving:this._isCameraMoving});dressCat(this.catModel.root,state.catBond?.coat??'black');
+    const rtView=anim.realtimeView,soul=rtView?.soul??null;
+    this.catStage.enter(rtView?.cat??null,!!soul);
+    this.emptyBody.visible=!!soul;
+    if(soul){this.emptyBody.position.set(soul.x*CELL_SIZE,0,soul.y*CELL_SIZE);this.emptyBody.rotation.y=Math.PI/2-soul.yaw;const flame=this.emptyBody.getObjectByName('body_flame');if(flame){flame.visible=state.torchFuel>0;flame.scale.set(1,.85+.2*Math.sin(timeSec*13),1);}}
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
 
     if((state.floor===2 || ('visualTheme' in floorMap && floorMap.visualTheme==='crypt')) && this.cryptArtReady){
@@ -1238,6 +1249,26 @@ export class Dungeon3DRenderer {
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
+    this.catStage.leave();
+  }
+
+  /** Through her eyes the dark is only dim and the torch burns by the empty body; her own glowing eyes light the way for a while. */
+  private lightByCat(state:GameState,anim:ViewportAnimState,lit:boolean,timeSec:number):void{
+    const soul=anim.realtimeView?.soul;
+    if(soul){
+      this.hemiLight.color.setHex(0xb9c79a);this.hemiLight.groundColor.setHex(0x5a6340);this.hemiLight.intensity=Math.max(1.35,this.hemiLight.intensity*2.4);
+      if(state.floor!==-1&&!getLocationInfo(state).isOutdoors){
+        this.camera.updateMatrixWorld();
+        this.torchLight.position.copy(this.camera.worldToLocal(_vBody.set(soul.x*CELL_SIZE+Math.cos(soul.yaw)*.4,1.55,soul.y*CELL_SIZE+Math.sin(soul.yaw)*.4)));
+      }
+      this.emberPoints.visible=false;this.torchRig.visible=false;
+    }else if(state.catBond?.shining){
+      const k=10+.8*Math.sin(timeSec*5.1);
+      this.hemiLight.color.setHex(0xe0c27a);this.hemiLight.intensity=Math.max(.95,this.hemiLight.intensity*1.6);
+      this.torchLight.visible=true;this.torchLight.color.setHex(lit?0xffab3e:0xe9b84a);
+      this.torchLight.intensity=Math.max(this.torchLight.intensity,k);this.torchLight.distance=Math.max(this.torchLight.distance||0,15);
+      if(!lit)this.torchLight.position.set(-.25,-.55,-1.7);
+    }
   }
 
   private updateFirstPersonWeapons(anim: ViewportAnimState, state: GameState, timeSec: number): void {
@@ -1248,6 +1279,7 @@ export class Dungeon3DRenderer {
     this.weaponRig.shield.visible = false;
 
     const rt = anim.realtimeView;
+    if (rt?.soul) return;
     if (rt && rt.active && state.mode === 'playing') {
       const havelDown = state.party.havel.hp <= 0;
       const weaponId = state.party.havel.gear.weapon;
@@ -3002,6 +3034,12 @@ export class Dungeon3DRenderer {
     if (this.disposed) return;
     this.disposed = true;
     this.catModel.dispose();
+    this.emptyBody.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (o.material as THREE.Material).dispose();
+      }
+    });
     for(const w of this.staticSpiderWebs.values())w.dispose();this.staticSpiderWebs.clear();
     if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;}
     this.monasteryVisual?.dispose();

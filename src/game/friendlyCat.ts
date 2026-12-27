@@ -22,7 +22,8 @@ const dry=new Set<TileKind>(['floor','door_open','secret_open','alcove','inscrip
 export function catSafeTile(s:GameState,x:number,y:number):boolean {
   const tile=tileAt(s,s.floor,x,y);
   return !!tile&&dry.has(tile.kind)&&!s.enemies.some(e=>!e.defeated&&e.floor===s.floor&&e.x===x&&e.y===y)
-    &&!s.containers.some(c=>!c.looted&&c.floor===s.floor&&c.x===x&&c.y===y);
+    &&!s.containers.some(c=>!c.looted&&c.floor===s.floor&&c.x===x&&c.y===y)
+    &&!s.crates?.some(c=>!c.opened&&c.floor===s.floor&&c.x===x&&c.y===y);
 }
 function validCat(value:unknown):value is FriendlyCat {
   if(!value||typeof value!=='object')return false;

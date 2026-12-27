@@ -292,3 +292,45 @@ export function saveControlSettings(settings: ControlSettings): void {
     // Ignore storage quota / privacy mode failures cleanly
   }
 }
+
+/** One press of an on-screen arrow in the free 3D view: a step to the middle of the next square or a quarter turn. */
+export type PadMove = 'forward' | 'backward' | 'strafe_left' | 'strafe_right' | 'turn_left' | 'turn_right';
+export interface PadGlide {
+  x: number;
+  y: number;
+  yaw: number;
+  /** Seconds after which it gives up, e.g. against somebody standing in the way. */
+  left: number;
+}
+const PAD_TURN: Record<Exclude<PadMove, 'turn_left' | 'turn_right'>, number> = { forward: 0, strafe_right: 1, backward: 2, strafe_left: 3 };
+
+/** Where the press leads. A press during a glide counts on from its goal, so that quick presses add up. */
+export function padGlide(pose: { x: number; y: number; yaw: number }, running: PadGlide | null, move: PadMove): PadGlide {
+  const from = running ?? pose;
+  const dir = yawToCardinal(from.yaw);
+  if (move === 'turn_left' || move === 'turn_right') {
+    const to = (dir + (move === 'turn_right' ? 1 : 3)) % 4;
+    return { x: from.x, y: from.y, yaw: DIR_TO_RAD[to as Direction], left: 1.2 };
+  }
+  const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][(dir + PAD_TURN[move]) % 4];
+  return { x: Math.floor(from.x) + 0.5 + dx, y: Math.floor(from.y) + 0.5 + dy, yaw: DIR_TO_RAD[dir], left: 1.6 };
+}
+
+/** Moves the pose along the glide by one frame; false once it is over. */
+export function stepPadGlide(pose: FreeCameraPose, glide: PadGlide, dt: number, isWalkable: (tx: number, ty: number) => boolean): boolean {
+  glide.left -= dt;
+  const turn = normalizeAngle(glide.yaw - pose.yaw);
+  const yawStep = Math.sign(turn) * Math.min(Math.abs(turn), dt * 5.2);
+  pose.yaw = normalizeAngle(pose.yaw + yawStep);
+  const dx = glide.x - pose.x;
+  const dy = glide.y - pose.y;
+  const dist = Math.hypot(dx, dy);
+  const step = Math.min(dist, dt * FREE_WALK_SPEED * 1.35);
+  if (dist > 1e-4) {
+    const nx = pose.x + (dx / dist) * step;
+    const ny = pose.y + (dy / dist) * step;
+    if (!collidesAt(nx, pose.y, FREE_PLAYER_RADIUS, isWalkable)) pose.x = nx;
+    if (!collidesAt(pose.x, ny, FREE_PLAYER_RADIUS, isWalkable)) pose.y = ny;
+  }
+  return glide.left > 0 && (dist - step > 0.02 || Math.abs(turn - yawStep) > 0.02);
+}

@@ -97,6 +97,13 @@ export const SOUND_CATALOG={
   minerwraithStrike:{bus:'creatures',files:['minerwraith-strike'],gain:0.69,rate:[.91,1.09]},
   minerwraithPain:{bus:'creatures',files:['minerwraith-pain'],gain:0.62,rate:[.91,1.09]},
   minerwraithDeath:{bus:'creatures',files:['minerwraith-death'],gain:0.68,rate:[.91,1.09]},
+  // Felis: synthesized for the game, the roar over its own wolf growl.
+  catHiss:{bus:'creatures',files:['cat-hiss'],gain:0.80,rate:[.94,1.08]},
+  catSwipe:{bus:'creatures',files:['cat-swipe'],gain:0.86,rate:[.94,1.08]},
+  catRoar:{bus:'creatures',files:['cat-roar'],gain:1.16,rate:[.96,1.03]},
+  catGiant:{bus:'creatures',files:['cat-roar'],gain:1.20,rate:[.70,.74]},
+  catPurr:{bus:'creatures',files:['cat-purr'],gain:0.70,rate:[.97,1.03]},
+  catStare:{bus:'creatures',files:['cat-stare'],gain:0.80,rate:[.97,1.03]},
   weaponMiss:{bus:'foley',files:['weapon-miss'],gain:0.69,rate:[.93,1.07]},
   pickSwing:{bus:'foley',files:['pick-swing'],gain:0.76,rate:[.93,1.07]},
   weaponParry:{bus:'foley',files:['weapon-parry'],gain:0.83,rate:[.93,1.07]},

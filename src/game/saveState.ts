@@ -171,7 +171,7 @@ export function loadExpeditionState():GameState|null{
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
   if(s.mode!=='gameover'){installBestiary(s);installCavePickaxe(s);installWinterGarden(s);if(s.floors[0]){appendSilva(s.floors[0]);upgradeSilvaTrails(s.floors[0]);extendSilvaArboretum(s.floors[0]);}}
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
-  s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
+  s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;delete s.catBond?.shining;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
  }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}
 }
 /** Explicit request to clear valid active save only; archived or corrupt results are not removed. */

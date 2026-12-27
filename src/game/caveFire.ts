@@ -57,11 +57,13 @@ export function nearbyLitFire(s:GameState):CaveFire|undefined{
  return Object.values(s.world.fires??{}).filter(f=>Math.abs(f.x-s.x)+Math.abs(f.y-s.y)<=FIRE_RULES[f.stage].radius&&fireRemaining(s,f)>0&&seesFire(s,f))
   .sort((a,b)=>Math.abs(a.x-s.x)+Math.abs(a.y-s.y)-Math.abs(b.x-s.x)-Math.abs(b.y-s.y))[0];
 }
+/** While her eyes glow, the party sees as by half a torch. */
+export const CAT_EYES_LIGHT=50;
 export function effectiveLight(s:GameState):number{
- const f=nearbyLitFire(s);
- if(!f)return s.torchFuel;
+ const f=nearbyLitFire(s),own=s.catBond?.shining?Math.max(s.torchFuel,CAT_EYES_LIGHT):s.torchFuel;
+ if(!f)return own;
  const d=Math.abs(f.x-s.x)+Math.abs(f.y-s.y);
- return Math.max(s.torchFuel,(f.stage==='fire'?67:85)-d*16);
+ return Math.max(own,(f.stage==='fire'?67:85)-d*16);
 }
 export function nearBuiltFlame(s:GameState):boolean{
  if(!caveFireEnabled(s))return false;

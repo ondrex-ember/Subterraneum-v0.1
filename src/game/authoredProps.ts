@@ -176,6 +176,7 @@ export class AuthoredProps {
    * Sleeve artwork deliberately crosses the lower corners instead of floating.
    */
   public update(outdoors:boolean, appearance:TorchAppearance, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, fighting=engaged, guarding=false, ambient=.22, slingReady=false):void {
+    this.group.visible=!anim.realtimeView?.soul;
     if (!this.ready || !this.torchBody || !this.fire || !this.weapon || !this.sprites) return;
     const {fuel,gas}=appearance, motion=torchFlicker(appearance,timeSec);
     const z=0.90;

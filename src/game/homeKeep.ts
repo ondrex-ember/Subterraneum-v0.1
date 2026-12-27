@@ -1,4 +1,4 @@
-import {catBondNow,joinCat,NAMELESS,strayCat,validCatMemory,validStock,type CatMemory,type CatMood} from './catBond';
+import {BOND_MAX,catBondNow,joinCat,NAMELESS,SCROLL_IDS,strayCat,type CatLevel,validCatMemory,validStock,type CatMemory,type CatMood} from './catBond';
 import {openChest,staysBelow,type Stock} from './stores';
 import type {ItemId} from './itemCatalog';
 import type {GameState} from './types';
@@ -19,6 +19,11 @@ function readHome():HomeKeep{
 export function chestKept(s:GameState):Stock{
  return Object.fromEntries(Object.entries(s.monastery.chest?.items??{}).filter(([id])=>staysBelow(id as ItemId)));
 }
+/** `?felis=1` to `?felis=5` starts a standalone game with her on that level and all four scrolls in hand, to try the powers and the ritual. */
+function trialLevel():CatLevel|null{
+ const n=typeof window==='undefined'?NaN:Number(new URLSearchParams(window.location?.search).get('felis'));
+ return [1,2,3,4,5].includes(n)?n as CatLevel:null;
+}
 /** Gives a state its cat and chest once: a new game, or an expedition saved before they existed. */
 export function moveIn(state:GameState):GameState{
  if(state.catBond||state.mode==='title')return state;
@@ -26,7 +31,9 @@ export function moveIn(state:GameState):GameState{
  if(state.launch){next.catBond=strayCat();return next;}
  const home=readHome();
  joinCat(next,{...home.cat,name:NAMELESS,coat:'black',mood:(['playful','hunting','mystic'] as CatMood[])[state.seed%3]});
- if(home.cat.bond>0)callCat(next);
+ const trial=trialLevel();
+ if(trial)next.catBond={...next.catBond!,level:trial,bond:BOND_MAX,scrolls:[...SCROLL_IDS],trial:true};
+ if(trial||home.cat.bond>0)callCat(next);
  if(state.steps===0&&state.mode==='playing')openChest(next,{places:LOCAL_CHEST,items:home.chest});
  else next.monastery.chest={places:LOCAL_CHEST,items:home.chest};
  return next;
@@ -37,6 +44,6 @@ export function callCat(s:GameState):void{
 }
 /** Written when the expedition ends, also badly. */
 export function rememberHome(s:GameState):void{
- const b=s.catBond;if(s.mode!=='gameover'||s.launch||!b||b.locked)return;
+ const b=s.catBond;if(s.mode!=='gameover'||s.launch||!b||b.locked||b.trial)return;
  try{window.localStorage.setItem(HOME_KEY,JSON.stringify({cat:{bond:catBondNow(b),level:b.level,scrolls:b.scrolls,lore:b.lore},chest:chestKept(s)} satisfies HomeKeep));}catch{/* the game goes on without the memory */}
 }

@@ -83,7 +83,7 @@ export function nextSeededRoll(state: GameState, sides: number): number {
   return Math.floor(u * s) + 1;
 }
 
-function resolveRollFn(state: GameState, customRoll?: RollFn): RollFn {
+export function resolveRollFn(state: GameState, customRoll?: RollFn): RollFn {
   if (customRoll) return customRoll;
   return (sides: number) => nextSeededRoll(state, sides);
 }
@@ -128,7 +128,7 @@ export function appendLog(
   }
 }
 
-function pushFx(state: GameState, fx: NonNullable<GameState['lastFx']>): void {
+export function pushFx(state: GameState, fx: NonNullable<GameState['lastFx']>): void {
   state.lastFx = fx;
   state.recentFx = [...(state.recentFx ?? []).slice(-3), fx];
 }
@@ -1379,7 +1379,7 @@ export function getEnemyCurrentIntent(enemy: DungeonEnemy) {
   return enemy.overrideIntent ?? enemy.intents[enemy.intentIndex % enemy.intents.length];
 }
 
-function setEnemyCondition(enemy: DungeonEnemy, cond: EnemyCondition, duration?: number): void {
+export function setEnemyCondition(enemy: DungeonEnemy, cond: EnemyCondition, duration?: number): void {
   if (!enemy.conditions.includes(cond)) {
     enemy.conditions.push(cond);
   }
@@ -1471,7 +1471,7 @@ function buildEnemyContainer(
 }
 
 /** Single unified death/surrender/flee handler: XP + Deadbody Box spawn + clean combat teardown. */
-function grantEnemyResolutionRewards(
+export function grantEnemyResolutionRewards(
   state: GameState,
   enemy: DungeonEnemy,
   resolution: 'killed' | 'spared' | 'fled'
@@ -1586,7 +1586,7 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   return null;
 }
 
-function checkMoraleAfterPlayerAttack(
+export function checkMoraleAfterPlayerAttack(
   state: GameState,
   enemy: DungeonEnemy,
   damageDealt: number,
