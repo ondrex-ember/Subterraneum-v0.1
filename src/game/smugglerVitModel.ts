@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeMatte} from './matteMaterial';
+import {VitLocomotion,vitStanding,VIT_ANKLE_HEIGHT,VIT_FEET,type VitGroundPose} from './vitLocomotion';
+import type {EnemyIntentKind} from './types';
 
 const REF_W=336,REF_H=390,GROUND=384,CENTER=192,HEIGHT=1.82;
 const SCALE=HEIGHT/(GROUND-23);
@@ -177,15 +179,54 @@ function groupGeometry(list:THREE.BufferGeometry[],name:string,mat:THREE.Materia
 function joint(parent:THREE.Group,pivot:THREE.Vector3,parentPivot:THREE.Vector3,name:string){
  const j=new THREE.Group();j.name=name;j.position.copy(pivot).sub(parentPivot);parent.add(j);return j;
 }
-export interface VitPose {time:number;walk:boolean;travel:number;stride:number;attackElapsed:number;blocked:boolean;windup:number;wounded:boolean;unbalanced:boolean;hit:number;}
-const zeroPose:VitPose={time:0,walk:false,travel:1,stride:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0};
+export interface VitPose {time:number;ground?:VitGroundPose;attackElapsed:number;attackKind?:EnemyIntentKind;blocked:boolean;windup:number;wounded:boolean;unbalanced:boolean;hit:number;}
+const zeroPose:VitPose={time:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0};
 const ease=(t:number)=>{t=clip(t,0,1);return t*t*(3-2*t);};
-function attackPose(t:number,blocked:boolean){
- if(!Number.isFinite(t)||t<0||t>=.76)return {raise:0,swing:0,follow:0};
- const raise=t<.23?ease(t/.23):t<.42?1-ease((t-.23)/.19):0;
- const swing=t<.22?0:t<.42?ease((t-.22)/.20):1-ease((t-.42)/.34);
- const follow=t<.33?0:t<.49?ease((t-.33)/.16):1-ease((t-.49)/.27);
- return {raise,swing:swing*(blocked?.54:1),follow:follow*(blocked?.46:1)};
+const ramp=(t:number,a:number,b:number)=>ease((t-a)/(b-a));
+const UP=V(0,1,0),DOWN=V(0,-1,0);
+type Limb={upper:THREE.Group;lower:THREE.Group;upperRest:THREE.Vector3;lowerRest:THREE.Vector3;};
+function limb(upper:THREE.Group,lower:THREE.Group,root:THREE.Vector3,knee:THREE.Vector3,end:THREE.Vector3):Limb{
+ return {upper,lower,upperRest:knee.clone().sub(root),lowerRest:end.clone().sub(knee)};
+}
+/** Analytic two-link IK: keep the bone lengths, position the knee/elbow in a
+ * bend plane, then rotate the actual mesh joints. Target is parent-local. */
+function solve(l:Limb,target:THREE.Vector3,pole:THREE.Vector3){
+ const a=l.upper.position,L1=l.upperRest.length(),L2=l.lowerRest.length();
+ const delta=target.clone().sub(a),distance=clip(delta.length(),Math.abs(L1-L2)+.001,L1+L2-.0001);
+ const axis=delta.normalize();
+ const bend=pole.clone().addScaledVector(axis,-pole.dot(axis));
+ if(bend.lengthSq()<1e-8)bend.copy(V(0,0,1)).addScaledVector(axis,-axis.z);
+ bend.normalize();
+ const along=(L1*L1-L2*L2+distance*distance)/(2*distance),height=Math.sqrt(Math.max(0,L1*L1-along*along));
+ const toJoint=axis.clone().multiplyScalar(along).addScaledVector(bend,height);
+ const toEnd=axis.clone().multiplyScalar(distance).sub(toJoint);
+ l.upper.quaternion.setFromUnitVectors(l.upperRest.clone().normalize(),toJoint.clone().normalize());
+ toEnd.applyQuaternion(l.upper.quaternion.clone().invert());
+ l.lower.quaternion.setFromUnitVectors(l.lowerRest.clone().normalize(),toEnd.normalize());
+}
+function key(t:number,keys:readonly [number,number][]):number{
+ if(t<=keys[0][0])return keys[0][1];
+ for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){
+  const a=keys[i-1],b=keys[i];return THREE.MathUtils.lerp(a[1],b[1],ramp(t,a[0],b[0]));
+ }
+ return keys[keys.length-1][1];
+}
+function keyVec(t:number,keys:readonly [number,THREE.Vector3][]):THREE.Vector3{
+ if(t<=keys[0][0])return keys[0][1].clone();
+ for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){
+  const a=keys[i-1],b=keys[i];return a[1].clone().lerp(b[1],ramp(t,a[0],b[0]));
+ }
+ return keys[keys.length-1][1].clone();
+}
+/** The single contact instant follows the existing audio/FX envelope (.245 s).
+ * Wind-up, forward commitment and recovery are entirely presentation-only. */
+function attackPose(t:number,blocked:boolean,kind:EnemyIntentKind){
+ const active=Number.isFinite(t)&&t>=0&&t<.76;
+ const time=active?t:0,quick=kind==='quick',low=kind==='drain_light';
+ const power=blocked?.62:1;
+ return {active,time,quick,low,power,load:key(time,[[0,0],[.13,1],[.245,0],[.76,0]]),
+  strike:power*key(time,[[0,0],[.13,0],[.245,1],[.33,.82],[.70,0],[.76,0]]),
+  plant:key(time,[[0,0],[.13,0],[.245,1],[.38,1],[.68,0],[.76,0]])};
 }
 /** Only the authored, named smuggler uses this model. All procedural miners stay sprites. */
 export function usesVitModel(id:string,artId:string,authored:boolean){return authored&&id==='smuggler_vit'&&artId==='smuggler';}
@@ -193,16 +234,22 @@ export class SmugglerVitModel {
  readonly root=new THREE.Group();
  readonly material:THREE.MeshStandardMaterial;
  readonly atlas:THREE.DataTexture;
+ private readonly pelvis=new THREE.Group();
+ readonly locomotion=new VitLocomotion();
  private readonly chest:THREE.Group;
+ private readonly coat:THREE.Mesh;
  private readonly head:THREE.Group;
  private readonly shoulders:THREE.Group[]=[];
  private readonly elbows:THREE.Group[]=[];
- private readonly hips:THREE.Group[]=[];
- private readonly knees:THREE.Group[]=[];
+ private readonly legs:Limb[]=[];
+ private readonly arms:Limb[]=[];
+ private readonly feet:THREE.Group[]=[];
+ private readonly wrists:THREE.Group[]=[];
+ private readonly weaponGrip:THREE.Group;
+ private readonly dagger:THREE.Group;
  private readonly chain:THREE.Group;
  private readonly chainHead:THREE.Group;
- private lastTime:number|null=null;
- private yaw=0;
+ 
  private disposed=false;
  constructor(sourceTexture:THREE.Texture){
   this.root.name='Vít · articulated textured 3D actor';
@@ -210,7 +257,8 @@ export class SmugglerVitModel {
   this.material=makeMatte(new THREE.MeshStandardMaterial({map:this.atlas,emissiveMap:this.atlas,emissive:0xffffff,emissiveIntensity:.20,roughness:1,metalness:0,side:THREE.FrontSide}));
   const root=this.root,origin=V(0,0,0),beltPivot=p(192,190,0);
   const mesh=(parent:THREE.Group,name:string,pivot:THREE.Vector3,list:THREE.BufferGeometry[])=>{const m=groupGeometry(list,name,this.material,pivot);parent.add(m);return m;};
-  this.chest=joint(root,beltPivot,origin,'spine / belt pivot');
+  this.pelvis.name='pelvis / weight transfer';root.add(this.pelvis);
+  this.chest=joint(this.pelvis,beltPivot,origin,'spine / belt pivot');
   // Sculpted chest, waist and cape mantle. The original belt buckle, crossed leather
   // baldric, ochre edging and cloth folds are projected directly onto these surfaces.
   mesh(this.chest,'tunic, leather belt, shoulder mantle & satchel',beltPivot,[
@@ -220,7 +268,7 @@ export class SmugglerVitModel {
    hull([[194,145,168,39,26],[201,137,175,48,24],[215,132,174,51,21],[233,136,169,46,22],[242,144,160,34,25]],'pouch',{roundness:.66}),
   ]);
   // A real draped skirt with an irregular torn hem, and a dark cape behind it.
-  mesh(root,'ragged coat panels & rear cloth',origin,[
+  this.coat=mesh(this.pelvis,'ragged coat panels & rear cloth',origin,[
    hull([[187,151,234,30,-25],[208,137,245,32,-31],[236,131,250,34,-33],[259,125,257,37,-37],[279,123,259,34,-38]],'tunic',{hem:true,openBottom:true,roundness:.62}),
    hull([[111,145,253,-25,-38],[151,149,247,-25,-43],[201,141,251,-23,-43],[239,129,258,-25,-48],[270,128,259,-25,-46]],'cloak',{hem:true,front:false,openBottom:true,roundness:.72})
   ]);
@@ -234,6 +282,7 @@ export class SmugglerVitModel {
   ]);
   // Limbs use independent shoulder/elbow/hip/knee pivots and overlapping joint caps.
   const shoulders=[p(139,133,2),p(246,133,1)],elbows=[p(122,184,6),p(261,182,6)];
+  const gripPoints=[p(111,232,20),p(264,236,14)];
   const arms:Ring[][]=[
    [[122,126,147,18,-15],[132,117,148,24,-17],[149,114,148,24,-13],[166,107,144,23,-11],[182,106,138,20,-10],[190,110,135,17,-8]],
    [[123,232,256,18,-15],[134,232,264,24,-15],[151,235,269,25,-12],[166,241,277,25,-11],[181,247,277,21,-8],[190,251,272,18,-7]]
@@ -250,6 +299,8 @@ export class SmugglerVitModel {
    const sh=joint(this.chest,shoulders[i],beltPivot,i===0?'weapon shoulder':'free shoulder'),el=joint(sh,elbows[i],shoulders[i],i===0?'weapon elbow':'free elbow');this.shoulders.push(sh);this.elbows.push(el);
    mesh(sh,'linen upper sleeve',shoulders[i],[hull(arms[i],'sleeve',{roundness:.84})]);
    mesh(el,'leather forearm & hand',elbows[i],[hull(bracers[i],'bracer',{roundness:.67}),hull(hands[i],'skin',{roundness:.80})]);
+   this.arms.push(limb(sh,el,shoulders[i],elbows[i],gripPoints[i]));
+   this.wrists.push(joint(el,gripPoints[i],elbows[i],i===0?'weapon wrist':'dagger wrist'));
   }
   const hips=[p(154,256,-2),p(229,256,-1)],knees=[p(145,314,0),p(229,314,1)];
   const thighs:Ring[][]=[
@@ -261,19 +312,30 @@ export class SmugglerVitModel {
    [[310,205,251,25,-18],[325,208,250,22,-16],[340,212,247,20,-15],[355,216,247,21,-15],[365,217,252,30,-17],[375,216,269,40,-18],[382,221,269,40,-18],[384,225,268,37,-16]]
   ];
   for(let i=0;i<2;i++){
-   const h=joint(root,hips[i],origin,'hip '+i),k=joint(h,knees[i],hips[i],'knee '+i);this.hips.push(h);this.knees.push(k);
+   const ankle=V(VIT_FEET[i].x,VIT_ANKLE_HEIGHT,VIT_FEET[i].z);
+   const h=joint(this.pelvis,hips[i],origin,'hip '+i),k=joint(h,knees[i],hips[i],'knee '+i);
+   this.legs.push(limb(h,k,hips[i],knees[i],ankle));
    mesh(h,'wool trouser leg',hips[i],[hull(thighs[i],'pants',{roundness:.84})]);
-   mesh(k,'wrapped leather boot & projecting sole',knees[i],[hull(boots[i],'boot',{roundness:.65})]);
+   const shin=boots[i].slice(0,4),next=boots[i][4],last=shin[3];
+   const q=(354-last[0])/(next[0]-last[0]);
+   const seam:Ring=[354,last[1]+(next[1]-last[1])*q,last[2]+(next[2]-last[2])*q,last[3]+(next[3]-last[3])*q,last[4]+(next[4]-last[4])*q];
+   if(last[0]===354)shin[3]=seam;else if(last[0]>354)shin[3]=seam;else shin.push(seam);
+   // Geometry overlaps the ankle hinge by a few pixels, so lifting the boot
+   // cannot open a visible hole at the lower end of the shin.
+   mesh(k,'wrapped leather shin',knees[i],[hull([...shin,[359,seam[1],seam[2],seam[3],seam[4]]],'boot',{roundness:.65})]);
+   const foot=joint(root,ankle,origin,'ankle / planted boot '+i);this.feet.push(foot);
+   mesh(foot,'leather foot & projecting sole',ankle,[hull([[350,seam[1],seam[2],seam[3],seam[4]],seam,...boots[i].slice(4)],'boot',{roundness:.65})]);
   }
   // The flail is actual geometry. Hilt, individual interlocked links, faceted
   // iron head and spikes move with the weapon hand, not with the camera.
   const handleTop=p(111,232,20),handleEnd=p(80,268,17);
-  mesh(this.elbows[0],'wooden flail grip & iron collars',elbows[0],[
+  this.weaponGrip=this.wrists[0];
+  mesh(this.weaponGrip,'wooden flail grip & iron collars',handleTop,[
    tube(handleTop,handleEnd,.021,.022,'wood'),
    tube(handleTop.clone().lerp(handleEnd,.83),handleTop.clone().lerp(handleEnd,.99),.028,.026,'iron'),
    tube(handleTop.clone().lerp(handleEnd,.07),handleTop.clone().lerp(handleEnd,.18),.025,.025,'iron')
   ]);
-  this.chain=joint(this.elbows[0],handleEnd,elbows[0],'hinged flail chain');
+  this.chain=joint(this.weaponGrip,handleEnd,handleTop,'hinged flail chain');
   const chainOrigin=V(0,0,0),length=.285,links:THREE.BufferGeometry[]=[];
   for(let i=0;i<8;i++){
    const g=mapped(new THREE.TorusGeometry(.016,.0047,4,8), 'iron');
@@ -285,31 +347,102 @@ export class SmugglerVitModel {
   const headGeo=mapped(new THREE.IcosahedronGeometry(.080,1),'iron'),spikes:THREE.BufferGeometry[]=[headGeo];
   for(const n of [V(1,0,0),V(-1,0,0),V(0,1,0),V(0,-1,0),V(0,0,1),V(0,0,-1),V(.65,.65,.65).normalize(),V(-.65,.65,-.65).normalize(),V(.65,-.65,-.65).normalize(),V(-.65,-.65,.65).normalize()])spikes.push(tube(n.clone().multiplyScalar(.066),n.clone().multiplyScalar(.118),.020,.001,'iron',5));
   mesh(this.chainHead,'spiked iron flail head',chainOrigin,spikes);
+  // A modest period dagger is only drawn for Vít's already existing dagger/
+  // torch-strike intent; it is not a new game item, attack or equipment rule.
+  this.dagger=this.wrists[1];
+  const daggerOrigin=V(0,0,0);
+  mesh(this.dagger,'dagger hilt & tapered blade',daggerOrigin,[
+   tube(V(0,-.045,0),V(0,.045,0),.017,.017,'wood',6),
+   tube(V(-.063,.045,0),V(.063,.045,0),.011,.011,'iron',6),
+   tube(V(0,.050,0),V(0,.315,0),.029,.002,'iron',4),
+   mapped(new THREE.IcosahedronGeometry(.021,0).translate(0,-.055,0),'iron')
+  ]);
+  this.dagger.visible=false;
   this.pose(zeroPose);
  }
- /** Use existing AI-facing / actual attack direction, with shortest-arc turning.
-  * Called by the renderer only; cannot affect enemy coordinates or gameplay. */
- face(target:number,time:number){
-  if(this.lastTime===null){this.yaw=target;}
-  else{const dt=clip(time-this.lastTime,0,.1),delta=Math.atan2(Math.sin(target-this.yaw),Math.cos(target-this.yaw));this.yaw+=delta*(1-Math.exp(-dt*13));}
-  this.lastTime=time;this.root.rotation.y=this.yaw;return this.yaw;
+ /** Receive only confirmed tile locations from the renderer. The pose has no
+  * authority over movement, damage, collisions or saved data. */
+ advance(time:number,x:number,z:number,facing:number,engaged=false){
+  return this.locomotion.update(time,x,z,facing,engaged);
  }
  pose(a:VitPose){
-  const swing=attackPose(a.attackElapsed,a.blocked),step=a.walk?Math.sin(a.travel*Math.PI*2):0,breathe=Math.sin(a.time*2.35);
-  this.chest.rotation.set(-.018*breathe+.05*(a.wounded?1:0)-.12*swing.swing+.13*a.hit, .045*step+.10*swing.raise-.16*swing.swing,.018*breathe+.09*(a.unbalanced?1:0)+.07*swing.raise);
-  this.head.rotation.set(.022*breathe+.08*swing.raise,-.055*step,.018*breathe);
-  this.shoulders[0].rotation.set(-.12*step-.28*swing.raise-1.10*swing.swing, .06*swing.raise, -1.90*swing.raise-.47*swing.swing-.15*a.windup);
-  this.elbows[0].rotation.set(-.12*swing.raise-.38*swing.swing,0,-.64*swing.raise+.29*swing.follow);
-  this.shoulders[1].rotation.set(.15*step-.45*swing.swing,.10*swing.raise,.43*swing.raise+.58*swing.swing);
-  this.elbows[1].rotation.set(-.20*swing.raise-.25*swing.swing,0,.20*swing.raise);
+  const g=a.ground??vitStanding(),attack=attackPose(a.attackElapsed,a.blocked,a.attackKind??'heavy');
+  const moving=g.motion!=='idle',walk=g.motion==='walk',swing=g.swing===0?1:-1;
+  const lift=moving?Math.sin(g.phase*Math.PI):0;
+  const sway=swing*lift*g.pace,armWave=swing*Math.sin(g.phase*Math.PI)*g.pace;
+  const breathe=Math.sin(a.time*2.35);
+  this.root.position.y=0;this.root.rotation.y=g.yaw;
+  // Lower the hips so an extended leg can reach a WORLD-planted sole. Only the
+  // pelvis and chest bob: the model root, contact shadow and support sole do not.
+  this.pelvis.position.set(-sway*.035, -(moving?.055+.035*lift:0)*g.pace-.045*attack.load-.065*attack.strike-.025*attack.plant,
+    (moving?0:.225*attack.strike+.035*attack.plant-.055*attack.load)-.075*a.hit);
+  this.chest.rotation.set(.014*breathe+(walk?.12*g.pace:0)+.065*(a.wounded?1:0)-.16*attack.load+.32*attack.strike-.13*a.hit,
+   -.082*armWave+(attack.quick||attack.low?-1:1)*(-.22*attack.load+.34*attack.strike),.013*breathe+.045*sway+.07*(a.unbalanced?1:0));
+  this.head.rotation.set(-.008*breathe-.08*attack.strike,.065*armWave+(attack.quick||attack.low?-1:1)*(.10*attack.load-.21*attack.strike),.018*sway);
+  this.coat.rotation.set(-.035*armWave,armWave*.065,0);
+  // Ground -> model-local coordinates. Support foot remains in place and retains
+  // its yaw during a pivot. The boot is independent of the lower leg's bend.
+  const c=Math.cos(g.yaw),sn=Math.sin(g.yaw);
   for(let i=0;i<2;i++){
-   const s=i===0?1:-1,leg=s*step;
-   this.hips[i].rotation.set(leg*.30-.08*swing.swing,0,s*.035*swing.raise);
-   this.knees[i].rotation.set(Math.max(0,-leg)*.30+.055*swing.swing,0,0);
+   const f=g.feet[i],dx=f.x-g.x,dz=f.z-g.z;
+   const target=V(c*dx-sn*dz,VIT_ANKLE_HEIGHT+f.lift,sn*dx+c*dz);
+   let pitch=f.pitch,footYaw=f.yaw-g.yaw;
+   // During a resolved attack the lead foot takes a real, small forward step
+   // and gathers back. Never move the rear supporting boot in the attack.
+   if(!moving&&attack.active&&i===(attack.quick||attack.low?1:0)){
+    target.z+=.43*attack.plant*attack.power;
+    const t=attack.time;
+    const air=t>=.13&&t<.245?Math.sin((t-.13)/.115*Math.PI):t>=.38&&t<.68?Math.sin((t-.38)/.30*Math.PI):0;
+    target.y+=.078*Math.max(0,air);
+    pitch+=.09*Math.max(0,air);
+   }
+   this.feet[i].position.copy(target);
+   this.feet[i].rotation.set(pitch,footYaw,0,'YXZ');
+   const local=target.clone().sub(this.pelvis.position);
+   solve(this.legs[i],local,V(i===0?-.10:.10,0,1));
   }
-  this.chain.rotation.set(.12*step-.86*swing.raise+1.00*swing.follow,0,.06*Math.sin(a.time*3.1)+.26*step+.75*swing.raise-.86*swing.follow);
-  this.chainHead.rotation.set(.12*Math.sin(a.time*2),.35*step+.55*swing.follow,.16*step);
-  this.root.position.y=a.walk?Math.abs(step)*.018:0;
+  // Arm IK: attack paths are three-dimensional, with a grip passing BACK above
+  // the shoulder then extending toward +Z (the player), not a lateral arm raise.
+  const t=attack.time;
+  for(let i=0;i<2;i++){
+   const l=this.arms[i],rest=l.upper.position.clone().add(l.upperRest).add(l.lowerRest);
+   const isWeapon=i===0&&!attack.quick&&!attack.low,isDagger=i===1&&(attack.quick||attack.low);
+   let grip=rest.clone().add(V(0,Math.abs(armWave)*.018,(i===0?-1:1)*armWave*.105));
+   let pole=V(i===0?-1:1,-.15,-.1);
+   if(attack.active&&(isWeapon||isDagger)){
+    const sh=l.upper.position,relative=rest.clone().sub(sh),sign=i===0?-1:1;
+    const end= attack.low ? V(-sign*.10,-.27,.40) : attack.quick ? V(-sign*.12,-.10,.48) : V(.11,-.055,.49);
+    const ready=attack.quick||attack.low?V(sign*.11,-.24,-.11):V(-.14,.36,-.16);
+    const follow=attack.low?V(-sign*.17,-.37,.30):V(-sign*.13,-.24,.39);
+    const target=keyVec(t,[[0,relative],[.13,ready],[.245,relative.clone().lerp(end,attack.power)],[.33,relative.clone().lerp(follow,attack.power)],[.70,relative]]);
+    grip=sh.clone().add(target);
+    pole=V(sign,-.12,-.25);
+   }else if(attack.active){grip.add(V((i===0?-1:1)*.075*attack.load,.065*attack.strike,-.09*attack.strike));}
+   else if(i===0&&a.windup){grip.add(V(-.04*a.windup,.045*a.windup,.06*a.windup));}
+   solve(l,grip,pole);
+   this.wrists[i].quaternion.identity();
+  }
+  // Aim the mace handle and chain independently of the arm's rotation. The
+  // chain hangs down in idle and trails the backswing before being flung toward
+  // the player's axis at contact. All directions below are actor-local.
+  const qArm=(i:number)=>this.chest.quaternion.clone().multiply(this.shoulders[i].quaternion).multiply(this.elbows[i].quaternion);
+  const restHandle=V(-31,-36,-3).normalize();
+  let handle=restHandle.clone().add(V(0,0,armWave*.13)).normalize();
+  let chain=V(.055*Math.sin(a.time*3.1),-1,armWave*.18).normalize();
+  if(attack.active&&!attack.quick&&!attack.low){
+   handle=keyVec(t,[[0,restHandle],[.13,V(-.18,.65,-.67)],[.245,V(.22,-.13,.97)],[.33,V(.18,-.78,.53)],[.70,restHandle]]).normalize();
+   chain=keyVec(t,[[0,DOWN],[.13,V(-.22,-.25,-.94)],[.185,V(-.12,.41,-.88)],[.245,V(.10,-.08,.99)],[.33,V(.23,-.76,.61)],[.70,DOWN]]).normalize();
+   handle.lerp(restHandle,1-attack.power).normalize();chain.lerp(DOWN,1-attack.power).normalize();
+  }
+  this.weaponGrip.quaternion.setFromUnitVectors(restHandle,handle.applyQuaternion(qArm(0).invert()).normalize());
+  const chainParent=qArm(0).multiply(this.weaponGrip.quaternion);
+  this.chain.quaternion.setFromUnitVectors(DOWN,chain.applyQuaternion(chainParent.invert()).normalize());
+  this.chainHead.rotation.set(.10*Math.sin(a.time*2),armWave*.18+attack.strike*.28,.14*armWave);
+  this.dagger.visible=attack.active&&(attack.quick||attack.low);
+  if(this.dagger.visible){
+   const direction=keyVec(t,[[0,V(0,1,0)],[.13,V(.10,.30,.95)],[.245,V(0,attack.low?-.22:.02,1)],[.40,V(0,-.15,1)],[.70,V(0,1,0)]]).normalize();
+   this.dagger.quaternion.setFromUnitVectors(UP,direction.applyQuaternion(qArm(1).invert()).normalize());
+  }
  }
  appearance(color:THREE.Color,emissive:THREE.Color,emission:number,opacity=1){
   this.material.color.copy(color);this.material.emissive.copy(emissive);this.material.emissiveIntensity=Math.max(.15,emission+.055);

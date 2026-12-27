@@ -11,6 +11,7 @@ import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
 import {enemySounds,enemySoundId,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
 import {acousticObstruction,occlusionProfile,somaticStress} from './acoustics';
 import {explorationSignals} from '../enemyRoaming';
+import {vitApproachDelay,type VitFootfall} from '../vitLocomotion';
 export interface SoundPosition {x:number;y:number;z?:number;}
 export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;lowpass?:number;}
 export type AudioAction=
@@ -78,7 +79,7 @@ function roamingEnemies(before:GameState,after:GameState):DungeonEnemy[]{
   }).sort((a,b)=>Math.abs(a.x-after.x)+Math.abs(a.y-after.y)-Math.abs(b.x-after.x)-Math.abs(b.y-after.y));
 }
 /** Pure projection of confirmed game actions. No mutation, RNG, XP sound or guessed success. */
-export function deriveAudioCues(before:GameState,after:GameState,action:AudioAction):SoundCue[]{
+export function deriveAudioCues(before:GameState,after:GameState,action:AudioAction,visualVitFootfalls=false):SoundCue[]{
   if(before===after||before.mode!=='playing'||before.seed!==after.seed)return [];
   const cues:SoundCue[]=[];
   const add:AddCue=(id,opts={})=>{cues.push({id,...opts});};
@@ -270,6 +271,9 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   // Real map walking, including successful gate actions and combat reinforcements.
   if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait'){
     for(const [index,moving] of roamingEnemies(before,after).entries()){
+      // When the real 3D model is present its individual planted steps own this audio.
+      // Retain original single step for the 2D asset fallback.
+      if(visualVitFootfalls&&moving.id==='smuggler_vit')continue;
       const watery=getTile(after,moving.x,moving.y)?.kind==='water',walls=acousticObstruction(after,moving);
       if(walls&&Math.hypot(moving.x-after.x,moving.y-after.y)>6)continue;
       const obstruction=occlusionProfile(walls),delay=(action.kind==='combat' ? .74 : action.kind==='interact' ? .20 : .055)+Math.min(.18,index*.035);
@@ -283,7 +287,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   if(newcomer&&newcomer.floor===after.floor){
     const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;
     add(enemySounds(newcomer).alert,{delay:offset,position:{x:newcomer.x,y:newcomer.y},gain:1.12,priority:2});
-    if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,offset+.28,true);
+    if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,offset+.28+(trace.enemyAttack.enemy.id==='smuggler_vit'?vitApproachDelay(before,after,visualVitFootfalls):0),true);
   }
   if(before.floor===after.floor){
     for(const e of explorationSignals(after)){
@@ -302,4 +306,29 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     add('breath',{...near(0,0),delay:.95,gain:.24+.24*stress});
   }
   return cues;
+}
+
+/** Sole contact from the visible biped's committed path. Position is the actual
+ * boot in fractional tile coordinates; wall occlusion uses the occupied tile. */
+export function vitFootfallCues(state:GameState,falls:readonly VitFootfall[]):SoundCue[]{
+ if(state.mode!=='playing')return [];
+ const vit=state.enemies.find(e=>e.id==='smuggler_vit'&&!e.defeated&&e.hp>0&&e.floor===state.floor);
+ if(!vit)return [];
+ const out:SoundCue[]=[];
+ for(const fall of falls){
+  const pos={x:fall.foot.x/3-.5,y:fall.foot.z/3-.5,z:.075};
+  const dist=Math.hypot(pos.x-state.x,pos.y-state.y);
+  if(dist>8)continue;
+  const tile={x:Math.floor(fall.foot.x/3),y:Math.floor(fall.foot.z/3)};
+  const walls=acousticObstruction(state,tile);
+  if(walls&&dist>6)continue;
+  const obstruction=occlusionProfile(walls);
+  const approach=.88+.16*Math.max(0,1-dist/3);
+  const shape=fall.kind==='turn'?.57:.94;
+  // Small stagger if an unusually slow frame crosses two contacts.
+  const delay=Math.min(.09,out.length*.045);
+  out.push({id:'enemyBootStep',position:pos,gain:approach*shape*obstruction.gain,lowpass:obstruction.lowpass,delay,priority:1});
+  if(getTile(state,tile.x,tile.y)?.kind==='water')out.push({id:'stepWater',position:pos,gain:.39*shape*obstruction.gain,lowpass:obstruction.lowpass,delay:delay+.015,priority:0});
+ }
+ return out;
 }

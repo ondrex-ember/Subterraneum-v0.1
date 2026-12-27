@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {buildVitAtlas,SmugglerVitModel,usesVitModel,type VitPose} from './smugglerVitModel';
+import {vitStanding,VIT_ANKLE_HEIGHT} from './vitLocomotion';
 
 function sample(){
   const width=336,height=390,data=new Uint8Array(width*height*4);
@@ -10,7 +11,7 @@ function sample(){
   }
   return {width,height,data};
 }
-const idle:VitPose={time:0,walk:false,travel:1,stride:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0};
+const idle:VitPose={time:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0};
 test('Vít: authored pixels remain intact; opaque nearest atlas extends them into sculpted surfaces',()=>{
   const src=sample(),atlas=buildVitAtlas(src);
   const a=atlas.image.data as Uint8Array;
@@ -49,17 +50,35 @@ test('Vít: genuinely volumetric jointed geometry, tile-compatible scale and ani
   assert.ok(size.y>1.8&&size.y<1.85);
   assert.ok(size.z>.35&&size.z<.75);
   const shoulder=model.root.getObjectByName('weapon shoulder')!,hip=model.root.getObjectByName('hip 0')!;
-  assert.ok(shoulder&&hip&&model.root.getObjectByName('eight interlocked iron links'));
-  model.pose({...idle,attackElapsed:.22});
-  assert.ok(Math.abs(shoulder.rotation.z)>1.5);
-  model.pose({...idle,walk:true,travel:.25});
-  assert.ok(Math.abs(hip.rotation.x)>.25);
+  const weapon=model.root.getObjectByName('flail head hinge')!;
+  assert.ok(shoulder&&hip&&weapon&&model.root.getObjectByName('eight interlocked iron links'));
+  const position=(o:THREE.Object3D)=>o.getWorldPosition(new THREE.Vector3());
+  model.pose(idle);const idleWeapon=position(weapon),rear=model.root.getObjectByName('ankle / planted boot 1')!,rearAtRest=position(rear);
+  model.pose({...idle,attackElapsed:.245,attackKind:'heavy'});
+  const contact=position(weapon);
+  assert.ok(contact.z>idleWeapon.z+.55,JSON.stringify({idleWeapon,contact}));
+  assert.ok(position(rear).distanceTo(rearAtRest)<.00001);
+  const blade=model.root.getObjectByName('dagger wrist')!;
+  model.pose({...idle,attackElapsed:.245,attackKind:'quick'});
+  assert.equal(blade.visible,true);
+  assert.ok(position(blade).z>.30);
   model.pose(idle);
-  assert.ok(Math.abs(shoulder.rotation.z)<.001);
-  assert.equal(model.face(0,0),0);
-  const yaw=model.face(Math.PI/2,.1);
-  assert.ok(yaw>0&&yaw<Math.PI/2);
-  assert.equal(model.root.rotation.y,yaw);
+  assert.equal(blade.visible,false);
+  const stand=model.advance(0,0,0,0);model.pose({...idle,ground:stand});
+  let lifted=0;
+  for(let n=1;n<130;n++){
+   const ground=model.advance(n/60,0,3,0);
+   model.pose({...idle,time:n/60,ground});
+   for(let i=0;i<2;i++){
+    const foot=model.root.getObjectByName('ankle / planted boot '+i)!;
+    const pos=position(foot);
+    assert.ok(Math.abs(pos.y-(VIT_ANKLE_HEIGHT+ground.feet[i].lift))<1e-5);
+    assert.ok(Math.abs(pos.x-ground.feet[i].x+ground.x)<1e-5);
+    assert.ok(Math.abs(pos.z-ground.feet[i].z+ground.z)<1e-5);
+    if(ground.feet[i].lift>.035)lifted++;
+   }
+  }
+  assert.ok(lifted>20);
   model.appearance(new THREE.Color(0xffbb88),new THREE.Color(0xffffff),.135,.5);
   assert.equal(model.material.opacity,.5);
   assert.equal(model.material.depthWrite,false);
