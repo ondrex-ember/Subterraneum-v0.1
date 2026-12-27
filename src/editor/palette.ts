@@ -1,6 +1,6 @@
 import type { EnemySpriteId, TileKind } from '../game/types';
 
-export type EditorTool = 'brush' | 'rect' | 'fill' | 'select' | 'eyedropper' | 'camera';
+export type EditorTool = 'brush' | 'rect' | 'fill' | 'roomStamp' | 'roomZone' | 'select' | 'eyedropper' | 'camera';
 
 export interface TilePaletteItem {
   kind: TileKind;

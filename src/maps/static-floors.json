@@ -13,22 +13,17 @@
         "###.M.###",
         "##.....##",
         "##.#.#.##",
-        "#.......#",
+        "#.....m.#",
         "##.#.#.##",
         "##..H..##",
         "#########"
       ],
       "legend": {
-        "H": "hatch_down",
-        "M": "shrine"
+        "M": "shrine",
+        "m": "monastery_up",
+        "H": "hatch_down"
       },
       "tileProps": {
-        "4,6": {
-          "note": {
-            "title": "Tajný výlez v trní",
-            "body": "Maskovaný dubový poklop z časů opata Bertolda (1241). Vede zpět do klášterního sklepení."
-          }
-        },
         "4,1": {
           "note": {
             "title": "Boží muka u stezky k Moravě · Chronicon 1465",
@@ -51,10 +46,15 @@
           }
         },
         "6,4": {
-          "kind": "monastery_up",
           "note": {
             "title": "Schodiště do kláštera",
             "body": "Kamenné schody vedou do Foculu a přilehlé kuchyně."
+          }
+        },
+        "4,6": {
+          "note": {
+            "title": "Tajný výlez v trní",
+            "body": "Maskovaný dubový poklop z časů opata Bertolda (1241). Vede zpět do klášterního sklepení."
           }
         }
       },

@@ -120,28 +120,46 @@ export function scatterAntimony(seed: number, floors: Record<FloorId, FloorMap>,
   }
 }
 
-export function createInitialFloors(seed: number): Record<FloorId, FloorMap> {
-  const byId = new Map<FloorId, FloorMap>();
-  for (const bp of STATIC_PACK.floors) {
-    byId.set(bp.id, buildFloorFromBlueprint(bp));
+export const EDITOR_DRAFT_STORAGE_KEY = 'subterraneum_editor_draft_static_v1';
+
+export function readEditorDraftStaticPack(): StaticFloorsPack | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(EDITOR_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.schemaVersion === 1 && Array.isArray(parsed.floors) && parsed.floors.length > 0) {
+      return parsed as StaticFloorsPack;
+    }
+    return null;
+  } catch {
+    return null;
   }
-  const floor0 = byId.get(0)!;
-  const floor1 = byId.get(1)!;
-  const floor2 = byId.get(2)!;
+}
+
+export function createInitialFloors(seed: number, packOverride?: StaticFloorsPack | null): Record<FloorId, FloorMap> {
+  const pack = packOverride ?? STATIC_PACK;
+  const floors: Record<FloorId, FloorMap> = { [-1]: createMonasteryFloor() };
+  for (const bp of pack.floors) {
+    if (bp.id === 3) continue; // 3 is reserved for the procedural infinite cave
+    floors[bp.id] = buildFloorFromBlueprint(bp);
+  }
 
   // Carve the dynamic seeded side-wing in Floor 2
-  carveProceduralWing(floor2, seed);
+  if (floors[2]) {
+    carveProceduralWing(floors[2], seed);
+  }
 
-  return { [-1]: createMonasteryFloor(), 0: floor0, 1: floor1, 2: floor2 };
+  return floors;
 }
 
 /** Strength measured on 1000 runs of three fights in a row without rest: attack only = 80 % won,
  * trip and strike = 85 %, sensible tactics = 97 %. Gear from the crypt raises the first two to 87 and 93 %. */
-export function createInitialEnemies(): DungeonEnemy[] {
-  return cloneEnemies(STATIC_PACK.enemies);
+export function createInitialEnemies(packOverride?: StaticFloorsPack | null): DungeonEnemy[] {
+  return cloneEnemies((packOverride ?? STATIC_PACK).enemies);
 }
 
 /** Bodies that lie in the dungeon from the start. This is where new gear comes from. */
-export function createInitialContainers(): WorldContainer[] {
-  return cloneContainers(STATIC_PACK.containers);
+export function createInitialContainers(packOverride?: StaticFloorsPack | null): WorldContainer[] {
+  return cloneContainers((packOverride ?? STATIC_PACK).containers);
 }

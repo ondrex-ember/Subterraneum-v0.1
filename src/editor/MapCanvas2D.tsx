@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { CaveRoomBlueprint, ProceduralZoneRect, StaticFloorBlueprint } from '../game/mapBlueprints';
+import type {
+  CaveRoomBlueprint,
+  ProceduralZoneRect,
+  RoomStampPreset,
+  StaticFloorBlueprint,
+} from '../game/mapBlueprints';
 import { buildFloorFromBlueprint } from '../game/mapBlueprints';
 import type { Direction, DungeonEnemy, FloorMap, WorldContainer } from '../game/types';
 import { ENEMY_BRUSHES, type EditorTool, TILE_STYLE_MAP } from './palette';
@@ -15,6 +20,7 @@ export interface CanvasLayerVisibility {
   entities: boolean;
   notesAndLoot: boolean;
   proceduralZone: boolean;
+  rooms: boolean;
 }
 
 interface MapCanvas2DProps {
@@ -25,11 +31,14 @@ interface MapCanvas2DProps {
   containers: WorldContainer[];
   caveRoom: CaveRoomBlueprint | null;
   tool: EditorTool;
+  activeRoomStamp?: RoomStampPreset | null;
   layers: CanvasLayerVisibility;
   selectedCell: { x: number; y: number } | null;
   camera: CameraMarker;
   onPaintCell: (x: number, y: number) => void;
   onPaintRect: (x0: number, y0: number, x1: number, y1: number) => void;
+  onStampRoom?: (cx: number, cy: number) => void;
+  onAddRoomZone?: (x0: number, y0: number, x1: number, y1: number) => void;
   onFloodFill: (x: number, y: number) => void;
   onSelectCell: (x: number, y: number) => void;
   onEyedropper: (x: number, y: number) => void;
@@ -52,11 +61,14 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
   containers,
   caveRoom,
   tool,
+  activeRoomStamp,
   layers,
   selectedCell,
   camera,
   onPaintCell,
   onPaintRect,
+  onStampRoom,
+  onAddRoomZone,
   onFloodFill,
   onSelectCell,
   onEyedropper,
@@ -72,7 +84,7 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
   const [spaceDown, setSpaceDown] = useState(false);
 
   const dragStateRef = useRef<{
-    kind: 'none' | 'paint' | 'rect' | 'pan';
+    kind: 'none' | 'paint' | 'rect' | 'roomZone' | 'pan';
     startMouseX: number;
     startMouseY: number;
     startPanX: number;
@@ -255,6 +267,45 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
                 ctx.fillRect(sx + 4, sy + 4, 5, 5);
               }
             }
+            // Portal link indicator (⇄) for explicit cross-floor transitions
+            if (tile.portal) {
+              ctx.save();
+              ctx.fillStyle = '#7cd7ff';
+              ctx.font = '700 10px "JetBrains Mono", monospace';
+              ctx.textAlign = 'right';
+              ctx.textBaseline = 'bottom';
+              ctx.fillText(`⇄${tile.portal.targetFloor}`, sx + zoom - 3, sy + zoom - 2);
+              ctx.restore();
+            }
+          }
+        }
+
+        // Named Room Zones (architectural labels matching Klášter sv. Carbuncula plan)
+        if (layers.rooms && floorBp.rooms && floorBp.rooms.length > 0) {
+          for (const room of floorBp.rooms) {
+            const rx = pan.x + room.x0 * zoom;
+            const ry = pan.y + room.y0 * zoom;
+            const rw = (room.x1 - room.x0 + 1) * zoom;
+            const rh = (room.y1 - room.y0 + 1) * zoom;
+            ctx.save();
+            ctx.fillStyle = `${room.color}18`;
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeStyle = `${room.color}b5`;
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(rx + 1.5, ry + 1.5, rw - 3, rh - 3);
+            ctx.setLineDash([]);
+            // Compact label banner in top-left of room
+            ctx.font = '600 10px "Cinzel", serif';
+            const label = room.name.toUpperCase();
+            const textW = ctx.measureText(label).width;
+            ctx.fillStyle = 'rgba(17, 13, 10, 0.84)';
+            ctx.fillRect(rx + 3, ry + 3, Math.min(rw - 6, textW + 8), 15);
+            ctx.fillStyle = room.color;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(label, rx + 7, ry + 6, Math.max(24, rw - 14));
+            ctx.restore();
           }
         }
 
@@ -455,8 +506,41 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
         );
       }
 
+      // Room Stamp Hover Preview
+      if (
+        mode === 'floors' &&
+        tool === 'roomStamp' &&
+        activeRoomStamp &&
+        hover &&
+        mapWidth >= 3 &&
+        mapHeight >= 3
+      ) {
+        const rw = Math.min(activeRoomStamp.interiorW, mapWidth - 2);
+        const rh = Math.min(activeRoomStamp.interiorH, mapHeight - 2);
+        const x0 = Math.max(1, Math.min(mapWidth - 1 - rw, hover.x - Math.floor(rw / 2)));
+        const y0 = Math.max(1, Math.min(mapHeight - 1 - rh, hover.y - Math.floor(rh / 2)));
+        ctx.save();
+        ctx.fillStyle = `${activeRoomStamp.color}2e`;
+        ctx.fillRect(pan.x + x0 * zoom, pan.y + y0 * zoom, rw * zoom, rh * zoom);
+        ctx.strokeStyle = activeRoomStamp.color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(pan.x + x0 * zoom + 1, pan.y + y0 * zoom + 1, rw * zoom - 2, rh * zoom - 2);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#f8ecd4';
+        ctx.font = '600 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `${activeRoomStamp.label} (${rw * 3}×${rh * 3} m)`,
+          pan.x + (x0 + rw / 2) * zoom,
+          pan.y + (y0 + rh / 2) * zoom
+        );
+        ctx.restore();
+      }
+
       // Hover Highlight
-      if (hover && hover.x < mapWidth && hover.y < mapHeight) {
+      if (hover && hover.x < mapWidth && hover.y < mapHeight && tool !== 'roomStamp') {
         ctx.strokeStyle = 'rgba(255, 240, 200, 0.55)';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(
@@ -495,6 +579,8 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
     enemies,
     containers,
     caveRoom,
+    tool,
+    activeRoomStamp,
     layers,
     selectedCell,
     camera,
@@ -571,6 +657,26 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
       onFloodFill(cell.x, cell.y);
       return;
     }
+    if (tool === 'roomStamp' && mode === 'floors' && onStampRoom) {
+      onStrokeStart();
+      onStampRoom(cell.x, cell.y);
+      onSelectCell(cell.x, cell.y);
+      return;
+    }
+    if (tool === 'roomZone' && mode === 'floors') {
+      dragStateRef.current = {
+        kind: 'roomZone',
+        startMouseX: e.clientX,
+        startMouseY: e.clientY,
+        startPanX: pan.x,
+        startPanY: pan.y,
+        rectStartX: cell.x,
+        rectStartY: cell.y,
+        lastPaintedKey: '',
+      };
+      setRectPreview({ x0: cell.x, y0: cell.y, x1: cell.x, y1: cell.y });
+      return;
+    }
     if (tool === 'rect') {
       dragStateRef.current = {
         kind: 'rect',
@@ -622,7 +728,7 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
         d.lastPaintedKey = key;
         onPaintCell(cell.x, cell.y);
       }
-    } else if (d.kind === 'rect') {
+    } else if (d.kind === 'rect' || d.kind === 'roomZone') {
       setRectPreview({ x0: d.rectStartX, y0: d.rectStartY, x1: cell.x, y1: cell.y });
     }
   };
@@ -632,6 +738,10 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
     if (d.kind === 'rect' && rectPreview) {
       onStrokeStart();
       onPaintRect(rectPreview.x0, rectPreview.y0, rectPreview.x1, rectPreview.y1);
+      setRectPreview(null);
+    } else if (d.kind === 'roomZone' && rectPreview && onAddRoomZone) {
+      onStrokeStart();
+      onAddRoomZone(rectPreview.x0, rectPreview.y0, rectPreview.x1, rectPreview.y1);
       setRectPreview(null);
     }
     dragStateRef.current.kind = 'none';

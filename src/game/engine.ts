@@ -649,6 +649,11 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (facility === 'chest' && !state.monastery.chest?.places) return 'Světlý obdélník na dlažbě';
   if (facility) return FACILITIES[facility].label;
 
+  if (here?.portal && state.floors[here.portal.targetFloor]) {
+    const targetName = state.floors[here.portal.targetFloor]?.name ?? `Patro ${here.portal.targetFloor}`;
+    return here.portal.label?.trim() || `Přejít: ${targetName}`;
+  }
+
   if (here?.kind === 'hatch_up') return 'Vylézt žebříkem nahoru do křovin (Chronicon)';
   if (here?.kind === 'hatch_down') return 'Sestoupit poklopem zpět do sklepení';
   if (here?.kind === 'stairs_down') return 'Sestoupit do 2. patra (Zatopená krypta)';
@@ -1000,7 +1005,30 @@ function interactDungeonCore(
     return { state: next, sound: 'none' };
   }
 
-  // 1. Vertical transitions on current tile
+  // 1. Vertical transitions on current tile (data-driven custom portals take precedence)
+  if (here?.portal && next.floors[here.portal.targetFloor]) {
+    const portal = here.portal;
+    const targetMap = next.floors[portal.targetFloor];
+    const tx = Math.max(0, Math.min(targetMap.width - 1, portal.targetX));
+    const ty = Math.max(0, Math.min(targetMap.height - 1, portal.targetY));
+    delete next.explorationSmoke;
+    next.floor = portal.targetFloor;
+    if (portal.targetFloor !== MONASTERY_FLOOR && portal.targetFloor !== 0) {
+      next.expeditionStarted = true;
+    }
+    next.x = tx;
+    next.y = ty;
+    next.dir = arrivalDirection(next, portal.targetDir ?? next.dir);
+    next.activeInscription = null;
+    revealAround(next, portal.targetFloor, tx, ty);
+    appendLog(
+      next,
+      'narrative',
+      portal.narrative?.trim() || `Přešel jsi do oblasti ${targetMap.name}.`
+    );
+    return { state: next, sound: 'stairs' };
+  }
+
   if (here?.kind === 'hatch_up' && next.floor === 1) {
     const dest = next.floors[0].entryFromBelow!;
     delete next.explorationSmoke;next.floor = 0;

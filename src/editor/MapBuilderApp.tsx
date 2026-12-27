@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   Layers,
+  LayoutGrid,
   MousePointer2,
   PaintBucket,
   Paintbrush,
@@ -12,27 +13,47 @@ import {
   Redo2,
   Save,
   Square,
+  Tag,
   Undo2,
   Upload,
 } from 'lucide-react';
 import staticFloorsFallback from '../maps/static-floors.json';
 import caveRoomsFallback from '../maps/cave-rooms.json';
+import { EDITOR_DRAFT_STORAGE_KEY } from '../game/dungeonData';
 import {
   buildFloorFromBlueprint,
+  CORE_PROTECTED_FLOOR_IDS,
   createEnemyPreset,
+  createNewFloorBlueprint,
+  findPortalGhostAlignment,
+  linkPortalsBidirectional,
   resizeFloorBlueprint,
+  ROOM_STAMP_PRESETS,
+  ROOM_ZONE_COLORS,
   serializeFloorToBlueprint,
+  stampRoomOnBlueprint,
   validateCaveRoom,
   validateStaticFloor,
   type CaveRoomBlueprint,
   type CaveRoomsPack,
+  type CreateNewFloorOptions,
   type StaticFloorBlueprint,
   type StaticFloorsPack,
 } from '../game/mapBlueprints';
-import type { Direction, DungeonEnemy, DungeonTile, EnemySpriteId, FloorId, TileKind, WorldContainer } from '../game/types';
+import type {
+  Direction,
+  DungeonEnemy,
+  DungeonTile,
+  EnemySpriteId,
+  FloorId,
+  FloorRoomZone,
+  TileKind,
+  WorldContainer,
+} from '../game/types';
 import { InspectorPanel } from './InspectorPanel';
 import { Live3DPreview } from './Live3DPreview';
 import { type CameraMarker, type CanvasLayerVisibility, MapCanvas2D } from './MapCanvas2D';
+import { NewFloorModal } from './NewFloorModal';
 import {
   CAVE_CELL_BRUSHES,
   type EditorTool,
@@ -70,6 +91,8 @@ export const MapBuilderApp: React.FC = () => {
   const [tool, setTool] = useState<EditorTool>('brush');
   const [activeTileBrush, setActiveTileBrush] = useState<TileKind>('floor');
   const [activeCaveBrush, setActiveCaveBrush] = useState<'#' | '.' | '~'>('.');
+  const [activeRoomStampId, setActiveRoomStampId] = useState<string>(ROOM_STAMP_PRESETS[1].id);
+  const [showNewFloorModal, setShowNewFloorModal] = useState(false);
   const [selectedCell, setSelectedCell] = useState<{ x: number; y: number } | null>({ x: 3, y: 8 });
   const [camera, setCamera] = useState<CameraMarker>({ x: 3, y: 7, dir: 0 });
   const [layers, setLayers] = useState<CanvasLayerVisibility>({
@@ -77,6 +100,7 @@ export const MapBuilderApp: React.FC = () => {
     entities: true,
     notesAndLoot: true,
     proceduralZone: true,
+    rooms: true,
   });
 
   const [dirty, setDirty] = useState(false);
@@ -87,7 +111,8 @@ export const MapBuilderApp: React.FC = () => {
   const redoStackRef = useRef<EditorSnapshot[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Pull freshest JSON from disk via Vite dev middleware on startup
+  // Pull freshest JSON from disk via Vite dev middleware on startup;
+  // on static hosting (e.g. GitHub Pages) recover local draft if present.
   useEffect(() => {
     fetch('/__editor/maps')
       .then((res) => (res.ok ? res.json() : null))
@@ -98,9 +123,30 @@ export const MapBuilderApp: React.FC = () => {
         }
       })
       .catch(() => {
-        // Static bundle fallback already loaded
+        try {
+          const raw = window.localStorage.getItem(EDITOR_DRAFT_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed?.schemaVersion === 1 && Array.isArray(parsed.floors) && parsed.floors.length > 0) {
+              setStaticPack(parsed);
+              setStatusMessage('Obnoven rozpracovaný koncept z prohlížeče');
+            }
+          }
+        } catch {
+          // Static bundle fallback already loaded
+        }
       });
   }, []);
+
+  // Keep a local browser draft in sync whenever static floors are edited (enables GitHub Pages Playtest)
+  useEffect(() => {
+    if (!dirty) return;
+    try {
+      window.localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(staticPack));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [staticPack, dirty]);
 
   const pushHistory = useCallback(() => {
     undoStackRef.current.push({
@@ -170,12 +216,18 @@ export const MapBuilderApp: React.FC = () => {
     [staticPack.containers, activeFloorBp]
   );
 
+  const activeRoomStamp = useMemo(
+    () => ROOM_STAMP_PRESETS.find((r) => r.id === activeRoomStampId) ?? ROOM_STAMP_PRESETS[0],
+    [activeRoomStampId]
+  );
+
   const ghostFloor = useMemo(() => {
     if (mode !== 'floors' || ghostFloorId === 'none' || !activeFloorBp) return null;
     const gbp = staticPack.floors.find((f) => f.id === ghostFloorId);
     if (!gbp) return null;
     const key = `${activeFloorBp.id}<-${gbp.id}`;
-    const align = VERTICAL_ALIGNMENT_OFFSETS[key] ?? { dx: 0, dy: 0, label: gbp.name };
+    const portalAlign = findPortalGhostAlignment(activeFloorBp, gbp);
+    const align = portalAlign ?? VERTICAL_ALIGNMENT_OFFSETS[key] ?? { dx: 0, dy: 0, label: gbp.name };
     return {
       floor: buildFloorFromBlueprint(gbp),
       dx: align.dx,
@@ -184,10 +236,10 @@ export const MapBuilderApp: React.FC = () => {
     };
   }, [mode, ghostFloorId, activeFloorBp, staticPack.floors]);
 
-  // Live validation & balance metrics
+  // Live validation & balance metrics (including cross-floor portal checks)
   const validation = useMemo(() => {
     if (mode === 'floors' && activeFloorBp) {
-      const res = validateStaticFloor(activeFloorBp, staticPack.enemies, staticPack.containers);
+      const res = validateStaticFloor(activeFloorBp, staticPack.enemies, staticPack.containers, staticPack.floors);
       return { issues: res.issues, stats: res.stats, caveOpenCount: 0 };
     }
     if (mode === 'caveRooms' && activeCaveRoom) {
@@ -195,7 +247,7 @@ export const MapBuilderApp: React.FC = () => {
       return { issues: res.issues, stats: null, caveOpenCount: res.openCount };
     }
     return { issues: [], stats: null, caveOpenCount: 0 };
-  }, [mode, activeFloorBp, activeCaveRoom, staticPack.enemies, staticPack.containers]);
+  }, [mode, activeFloorBp, activeCaveRoom, staticPack.enemies, staticPack.containers, staticPack.floors]);
 
   const mutateActiveFloor = useCallback(
     (mutator: (floorBp: StaticFloorBlueprint) => StaticFloorBlueprint) => {
@@ -448,13 +500,133 @@ export const MapBuilderApp: React.FC = () => {
       if (k === 'b') setTool('brush');
       else if (k === 'r') setTool('rect');
       else if (k === 'g') setTool('fill');
+      else if (k === 'm' && mode === 'floors') setTool('roomStamp');
+      else if (k === 'z' && mode === 'floors') setTool('roomZone');
       else if (k === 'v') setTool('select');
       else if (k === 'i') setTool('eyedropper');
       else if (k === 'c') setTool('camera');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSaveToRepo, handleUndo, handleRedo]);
+  }, [handleSaveToRepo, handleUndo, handleRedo, mode]);
+
+  const handleCreateNewFloor = (opts: CreateNewFloorOptions) => {
+    pushHistory();
+    const fresh = createNewFloorBlueprint(opts);
+    setStaticPack((prev) => ({
+      ...prev,
+      floors: [...prev.floors, fresh].sort((a, b) => a.id - b.id),
+    }));
+    setActiveFloorId(fresh.id);
+    setMode('floors');
+    setShowNewFloorModal(false);
+    setDirty(true);
+    setStatusMessage(`Založeno Patro ${fresh.id}: ${fresh.name}`);
+  };
+
+  const handleDuplicateActiveFloor = (newId: FloorId, newName: string) => {
+    if (!activeFloorBp) return;
+    pushHistory();
+    const copy: StaticFloorBlueprint = {
+      ...structuredClone(activeFloorBp),
+      id: newId,
+      name: newName,
+    };
+    delete copy.proceduralZone;
+    setStaticPack((prev) => ({
+      ...prev,
+      floors: [...prev.floors, copy].sort((a, b) => a.id - b.id),
+    }));
+    setActiveFloorId(newId);
+    setMode('floors');
+    setShowNewFloorModal(false);
+    setDirty(true);
+    setStatusMessage(`Zkopírováno jako Patro ${newId}`);
+  };
+
+  const handleDeleteFloor = (floorId: FloorId) => {
+    if (CORE_PROTECTED_FLOOR_IDS.has(floorId)) return;
+    pushHistory();
+    setStaticPack((prev) => ({
+      ...prev,
+      floors: prev.floors.filter((f) => f.id !== floorId),
+      enemies: prev.enemies.filter((e) => e.floor !== floorId),
+      containers: prev.containers.filter((c) => c.floor !== floorId),
+    }));
+    setActiveFloorId(1);
+    setDirty(true);
+    setStatusMessage(`Patro ${floorId} bylo odstraněno`);
+  };
+
+  const handleStampRoom = (cx: number, cy: number) => {
+    mutateActiveFloor((bp) => stampRoomOnBlueprint(bp, activeRoomStamp, cx, cy, true));
+    setStatusMessage(`Vložena šablona: ${activeRoomStamp.label}`);
+  };
+
+  const handleAddRoomZone = (x0: number, y0: number, x1: number, y1: number) => {
+    const rx0 = Math.min(x0, x1);
+    const ry0 = Math.min(y0, y1);
+    const rx1 = Math.max(x0, x1);
+    const ry1 = Math.max(y0, y1);
+    mutateActiveFloor((bp) => {
+      const existing = bp.rooms ? [...bp.rooms] : [];
+      const idx = existing.length + 1;
+      const fresh: FloorRoomZone = {
+        id: `room_${bp.id}_${Date.now().toString(36).slice(-4)}_${idx}`,
+        name: `Místnost ${idx}`,
+        color: ROOM_ZONE_COLORS[(idx - 1) % ROOM_ZONE_COLORS.length],
+        x0: rx0,
+        y0: ry0,
+        x1: rx1,
+        y1: ry1,
+      };
+      return { ...bp, rooms: [...existing, fresh] };
+    });
+    setStatusMessage(`Označena zóna místnosti (${rx1 - rx0 + 1}×${ry1 - ry0 + 1})`);
+  };
+
+  const handleLinkPortalBidirectional = (
+    fromX: number,
+    fromY: number,
+    toFloorId: FloorId,
+    toX: number,
+    toY: number,
+    toDir: Direction,
+    label?: string
+  ) => {
+    if (!activeFloorBp) return;
+    pushHistory();
+    setStaticPack((prev) =>
+      linkPortalsBidirectional(prev, activeFloorBp.id, fromX, fromY, toFloorId, toX, toY, {
+        toDir,
+        forwardLabel: label,
+      })
+    );
+    setDirty(true);
+    setStatusMessage(`Obousměrně propojeno Patro ${activeFloorBp.id} ↔ Patro ${toFloorId}`);
+  };
+
+  const handlePlaytestFromHere = async () => {
+    if (!activeFloorBp) return;
+    try {
+      window.localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(staticPack));
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (dirty) {
+      try {
+        await fetch('/__editor/save-static-floors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(staticPack),
+        });
+      } catch {
+        // Static hosting (GitHub Pages) will read the draft from localStorage via &draft=1
+      }
+    }
+    const url = `./?playtest=${activeFloorBp.id},${camera.x},${camera.y},${camera.dir}&draft=1`;
+    window.location.href = url;
+  };
 
   const handleAddCaveRoom = () => {
     const idx = cavePack.rooms.length + 1;
@@ -528,6 +700,12 @@ export const MapBuilderApp: React.FC = () => {
     { id: 'brush', label: 'Štětec', key: 'B', icon: <Paintbrush size={14} /> },
     { id: 'rect', label: 'Obdélník', key: 'R', icon: <Square size={14} /> },
     { id: 'fill', label: 'Výplň', key: 'G', icon: <PaintBucket size={14} /> },
+    ...(mode === 'floors'
+      ? [
+          { id: 'roomStamp' as EditorTool, label: 'Šablona', key: 'M', icon: <LayoutGrid size={14} /> },
+          { id: 'roomZone' as EditorTool, label: 'Zóna', key: 'Z', icon: <Tag size={14} /> },
+        ]
+      : []),
     { id: 'select', label: 'Výběr', key: 'V', icon: <MousePointer2 size={14} /> },
     { id: 'eyedropper', label: 'Kapátko', key: 'I', icon: <Pipette size={14} /> },
     { id: 'camera', label: '3D kamera', key: 'C', icon: <Camera size={14} /> },
@@ -565,7 +743,7 @@ export const MapBuilderApp: React.FC = () => {
             Jeskynní místnosti 16×16
           </button>
           <a
-            href="/"
+            href="./"
             className="flex items-center gap-1 text-[#a8987f] hover:text-[#e8dcc4] whitespace-nowrap shrink-0"
           >
             Otevřít hru <ExternalLink size={12} />
@@ -589,7 +767,7 @@ export const MapBuilderApp: React.FC = () => {
         </div>
       </header>
 
-      {/* Secondary Workspace Toolbar (map selector, undo/redo, ghost overlay, import/export) */}
+      {/* Secondary Workspace Toolbar (map selector, new floor, ghost overlay, undo/redo, import/export) */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-[#c5a059]/20 bg-[#130f0c] px-4 text-xs">
         <div className="flex items-center gap-2.5">
           {mode === 'floors' ? (
@@ -609,6 +787,15 @@ export const MapBuilderApp: React.FC = () => {
                   ))}
                 </select>
               </label>
+
+              <button
+                type="button"
+                onClick={() => setShowNewFloorModal(true)}
+                data-testid="new-floor-btn"
+                className="flex cursor-pointer items-center gap-1 border border-[#c5a059]/45 bg-[#241b14] px-2.5 py-1 text-xs font-medium text-[#f3e3c2] hover:border-[#c5a059] hover:bg-[#2f2319] whitespace-nowrap"
+              >
+                <Plus size={13} /> Nové patro
+              </button>
 
               <label className="flex items-center gap-2 border-l border-[#c5a059]/20 pl-3">
                 <Layers size={13} className="text-[#8fc2e6]" />
@@ -744,6 +931,45 @@ export const MapBuilderApp: React.FC = () => {
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {mode === 'floors' ? (
               <div className="space-y-4">
+                {/* Room Stamp Picker (visible when Šablona tool is active) */}
+                {tool === 'roomStamp' && (
+                  <div className="border border-[#c5a059]/35 bg-[#1b1510] p-2.5">
+                    <div className="mb-1.5 text-[11px] font-medium text-[#f0ddb8]">
+                      Šablona místnosti (klikni do mapy)
+                    </div>
+                    <div className="space-y-1">
+                      {ROOM_STAMP_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setActiveRoomStampId(preset.id)}
+                          className={`flex w-full cursor-pointer items-center justify-between border px-2 py-1.5 text-left text-[11px] ${
+                            activeRoomStampId === preset.id
+                              ? 'border-[#c5a059] bg-[#302318] text-[#f7e7c6]'
+                              : 'border-[#c5a059]/18 bg-[#120e0b] text-[#cfc1a8] hover:border-[#c5a059]/45'
+                          }`}
+                        >
+                          <div>
+                            <div className="font-medium">{preset.label}</div>
+                            <div className="text-[10px] text-[#9c8b73]">{preset.subtitle}</div>
+                          </div>
+                          <span
+                            className="h-3 w-3 shrink-0 border border-black/50"
+                            style={{ backgroundColor: preset.color }}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {tool === 'roomZone' && (
+                  <div className="border border-[#c5a059]/35 bg-[#1b1510] p-2.5 text-[11px] text-[#cfc1a8]">
+                    Tažením myši po mapě vyznač obdélník pojmenované místnosti. Názvy pak upravíš v záložce{' '}
+                    <b className="text-[#f5e6c8]">Patro</b>.
+                  </div>
+                )}
+
                 {(
                   [
                     ['architecture', 'Stavba a průchody'],
@@ -756,14 +982,25 @@ export const MapBuilderApp: React.FC = () => {
                     <div className="mb-1.5 text-[11px] font-medium text-[#b5a389]">{title}</div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {TILE_PALETTE.filter((item) => item.group === group).map((item) => {
-                        const active = activeTileBrush === item.kind && tool !== 'select' && tool !== 'camera';
+                        const active =
+                          activeTileBrush === item.kind &&
+                          tool !== 'select' &&
+                          tool !== 'camera' &&
+                          tool !== 'roomStamp' &&
+                          tool !== 'roomZone';
                         return (
                           <button
                             key={item.kind}
                             type="button"
                             onClick={() => {
                               setActiveTileBrush(item.kind);
-                              if (tool === 'select' || tool === 'eyedropper' || tool === 'camera') {
+                              if (
+                                tool === 'select' ||
+                                tool === 'eyedropper' ||
+                                tool === 'camera' ||
+                                tool === 'roomStamp' ||
+                                tool === 'roomZone'
+                              ) {
                                 setTool('brush');
                               }
                             }}
@@ -858,6 +1095,14 @@ export const MapBuilderApp: React.FC = () => {
                 />
                 <span>Dynamická zóna</span>
               </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={layers.rooms}
+                  onChange={(e) => setLayers((l) => ({ ...l, rooms: e.target.checked }))}
+                />
+                <span>Místnosti</span>
+              </label>
             </div>
           </div>
         </aside>
@@ -872,12 +1117,15 @@ export const MapBuilderApp: React.FC = () => {
             containers={floorContainers}
             caveRoom={activeCaveRoom}
             tool={tool}
+            activeRoomStamp={activeRoomStamp}
             layers={layers}
             selectedCell={selectedCell}
             camera={camera}
             onStrokeStart={pushHistory}
             onPaintCell={handlePaintCell}
             onPaintRect={handlePaintRect}
+            onStampRoom={handleStampRoom}
+            onAddRoomZone={handleAddRoomZone}
             onFloodFill={handleFloodFill}
             onSelectCell={(x, y) => setSelectedCell({ x, y })}
             onEyedropper={handleEyedropper}
@@ -896,10 +1144,12 @@ export const MapBuilderApp: React.FC = () => {
             caveRoom={activeCaveRoom}
             camera={camera}
             onMoveCamera={setCamera}
+            onPlaytestFromHere={() => void handlePlaytestFromHere()}
           />
           <InspectorPanel
             mode={mode}
             floorBp={activeFloorBp}
+            allFloors={staticPack.floors}
             caveRoom={activeCaveRoom}
             selectedCell={selectedCell}
             enemyAtCell={enemyAtCell}
@@ -920,6 +1170,20 @@ export const MapBuilderApp: React.FC = () => {
               pushHistory();
               mutateActiveFloor((bp) => ({ ...bp, [which]: { x, y, dir } }));
             }}
+            onLinkPortalBidirectional={handleLinkPortalBidirectional}
+            onJumpToFloorCell={(targetFloorId, x, y) => {
+              setActiveFloorId(targetFloorId);
+              setTimeout(() => {
+                setSelectedCell({ x, y });
+                setCamera((c) => ({ ...c, x, y }));
+              }, 0);
+            }}
+            onUpdateRoomZones={(rooms) => {
+              pushHistory();
+              mutateActiveFloor((bp) => ({ ...bp, rooms }));
+            }}
+            onOpenNewFloorModal={() => setShowNewFloorModal(true)}
+            onDeleteFloor={handleDeleteFloor}
             onUpdateEnemy={(updated) => {
               pushHistory();
               setStaticPack((prev) => ({
@@ -994,6 +1258,16 @@ export const MapBuilderApp: React.FC = () => {
           />
         </aside>
       </div>
+
+      {showNewFloorModal && (
+        <NewFloorModal
+          existingFloors={staticPack.floors}
+          activeFloorBp={activeFloorBp}
+          onClose={() => setShowNewFloorModal(false)}
+          onCreate={handleCreateNewFloor}
+          onDuplicateActive={handleDuplicateActiveFloor}
+        />
+      )}
     </div>
   );
 };

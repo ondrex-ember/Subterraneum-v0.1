@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { Play } from 'lucide-react';
 import { createInitialGameState } from '../game/engine';
 import { buildFloorFromBlueprint, type CaveRoomBlueprint, type StaticFloorBlueprint } from '../game/mapBlueprints';
 import { Dungeon3DRenderer } from '../game/renderer3d';
@@ -15,6 +16,7 @@ interface Live3DPreviewProps {
   caveRoom: CaveRoomBlueprint | null;
   camera: CameraMarker;
   onMoveCamera: (next: CameraMarker) => void;
+  onPlaytestFromHere?: () => void;
 }
 
 const DIR_LABELS: Record<Direction, string> = {
@@ -102,6 +104,7 @@ export const Live3DPreview: React.FC<Live3DPreviewProps> = ({
   caveRoom,
   camera,
   onMoveCamera,
+  onPlaytestFromHere,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -178,13 +181,27 @@ export const Live3DPreview: React.FC<Live3DPreviewProps> = ({
 
   return (
     <div className="flex flex-col border-b border-[#c5a059]/25 bg-[#090706]">
-      <div className="flex items-center justify-between border-b border-[#c5a059]/20 bg-[#17120e] px-3 py-1.5 text-xs">
+      <div className="flex items-center justify-between gap-2 border-b border-[#c5a059]/20 bg-[#17120e] px-3 py-1.5 text-xs">
         <span className="font-display text-[11px] font-semibold tracking-wider text-[#e8dcc4]">
           Živý 3D náhled
         </span>
-        <span className="font-mono text-[11px] tabular-nums text-[#b5a389]">
-          ({camera.x}, {camera.y}) · {DIR_LABELS[camera.dir]}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[11px] tabular-nums text-[#b5a389]">
+            ({camera.x}, {camera.y}) · {DIR_LABELS[camera.dir]}
+          </span>
+          {mode === 'floors' && onPlaytestFromHere && (
+            <button
+              type="button"
+              onClick={onPlaytestFromHere}
+              data-testid="playtest-from-here"
+              className="flex cursor-pointer items-center gap-1 border border-[#c5a059]/45 bg-[#292016] px-2 py-0.5 text-[10px] font-medium text-[#f5e4c3] hover:border-[#c5a059] hover:bg-[#382b1d]"
+              title="Spustit hru přímo na této pozici kamery"
+            >
+              <Play size={10} />
+              <span>Hrát odsud</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div ref={containerRef} className="relative h-[228px] w-full overflow-hidden bg-[#090706]">

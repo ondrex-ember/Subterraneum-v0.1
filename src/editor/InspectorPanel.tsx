@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Plus, Trash2, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  CheckCircle2,
+  Copy,
+  Crosshair,
+  ExternalLink,
+  Plus,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import { ITEM_CATALOG, ITEM_IDS, type ItemId } from '../game/itemCatalog';
 import {
   buildFloorFromBlueprint,
+  CORE_PROTECTED_FLOOR_IDS,
+  ROOM_ZONE_COLORS,
   type CaveRoomBlueprint,
   type FloorStatsSummary,
   type StaticFloorBlueprint,
@@ -14,6 +26,9 @@ import type {
   DungeonEnemy,
   DungeonTile,
   EnemySpriteId,
+  FloorId,
+  FloorRoomZone,
+  FloorVisualTheme,
   TileKind,
   WorldContainer,
 } from '../game/types';
@@ -22,6 +37,7 @@ import { ENEMY_BRUSHES, TILE_PALETTE } from './palette';
 interface InspectorPanelProps {
   mode: 'floors' | 'caveRooms';
   floorBp: StaticFloorBlueprint | null;
+  allFloors: StaticFloorBlueprint[];
   caveRoom: CaveRoomBlueprint | null;
   selectedCell: { x: number; y: number } | null;
   enemyAtCell: DungeonEnemy | null;
@@ -33,6 +49,19 @@ interface InspectorPanelProps {
   onUpdateFloorMeta: (patch: Partial<StaticFloorBlueprint>) => void;
   onResizeFloor: (width: number, height: number) => void;
   onSetFloorEntry: (which: 'entryFromAbove' | 'entryFromBelow', x: number, y: number, dir: Direction) => void;
+  onLinkPortalBidirectional: (
+    fromX: number,
+    fromY: number,
+    toFloorId: FloorId,
+    toX: number,
+    toY: number,
+    toDir: Direction,
+    label?: string
+  ) => void;
+  onJumpToFloorCell: (floorId: FloorId, x: number, y: number) => void;
+  onUpdateRoomZones: (rooms: FloorRoomZone[]) => void;
+  onOpenNewFloorModal: () => void;
+  onDeleteFloor: (floorId: FloorId) => void;
   onUpdateEnemy: (enemy: DungeonEnemy) => void;
   onDeleteEnemy: (id: string) => void;
   onAddEnemyAtCell: (sprite: EnemySpriteId, x: number, y: number) => void;
@@ -51,6 +80,7 @@ const LOOT_OPTIONS: { id: ItemId | 'grose'; label: string }[] = [
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   mode,
   floorBp,
+  allFloors,
   caveRoom,
   selectedCell,
   enemyAtCell,
@@ -62,6 +92,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onUpdateFloorMeta,
   onResizeFloor,
   onSetFloorEntry,
+  onLinkPortalBidirectional,
+  onJumpToFloorCell,
+  onUpdateRoomZones,
+  onOpenNewFloorModal,
+  onDeleteFloor,
   onUpdateEnemy,
   onDeleteEnemy,
   onAddEnemyAtCell,
@@ -225,6 +260,190 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   >
                     Vstup zdola sem
                   </button>
+                </div>
+
+                {/* Cross-Floor Portal Linker */}
+                <div className="space-y-2 border-t border-[#c5a059]/20 pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 font-medium text-[#e6d5b8]">
+                      <ArrowRightLeft size={12} className="text-[#7cd7ff]" />
+                      <span>Portál / Přechod mezi patry</span>
+                    </span>
+                    {selectedTile.portal ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateTile(selectedCell.x, selectedCell.y, (t) => {
+                            const copy = { ...t };
+                            delete copy.portal;
+                            return copy;
+                          })
+                        }
+                        className="cursor-pointer text-[11px] text-[#d97e73] hover:underline"
+                      >
+                        Odebrat
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const other = allFloors.find((f) => f.id !== floorBp?.id) ?? floorBp;
+                          if (!other) return;
+                          const defTarget = other.entryFromAbove ?? other.entryFromBelow ?? { x: 1, y: 1, dir: 1 as Direction };
+                          onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({
+                            ...t,
+                            portal: {
+                              targetFloor: other.id,
+                              targetX: defTarget.x,
+                              targetY: defTarget.y,
+                              targetDir: defTarget.dir,
+                              label: `Přejít: ${other.name}`,
+                            },
+                          }));
+                        }}
+                        data-testid="add-portal-btn"
+                        className="cursor-pointer text-[11px] text-[#c5a059] hover:underline"
+                      >
+                        + Propojit
+                      </button>
+                    )}
+                  </div>
+
+                  {selectedTile.portal && (
+                    <div className="space-y-2 border border-[#7cd7ff]/25 bg-[#120e0b] p-2.5">
+                      <label className="block space-y-1">
+                        <span className="text-[10px] text-[#a8987f]">Cílové patro</span>
+                        <select
+                          value={selectedTile.portal.targetFloor}
+                          onChange={(e) => {
+                            const nextFid = Number(e.target.value) as FloorId;
+                            const targetBp = allFloors.find((f) => f.id === nextFid);
+                            const defPos = targetBp?.entryFromAbove ?? targetBp?.entryFromBelow ?? { x: 1, y: 1, dir: 1 as Direction };
+                            onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({
+                              ...t,
+                              portal: {
+                                targetFloor: nextFid,
+                                targetX: defPos.x,
+                                targetY: defPos.y,
+                                targetDir: defPos.dir,
+                                label: targetBp ? `Přejít: ${targetBp.name}` : t.portal?.label,
+                                narrative: t.portal?.narrative,
+                              },
+                            }));
+                          }}
+                          className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2 py-1 text-[11px] text-[#f0e2c8]"
+                        >
+                          {allFloors.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              Patro {f.id}: {f.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <label className="space-y-0.5">
+                          <span className="text-[10px] text-[#a8987f]">Cíl X</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={31}
+                            value={selectedTile.portal.targetX}
+                            onChange={(e) =>
+                              onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({
+                                ...t,
+                                portal: t.portal ? { ...t.portal, targetX: Math.max(0, Number(e.target.value) || 0) } : undefined,
+                              }))
+                            }
+                            className="w-full border border-[#c5a059]/30 bg-[#100c09] px-1.5 py-1 font-mono text-[11px] tabular-nums"
+                          />
+                        </label>
+                        <label className="space-y-0.5">
+                          <span className="text-[10px] text-[#a8987f]">Cíl Y</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={31}
+                            value={selectedTile.portal.targetY}
+                            onChange={(e) =>
+                              onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({
+                                ...t,
+                                portal: t.portal ? { ...t.portal, targetY: Math.max(0, Number(e.target.value) || 0) } : undefined,
+                              }))
+                            }
+                            className="w-full border border-[#c5a059]/30 bg-[#100c09] px-1.5 py-1 font-mono text-[11px] tabular-nums"
+                          />
+                        </label>
+                        <label className="space-y-0.5">
+                          <span className="text-[10px] text-[#a8987f]">Směr</span>
+                          <select
+                            value={selectedTile.portal.targetDir ?? 1}
+                            onChange={(e) =>
+                              onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({
+                                ...t,
+                                portal: t.portal ? { ...t.portal, targetDir: Number(e.target.value) as Direction } : undefined,
+                              }))
+                            }
+                            className="w-full border border-[#c5a059]/30 bg-[#100c09] px-1.5 py-1 font-mono text-[11px]"
+                          >
+                            <option value={0}>S (↑)</option>
+                            <option value={1}>V (→)</option>
+                            <option value={2}>J (↓)</option>
+                            <option value={3}>Z (←)</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={selectedTile.portal.label ?? ''}
+                        placeholder="Popisek akce [F] (např. Sestoupit do katakomb)"
+                        onChange={(e) =>
+                          onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({
+                            ...t,
+                            portal: t.portal ? { ...t.portal, label: e.target.value } : undefined,
+                          }))
+                        }
+                        className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2 py-1 text-[11px]"
+                      />
+
+                      <div className="flex gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onLinkPortalBidirectional(
+                              selectedCell.x,
+                              selectedCell.y,
+                              selectedTile.portal!.targetFloor,
+                              selectedTile.portal!.targetX,
+                              selectedTile.portal!.targetY,
+                              selectedTile.portal!.targetDir ?? 1,
+                              selectedTile.portal!.label
+                            )
+                          }
+                          data-testid="link-bidirectional-btn"
+                          className="flex-1 cursor-pointer border border-[#7cd7ff]/40 bg-[#16232b] px-2 py-1 text-[10px] font-medium text-[#b9e8ff] hover:border-[#7cd7ff]"
+                        >
+                          Propojit obousměrně
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onJumpToFloorCell(
+                              selectedTile.portal!.targetFloor,
+                              selectedTile.portal!.targetX,
+                              selectedTile.portal!.targetY
+                            )
+                          }
+                          className="flex cursor-pointer items-center gap-1 border border-[#c5a059]/30 bg-[#1f1812] px-2 py-1 text-[10px] text-[#e8dcc4] hover:border-[#c5a059]"
+                          title="Přejít v editoru na cílové pole"
+                        >
+                          <ExternalLink size={10} />
+                          <span>Cíl</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Tile Note */}
@@ -796,21 +1015,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               />
             </label>
 
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={floorBp.isOutdoors}
-                  onChange={(e) =>
-                    onUpdateFloorMeta({
-                      isOutdoors: e.target.checked,
-                      wallKind: e.target.checked ? 'bush_wall' : 'wall',
-                    })
-                  }
-                />
-                <span>Venkovní prostředí (obloha & křoví)</span>
-              </label>
-            </div>
+            <label className="block space-y-1">
+              <span className="text-[11px] text-[#b5a389]">Vizuální styl (3D)</span>
+              <select
+                value={floorBp.visualTheme ?? (floorBp.isOutdoors ? 'outdoors' : floorBp.id === 2 ? 'crypt' : 'cellar')}
+                onChange={(e) => {
+                  const theme = e.target.value as FloorVisualTheme;
+                  onUpdateFloorMeta({
+                    visualTheme: theme,
+                    isOutdoors: theme === 'outdoors',
+                    wallKind: theme === 'outdoors' ? 'bush_wall' : 'wall',
+                  });
+                }}
+                className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2.5 py-1.5 text-xs text-[#f0e2c8]"
+              >
+                <option value="cellar">Sklepení (teplé zdivo)</option>
+                <option value="crypt">Krypta (vlhký kámen & mlha)</option>
+                <option value="outdoors">Venkovní prostředí (obloha & křoví)</option>
+              </select>
+            </label>
 
             <div className="space-y-2 border-t border-[#c5a059]/20 pt-3">
               <span className="block text-[11px] font-medium text-[#b5a389]">
@@ -850,6 +1073,110 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <p className="font-mono text-[10px] tabular-nums text-[#9e8e76]">
                 Skutečná plocha: {resizeW * 3} × {resizeH * 3} m
               </p>
+            </div>
+
+            {/* Named Room Zones on this Floor */}
+            <div className="space-y-2 border-t border-[#c5a059]/20 pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-[#b5a389]">
+                  Pojmenované místnosti ({floorBp.rooms?.length ?? 0})
+                </span>
+                <span className="font-mono text-[10px] text-[#8d7d67]">Nástroj M / Z</span>
+              </div>
+              {(!floorBp.rooms || floorBp.rooms.length === 0) ? (
+                <p className="text-[11px] text-[#9e8e76]">
+                  Zatím bez označených zón. Použij nástroj <b>Šablona (M)</b> pro vložení místnosti nebo <b>Zóna (Z)</b> pro vytažení obdélníku.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {floorBp.rooms.map((room) => (
+                    <div
+                      key={room.id}
+                      className="flex items-center gap-1.5 border border-[#c5a059]/20 bg-[#120e0b] p-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const idx = ROOM_ZONE_COLORS.indexOf(room.color);
+                          const nextColor = ROOM_ZONE_COLORS[(idx + 1) % ROOM_ZONE_COLORS.length];
+                          onUpdateRoomZones(
+                            (floorBp.rooms ?? []).map((r) => (r.id === room.id ? { ...r, color: nextColor } : r))
+                          );
+                        }}
+                        className="h-4 w-4 shrink-0 cursor-pointer border border-black/50"
+                        style={{ backgroundColor: room.color }}
+                        title="Přepnout barvu zóny"
+                      />
+                      <input
+                        type="text"
+                        value={room.name}
+                        onChange={(e) =>
+                          onUpdateRoomZones(
+                            (floorBp.rooms ?? []).map((r) => (r.id === room.id ? { ...r, name: e.target.value } : r))
+                          )
+                        }
+                        className="min-w-0 flex-1 border border-transparent bg-transparent px-1 py-0.5 text-[11px] text-[#f0e2c8] focus:border-[#c5a059]/40 focus:bg-[#100c09]"
+                      />
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#8d7d67]">
+                        {(room.x1 - room.x0 + 1)}×{(room.y1 - room.y0 + 1)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onJumpToCell(
+                            Math.floor((room.x0 + room.x1) / 2),
+                            Math.floor((room.y0 + room.y1) / 2)
+                          )
+                        }
+                        className="cursor-pointer p-1 text-[#bfa986] hover:text-[#f5e6c8]"
+                        title="Zaměřit kameru do místnosti"
+                      >
+                        <Crosshair size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateRoomZones((floorBp.rooms ?? []).filter((r) => r.id !== room.id))
+                        }
+                        className="cursor-pointer p-1 text-[#d97e73] hover:text-[#f5a49a]"
+                        title="Odstranit označení místnosti"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Floor Lifecycle Actions */}
+            <div className="space-y-2 border-t border-[#c5a059]/20 pt-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenNewFloorModal}
+                  className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 border border-[#c5a059]/35 bg-[#1f1812] px-2.5 py-1.5 text-[11px] text-[#e8dcc4] hover:border-[#c5a059]"
+                >
+                  <Copy size={12} />
+                  <span>Nové / Duplikovat</span>
+                </button>
+                {!CORE_PROTECTED_FLOOR_IDS.has(floorBp.id) && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteFloor(floorBp.id)}
+                    data-testid="delete-custom-floor-btn"
+                    className="flex cursor-pointer items-center gap-1 border border-[#c95348]/45 bg-[#2a1412] px-2.5 py-1.5 text-[11px] text-[#f0a59c] hover:border-[#e07265]"
+                  >
+                    <Trash2 size={12} />
+                    <span>Smazat patro</span>
+                  </button>
+                )}
+              </div>
+              {CORE_PROTECTED_FLOOR_IDS.has(floorBp.id) && (
+                <p className="text-[10px] text-[#8d7d67]">
+                  Základní příběhové patro (0–2) je chráněno proti smazání; upravovat ho ale můžeš volně.
+                </p>
+              )}
             </div>
           </div>
         )}

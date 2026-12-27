@@ -1064,7 +1064,8 @@ export class Dungeon3DRenderer {
     } else {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
       this.torchRig.visible = !this.authoredProps.ready;
-      const isCrypt = state.floor === 2 || state.floor===3;
+      const theme = 'visualTheme' in floorMap ? floorMap.visualTheme : undefined;
+      const isCrypt = theme === 'crypt' || (!theme && (state.floor === 2 || state.floor === 3));
       const fire=torchFlicker(appearance,timeSec);
       this.torchLight.color.setHex(appearance.color);
       this.torchLight.intensity=appearance.light*(isCrypt?1.06:.86)*fire.intensity;
@@ -1174,7 +1175,7 @@ export class Dungeon3DRenderer {
     this.catModel.update(state,timeSec,dt);dressCat(this.catModel.root,state.catBond?.coat??'black');
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
 
-    if(state.floor===2 && this.cryptArtReady){
+    if((state.floor===2 || ('visualTheme' in floorMap && floorMap.visualTheme==='crypt')) && this.cryptArtReady){
       const o=waterOffsets(timeSec);
       this.waterFloorMat.map?.offset.set(o.x,o.y);
       this.waterFloorMat.normalMap?.offset.set(o.nx,o.ny);
@@ -1677,7 +1678,7 @@ export class Dungeon3DRenderer {
       group.add(exterior);
       for(const s of [-1,1])this.worldLights.push({x:MONASTERY_EXTERIOR.x-.63,y:2.22,z:MONASTERY_EXTERIOR.z+s*1.45,color:0xffbd78,baseIntensity:3.6,distance:6,phase:s,kind:'shrine'});
     } else {
-      const isCrypt = floorId === 2;
+      const isCrypt = map.visualTheme === 'crypt' || (!map.visualTheme && floorId === 2);
       const fogHex = isCrypt ? 0x09141c : 0x080e18;
       this.scene.background = new THREE.Color(fogHex);
       this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.097);
@@ -1808,7 +1809,7 @@ export class Dungeon3DRenderer {
   }
 
   private buildIndoorGothicDungeon(root: THREE.Group, floorId: number, map: FloorMap): void {
-    const isCrypt = floorId === 2;
+    const isCrypt = map.visualTheme === 'crypt' || (!map.visualTheme && floorId === 2);
     const wallMats = isCrypt ? this.cryptWallMats : this.cellarWallMats;
     const floorMats = isCrypt ? this.cryptFloorMats : this.cellarFloorMats;
     const vaultMat = isCrypt ? this.cryptVaultMat : this.cellarVaultMat;

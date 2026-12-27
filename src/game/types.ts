@@ -6,9 +6,11 @@ import type { FacilityId, MonasteryState } from './monasteryData';
 
 export type Direction = 0 | 1 | 2 | 3; // 0 = N, 1 = E, 2 = S, 3 = W
 
-export type FloorId = -1 | 0 | 1 | 2; // -1 = Foculus/Coquina, 0 = Chronicon Surface, 1 = Cellar 1241, 2 = Flooded Crypt 1419
+// -1 = Foculus/Coquina, 0 = Chronicon Surface, 1 = Cellar 1241, 2 = Flooded Crypt 1419,
+// 3 = reserved for procedural infinite cave (CAVE_FLOOR), other integers = authored static floors.
+export type FloorId = number;
 
-export type LocationId = FloorId | 3;
+export type LocationId = FloorId;
 
 export type CaveFire={x:number;y:number;stage:'fire'|'hearth'|'camp';burnUntil:number};
 
@@ -211,12 +213,35 @@ export interface TileLoot {
   collected: boolean;
 }
 
+export interface TilePortal {
+  targetFloor: FloorId;
+  targetX: number;
+  targetY: number;
+  targetDir?: Direction;
+  label?: string;
+  narrative?: string;
+}
+
+export interface FloorRoomZone {
+  id: string;
+  name: string;
+  subtitle?: string;
+  color: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export type FloorVisualTheme = 'cellar' | 'crypt' | 'outdoors';
+
 export interface DungeonTile {
   kind: TileKind;
   facility?: FacilityId;
   wallFacility?: {face:Direction;facility:FacilityId};
   note?: TileNote;
   loot?: TileLoot;
+  portal?: TilePortal;
   lockDc?: number;
   /** Opened once, then closed without locking. Uses existing grate geometry. */
   doorUnlocked?:true;
@@ -234,12 +259,14 @@ export interface FloorMap {
   subtitle: string;
   era: string;
   isOutdoors: boolean;
+  visualTheme?: FloorVisualTheme;
   width: number;
   height: number;
   tiles: DungeonTile[][];
   explored: boolean[][];
   entryFromAbove?: { x: number; y: number; dir: Direction };
   entryFromBelow?: { x: number; y: number; dir: Direction };
+  rooms?: FloorRoomZone[];
 }
 
 export interface MemberStats {

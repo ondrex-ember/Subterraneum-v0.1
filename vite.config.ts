@@ -11,6 +11,12 @@ export default defineConfig(() => {
       // Keep every authored Subterraneum PNG/JPG/WAV directly inside the shipped JS/CSS.
       // No distinct HTTP request for any sprite, model material UI icon or audio clip.
       assetsInlineLimit: (filePath) => /[\\/]subterraneum[\\/].*\.(png|jpe?g|webp|wav)$/i.test(filePath) ? true : undefined,
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          editor: path.resolve(__dirname, 'editor.html'),
+        },
+      },
     },
     plugins: [
       react(),

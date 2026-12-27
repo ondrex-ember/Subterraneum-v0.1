@@ -12,9 +12,12 @@ import type {
   EnemySpriteId,
   FloorId,
   FloorMap,
+  FloorRoomZone,
+  FloorVisualTheme,
   LootEntry,
   TileKind,
   TileNote,
+  TilePortal,
   WorldContainer,
 } from './types';
 
@@ -28,6 +31,7 @@ export interface TileBlueprintProps {
   kind?: TileKind;
   note?: TileNote;
   loot?: TileLootBlueprint;
+  portal?: TilePortal;
   lockDc?: number;
   secretDc?: number;
 }
@@ -45,6 +49,7 @@ export interface StaticFloorBlueprint {
   subtitle: string;
   era: string;
   isOutdoors: boolean;
+  visualTheme?: FloorVisualTheme;
   wallKind: 'wall' | 'bush_wall';
   rows: string[];
   legend?: Record<string, TileKind>;
@@ -52,6 +57,7 @@ export interface StaticFloorBlueprint {
   entryFromAbove?: { x: number; y: number; dir: Direction };
   entryFromBelow?: { x: number; y: number; dir: Direction };
   proceduralZone?: ProceduralZoneRect;
+  rooms?: FloorRoomZone[];
 }
 
 export interface StaticFloorsPack {
@@ -186,6 +192,9 @@ export function buildFloorFromBlueprint(bp: StaticFloorBlueprint): FloorMap {
           collected: false,
         };
       }
+      if (props?.portal) {
+        tile.portal = { ...props.portal };
+      }
       if (typeof props?.lockDc === 'number') tile.lockDc = props.lockDc;
       if (typeof props?.secretDc === 'number') tile.secretDc = props.secretDc;
       return tile;
@@ -198,12 +207,14 @@ export function buildFloorFromBlueprint(bp: StaticFloorBlueprint): FloorMap {
     subtitle: bp.subtitle,
     era: bp.era,
     isOutdoors: bp.isOutdoors,
+    ...(bp.visualTheme ? { visualTheme: bp.visualTheme } : {}),
     width,
     height,
     tiles,
     explored: emptyExplored(width, height),
     ...(bp.entryFromAbove ? { entryFromAbove: { ...bp.entryFromAbove } } : {}),
     ...(bp.entryFromBelow ? { entryFromBelow: { ...bp.entryFromBelow } } : {}),
+    ...(bp.rooms && bp.rooms.length > 0 ? { rooms: bp.rooms.map((r) => ({ ...r })) } : {}),
   };
 }
 
@@ -256,6 +267,16 @@ export function serializeFloorToBlueprint(
             items: tile.loot.items.map((it) => ({ item: it.item, amount: it.amount })),
           };
         }
+        if (tile.portal) {
+          props.portal = {
+            targetFloor: tile.portal.targetFloor,
+            targetX: tile.portal.targetX,
+            targetY: tile.portal.targetY,
+            ...(tile.portal.targetDir !== undefined ? { targetDir: tile.portal.targetDir } : {}),
+            ...(tile.portal.label ? { label: tile.portal.label } : {}),
+            ...(tile.portal.narrative ? { narrative: tile.portal.narrative } : {}),
+          };
+        }
         if (typeof tile.lockDc === 'number') props.lockDc = tile.lockDc;
         if (typeof tile.secretDc === 'number') props.secretDc = tile.secretDc;
 
@@ -273,6 +294,7 @@ export function serializeFloorToBlueprint(
     subtitle: floor.subtitle,
     era: floor.era,
     isOutdoors: floor.isOutdoors,
+    ...(floor.visualTheme ? { visualTheme: floor.visualTheme } : {}),
     wallKind,
     rows,
     ...(Object.keys(legend).length > 0 ? { legend } : {}),
@@ -280,6 +302,7 @@ export function serializeFloorToBlueprint(
     ...(floor.entryFromAbove ? { entryFromAbove: { ...floor.entryFromAbove } } : {}),
     ...(floor.entryFromBelow ? { entryFromBelow: { ...floor.entryFromBelow } } : {}),
     ...(proceduralZone ? { proceduralZone: { ...proceduralZone } } : {}),
+    ...(floor.rooms && floor.rooms.length > 0 ? { rooms: floor.rooms.map((r) => ({ ...r })) } : {}),
   };
 }
 
@@ -323,6 +346,15 @@ export function resizeFloorBlueprint(
   );
   const clampPos = (pos?: { x: number; y: number; dir: Direction }) =>
     pos ? { ...pos, x: Math.min(w - 1, Math.max(0, pos.x)), y: Math.min(h - 1, Math.max(0, pos.y)) } : undefined;
+  const clampedRooms = floor.rooms
+    ?.map((r) => ({
+      ...r,
+      x0: Math.min(w - 1, Math.max(0, r.x0)),
+      y0: Math.min(h - 1, Math.max(0, r.y0)),
+      x1: Math.min(w - 1, Math.max(0, r.x1)),
+      y1: Math.min(h - 1, Math.max(0, r.y1)),
+    }))
+    .filter((r) => r.x1 >= r.x0 && r.y1 >= r.y0);
   return serializeFloorToBlueprint(
     {
       ...floor,
@@ -332,6 +364,7 @@ export function resizeFloorBlueprint(
       explored: emptyExplored(w, h),
       entryFromAbove: clampPos(floor.entryFromAbove),
       entryFromBelow: clampPos(floor.entryFromBelow),
+      rooms: clampedRooms,
     },
     bp.wallKind,
     bp.proceduralZone
@@ -349,11 +382,12 @@ function isTileEditorWalkable(kind: TileKind, includeLockedAndSecret: boolean): 
   return true;
 }
 
-/** Computes reachability, structural sanity, and economy metrics for a static floor */
+/** Computes reachability, structural sanity, portal integrity, and economy metrics for a static floor */
 export function validateStaticFloor(
   bp: StaticFloorBlueprint,
   allEnemies: DungeonEnemy[],
-  allContainers: WorldContainer[]
+  allContainers: WorldContainer[],
+  allFloors?: StaticFloorBlueprint[]
 ): { issues: ValidationIssue[]; stats: FloorStatsSummary } {
   const floor = buildFloorFromBlueprint(bp);
   const issues: ValidationIssue[] = [];
@@ -552,6 +586,41 @@ export function validateStaticFloor(
           message: `Otevřený okraj mapy na (${x}, ${y}) — vnější lem by měl tvořit zeď.`,
         });
         break;
+      }
+    }
+  }
+
+  // Custom portal target integrity checks
+  if (allFloors && allFloors.length > 0) {
+    const floorMapById = new Map<FloorId, FloorMap>();
+    for (const fbp of allFloors) {
+      floorMapById.set(fbp.id, buildFloorFromBlueprint(fbp));
+    }
+    for (let y = 0; y < floor.height; y++) {
+      for (let x = 0; x < floor.width; x++) {
+        const portal = floor.tiles[y][x].portal;
+        if (!portal) continue;
+        const target = floorMapById.get(portal.targetFloor);
+        if (!target) {
+          issues.push({
+            severity: 'error',
+            floorId: bp.id,
+            x,
+            y,
+            message: `Portál na (${x}, ${y}) míří na neexistující patro ${portal.targetFloor}.`,
+          });
+          continue;
+        }
+        const destTile = target.tiles[portal.targetY]?.[portal.targetX];
+        if (!destTile || !isTileEditorWalkable(destTile.kind, false)) {
+          issues.push({
+            severity: 'error',
+            floorId: bp.id,
+            x,
+            y,
+            message: `Portál na (${x}, ${y}) míří do zdi nebo mimo mapu v patře „${target.name}“ (${portal.targetX}, ${portal.targetY}).`,
+          });
+        }
       }
     }
   }
@@ -902,3 +971,421 @@ export function createEnemyPreset(
     },
   };
 }
+
+/** Floor IDs reserved by core Subterraneum lore/systems (3 = procedural infinite cave, -1 = Foculus) */
+export const CORE_PROTECTED_FLOOR_IDS = new Set<FloorId>([-1, 0, 1, 2, 3]);
+
+export function nextAvailableFloorId(floors: StaticFloorBlueprint[]): FloorId {
+  const used = new Set<FloorId>(floors.map((f) => f.id));
+  used.add(3); // 3 is reserved for the procedural cave
+  let candidate = 4;
+  while (used.has(candidate)) candidate++;
+  return candidate;
+}
+
+export type NewFloorTemplateId = 'blank_hall' | 'corridor_rooms' | 'crypt_chamber' | 'courtyard';
+
+export interface CreateNewFloorOptions {
+  id: FloorId;
+  name: string;
+  subtitle: string;
+  era: string;
+  visualTheme: FloorVisualTheme;
+  width: number;
+  height: number;
+  template: NewFloorTemplateId;
+}
+
+export const ROOM_ZONE_COLORS = [
+  '#c5a059', // Gold parchment
+  '#6ea8c9', // Crypt water blue
+  '#7aa86b', // Monastery garden sage
+  '#c07a5a', // Terracotta / Foculus
+  '#a68bc7', // Violet / Secret chamber
+];
+
+/** Builds a clean, ready-to-edit static floor blueprint from a chosen architectural template */
+export function createNewFloorBlueprint(opts: CreateNewFloorOptions): StaticFloorBlueprint {
+  const w = Math.max(7, Math.min(32, Math.round(opts.width)));
+  const h = Math.max(7, Math.min(32, Math.round(opts.height)));
+  const isOutdoors = opts.visualTheme === 'outdoors';
+  const wallKind: 'wall' | 'bush_wall' = isOutdoors ? 'bush_wall' : 'wall';
+
+  const tiles: DungeonTile[][] = Array.from({ length: h }, () =>
+    Array.from({ length: w }, () => ({ kind: wallKind }))
+  );
+
+  const carveRect = (x0: number, y0: number, x1: number, y1: number, kind: TileKind = 'floor') => {
+    for (let y = Math.max(1, y0); y <= Math.min(h - 2, y1); y++) {
+      for (let x = Math.max(1, x0); x <= Math.min(w - 2, x1); x++) {
+        tiles[y][x] = { kind };
+      }
+    }
+  };
+
+  const rooms: FloorRoomZone[] = [];
+  let entryX = 1;
+  let entryY = 1;
+
+  if (opts.template === 'courtyard') {
+    carveRect(1, 1, w - 2, h - 2, 'floor');
+    entryX = Math.floor(w / 2);
+    entryY = h - 2;
+    tiles[entryY][entryX] = { kind: 'hatch_down' };
+    rooms.push({
+      id: `room_${opts.id}_1`,
+      name: opts.name,
+      color: ROOM_ZONE_COLORS[2],
+      x0: 1,
+      y0: 1,
+      x1: w - 2,
+      y1: h - 2,
+    });
+  } else if (opts.template === 'corridor_rooms') {
+    const midY = Math.floor(h / 2);
+    carveRect(1, midY, w - 2, midY, 'floor');
+    // North room
+    const r1x0 = 2;
+    const r1x1 = Math.min(w - 3, Math.max(4, Math.floor(w / 2) - 1));
+    carveRect(r1x0, 1, r1x1, Math.max(1, midY - 2), 'floor');
+    if (midY - 1 >= 1) tiles[midY - 1][Math.floor((r1x0 + r1x1) / 2)] = { kind: 'door_open' };
+    // South room
+    const r2x0 = Math.max(2, Math.floor(w / 2));
+    const r2x1 = w - 2;
+    carveRect(r2x0, Math.min(h - 2, midY + 2), r2x1, h - 2, 'floor');
+    if (midY + 1 <= h - 2) tiles[midY + 1][Math.floor((r2x0 + r2x1) / 2)] = { kind: 'door_locked', lockDc: 13 };
+
+    entryX = 1;
+    entryY = midY;
+    tiles[entryY][entryX] = { kind: 'stairs_up' };
+    rooms.push(
+      {
+        id: `room_${opts.id}_corridor`,
+        name: 'Hlavní chodba',
+        color: ROOM_ZONE_COLORS[0],
+        x0: 1,
+        y0: midY,
+        x1: w - 2,
+        y1: midY,
+      },
+      {
+        id: `room_${opts.id}_north`,
+        name: 'Severní komora',
+        color: ROOM_ZONE_COLORS[3],
+        x0: r1x0,
+        y0: 1,
+        x1: r1x1,
+        y1: Math.max(1, midY - 2),
+      },
+      {
+        id: `room_${opts.id}_south`,
+        name: 'Jižní síň',
+        color: ROOM_ZONE_COLORS[1],
+        x0: r2x0,
+        y0: Math.min(h - 2, midY + 2),
+        x1: r2x1,
+        y1: h - 2,
+      }
+    );
+  } else if (opts.template === 'crypt_chamber') {
+    const cx = Math.floor(w / 2);
+    const cy = Math.floor(h / 2);
+    carveRect(2, 2, w - 3, h - 3, 'floor');
+    // Four symmetrical stone pillars inside the crypt hall
+    if (w >= 9 && h >= 9) {
+      tiles[3][3] = { kind: wallKind };
+      tiles[3][w - 4] = { kind: wallKind };
+      tiles[h - 4][3] = { kind: wallKind };
+      tiles[h - 4][w - 4] = { kind: wallKind };
+    }
+    tiles[cy][cx] = { kind: 'shrine' };
+    entryX = cx;
+    entryY = 2;
+    tiles[entryY][entryX] = { kind: 'stairs_up' };
+    rooms.push({
+      id: `room_${opts.id}_hall`,
+      name: 'Kryptová síň',
+      color: ROOM_ZONE_COLORS[4],
+      x0: 2,
+      y0: 2,
+      x1: w - 3,
+      y1: h - 3,
+    });
+  } else {
+    // blank_hall: compact starter chamber at (1..4, 1..4) leaving the rest solid stone to carve freely
+    const rx1 = Math.min(w - 2, 4);
+    const ry1 = Math.min(h - 2, 4);
+    carveRect(1, 1, rx1, ry1, 'floor');
+    entryX = 1;
+    entryY = 1;
+    tiles[entryY][entryX] = { kind: 'stairs_up' };
+    rooms.push({
+      id: `room_${opts.id}_entry`,
+      name: 'Vstupní síň',
+      color: ROOM_ZONE_COLORS[0],
+      x0: 1,
+      y0: 1,
+      x1: rx1,
+      y1: ry1,
+    });
+  }
+
+  const floor: FloorMap = {
+    id: opts.id,
+    name: opts.name.trim() || `Patro ${opts.id}`,
+    subtitle: opts.subtitle.trim() || 'Nové statické patro',
+    era: opts.era.trim() || 'L. P. 1465',
+    isOutdoors,
+    visualTheme: opts.visualTheme,
+    width: w,
+    height: h,
+    tiles,
+    explored: emptyExplored(w, h),
+    entryFromAbove: { x: entryX, y: entryY, dir: 1 },
+    rooms,
+  };
+
+  return serializeFloorToBlueprint(floor, wallKind);
+}
+
+export interface RoomStampPreset {
+  id: string;
+  label: string;
+  subtitle: string;
+  interiorW: number;
+  interiorH: number;
+  defaultName: string;
+  color: string;
+  addCenterPillars?: boolean;
+  addAlcove?: boolean;
+}
+
+export const ROOM_STAMP_PRESETS: RoomStampPreset[] = [
+  {
+    id: 'chamber_3x3',
+    label: 'Komora 3×3',
+    subtitle: '9×9 m · malá cela / sklad',
+    interiorW: 3,
+    interiorH: 3,
+    defaultName: 'Komora',
+    color: ROOM_ZONE_COLORS[0],
+  },
+  {
+    id: 'hall_5x5',
+    label: 'Síň 5×5',
+    subtitle: '15×15 m · klášterní sál',
+    interiorW: 5,
+    interiorH: 5,
+    defaultName: 'Klášterní síň',
+    color: ROOM_ZONE_COLORS[3],
+    addAlcove: true,
+  },
+  {
+    id: 'winter_garden_5x2',
+    label: 'Zimní zahrada 5×2',
+    subtitle: '15×6 m · podlouhlý sál',
+    interiorW: 5,
+    interiorH: 2,
+    defaultName: 'Zimní zahrada',
+    color: ROOM_ZONE_COLORS[2],
+  },
+  {
+    id: 'crypt_5x3',
+    label: 'Krypta 5×3',
+    subtitle: '15×9 m · Silvestrova komora',
+    interiorW: 5,
+    interiorH: 3,
+    defaultName: 'Kryptová komora',
+    color: ROOM_ZONE_COLORS[4],
+    addAlcove: true,
+  },
+  {
+    id: 'corridor_h_5',
+    label: 'Chodba 5×1',
+    subtitle: '15×3 m · spojnice V–Z',
+    interiorW: 5,
+    interiorH: 1,
+    defaultName: 'Chodba',
+    color: ROOM_ZONE_COLORS[1],
+  },
+  {
+    id: 'corridor_v_5',
+    label: 'Chodba 1×5',
+    subtitle: '3×15 m · spojnice S–J',
+    interiorW: 1,
+    interiorH: 5,
+    defaultName: 'Chodba',
+    color: ROOM_ZONE_COLORS[1],
+  },
+];
+
+/**
+ * Stamps a room interior centered around (cx, cy) inside a static floor,
+ * staying safely inside the outer 1-tile perimeter wall and optionally tagging a named FloorRoomZone.
+ */
+export function stampRoomOnBlueprint(
+  bp: StaticFloorBlueprint,
+  stamp: RoomStampPreset,
+  cx: number,
+  cy: number,
+  createZone = true
+): StaticFloorBlueprint {
+  const floor = buildFloorFromBlueprint(bp);
+  const maxW = Math.max(1, floor.width - 2);
+  const maxH = Math.max(1, floor.height - 2);
+  const rw = Math.min(stamp.interiorW, maxW);
+  const rh = Math.min(stamp.interiorH, maxH);
+
+  let x0 = cx - Math.floor(rw / 2);
+  let y0 = cy - Math.floor(rh / 2);
+  x0 = Math.max(1, Math.min(floor.width - 1 - rw, x0));
+  y0 = Math.max(1, Math.min(floor.height - 1 - rh, y0));
+  const x1 = x0 + rw - 1;
+  const y1 = y0 + rh - 1;
+
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const existing = floor.tiles[y][x];
+      if (existing.kind === 'wall' || existing.kind === 'bush_wall') {
+        floor.tiles[y][x] = { kind: 'floor' };
+      }
+    }
+  }
+
+  if (stamp.addAlcove && rw >= 3 && rh >= 3) {
+    const ax = x0 + Math.floor(rw / 2);
+    const ay = y0;
+    if (floor.tiles[ay][ax].kind === 'floor') {
+      floor.tiles[ay][ax] = { kind: 'alcove' };
+    }
+  }
+
+  if (createZone) {
+    const existingRooms = floor.rooms ? [...floor.rooms] : [];
+    const idx = existingRooms.length + 1;
+    existingRooms.push({
+      id: `room_${bp.id}_${Date.now().toString(36).slice(-4)}_${idx}`,
+      name: `${stamp.defaultName} ${idx}`,
+      color: stamp.color,
+      x0,
+      y0,
+      x1,
+      y1,
+    });
+    floor.rooms = existingRooms;
+  }
+
+  return serializeFloorToBlueprint(floor, bp.wallKind, bp.proceduralZone);
+}
+
+/**
+ * Links two tiles across two static floors bidirectionally.
+ * Ensures the destination tile is walkable (places matching return stairs/hatch if it was wall/floor).
+ */
+export function linkPortalsBidirectional(
+  pack: StaticFloorsPack,
+  fromFloorId: FloorId,
+  fromX: number,
+  fromY: number,
+  toFloorId: FloorId,
+  toX: number,
+  toY: number,
+  opts?: {
+    fromDir?: Direction;
+    toDir?: Direction;
+    forwardLabel?: string;
+    returnLabel?: string;
+  }
+): StaticFloorsPack {
+  const fromBp = pack.floors.find((f) => f.id === fromFloorId);
+  const toBp = pack.floors.find((f) => f.id === toFloorId);
+  if (!fromBp || !toBp) return pack;
+
+  const fromFloor = buildFloorFromBlueprint(fromBp);
+  const toFloor = buildFloorFromBlueprint(toBp);
+  if (!fromFloor.tiles[fromY]?.[fromX] || !toFloor.tiles[toY]?.[toX]) return pack;
+
+  const srcKind = fromFloor.tiles[fromY][fromX].kind;
+  const reciprocalKind = (k: TileKind): TileKind => {
+    if (k === 'stairs_down') return 'stairs_up';
+    if (k === 'stairs_up') return 'stairs_down';
+    if (k === 'hatch_down') return 'hatch_up';
+    if (k === 'hatch_up') return 'hatch_down';
+    return 'stairs_up';
+  };
+
+  if (srcKind === 'wall' || srcKind === 'bush_wall') {
+    fromFloor.tiles[fromY][fromX] = { kind: toFloorId > fromFloorId ? 'stairs_down' : 'stairs_up' };
+  }
+  fromFloor.tiles[fromY][fromX].portal = {
+    targetFloor: toFloorId,
+    targetX: toX,
+    targetY: toY,
+    targetDir: opts?.toDir ?? 1,
+    label: opts?.forwardLabel || `Přejít: ${toFloor.name}`,
+    narrative: `Přešel jsi do oblasti ${toFloor.name}.`,
+  };
+
+  const dstKind = toFloor.tiles[toY][toX].kind;
+  if (dstKind === 'wall' || dstKind === 'bush_wall' || dstKind === 'floor') {
+    toFloor.tiles[toY][toX] = { kind: reciprocalKind(fromFloor.tiles[fromY][fromX].kind) };
+  }
+  toFloor.tiles[toY][toX].portal = {
+    targetFloor: fromFloorId,
+    targetX: fromX,
+    targetY: fromY,
+    targetDir: opts?.fromDir ?? 1,
+    label: opts?.returnLabel || `Vrátit se: ${fromFloor.name}`,
+    narrative: `Vrátil ses do oblasti ${fromFloor.name}.`,
+  };
+
+  const nextFrom = serializeFloorToBlueprint(fromFloor, fromBp.wallKind, fromBp.proceduralZone);
+  const nextTo = serializeFloorToBlueprint(toFloor, toBp.wallKind, toBp.proceduralZone);
+
+  return {
+    ...pack,
+    floors: pack.floors.map((f) => {
+      if (f.id === fromFloorId) return nextFrom;
+      if (f.id === toFloorId) return nextTo;
+      return f;
+    }),
+  };
+}
+
+/**
+ * Automatically finds vertical alignment (dx, dy) between any two static floors
+ * by scanning explicit TilePortals first, falling back to null if none connect them.
+ */
+export function findPortalGhostAlignment(
+  activeBp: StaticFloorBlueprint,
+  ghostBp: StaticFloorBlueprint
+): { dx: number; dy: number; label: string } | null {
+  // Check outgoing portals from activeBp -> ghostBp
+  for (const [key, props] of Object.entries(activeBp.tileProps ?? {})) {
+    if (props.portal && props.portal.targetFloor === ghostBp.id) {
+      const [sx, sy] = key.split(',').map(Number);
+      const dx = sx - props.portal.targetX;
+      const dy = sy - props.portal.targetY;
+      return {
+        dx,
+        dy,
+        label: `${ghostBp.name} (${props.portal.targetX},${props.portal.targetY}) ↔ (${sx},${sy})`,
+      };
+    }
+  }
+  // Check incoming portals from ghostBp -> activeBp
+  for (const [key, props] of Object.entries(ghostBp.tileProps ?? {})) {
+    if (props.portal && props.portal.targetFloor === activeBp.id) {
+      const [gx, gy] = key.split(',').map(Number);
+      const dx = props.portal.targetX - gx;
+      const dy = props.portal.targetY - gy;
+      return {
+        dx,
+        dy,
+        label: `${ghostBp.name} (${gx},${gy}) ↔ (${props.portal.targetX},${props.portal.targetY})`,
+      };
+    }
+  }
+  return null;
+}
+

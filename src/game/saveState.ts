@@ -29,6 +29,7 @@ function validTile(t:unknown,partial=false):boolean{
  if(!record(t)||Object.hasOwn(t,'__proto__')||(!partial||'kind' in t)&&!tileKinds.has(t.kind))return false;
  if(t.loot!==undefined){const l=t.loot;if(!record(l)||typeof l.id!=='string'||typeof l.label!=='string'||typeof l.collected!=='boolean'||!Array.isArray(l.items)||!l.items.every((i:unknown)=>record(i)&&knownItems.has(i.item)&&int(i.amount)&&i.amount>0))return false;}
  if(t.note!==undefined&&(!record(t.note)||typeof t.note.title!=='string'||typeof t.note.body!=='string'))return false;
+ if(t.portal!==undefined){const p=t.portal;if(!record(p)||!int(p.targetFloor)||!int(p.targetX)||!int(p.targetY)||(p.targetDir!==undefined&&![0,1,2,3].includes(p.targetDir)))return false;}
  if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
  if(t.doorUnlocked!==undefined&&t.doorUnlocked!==true)return false;
  if(t.forageTaken!==undefined&&t.forageTaken!==true)return false;
@@ -69,8 +70,14 @@ function validWorld(w:unknown):w is WorldState{
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
 function validBase(s:unknown,version:number,preWorld=false):s is GameState{
- if(!record(s)||s.stateVersion!==version||!['playing','paused','gameover'].includes(s.mode)||!int(s.seed)||!int(s.rngState)||!int(s.x)||!int(s.y)||![0,1,2,3].includes(s.dir)||![-1,0,1,2,...(version===6?[3]:[])].includes(s.floor)||!record(s.floors)||Object.hasOwn(s.floors,'3'))return false;
- for(const id of [-1,0,1,2]){
+ if(!record(s)||s.stateVersion!==version||!['playing','paused','gameover'].includes(s.mode)||!int(s.seed)||!int(s.rngState)||!int(s.x)||!int(s.y)||![0,1,2,3].includes(s.dir)||!int(s.floor)||!record(s.floors)||Object.hasOwn(s.floors,'3'))return false;
+ const isKnownFloor=s.floor===3?version===6:Object.hasOwn(s.floors,String(s.floor));
+ if(!isKnownFloor)return false;
+ const requiredIds=[-1,0,1,2];
+ for(const id of requiredIds){if(!Object.hasOwn(s.floors,String(id)))return false;}
+ for(const key of Object.keys(s.floors)){
+  const id=Number(key);
+  if(!int(id)||id===3)return false;
   const m=s.floors[id];
   if(!record(m)||!int(m.width)||!int(m.height)||m.width<1||m.height<1||!Array.isArray(m.tiles)||m.tiles.length!==m.height||!Array.isArray(m.explored)||m.explored.length!==m.height)return false;
   if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return false;
@@ -90,7 +97,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
  if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return false;
- if(s.explorationSmoke!==undefined){const c=s.explorationSmoke;if(!record(c)||!int(c.x)||!int(c.y)||![1,2,3].includes(c.floor)||!int(c.remaining)||c.remaining<1||c.remaining>3)return false;}
+ if(s.explorationSmoke!==undefined){const c=s.explorationSmoke;if(!record(c)||!int(c.x)||!int(c.y)||!int(c.floor)||!int(c.remaining)||c.remaining<1||c.remaining>3)return false;}
  if(!s.containers.every((c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items)))return false;
  if(version===6&&!preWorld&&(!validWorld(s.world)||!int(s.breachAttempts)||s.breachAttempts<0||s.breachAttempts>3||typeof s.objectiveReached!=='boolean'||typeof s.expeditionStarted!=='boolean'))return false;
  if(s.floor!==3){const m=s.floors[s.floor];if(s.x<0||s.y<0||s.x>=m.width||s.y>=m.height)return false;}

@@ -126,7 +126,7 @@ export class AudioMixer {
     const t=this.ctx.currentTime;this.audibleGate.gain.setTargetAtTime(active?1:0,t,.018);
   }
   setRoom(floor:LocationId,profile?:AcousticRoom):void {
-    const p=profile??ROOM_PROFILES[floor],t=this.ctx.currentTime;
+    const p=profile??(ROOM_PROFILES as Record<number,{cellar:number;crypt:number;lowpass:number}>)[floor]??ROOM_PROFILES[2],t=this.ctx.currentTime;
     this.roomSend.cellar.gain.setTargetAtTime(p.cellar,t,.22);
     this.roomSend.crypt.gain.setTargetAtTime(p.crypt,t,.22);
     this.nearRoom.gain.setTargetAtTime(.15+p.crypt*.40,t,.22);

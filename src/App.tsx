@@ -10,6 +10,12 @@ import {RangedPanel} from './components/RangedPanel';
 import {FIRE_INTERACT_LABEL} from './game/caveFire';
 import {performFireAction,type FireAction} from './game/caveFireActions';
 import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
+import {
+  createInitialContainers,
+  createInitialEnemies,
+  createInitialFloors,
+  readEditorDraftStaticPack,
+} from './game/dungeonData';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
@@ -69,6 +75,32 @@ import { ViewportAnimState } from './game/viewportAnimState';
 import {combatVisualMoments,readRollBadge} from './game/combatPresentation';
 import { Direction, GameState } from './game/types';
 
+interface PlaytestParams {
+  floor: number;
+  x: number;
+  y: number;
+  dir: Direction;
+  useDraft: boolean;
+}
+
+function readPlaytestParams(): PlaytestParams | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('playtest');
+  if (!raw) return null;
+  const parts = raw.split(',').map((p) => Number(p.trim()));
+  if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const dirRaw = parts[3] ?? 0;
+  const dir = ([0, 1, 2, 3].includes(dirRaw) ? dirRaw : 0) as Direction;
+  return {
+    floor: Math.trunc(parts[0]),
+    x: Math.trunc(parts[1]),
+    y: Math.trunc(parts[2]),
+    dir,
+    useDraft: params.get('draft') === '1',
+  };
+}
+
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   if (typeof window === 'undefined') return 'title';
   const params = new URLSearchParams(window.location.search);
@@ -100,6 +132,26 @@ function Game() {
       const saved = loadExpeditionState();
       if (saved?.expeditionId === linked.launch.ticketId) return saved;
       return applyLinkedLaunch(createInitialGameState(linked.seed, true, linked.mercenary), linked.launch);
+    }
+    const playtest = readPlaytestParams();
+    if (playtest) {
+      const draftPack = playtest.useDraft ? readEditorDraftStaticPack() : null;
+      const s = createInitialGameState(1465, true);
+      if (draftPack) {
+        s.floors = createInitialFloors(1465, draftPack);
+        s.enemies = createInitialEnemies(draftPack);
+        s.containers = createInitialContainers(draftPack);
+      }
+      const targetFloor = s.floors[playtest.floor] ? playtest.floor : 1;
+      const targetMap = s.floors[targetFloor];
+      s.floor = targetFloor;
+      s.x = Math.max(0, Math.min(targetMap.width - 1, playtest.x));
+      s.y = Math.max(0, Math.min(targetMap.height - 1, playtest.y));
+      s.dir = playtest.dir;
+      s.expeditionStarted = true;
+      s.expeditionId = newExpeditionId();
+      reveal(s, s.floor, s.x, s.y);
+      return s;
     }
     const startMode = readStartMode();
     if(startMode==='cave-dev'){
