@@ -8,20 +8,23 @@ import { DIR_TO_RAD } from './raycasterMath';
 import { Direction, GameState } from './types';
 
 export type CameraControlMode = 'grid' | 'free3d';
+export type CombatControlMode = 'realtime3d' | 'turn_based';
 
 export interface ControlSettings {
   cameraMode: CameraControlMode;
+  combatMode: CombatControlMode;
   mouseSensitivity: number;
   invertY: boolean;
 }
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
-  cameraMode: 'grid',
+  cameraMode: 'free3d',
+  combatMode: 'realtime3d',
   mouseSensitivity: 1.0,
   invertY: false,
 };
 
-const CONTROL_STORAGE_KEY = 'subterraneum.controls.v1';
+const CONTROL_STORAGE_KEY = 'subterraneum.uw2fork.controls.v1';
 
 export const FREE_LOOK_MIN_PITCH = -1.12; // ~ -64° looking down into basins/floors
 export const FREE_LOOK_MAX_PITCH = 1.18;  // ~ +68° looking up into vaults, domes & sky
@@ -248,13 +251,14 @@ export function readControlSettings(): ControlSettings {
     const raw = window.localStorage.getItem(CONTROL_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_CONTROL_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<ControlSettings>;
-    const cameraMode: CameraControlMode = parsed.cameraMode === 'free3d' ? 'free3d' : 'grid';
+    const cameraMode: CameraControlMode = parsed.cameraMode === 'grid' ? 'grid' : 'free3d';
+    const combatMode: CombatControlMode = parsed.combatMode === 'turn_based' ? 'turn_based' : 'realtime3d';
     const mouseSensitivity =
       typeof parsed.mouseSensitivity === 'number' && Number.isFinite(parsed.mouseSensitivity)
         ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
-    return { cameraMode, mouseSensitivity, invertY };
+    return { cameraMode, combatMode, mouseSensitivity, invertY };
   } catch {
     return { ...DEFAULT_CONTROL_SETTINGS };
   }

@@ -966,40 +966,72 @@ export function createFirstPersonTorchGroup(mats: SharedPropMaterials): THREE.Gr
   return g;
 }
 
-/** 3D First-Person Party Weapons (Havel's iron flail, Písař's silver dagger, Abbey kite shield) */
+/** 3D First-Person Party Weapons (Havel's flail, silvered sword, dagger, Písař's staff, Abbey shield) */
 export function createFirstPersonWeaponRig(mats: SharedPropMaterials): {
   flail: THREE.Group;
+  sword: THREE.Group;
   dagger: THREE.Group;
+  staff: THREE.Group;
   shield: THREE.Group;
 } {
-  // 1. Havel's Spiked Iron Flail
+  // 1. Havel's Spiked Iron Flail (composite oak haft + ferrule + chain links + spiked ball)
   const flail = new THREE.Group();
-  const fHaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.54, 6), mats.oakWood);
+  const fHaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.56, 8), mats.oakWood);
   fHaft.position.y = -0.18;
   flail.add(fHaft);
+  const fCap = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.028, 0.07, 8), mats.forgedIron);
+  fCap.position.y = 0.09;
+  flail.add(fCap);
+  const fPommel = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), mats.brassGold);
+  fPommel.position.y = -0.46;
+  flail.add(fPommel);
   for (let i = 0; i < 4; i++) {
-    const link = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.007, 4, 6), mats.forgedIron);
-    link.position.set(0.04 + i * 0.032, 0.12 + i * 0.03, 0);
+    const link = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.007, 5, 8), mats.forgedIron);
+    link.position.set(0.04 + i * 0.03, 0.13 + i * 0.028, 0);
     link.rotation.y = (i % 2) * (Math.PI / 2);
     flail.add(link);
   }
-  const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.095, 0), mats.forgedIron);
-  ball.position.set(0.2, 0.25, 0);
+  const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.092, 0), mats.forgedIron);
+  ball.position.set(0.18, 0.25, 0);
   flail.add(ball);
   for (let a = 0; a < 6; a++) {
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.08, 4), mats.steelBlade);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.078, 4), mats.steelBlade);
     const ang = (a / 6) * Math.PI * 2;
-    spike.position.set(0.2 + Math.cos(ang) * 0.11, 0.25 + Math.sin(ang) * 0.11, 0);
+    spike.position.set(0.18 + Math.cos(ang) * 0.105, 0.25 + Math.sin(ang) * 0.105, 0);
     spike.rotation.z = ang - Math.PI / 2;
     flail.add(spike);
   }
   flail.visible = false;
 
-  // 2. Bratr Písař's Silver Poniard Dagger
+  // 2. Havel's Silvered Longsword (grip + brass pommel + crossguard + beveled fuller blade)
+  const sword = new THREE.Group();
+  const sGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.023, 0.22, 8), mats.oakWood);
+  sGrip.position.y = -0.14;
+  sword.add(sGrip);
+  const sPommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), mats.brassGold);
+  sPommel.position.y = -0.26;
+  sword.add(sPommel);
+  const sGuard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.036), mats.brassGold);
+  sGuard.position.y = -0.02;
+  sword.add(sGuard);
+  const sBlade = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.62, 0.014), mats.steelBlade);
+  sBlade.position.y = 0.30;
+  sword.add(sBlade);
+  const sTip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 4), mats.steelBlade);
+  sTip.scale.set(1, 1, 0.25);
+  sTip.rotation.y = Math.PI / 4;
+  sTip.position.y = 0.69;
+  sword.add(sTip);
+  sword.visible = false;
+
+  // 3. Forged Poniard Dagger
   const dagger = new THREE.Group();
-  const dGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.16, 6), mats.oakWood);
+  const dGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.16, 8), mats.oakWood);
   dGrip.position.y = -0.1;
   dagger.add(dGrip);
+  const dPommel = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), mats.brassGold);
+  dPommel.position.y = -0.19;
+  dagger.add(dPommel);
   const dGuard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.024, 0.03), mats.brassGold);
   dagger.add(dGuard);
   const dBlade = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.42, 4), mats.steelBlade);
@@ -1008,20 +1040,39 @@ export function createFirstPersonWeaponRig(mats: SharedPropMaterials): {
   dagger.add(dBlade);
   dagger.visible = false;
 
-  // 3. Havel's Iron-Bound Oak Abbey Shield
+  // 4. Písař's Pilgrim Staff
+  const staff = new THREE.Group();
+  const stPole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.92, 8), mats.oakWood);
+  stPole.position.y = 0.1;
+  staff.add(stPole);
+  const stRing = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.008, 6, 10), mats.brassGold);
+  stRing.position.y = 0.46;
+  staff.add(stRing);
+  const stFerrule = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.023, 0.1, 8), mats.forgedIron);
+  stFerrule.position.y = 0.56;
+  staff.add(stFerrule);
+  staff.visible = false;
+
+  // 5. Havel's Iron-Bound Oak Abbey Shield
   const shield = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.045), mats.oakWood);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.58, 0.045), mats.oakWood);
   shield.add(board);
+  const rimTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.032, 0.054), mats.forgedIron);
+  rimTop.position.y = 0.28;
+  shield.add(rimTop);
+  const rimBot = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.032, 0.054), mats.forgedIron);
+  rimBot.position.y = -0.28;
+  shield.add(rimBot);
   const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.48, 0.055), mats.crimsonCloth);
   shield.add(crossV);
   const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.075, 0.055), mats.crimsonCloth);
   crossH.position.y = 0.08;
   shield.add(crossH);
-  const boss = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), mats.forgedIron);
+  const boss = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 6), mats.forgedIron);
   boss.scale.set(1, 1, 0.45);
-  boss.position.set(0, 0.08, 0.025);
+  boss.position.set(0, 0.08, 0.028);
   shield.add(boss);
   shield.visible = false;
 
-  return { flail, dagger, shield };
+  return { flail, sword, dagger, staff, shield };
 }

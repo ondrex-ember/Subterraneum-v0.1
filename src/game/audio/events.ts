@@ -29,7 +29,14 @@ export type AudioAction=
   | {kind:'ranged_wait'}
   | {kind:'camp_rest'}
   | {kind:'container_take';tookLoot:boolean}
-  | {kind:'home';action:HomeAction};
+  | {kind:'home';action:HomeAction}
+  | {
+      kind:'realtime_combat';
+      sub:'player_swing'|'enemy_strike'|'scribe_action';
+      enemyId?:string|null;
+      result?:string;
+      scribeAction?:string;
+    };
 const cell=(s:GameState)=>getTile(s,s.x,s.y);
 const front=(s:GameState)=>{
   const d=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}][s.dir];
@@ -274,6 +281,73 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     if(after.torchFuel>0&&(before.torchFuel===0||torchCount(after)<torchCount(before)))add('torchIgniteClose',{...near(.34,2)});
   }else if(action.kind==='chalk'){
     if(cell(before)?.chalkMark!==cell(after)?.chalkMark)add('chalk',{pan:.05});
+  }else if(action.kind==='realtime_combat'){
+    const foe=action.enemyId?before.enemies.find(e=>e.id===action.enemyId):undefined;
+    const foeAfter=action.enemyId?after.enemies.find(e=>e.id===action.enemyId):undefined;
+    const position=foe?{x:foe.x,y:foe.y,z:.85}:undefined;
+    if(action.sub==='player_swing'){
+      const weapon=before.party.havel.gear.weapon;
+      const flail=weapon&&itemDef(weapon).swing==='flail';
+      add(flail?'flailHeavySwing':'daggerSwing',{...near(-.16,2),gain:1.0});
+      const hit=action.result==='hit'||action.result==='crit'||action.result==='combo';
+      const weight=action.result==='crit'||action.result==='combo'?1.1:1;
+      if(hit){
+        add(flail?'flailBodyHit':weapon?'bladeBodyHit':'bodyBluntClose',{...near(-.04),delay:.06,gain:weight});
+        if(action.result==='combo')add('metalParryClose',{...near(-.03,2),delay:.04,gain:.48});
+        if(foe&&foeAfter&&position){
+          const voices=enemySounds(foe);
+          if(foeAfter.defeated&&!foe.defeated){
+            add(voices.death,{delay:.12,position,gain:1.08,priority:2});
+            add(voices.fall,{delay:.38,position:{...position,z:.16},gain:1.12,priority:2});
+          }else if(foeAfter.hp<foe.hp){
+            add(voices.pain,{delay:.10,position,gain:weight*1.12,priority:2});
+          }
+        }
+      }else if(trace.enemyDefended&&foe&&position){
+        add(enemySounds(foe).defense,{...near(.06),delay:.08,gain:.96});
+      }else{
+        add('nearMissClose',{...near(.06,2),delay:.08,gain:.78});
+      }
+    }else if(action.sub==='enemy_strike'){
+      if(action.result==='parried'){
+        add('shieldBlock',{...near(-.14,3),gain:1.12});
+        add('metalParryClose',{...near(-.06,3),delay:.03,gain:1.08});
+        if(foe&&position)add(enemySounds(foe).pain,{delay:.14,position,gain:.95,priority:2});
+      }else if(action.result==='dodged'){
+        add('nearMissClose',{...near(.04,2),gain:.96});
+      }else if(trace.enemyAttack){
+        enemyAttackCues(add,trace.enemyAttack,0,false,modelAudible(visualActors,trace.enemyAttack.enemy.id));
+      }
+    }else if(action.sub==='scribe_action'){
+      const sa=action.scribeAction;
+      if(sa==='scribe_trip'){
+        add('staffSweep',{...near(.12,2)});
+        const hit=action.result==='combo'||action.result==='hit';
+        add(hit?'staffTripHit':'staffTripMiss',{...near(.04),delay:.12,gain:hit?1.05:.9});
+      }else if(sa==='player_smoke'){
+        add('smokeThrow',{...near(.09,2)});
+      }else if(sa==='player_bandage'){
+        add('bandageWrap',{...near(-.05,2),gain:1.04});
+      }else if(sa==='player_torch'){
+        add('torchIgniteClose',{...near(.34,2)});
+      }else if(sa==='player_tactic'&&foe&&position){
+        if(foe.dnd.archetype==='beast')add('torchFlourish',{...near(.21,2)});
+        else if(foe.dnd.archetype==='undead')add('prayerBreath',{...near(.02,2)});
+        else{
+          add('parleyAppeal',{...near(0,2)});
+          const response=action.result==='heal'?'parleyYield':action.result==='miss'?'parleyReject':'parleyHesitate';
+          add(response,{position,delay:.52,gain:1.06,priority:2});
+        }
+        if(foeAfter?.defeated&&!foe.defeated){
+          const voices=enemySounds(foe);
+          if(foeAfter.fled)add(enemySoundId(foe)==='wolf'?'wolfRetreat':voices.pain,{delay:.14,position,gain:.92,priority:2});
+          else if(!foeAfter.spared){
+            add(voices.death,{delay:.14,position,gain:1.05,priority:2});
+            add(voices.fall,{delay:.40,position:{...position,z:.16},gain:1.1,priority:2});
+          }
+        }
+      }
+    }
   }
   // Real map walking, including successful gate actions and combat reinforcements.
   if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait'){

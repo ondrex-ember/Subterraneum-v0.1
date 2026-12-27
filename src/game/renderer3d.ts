@@ -81,6 +81,7 @@ import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextu
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
 import { FreeCameraPose } from './freeLook';
 import { ViewportAnimState } from './viewportAnimState';
+import { itemDef } from './itemCatalog';
 import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnimalEnemy, type EnemyIntentKind } from './types';
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
@@ -121,6 +122,9 @@ interface EnemyBillboardNode {
   smoke: THREE.Mesh[];
   traces: THREE.Mesh;
   tell: THREE.Mesh;
+  windupRing: THREE.Mesh;
+  windupRingMat: THREE.MeshBasicMaterial;
+  lastRtState?: string;
   lastFxId:number;
   blocked:boolean;
 }
@@ -266,7 +270,13 @@ export class Dungeon3DRenderer {
   private readonly torchOuterFlame: THREE.Object3D | null;
   private readonly torchInnerFlame: THREE.Object3D | null;
   private readonly weaponContainer: THREE.Group;
-  private readonly weaponRig: { flail: THREE.Group; dagger: THREE.Group; shield: THREE.Group };
+  private readonly weaponRig: {
+    flail: THREE.Group;
+    sword: THREE.Group;
+    dagger: THREE.Group;
+    staff: THREE.Group;
+    shield: THREE.Group;
+  };
 
   // Ambient floating ember particles
   private readonly emberPoints: THREE.Points;
@@ -597,7 +607,13 @@ export class Dungeon3DRenderer {
     this.weaponContainer = new THREE.Group();
     this.weaponContainer.position.set(-0.38, -0.34, -0.74);
     this.weaponRig = createFirstPersonWeaponRig(this.propMats);
-    this.weaponContainer.add(this.weaponRig.flail, this.weaponRig.dagger, this.weaponRig.shield);
+    this.weaponContainer.add(
+      this.weaponRig.flail,
+      this.weaponRig.sword,
+      this.weaponRig.dagger,
+      this.weaponRig.staff,
+      this.weaponRig.shield
+    );
     this.camera.add(this.weaponContainer);
     this.authoredProps = new AuthoredProps(this.camera, () => {
       this.lastLevelSignature = ''; // rebuild decorative web/flames once local sprite textures load
@@ -1191,10 +1207,10 @@ export class Dungeon3DRenderer {
     this.dustPosAttr.needsUpdate = true;
  }
 
-    // 6. Animate first-person 3D combat weapon swings (Havel flail, Písař dagger, abbey shield)
-    this.updateFirstPersonWeapons(anim,state);
+    // 6. Animate first-person 3D combat weapon swings (Havel flail/sword/dagger, Písař staff, abbey shield)
+    this.updateFirstPersonWeapons(anim, state, timeSec);
 
-    // 7. Sync & animate grounded pixel-art enemy billboards + Deadbody Box props
+    // 7. Sync & animate grounded pixel-art enemy billboards + 3D Bestiary models + Deadbody Box props
     this.updateEnemies(state, timeSec, anim);
     this.updateImpactCards(state,anim);
     this.updateSlingProjectile(state,anim);
@@ -1214,12 +1230,146 @@ export class Dungeon3DRenderer {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateFirstPersonWeapons(anim: ViewportAnimState,state:GameState): void {
+  private updateFirstPersonWeapons(anim: ViewportAnimState, state: GameState, timeSec: number): void {
+    this.weaponRig.flail.visible = false;
+    this.weaponRig.sword.visible = false;
+    this.weaponRig.dagger.visible = false;
+    this.weaponRig.staff.visible = false;
+    this.weaponRig.shield.visible = false;
+
+    const rt = anim.realtimeView;
+    if (rt && rt.active && state.mode === 'playing') {
+      const havelDown = state.party.havel.hp <= 0;
+      const weaponId = state.party.havel.gear.weapon;
+      const offhandId = state.party.havel.gear.offhand;
+      const hasShield = Boolean(!havelDown && offhandId && itemDef(offhandId).guard);
+
+      // Smooth idle breath + walk bob + mouse-look weapon sway
+      const breath = Math.sin(timeSec * 2.1) * 0.008;
+      const bobX = Math.cos(rt.bobPhase * 0.5) * 0.016 * rt.bobAmp;
+      const bobY = Math.abs(Math.sin(rt.bobPhase)) * -0.022 * rt.bobAmp;
+      const swayX = -rt.swayYaw * 0.04;
+      const swayY = -rt.swayPitch * 0.03;
+
+      if (!havelDown) {
+        const activeKind =
+          weaponId === 'silvered_sword'
+            ? 'sword'
+            : weaponId && itemDef(weaponId).swing === 'flail'
+              ? 'flail'
+              : 'dagger';
+        const wep = this.weaponRig[activeKind];
+        wep.visible = true;
+
+        // Right-hand first-person anchor (offset from container at -0.38)
+        let wx = 0.72 + bobX + swayX;
+        let wy = -0.02 + breath + bobY + swayY;
+        let wz = 0.06;
+        let rx = -0.22;
+        let ry = -0.18;
+        let rz = 0.16;
+
+        // Subtle stance ready posture
+        if (rt.style === 'bash') {
+          wy += 0.07;
+          rx -= 0.18;
+          rz -= 0.14;
+        } else if (rt.style === 'thrust') {
+          wx -= 0.04;
+          wy -= 0.04;
+          rx -= 0.78;
+          ry += 0.12;
+        }
+
+        // Ultima Underworld II Charge pullback
+        if (rt.charging) {
+          const c = rt.chargeRatio;
+          const jitter = c >= 0.8 ? Math.sin(timeSec * 42) * 0.005 : 0;
+          if (rt.style === 'slash') {
+            wx += 0.16 * c + jitter;
+            wy += 0.06 * c;
+            wz += 0.1 * c;
+            ry -= 0.72 * c;
+            rz -= 0.55 * c;
+          } else if (rt.style === 'bash') {
+            wx -= 0.04 * c + jitter;
+            wy += 0.24 * c;
+            wz += 0.08 * c;
+            rx += 0.58 * c;
+          } else {
+            wx -= 0.02 * c + jitter;
+            wy -= 0.03 * c;
+            wz += 0.18 * c;
+            rx -= 0.35 * c;
+          }
+        } else if (rt.swingPhase === 'swing') {
+          const p = rt.swingProgress;
+          const arc = Math.sin(p * Math.PI);
+          if (rt.swingStyle === 'slash') {
+            wx += 0.14 - p * 0.72;
+            wy += 0.05 + arc * 0.08 - p * 0.16;
+            wz -= arc * 0.36;
+            rx -= 0.45 * arc;
+            ry += 0.85 - p * 1.95;
+            rz += 0.45 - p * 1.85;
+          } else if (rt.swingStyle === 'bash') {
+            wx -= 0.16 * arc;
+            wy += 0.24 - p * 0.42;
+            wz -= arc * 0.42;
+            rx += 0.45 - p * 1.65;
+            rz -= 0.22 * arc;
+          } else {
+            wx -= 0.16 * arc;
+            wy += 0.02 * arc;
+            wz -= arc * 0.58;
+            rx -= 0.38 * arc;
+            ry += 0.18 * arc;
+          }
+        } else if (rt.swingPhase === 'recover') {
+          const rec = 1 - rt.swingProgress;
+          wx -= 0.14 * rec;
+          wy -= 0.12 * rec;
+          rx -= 0.32 * rec;
+          rz -= 0.35 * rec;
+        }
+
+        // Lower weapon slightly while blocking with shield
+        if (rt.blockAnim > 0.01) {
+          wy -= rt.blockAnim * 0.12;
+          wx += rt.blockAnim * 0.08;
+        }
+
+        wep.position.set(wx, wy, wz);
+        wep.rotation.set(rx, ry, rz);
+      }
+
+      if (hasShield) {
+        const sh = this.weaponRig.shield;
+        sh.visible = true;
+        const b = rt.blockAnim;
+        const parryJolt = rt.parryFlash * 0.08;
+        sh.position.set(
+          -0.02 + b * 0.28 - bobX * 0.7 + swayX * 0.6,
+          -0.24 + b * 0.28 + parryJolt + breath * 0.6 + bobY * 0.6 + swayY * 0.5,
+          0.08 - b * 0.16 - parryJolt
+        );
+        sh.rotation.set(0.1 - b * 0.08 + parryJolt * 1.4, 0.36 - b * 0.14, -0.14 + b * 0.12);
+      }
+
+      // Scribe staff sweep visual when triggering [4] Podrazit holí
+      if (anim.weaponSwing && anim.weaponSwing.kind === 'staff') {
+        const st = this.weaponRig.staff;
+        st.visible = true;
+        const p = 1 - Math.max(0, Math.min(1, anim.weaponSwing.life));
+        const arc = Math.sin(p * Math.PI);
+        st.position.set(0.12 + p * 0.55, -0.12 + arc * 0.14, -0.12 - arc * 0.36);
+        st.rotation.set(-0.9 - arc * 0.35, -0.45 + p * 1.25, -0.5 + p * 0.9);
+      }
+      return;
+    }
+
     const held=!!state.activeEnemyId&&(state.party.havel.guarding||state.party.player.guarding|| (anim.impact?.target!=='enemy'&&(anim.impact?.kind==='block'||anim.impact?.kind==='glance')));
     const sw = anim.weaponSwing??(held?{kind:'guard' as const,life:.22}:null);
-    this.weaponRig.flail.visible = false;
-    this.weaponRig.dagger.visible = false;
-    this.weaponRig.shield.visible = false;
     if (!sw || this.authoredProps.ready) return;
 
     const p = 1 - Math.max(0, Math.min(1, sw.life)); // 0 -> 1 over swing duration
@@ -1231,7 +1381,7 @@ export class Dungeon3DRenderer {
       f.position.set(0.08 + arc * 0.56, -0.05 + arc * 0.24 - p * 0.14, -arc * 0.26);
       f.rotation.set(-0.35 - arc * 0.95, 0.2 - p * 0.85, 0.65 - p * 1.9);
     } else if (sw.kind === 'dagger' || sw.kind === 'staff') {
-      const d = this.weaponRig.dagger;
+      const d = sw.kind === 'staff' ? this.weaponRig.staff : this.weaponRig.dagger;
       d.visible = true;
       const thrust = Math.sin(p * Math.PI);
       d.position.set(0.18 + thrust * 0.26, -0.04 + thrust * 0.16, -thrust * 0.48);
@@ -1371,6 +1521,8 @@ export class Dungeon3DRenderer {
     node.bodyMat.dispose();
     node.shadowMesh.geometry.dispose();
     for(const o of [...node.smoke,node.traces,node.tell])o.geometry.dispose();
+    node.windupRing.geometry.dispose();
+    node.windupRingMat.dispose();
     (node.shadowMesh.material as THREE.Material).dispose();
     this.enemyNodes.delete(id);
   }
@@ -1425,21 +1577,35 @@ export class Dungeon3DRenderer {
         node.bodyMat.needsUpdate=true;
         node.attackStartedAt=-Infinity;model?.locomotion.resetVisual();
       }
+      const rtSnap = anim.realtimeView?.active ? anim.realtimeView.enemies.get(enemy.id) : undefined;
+      const rtEngaged = Boolean(rtSnap && rtSnap.aiState !== 'idle');
       const isActive = enemy.id === state.activeEnemyId;
       const supportIndex=trace.spiderSupport?.findIndex(e=>e.enemy.id===enemy.id)??-1;
       const resolvedAttack=supportIndex>=0?trace.spiderSupport![supportIndex]:primaryAttack;
       // Changing intentIndex is evidence of a resolved counterattack, including a blocked blow.
-      // No new game state, timeout or extra attack is created here.
-      if(resolvedAttack?.enemy.id===enemy.id&&node.lastFxId!==state.nextLogId){
-        node.attackStartedAt=timeSec+(supportIndex>=0?.68+.26*supportIndex:model?(anim.actorAttack?.logId===state.nextLogId&&anim.actorAttack.enemyId===enemy.id?anim.actorAttack.delay:resolvedAttack.opportunity?.04:.39):(resolvedAttack.opportunity?0:.25));node.blocked=resolvedAttack.guarded;node.lastFxId=state.nextLogId;node.vitAttackKind=resolvedAttack.intent;
-      }else if(isActive && enemy.intentIndex!==node.lastIntentIndex){node.attackStartedAt=timeSec;node.blocked=false;node.vitAttackKind=enemy.intents[node.lastIntentIndex]?.kind??'heavy';}
+      // In real-time 3D mode, entering 'strike' triggers the articulated 3D model's attack animation!
+      if (rtSnap) {
+        if (rtSnap.aiState === 'strike' && node.lastRtState !== 'strike') {
+          node.attackStartedAt = timeSec;
+          node.blocked = false;
+          node.vitAttackKind = enemy.intents[enemy.intentIndex % enemy.intents.length]?.kind ?? 'heavy';
+        }
+        node.lastRtState = rtSnap.aiState;
+      } else {
+        node.lastRtState = undefined;
+        if(resolvedAttack?.enemy.id===enemy.id&&node.lastFxId!==state.nextLogId){
+          node.attackStartedAt=timeSec+(supportIndex>=0?.68+.26*supportIndex:model?(anim.actorAttack?.logId===state.nextLogId&&anim.actorAttack.enemyId===enemy.id?anim.actorAttack.delay:resolvedAttack.opportunity?.04:.39):(resolvedAttack.opportunity?0:.25));node.blocked=resolvedAttack.guarded;node.lastFxId=state.nextLogId;node.vitAttackKind=resolvedAttack.intent;
+        }else if(isActive && enemy.intentIndex!==node.lastIntentIndex){node.attackStartedAt=timeSec;node.blocked=false;node.vitAttackKind=enemy.intents[node.lastIntentIndex]?.kind??'heavy';}
+      }
       node.lastIntentIndex=enemy.intentIndex;
       let motion=enemyAttackMotion(timeSec-node.attackStartedAt);
-      const visual=enemyVisualState(enemy,isActive);
-      const measuredHit = isActive && (anim.impact?.target==='enemy'||(!anim.impact&&state.lastFx?.target==='enemy')) ? anim.hitFlash : 0;
+      const visual=enemyVisualState(enemy,isActive || rtEngaged);
+      const baseHit = isActive && (anim.impact?.target==='enemy'||(!anim.impact&&state.lastFx?.target==='enemy')) ? anim.hitFlash : 0;
+      const measuredHit = Math.max(baseHit, rtSnap?.hitRecoil ?? 0);
       const recoil = measuredHit*0.24;
-      const targetX=(enemy.x+.5)*CELL_SIZE,targetZ=(enemy.y+.5)*CELL_SIZE;
-      if(!model&&(targetX!==node.walkToX||targetZ!==node.walkToZ)){
+      const targetX = rtSnap ? rtSnap.wx * CELL_SIZE : (enemy.x+.5)*CELL_SIZE;
+      const targetZ = rtSnap ? rtSnap.wz * CELL_SIZE : (enemy.y+.5)*CELL_SIZE;
+      if(!model&&!rtSnap&&(targetX!==node.walkToX||targetZ!==node.walkToZ)){
         const previous=enemyWalkMotion(timeSec-node.walkStartedAt).travel;
         const oneTile=Math.abs(targetX-node.walkToX)+Math.abs(targetZ-node.walkToZ)===CELL_SIZE;
         node.walkFromX=oneTile?node.walkFromX+(node.walkToX-node.walkFromX)*previous:targetX;
@@ -1448,30 +1614,42 @@ export class Dungeon3DRenderer {
       }
       const walking=enemyWalkMotion(timeSec-node.walkStartedAt);
       const facing=awarenessOf(enemy,state).facing;
-      const yaw=isActive||supportIndex>=0?Math.atan2(state.x-enemy.x,state.y-enemy.y):Math.PI-facing*Math.PI/2;
-      const vitGround=node.vitModel?.advance(timeSec,targetX,targetZ,yaw,isActive);
-      const wolfGround=node.wolfModel?.advance(timeSec,targetX,targetZ,yaw,isActive);
-      const wraithGround=node.wraithModel?.advance(timeSec,targetX,targetZ,yaw,isActive);
-      const spiderGround=node.spiderModel?.advance(timeSec,targetX,targetZ,yaw,isActive||supportIndex>=0);
+      const yaw = rtSnap
+        ? rtSnap.aiState === 'idle'
+          ? Math.PI - facing * Math.PI / 2
+          : rtSnap.aiState === 'fleeing'
+            ? Math.atan2(targetX - camPos.x, targetZ - camPos.z)
+            : Math.atan2(camPos.x - targetX, camPos.z - targetZ)
+        : isActive || supportIndex >= 0
+          ? Math.atan2(state.x - enemy.x, state.y - enemy.y)
+          : Math.PI - facing * Math.PI / 2;
+      const engagedForModel = isActive || rtEngaged;
+      const vitGround=node.vitModel?.advance(timeSec,targetX,targetZ,yaw,engagedForModel);
+      const wolfGround=node.wolfModel?.advance(timeSec,targetX,targetZ,yaw,engagedForModel);
+      const wraithGround=node.wraithModel?.advance(timeSec,targetX,targetZ,yaw,engagedForModel);
+      const spiderGround=node.spiderModel?.advance(timeSec,targetX,targetZ,yaw,engagedForModel||supportIndex>=0);
       const ground=vitGround??wolfGround??wraithGround??spiderGround;
-      if(ground&&ground.motion!=='idle'&&Number.isFinite(node.attackStartedAt)&&timeSec-node.attackStartedAt<.76){
+      if(!rtSnap && ground&&ground.motion!=='idle'&&Number.isFinite(node.attackStartedAt)&&timeSec-node.attackStartedAt<.76){
         // Finish the physical turn/approach before swinging, only when necessary.
         node.attackStartedAt=Math.max(node.attackStartedAt,timeSec+.02);
         motion=enemyAttackMotion(timeSec-node.attackStartedAt);
       }
-      const ex=ground?.x??node.walkFromX+(node.walkToX-node.walkFromX)*walking.travel;
-      const ez=ground?.z??node.walkFromZ+(node.walkToZ-node.walkFromZ)*walking.travel;
+      const ex = ground?.x ?? (rtSnap ? targetX : node.walkFromX+(node.walkToX-node.walkFromX)*walking.travel);
+      const ez = ground?.z ?? (rtSnap ? targetZ : node.walkFromZ+(node.walkToZ-node.walkFromZ)*walking.travel);
       const hoverY = enemy.sprite === 'wraith' ? 0.14 + Math.sin(timeSec * 2.5) * 0.07 : 0;
       const dx = ex-camPos.x;
       const dz = ez-camPos.z;
       const dist = Math.max(0.01,Math.hypot(dx,dz));
       const animal=isAnimalEnemy(enemy.sprite);
-      const lunge = (set.authored||animal) && isActive
-        ? motion.lunge*(node.blocked?.45:1)*(enemy.sprite==='wolf'?0.38:enemy.sprite==='wraith'?0.22:enemy.sprite==='giant_toad'?.50:animal?.36:0.27)
-        : 0;
+      const lungeScale = enemy.sprite==='wolf'?0.38:enemy.sprite==='wraith'?0.22:enemy.sprite==='giant_toad'?.50:animal?.36:0.27;
+      const lunge = rtSnap
+        ? rtSnap.lungeAmount * lungeScale
+        : (set.authored||animal) && isActive
+          ? motion.lunge*(node.blocked?.45:1)*lungeScale
+          : 0;
       const displacement=model?0:recoil-lunge;
       node.group.position.set(ex+dx/dist*displacement,0,ez+dz/dist*displacement);
-      const walkLift=!isActive&&walking.moving
+      const walkLift=!isActive&&!rtSnap&&walking.moving
         ? walking.stride*(enemy.sprite==='giant_toad'?.14:enemy.sprite==='giant_snake'||enemy.sprite==='wraith'?0:.035):0;
       const billboardYaw=Math.atan2(camPos.x-ex,camPos.z-ez);
       node.bodyMesh.position.y=model?0:hoverY+walkLift+(isActive&&enemy.sprite==='giant_toad'?motion.lunge*.34:0);
@@ -1486,22 +1664,39 @@ export class Dungeon3DRenderer {
         if(!isActive&&walking.moving&&enemy.sprite!=='wraith')node.bodyMesh.rotation.z=Math.sin(walking.travel*Math.PI*2)*.018;
       }
       // Wounded posture/intent preparation is grounded on feet; never teleports.
-      const preparation=visual.windup&&!motion.attacking?(.5+.5*Math.sin(timeSec*3.4+enemy.x*.3)):0;
+      const basePrep=visual.windup&&!motion.attacking?(.5+.5*Math.sin(timeSec*3.4+enemy.x*.3)):0;
+      const preparation = rtSnap ? Math.max(basePrep, rtSnap.windupProgress) : basePrep;
+      const isStaggered = visual.unbalanced || rtSnap?.aiState === 'staggered';
       node.bodyMesh.scale.y*=visual.wounded?.965:1;
-      node.bodyMesh.scale.y*=visual.unbalanced?.94:1;
+      node.bodyMesh.scale.y*=isStaggered?.94:1;
       node.bodyMesh.scale.y*=1-preparation*.025;
-      node.bodyMesh.rotation.z+=visual.unbalanced?.035:preparation*.018;
+      node.bodyMesh.rotation.z+=isStaggered?.035:preparation*.018;
       if(model){
         // No camera-facing plane or fake sprite-scale motion on a solid actor.
         node.bodyMesh.rotation.set(0,0,0);node.bodyMesh.scale.set(1,1,1);
         const pose={time:timeSec,attackElapsed:timeSec-node.attackStartedAt,
           attackKind:node.vitAttackKind,blocked:node.blocked,windup:preparation,wounded:visual.wounded,
-          unbalanced:visual.unbalanced,hit:measuredHit};
+          unbalanced:isStaggered,hit:measuredHit};
         node.vitModel?.pose({...pose,ground:vitGround});
         node.wolfModel?.pose({...pose,ground:wolfGround});
         node.wraithModel?.pose({...pose,ground:wraithGround});
-        node.spiderModel?.pose({...pose,ground:spiderGround,angry:!!enemy.roam?.spiderAngry});
+        node.spiderModel?.pose({...pose,ground:spiderGround,angry:!!enemy.roam?.spiderAngry||rtEngaged});
         if(wolfGround||spiderGround)node.shadowMesh.rotation.y=(wolfGround??spiderGround)!.yaw;
+      }
+      // Real-time 3D ground telegraph ring (contracts from amber -> crimson during wind-up; cyan when staggered)
+      if (rtSnap && rtSnap.windupProgress > 0.02) {
+        node.windupRing.visible = true;
+        const ringScale = 1.18 - rtSnap.windupProgress * 0.44;
+        node.windupRing.scale.setScalar(ringScale);
+        node.windupRingMat.color.setHex(rtSnap.windupProgress > 0.72 ? 0xff4c38 : 0xe8a840);
+        node.windupRingMat.opacity = 0.34 + rtSnap.windupProgress * 0.56;
+      } else if (rtSnap && rtSnap.aiState === 'staggered') {
+        node.windupRing.visible = true;
+        node.windupRing.scale.setScalar(0.95);
+        node.windupRingMat.color.setHex(0x88c9e8);
+        node.windupRingMat.opacity = 0.44;
+      } else {
+        node.windupRing.visible = false;
       }
       node.traces.visible=visual.wounded&&enemy.sprite!=='fire_guardian';
       node.traces.position.set(.13,.027,-.13);
@@ -1658,9 +1853,24 @@ export class Dungeon3DRenderer {
     const traces=card(enemy.dnd.archetype==='undead'?'ectoplasm_trace':'blood_trace');
     const tell=card('spark_chip',true);
 
+    const ringRadius = Math.max(0.56, Math.min(1.05, Math.max(shW, shD) * 0.56));
+    const windupRingGeo = new THREE.RingGeometry(ringRadius * 0.78, ringRadius, 28);
+    windupRingGeo.rotateX(-Math.PI / 2);
+    const windupRingMat = new THREE.MeshBasicMaterial({
+      color: 0xe8a840,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const windupRing = new THREE.Mesh(windupRingGeo, windupRingMat);
+    windupRing.position.y = 0.032;
+    windupRing.visible = false;
+    group.add(windupRing);
+
     const x=(enemy.x+.5)*CELL_SIZE,z=(enemy.y+.5)*CELL_SIZE;
     return { id: enemy.id, spriteId: enemy.sprite, artId, walkFromX:x,walkFromZ:z,walkToX:x,walkToZ:z,walkStartedAt:-Infinity,
-      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel,spiderModel, smoke,traces,tell,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
+      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel,spiderModel, smoke,traces,tell,windupRing,windupRingMat,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
   }
 
   /** Builds 4-frame crisp pixel-art DataTextures + emissive eye-glint DataTextures */

@@ -8,25 +8,44 @@ export function ControlSettingsPanel({
   onChange: (settings: ControlSettings) => void;
 }) {
   const isFree = settings.cameraMode === 'free3d';
+  const isRt = settings.combatMode === 'realtime3d';
 
   return (
     <details className="ap07-audio-settings" open data-testid="control-settings">
-      <summary>Pohled a ovládání</summary>
+      <summary>Pohled a bojový systém</summary>
       <div className="ap07-audio-channels">
+        <div className="text-[10px] tracking-wider text-[#b6a384]">Bojový model</div>
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
-            data-testid="mode-grid-btn"
-            onClick={() => onChange({ ...settings, cameraMode: 'grid' })}
+            data-testid="combat-realtime-btn"
+            onClick={() => onChange({ ...settings, combatMode: 'realtime3d', cameraMode: 'free3d' })}
             className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
-              !isFree
+              isRt
                 ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                 : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
             }`}
           >
-            <div>Klasický krok</div>
-            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">2.5D mřížka · Q/E otáčení</div>
+            <div>3D Real-Time (UW2)</div>
+            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Rozmach · Štít · Uskok · D&amp;D</div>
           </button>
+          <button
+            type="button"
+            data-testid="combat-turnbased-btn"
+            onClick={() => onChange({ ...settings, combatMode: 'turn_based' })}
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+              !isRt
+                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+            }`}
+          >
+            <div>Tahový D&amp;D</div>
+            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Klasická kola · 1v1 panel</div>
+          </button>
+        </div>
+
+        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Pohyb a kamera</div>
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             data-testid="mode-free3d-btn"
@@ -39,6 +58,19 @@ export function ControlSettingsPanel({
           >
             <div>Volný 3D pohled</div>
             <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Myš + plynulé WASD</div>
+          </button>
+          <button
+            type="button"
+            data-testid="mode-grid-btn"
+            onClick={() => onChange({ ...settings, cameraMode: 'grid', combatMode: 'turn_based' })}
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+              !isFree
+                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+            }`}
+          >
+            <div>Klasický krok</div>
+            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">2.5D mřížka · Q/E otáčení</div>
           </button>
         </div>
 
@@ -69,14 +101,16 @@ export function ControlSettingsPanel({
         </label>
 
         <small className="block leading-relaxed text-[#a9997e]">
-          {isFree
-            ? 'WASD plynulý pohyb · Shift běh · Klik zamkne myš nebo táhni pohled · R/V pohled nahoru/dolů · F akce · Esc uvolní myš.'
-            : 'Klasický krokový režim Dungeon Master / Grimrock — ideální i pro dotykové obrazovky.'}
+          {isRt
+            ? 'Klik zamkne myš · Drž LMB (nebo J) = rozmach a úder · Drž RMB = štít / dokonalý kryt · 1–3 druh úderu · Space úskok · 4–7 Písař · Tab taktická pauza · F interakce.'
+            : isFree
+              ? 'WASD plynulý pohyb · Shift běh · Klik zamkne myš nebo táhni pohled · F akce · Tahový boj při střetu.'
+              : 'Klasický krokový režim Dungeon Master / Grimrock — ideální i pro dotykové obrazovky.'}
         </small>
 
         <div className="ap07-audio-actions">
           <button type="button" onClick={() => onChange({ ...DEFAULT_CONTROL_SETTINGS })}>
-            Výchozí
+            Výchozí (UW2 3D)
           </button>
         </div>
       </div>

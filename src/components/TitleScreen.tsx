@@ -201,29 +201,32 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {musicPlayer}
           <div className="ap05-title-controls">
             <span>
-              <kbd>W</kbd> <kbd>S</kbd> Pohyb
+              <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> Pohyb
             </span>
             <span>
-              <kbd>Q</kbd> <kbd>E</kbd> Otočení
+              <kbd>LMB</kbd> Úder
             </span>
             <span>
-              <kbd>F</kbd> Interakce
+              <kbd>RMB</kbd> Štít
             </span>
             <span>
-              <kbd>T</kbd> Louč
+              <kbd>Space</kbd> Úskok
             </span>
             <span>
-              <kbd>I</kbd> Batoh
+              <kbd>1</kbd>–<kbd>3</kbd> Styl
             </span>
             <span>
-              <kbd>M</kbd> Zvuk
+              <kbd>4</kbd>–<kbd>7</kbd> Písař
             </span>
             <span>
-              <kbd>Esc</kbd> Pauza
+              <kbd>F</kbd> Akce
+            </span>
+            <span>
+              <kbd>Tab</kbd> Takt. pauza
             </span>
           </div>
           </div>
-          <div className="ap05-title-footer-meta">{archive}<span className="ap05-title-version">Foculus · v0.8.2</span></div>
+          <div className="ap05-title-footer-meta">{archive}<span className="ap05-title-version">UW2 Real-Time 3D Fork · v0.9.0</span></div>
         </footer>
       </div>
     </main>

@@ -1,0 +1,364 @@
+import React from 'react';
+import { Shield, Swords, Flame, Pause, Play } from 'lucide-react';
+import { RealtimeScribeActionId, RealtimeStrikeStyle } from '../game/engine';
+import { bagCount } from '../game/inventory';
+import { getTacticalActionMeta } from '../game/dndRules';
+import { RealtimeHudSnapshot, STRIKE_SPECS } from '../game/realtimeCombat';
+import { GameState } from '../game/types';
+import { ItemIcon } from './ItemIcon';
+
+interface RealtimeCombatHudProps {
+  state: GameState;
+  hud: RealtimeHudSnapshot;
+  pointerLocked: boolean;
+  onSelectStyle: (style: RealtimeStrikeStyle) => void;
+  onScribeAction: (action: RealtimeScribeActionId) => void;
+  onToggleTacticalPause: () => void;
+  onQuickStrike: () => void;
+  onToggleBlock: (active: boolean) => void;
+}
+
+const CONDITION_LABELS: Record<string, string> = {
+  unbalanced: 'Rozhozen',
+  blinded: 'Oslepen',
+  bleeding: 'Krvácí',
+  frightened: 'Vyděšen',
+  exorcised: 'Oslaben modlitbou',
+};
+
+const STYLES: RealtimeStrikeStyle[] = ['slash', 'bash', 'thrust'];
+
+export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
+  state,
+  hud,
+  pointerLocked,
+  onSelectStyle,
+  onScribeAction,
+  onToggleTacticalPause,
+  onQuickStrike,
+  onToggleBlock,
+}) => {
+  const focus = hud.focusedEnemy;
+  const focusEnemyObj = focus ? state.enemies.find((e) => e.id === focus.id && !e.defeated) ?? null : null;
+  const tacticMeta = focusEnemyObj ? getTacticalActionMeta(focusEnemyObj, state) : null;
+  const smokeCount = bagCount(state, 'smoke_pellet');
+  const bandageCount = bagCount(state, 'bandage');
+  const havelDown = state.party.havel.hp <= 0;
+  const hasShield = Boolean(
+    !havelDown &&
+      state.party.havel.gear.offhand &&
+      (state.party.havel.gear.offhand === 'wooden_shield' || state.party.havel.gear.offhand === 'pavise')
+  );
+
+  const chargePct = Math.round(hud.chargeRatio * 100);
+  const staminaPct = Math.max(0, Math.min(100, Math.round((hud.stamina / hud.maxStamina) * 100)));
+  const isSweetSpot = hud.charging && hud.chargeRatio >= 0.8;
+
+  return (
+    <>
+      {/* ── TOP-CENTER ENEMY FOCUS & TELEGRAPH PLATE (No backdrop-blur over WebGL) ── */}
+      {focus && (
+        <div
+          data-testid="rt-enemy-focus"
+          className="pointer-events-none absolute top-3 left-1/2 z-20 w-[min(360px,62vw)] -translate-x-1/2 border border-[#c5a059]/55 bg-[#120d0a]/92 px-3 py-2 text-[#f0e2c6] shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <strong className="font-display truncate text-xs font-semibold tracking-wider text-[#f7e7c8]">
+              {focus.name}
+            </strong>
+            <span className="font-mono-num shrink-0 text-[10px] text-[#cbb691]">
+              AC {focus.ac} · INT {focus.int} · {focus.distanceMeters.toFixed(1)} m
+              {focus.inMeleeReach ? ' · V dosahu' : ''}
+            </span>
+          </div>
+
+          {/* Enemy HP Track */}
+          <div className="mt-1.5 flex items-center gap-2">
+            <div
+              className="h-2 flex-1 overflow-hidden border border-[#c5a059]/30 bg-[#241812]"
+              role="progressbar"
+              aria-label="Zdraví nepřítele"
+              aria-valuenow={focus.hp}
+              aria-valuemin={0}
+              aria-valuemax={focus.maxHp}
+            >
+              <div
+                className="h-full bg-[#a83226]"
+                style={{ width: `${Math.max(0, Math.min(100, (focus.hp / Math.max(1, focus.maxHp)) * 100))}%` }}
+              />
+            </div>
+            <span className="font-mono-num text-[10px] font-semibold text-[#e5cfb0]">
+              {focus.hp}/{focus.maxHp}
+            </span>
+          </div>
+
+          {/* Active Enemy Conditions & Morale (Zero-pill clean metadata) */}
+          {(focus.conditions.length > 0 || focus.moraleState !== 'steady' || focus.aiState === 'staggered') && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[10px] text-[#e7b86a]">
+              {focus.aiState === 'staggered' && <span className="font-semibold text-[#9ad3ea]">Otřesen · Odkrytý</span>}
+              {focus.moraleState === 'surrendering' && (
+                <span className="font-semibold text-[#8be0ad]">Kapituluje — stiskni [7]</span>
+              )}
+              {focus.moraleState === 'fleeing' && <span className="text-[#e7b86a]">Prchá</span>}
+              {focus.moraleState === 'shaken' && <span className="text-[#d7b57c]">Zviklaný</span>}
+              {focus.conditions.map((c) => (
+                <span key={c}>{CONDITION_LABELS[c] ?? c}</span>
+              ))}
+            </div>
+          )}
+
+          {/* Live Wind-Up Telegraph Bar */}
+          <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#c5a059]/20 pt-1 text-[10px]">
+            <span className="truncate text-[#d5c19f]">
+              {focus.aiState === 'windup'
+                ? `Nápřah: ${focus.intentLabel}`
+                : focus.aiState === 'staggered'
+                  ? 'Vyveden z rovnováhy'
+                  : focus.aiState === 'surrendering'
+                    ? 'Drží ruce nad hlavou'
+                    : `Záměr: ${focus.intentLabel}`}
+            </span>
+            {focus.aiState === 'windup' && (
+              <span
+                className={`font-mono-num shrink-0 font-semibold ${
+                  focus.windupProgress > 0.7 ? 'text-[#ff765c]' : 'text-[#e8ba62]'
+                }`}
+              >
+                {focus.windupProgress > 0.7 ? 'KRYT [RMB]!' : focus.intentDisruptable ? 'DRTIVÝ / [4]' : 'PŘIPRAVUJE'}
+              </span>
+            )}
+          </div>
+          {focus.aiState === 'windup' && (
+            <div className="mt-1 h-1.5 w-full overflow-hidden bg-[#221610]">
+              <div
+                className={focus.windupProgress > 0.7 ? 'h-full bg-[#e54835]' : 'h-full bg-[#d89c3a]'}
+                style={{ width: `${Math.round(focus.windupProgress * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── TACTICAL PAUSE BANNER ─────────────────────────────────────────────── */}
+      {hud.tacticalPaused && (
+        <div
+          data-testid="rt-tactical-pause"
+          className="pointer-events-none absolute top-24 left-1/2 z-20 -translate-x-1/2 border border-[#c5a059] bg-[#16100c]/95 px-4 py-1.5 font-display text-xs font-semibold tracking-widest text-[#f5dfae]"
+        >
+          TAKTICKÁ PAUZA · [Tab] pokračovat
+        </div>
+      )}
+
+      {/* ── BOTTOM COMPACT ULTIMA UNDERWORLD II COMBAT DOCK ──────────────────── */}
+      <div
+        data-testid="rt-combat-dock"
+        className="pointer-events-auto absolute bottom-2 left-1/2 z-20 w-[min(780px,96vw)] -translate-x-1/2 border border-[#c5a059]/45 bg-[#120d0a]/92 px-2.5 py-2 text-[#e8d9be] shadow-[0_8px_24px_rgba(0,0,0,0.88)]"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Row 1: UW2 Power Charge Bar + Stamina + Shield/Parry Status */}
+        <div className="grid grid-cols-12 items-center gap-2.5">
+          {/* Charge Power Gauge */}
+          <div className="col-span-6 sm:col-span-5">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-display tracking-wider text-[#d8c39e]">
+                {havelDown ? 'Havel leží · použij [6] Obvaz' : `Rozmach · ${STRIKE_SPECS[hud.style].label}`}
+              </span>
+              <span className={`font-mono-num ${isSweetSpot ? 'font-bold text-[#ffcf6b]' : 'text-[#b9a585]'}`}>
+                {hud.charging ? (isSweetSpot ? 'PLNÝ!' : `${chargePct} %`) : 'Drž LMB / J'}
+              </span>
+            </div>
+            <div className="relative mt-1 h-2.5 w-full overflow-hidden border border-[#c5a059]/35 bg-[#201610]">
+              {/* Sweet-spot 80% marker */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 bottom-0 left-[80%] z-10 w-[2px] bg-[#f7d893]/80"
+              />
+              <div
+                className={`h-full transition-none ${
+                  isSweetSpot ? 'bg-[#f2b84b]' : hud.charging ? 'bg-[#b55a2c]' : 'bg-[#6b4d32]'
+                }`}
+                style={{ width: `${chargePct}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Stamina Bar */}
+          <div className="col-span-4 sm:col-span-4">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="text-[#c5b293]">Výdrž</span>
+              <span className="font-mono-num text-[#d8c8ad]">{hud.stamina}/{hud.maxStamina}</span>
+            </div>
+            <div className="mt-1 h-2.5 w-full overflow-hidden border border-[#c5a059]/30 bg-[#1c1612]">
+              <div
+                className="h-full bg-[#4e8f66]"
+                style={{ width: `${staminaPct}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Shield & Pause quick controls */}
+          <div className="col-span-2 sm:col-span-3 flex items-center justify-end gap-1.5">
+            {hasShield && (
+              <button
+                type="button"
+                onPointerDown={() => onToggleBlock(true)}
+                onPointerUp={() => onToggleBlock(false)}
+                onPointerLeave={() => onToggleBlock(false)}
+                title="Drž RMB pro aktivní kryt štítem (časovaný zved = Dokonalý kryt)"
+                className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  hud.parryFlash > 0.1
+                    ? 'border-[#ffe29a] bg-[#5c3e18] text-[#fff2cd]'
+                    : hud.blocking
+                      ? 'border-[#c5a059] bg-[#3b2817] text-[#f7e7c5]'
+                      : 'border-[#c5a059]/35 bg-[#1b140f] text-[#ccbba0] hover:border-[#c5a059]'
+                }`}
+              >
+                <Shield size={12} />
+                <span className="hidden sm:inline">{hud.blocking ? (hud.parryActive ? 'PARRY' : 'KRYT') : 'Štít'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleTacticalPause}
+              title="Taktická pauza [Tab]"
+              className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[10px] whitespace-nowrap shrink-0 transition-colors ${
+                hud.tacticalPaused
+                  ? 'border-[#c5a059] bg-[#3b2817] text-[#f7e7c5]'
+                  : 'border-[#c5a059]/35 bg-[#1b140f] text-[#ccbba0] hover:border-[#c5a059]'
+              }`}
+            >
+              {hud.tacticalPaused ? <Play size={11} /> : <Pause size={11} />}
+              <span className="hidden sm:inline">Tab</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Stances [1][2][3] + Scribe Cooldown Skills [4][5][6][7] */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#c5a059]/20 pt-1.5">
+          {/* Ultima Underworld II Attack Stances */}
+          <div className="flex items-center gap-1" role="group" aria-label="Druh úderu">
+            {STYLES.map((st, idx) => {
+              const spec = STRIKE_SPECS[st];
+              const active = hud.style === st;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  data-testid={`rt-stance-${st}`}
+                  title={spec.hint}
+                  onClick={() => onSelectStyle(st)}
+                  className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[11px] whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'border-[#c5a059] bg-[#392616] font-semibold text-[#f8e9cb]'
+                      : 'border-[#c5a059]/25 bg-[#18120e] text-[#bba98c] hover:border-[#c5a059]/60'
+                  }`}
+                >
+                  <kbd className="font-mono-num text-[10px] text-[#c5a059]">{idx + 1}</kbd>
+                  <span>{spec.label}</span>
+                </button>
+              );
+            })}
+            {!pointerLocked && !havelDown && (
+              <button
+                type="button"
+                data-testid="rt-quick-strike-btn"
+                onClick={onQuickStrike}
+                title="Rychlý výpad (nebo zamkni myš kliknutím do 3D obrazu a drž LMB)"
+                className="flex h-7 cursor-pointer items-center gap-1 border border-[#c5a059]/65 bg-[#4a2618] px-2 text-[11px] font-semibold text-[#f9e7c8] hover:bg-[#5e311f] whitespace-nowrap shrink-0"
+              >
+                <Swords size={12} />
+                <span>Úder [J]</span>
+              </button>
+            )}
+          </div>
+
+          {/* Písař Tactical Real-Time Cooldowns */}
+          <div className="flex items-center gap-1" role="group" aria-label="Taktika Písaře">
+            <ScribeSkillBtn
+              hotkey="4"
+              label="Podrazit"
+              icon={<ItemIcon name="staff" />}
+              cooldown={hud.scribeCooldowns.scribe_trip}
+              disabled={!focus}
+              title={focus ? 'Písař podrazí nohy a přeruší nápřah' : 'Zamiř na nepřítele'}
+              onClick={() => onScribeAction('scribe_trip')}
+            />
+            <ScribeSkillBtn
+              hotkey="5"
+              label={`Dým (${smokeCount})`}
+              icon={<ItemIcon name="smoke" />}
+              cooldown={hud.scribeCooldowns.player_smoke}
+              disabled={smokeCount <= 0}
+              title="Oslepí nepřátele v dosahu (2× Zákeřný zásah)"
+              onClick={() => onScribeAction('player_smoke')}
+            />
+            <ScribeSkillBtn
+              hotkey="6"
+              label={`Obvaz (${bandageCount})`}
+              icon={<ItemIcon name="bandage" />}
+              cooldown={hud.scribeCooldowns.player_bandage}
+              disabled={
+                bandageCount <= 0 ||
+                (state.party.player.hp >= state.party.player.maxHp &&
+                  state.party.havel.hp >= state.party.havel.maxHp &&
+                  !state.deathSaves)
+              }
+              title="Ošetří zraněnějšího nebo zvedne Havla"
+              onClick={() => onScribeAction('player_bandage')}
+            />
+            <ScribeSkillBtn
+              hotkey="7"
+              label={tacticMeta ? tacticMeta.label : 'Taktika'}
+              icon={tacticMeta ? <ItemIcon name={tacticMeta.icon} /> : <Flame size={13} />}
+              cooldown={hud.scribeCooldowns.player_tactic}
+              disabled={!focus || Boolean(tacticMeta?.disabledReason)}
+              highlight={Boolean(tacticMeta?.highlight)}
+              title={tacticMeta?.disabledReason ?? tacticMeta?.tooltip ?? 'Zamiř na nepřítele pro modlitbu, oheň či jednání'}
+              onClick={() => onScribeAction('player_tactic')}
+            />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+};
+
+function ScribeSkillBtn({
+  hotkey,
+  label,
+  icon,
+  cooldown,
+  disabled,
+  highlight,
+  title,
+  onClick,
+}: {
+  hotkey: string;
+  label: string;
+  icon: React.ReactNode;
+  cooldown: number;
+  disabled?: boolean;
+  highlight?: boolean;
+  title?: string;
+  onClick: () => void;
+}) {
+  const cooling = cooldown > 0.05;
+  return (
+    <button
+      type="button"
+      disabled={disabled || cooling}
+      title={title}
+      onClick={onClick}
+      className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[11px] whitespace-nowrap shrink-0 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+        highlight && !cooling
+          ? 'border-[#e8ba62] bg-[#452e16] font-semibold text-[#fff0cf]'
+          : 'border-[#c5a059]/30 bg-[#18120e] text-[#d5c5aa] hover:border-[#c5a059]/70'
+      }`}
+    >
+      <span className="h-3.5 w-3.5 shrink-0 flex items-center justify-center">{icon}</span>
+      <span className="max-w-[104px] truncate">{cooling ? `${cooldown.toFixed(1)}s` : label}</span>
+      <kbd className="font-mono-num text-[10px] text-[#c5a059]">{hotkey}</kbd>
+    </button>
+  );
+}

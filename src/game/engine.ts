@@ -385,16 +385,17 @@ export function setPartyDirection(state: GameState, dir: Direction): GameState {
 }
 
 export function moveParty(
-  state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean
+  state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean, realtimeMode=false
 ):ReturnType<typeof movePartyCore>{
-  const result=movePartyCore(state,moveKind,customRoll,chunkReady);
+  const result=movePartyCore(state,moveKind,customRoll,chunkReady,realtimeMode);
   return result.state===state?result:{...result,state:reconcileFriendlyCat(result.state,state)};
 }
 function movePartyCore(
   state: GameState,
   moveKind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right',
   customRoll?: RollFn,
-  chunkReady?: (x:number,y:number)=>boolean
+  chunkReady?: (x:number,y:number)=>boolean,
+  realtimeMode = false
 ): { state: GameState; moved: boolean; bumpReason?: string; steppedWater?: boolean } {
   if (state.mode !== 'playing' || state.activeEnemyId) {
     return { state, moved: false };
@@ -430,9 +431,9 @@ function movePartyCore(
     return { state: next, moved: false, bumpReason: reason };
   }
 
-  // Check if an enemy stands on target tile -> rotate to face them & engage in combat!
+  // Check if an enemy stands on target tile -> in turn-based mode engage; in realtime3d mode body collision handles spacing
   const enemy = getEnemyAt(next, next.floor, tx, ty);
-  if (enemy) {
+  if (enemy && !realtimeMode) {
     engageEnemy(next, enemy, roll, `V chodbě před tebou stojí ${enemy.name}! (${enemy.subtitle})`);
     return { state: next, moved: false, bumpReason: 'combat_start' };
   }
@@ -505,11 +506,12 @@ function movePartyCore(
     }
   }
 
-  // Preserve the original contact rule. Already adjacent enemies engage before
-  // any walking AI; otherwise each nearby foe receives at most one map step.
-  const adjacent = findAdjacentEnemy(next);
-  if(adjacent)engageEnemy(next, adjacent, roll, `Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`);
-  else advanceMap(next,'step',roll);
+  // Preserve the original contact rule in turn-based mode; in realtime3d mode continuous 3D AI drives foes.
+  if (!realtimeMode) {
+    const adjacent = findAdjacentEnemy(next);
+    if(adjacent)engageEnemy(next, adjacent, roll, `Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`);
+    else advanceMap(next,'step',roll);
+  }
   ageExplorationSmoke(next);
 
   return { state: next, moved: true, steppedWater };
@@ -1459,6 +1461,7 @@ function grantEnemyResolutionRewards(
   }
 
   if(isSpider(enemy.sprite)){appendLog(state,'narrative',enemy.name+' padl. Bez odměny a kořisti.');return;}
+
   // Animals still give no XP or money, even when they leave a crafting ingredient.
   if (enemy.floor===3 && enemy.id.startsWith('a:')) {
     appendLog(state, 'narrative', resolution==='killed' ?
@@ -2476,3 +2479,595 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
   appendLog(next, 'narrative', message);
   return next;
 }
+
+// ═════════════════════════════════════════════════════════════════════════════
+// REAL-TIME 3D D&D 5e COMBAT RESOLVERS (Ultima Underworld II Fork)
+// Pure deterministic resolvers that reuse every D&D rule, morale, loot & audio trace.
+// ═════════════════════════════════════════════════════════════════════════════
+
+export type RealtimeStrikeStyle = 'slash' | 'bash' | 'thrust';
+
+export interface RealtimeMeleeTarget {
+  enemyId: string;
+  distance: number;
+  flanking?: boolean;
+  enemyWindingUp?: boolean;
+}
+
+export interface RealtimeMeleeHitResult {
+  enemyId: string;
+  hit: boolean;
+  crit: boolean;
+  damage: number;
+  interrupted: boolean;
+  staggered: boolean;
+  killed: boolean;
+  comboLabel: string;
+}
+
+export interface RealtimeMeleeResolution {
+  state: GameState;
+  hits: RealtimeMeleeHitResult[];
+  sound: 'hit' | 'crit' | 'miss' | 'combo';
+}
+
+const STRIKE_STYLE_LABELS: Record<RealtimeStrikeStyle, string> = {
+  slash: 'Sek',
+  bash: 'Drtivý úder',
+  thrust: 'Bodnutí',
+};
+
+/**
+ * Resolves Havel's Ultima Underworld II real-time 3D directional swing with full D&D 5e math.
+ * - `slash`: wide horizontal arc, balanced reach & damage, can cleave 2 foes at high charge.
+ * - `bash`: overhead smash, +2 damage, interrupts winding-up enemies & staggers (unbalanced).
+ * - `thrust`: fast precision lunge, +2 hit, 2x Sneak/Precision strike vs blinded or flanked foes.
+ */
+export function resolveRealtimeMeleeStrike(
+  state: GameState,
+  style: RealtimeStrikeStyle,
+  chargeRatio: number,
+  targets: RealtimeMeleeTarget[],
+  customRoll?: RollFn
+): RealtimeMeleeResolution {
+  if (state.mode !== 'playing' || state.party.havel.hp <= 0) {
+    return { state, hits: [], sound: 'miss' };
+  }
+  const clampedCharge = Math.max(0, Math.min(1, chargeRatio));
+  const next = cloneState(state);
+  const roll = resolveRollFn(next, customRoll);
+  const tired = fatiguePenalty(state);
+  survivalEffort(next, 'fight');
+
+  if (targets.length === 0) {
+    return { state: next, hits: [], sound: 'miss' };
+  }
+
+  const havel = next.party.havel;
+  const weapon = havel.gear.weapon ? itemDef(havel.gear.weapon) : null;
+  const weaponDamage = weapon?.damage ?? { die: 4, bonus: 0, type: 'steel' as EnemyDamageTrait };
+  const darkPenalty = !getLocationInfo(next).isOutdoors && effectiveLight(next) <= 0;
+  const calmMod = getCalmModifiers(next.calm);
+  const clouded = (next.visionCloudedTurns ?? 0) > 0;
+  const partyDisadv = darkPenalty || calmMod.disadvantage || clouded;
+
+  // Ultima Underworld II charge tiers: quick (<0.35), solid (0.35..0.79), full power (>=0.80)
+  const chargeDmgMult = clampedCharge >= 0.8 ? 1.35 : clampedCharge >= 0.35 ? 1.0 : 0.7;
+  const chargeHitBonus = clampedCharge >= 0.8 ? 2 : clampedCharge >= 0.35 ? 1 : 0;
+  const styleHitBonus = style === 'thrust' ? 2 : style === 'bash' ? -1 : 0;
+  const styleDmgBonus = style === 'bash' ? 2 : 0;
+  const chargeTag = clampedCharge >= 0.8 ? 'Plný rozmach' : clampedCharge >= 0.35 ? 'Rozmach' : 'Rychlý';
+
+  const hits: RealtimeMeleeHitResult[] = [];
+  let bestSound: 'hit' | 'crit' | 'miss' | 'combo' = 'miss';
+
+  for (const t of targets) {
+    const enemy = next.enemies.find((e) => e.id === t.enemyId && !e.defeated && e.floor === next.floor);
+    if (!enemy) continue;
+    if (provokeSpiderBrood(next, enemy)) {
+      appendLog(next, 'warning', 'Pavoučí matka se rozzuřila a brání kokon!');
+    }
+
+    const isBlinded = enemy.conditions.includes('blinded');
+    const isUnbalanced = enemy.conditions.includes('unbalanced');
+    const hasAdv = isBlinded || isUnbalanced || enemy.conditions.includes('frightened') || Boolean(t.flanking);
+    const mode = resolveRollMode(hasAdv, partyDisadv);
+    const d20 = rollD20Mode(roll, mode).value;
+    const modTag = formatRollModeTag(mode);
+    const atkBonus = havel.stats.sil + 2 + (weapon?.hit ?? 0) + chargeHitBonus + styleHitBonus + calmMod.attackBonus + tired;
+    const total = d20 + atkBonus;
+    const badge = `${STRIKE_STYLE_LABELS[style]} · ${modTag ? modTag + ' · ' : ''}d20: ${d20}${atkBonus >= 0 ? '+' : ''}${atkBonus}=${total} vs AC ${enemy.ac}`;
+
+    if (d20 !== 1 && (d20 === 20 || total >= enemy.ac)) {
+      const baseDie = roll(weaponDamage.die) + havel.stats.sil + weaponDamage.bonus + styleDmgBonus;
+      let rawDmg = Math.max(1, Math.round(baseDie * chargeDmgMult));
+      if (d20 === 20) rawDmg += roll(weaponDamage.die);
+
+      let comboLabel = '';
+      let interrupted = false;
+      let staggered = false;
+
+      if (isBlinded || (style === 'thrust' && t.flanking && clampedCharge >= 0.5)) {
+        rawDmg = Math.round(rawDmg * (style === 'thrust' ? 2.0 : 1.75));
+        comboLabel = style === 'thrust' ? 'ZÁKEŘNÉ BODNUTÍ (2×)' : 'ZÁKEŘNÝ ZÁSAH';
+      } else if (isUnbalanced) {
+        rawDmg += style === 'bash' ? 7 : 5;
+        comboLabel = 'PRŮRAZ ZBROJÍ';
+      }
+
+      if (style === 'bash' && (t.enemyWindingUp || clampedCharge >= 0.72)) {
+        setEnemyCondition(enemy, 'unbalanced', 2);
+        staggered = true;
+        if (t.enemyWindingUp) {
+          interrupted = true;
+          comboLabel = comboLabel || 'PŘERUŠENÍ ÚTOKU';
+        }
+      }
+
+      const mitigated = computeDamageAgainstEnemy(rawDmg, enemy, weaponDamage.type);
+      const dmg = mitigated.damage;
+      enemy.hp = Math.max(0, enemy.hp - dmg);
+
+      if (isBlinded) removeEnemyCondition(enemy, 'blinded');
+      else if (isUnbalanced) {
+        removeEnemyCondition(enemy, 'unbalanced');
+        setEnemyCondition(enemy, 'bleeding', 3);
+      }
+
+      const killed = enemy.hp <= 0;
+      const curSound: 'hit' | 'crit' | 'combo' = comboLabel ? 'combo' : d20 === 20 ? 'crit' : 'hit';
+      if (curSound === 'combo' || (curSound === 'crit' && bestSound !== 'combo') || (curSound === 'hit' && bestSound === 'miss')) {
+        bestSound = curSound;
+      }
+
+      pushFx(next, {
+        id: next.nextLogId,
+        target: 'enemy',
+        text: comboLabel ? `-${dmg} · ${comboLabel}!` : mitigated.resisted ? `-${dmg} HP (Odolnost)` : `-${dmg} HP`,
+        tone: comboLabel ? 'combo' : d20 === 20 ? 'crit' : 'hit',
+        shake: comboLabel ? 11 : d20 === 20 ? 10 : clampedCharge >= 0.8 ? 7 : 4,
+        hitFlash: true,
+      });
+
+      appendLog(
+        next,
+        comboLabel ? 'combo' : 'combat',
+        comboLabel
+          ? `${comboLabel}! ${havel.name} (${STRIKE_STYLE_LABELS[style]}, ${chargeTag}) zasáhl ${enemy.name} za ${dmg} HP!`
+          : mitigated.resisted
+            ? `${STRIKE_STYLE_LABELS[style]} prošel mlhou jen za ${dmg} HP — použij stříbro nebo modlitbu [7].`
+            : `${havel.name} (${STRIKE_STYLE_LABELS[style]} · ${chargeTag}) zasáhl ${enemy.name} za ${dmg} HP.`,
+        badge
+      );
+
+      if (killed) {
+        grantEnemyResolutionRewards(next, enemy, 'killed');
+        if (next.deathSaves && !next.enemies.some((e) => !e.defeated && e.floor === next.floor && Math.hypot(e.x - next.x, e.y - next.y) <= 4)) {
+          liftHavel(next);
+        }
+      } else {
+        checkMoraleAfterPlayerAttack(next, enemy, dmg, roll);
+      }
+
+      hits.push({ enemyId: enemy.id, hit: true, crit: d20 === 20, damage: dmg, interrupted, staggered, killed, comboLabel });
+    } else {
+      if (d20 !== 1) recordEnemyDefenseSound(next);
+      pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Mimo!', tone: 'miss', shake: 1, hitFlash: false });
+      appendLog(next, 'roll', `${havel.name}: ${STRIKE_STYLE_LABELS[style]} minul kryt ${enemy.name}.`, badge);
+      hits.push({ enemyId: enemy.id, hit: false, crit: false, damage: 0, interrupted: false, staggered: false, killed: false, comboLabel: '' });
+    }
+  }
+
+  return { state: next, hits, sound: bestSound };
+}
+
+export interface RealtimeEnemyStrikeResult {
+  state: GameState;
+  outcome: 'parried' | 'dodged' | 'blocked' | 'hit' | 'miss';
+  damage: number;
+  targetId: 'havel' | 'player';
+}
+
+/**
+ * Resolves a single real-time 3D enemy attack after its wind-up telegraph completes.
+ * Supports spatial dodge (player stepped out of 3D reach), timed Perfect Parry (0 dmg + stagger),
+ * active Shield Block (+3 AC, 50% dmg), and all D&D intent effects (calm, light drain, curse).
+ */
+export function resolveRealtimeEnemyStrike(
+  state: GameState,
+  enemyId: string,
+  defense: { blocking: boolean; perfectParry: boolean; dodged: boolean },
+  customRoll?: RollFn
+): RealtimeEnemyStrikeResult {
+  const baseEnemy = state.enemies.find((e) => e.id === enemyId && !e.defeated && e.floor === state.floor);
+  if (state.mode !== 'playing' || !baseEnemy) {
+    return { state, outcome: 'miss', damage: 0, targetId: 'havel' };
+  }
+
+  const next = cloneState(state);
+  const roll = resolveRollFn(next, customRoll);
+  const enemy = next.enemies.find((e) => e.id === enemyId)!;
+  const intent = getEnemyCurrentIntent(enemy);
+  const target = chooseEnemyTarget(enemy, next, intent);
+
+  // Spatial Dodge: player physically stepped/strafed outside 3D weapon reach!
+  if (defense.dodged) {
+    enemy.intentIndex = chooseNextEnemyIntentIndex(enemy, next);
+    enemy.aiTurns = (enemy.aiTurns ?? 0) + 1;
+    enemy.lastActionWasAttack = true;
+    pushFx(next, { id: next.nextLogId, target: 'player', text: 'Uskočil jsi!', tone: 'heal', shake: 0, hitFlash: false });
+    appendLog(next, 'roll', `${enemy.name} promáchl (${intent.label}) — družina včas ustoupila z dosahu.`);
+    return { state: next, outcome: 'dodged', damage: 0, targetId: target.id };
+  }
+
+  // Timed Perfect Parry: shield lifted right as blow lands -> 0 DMG + enemy staggered (unbalanced)!
+  const hasShield = Boolean(next.party.havel.hp > 0 && next.party.havel.gear.offhand && itemDef(next.party.havel.gear.offhand).guard);
+  if (defense.perfectParry && hasShield && intent.kind !== 'curse' && intent.kind !== 'howl') {
+    setEnemyCondition(enemy, 'unbalanced', 2);
+    enemy.empoweredNextAttack = false;
+    enemy.intentIndex = chooseNextEnemyIntentIndex(enemy, next);
+    enemy.aiTurns = (enemy.aiTurns ?? 0) + 1;
+    recordEnemyAttackSound(next, {
+      enemy: { id: enemy.id, sprite: enemy.sprite, floor: enemy.floor, x: enemy.x, y: enemy.y },
+      intent: intent.kind,
+      target: target.id,
+      hit: false,
+      guarded: true,
+      opportunity: false,
+    });
+    pushFx(next, { id: next.nextLogId, target: 'havel', text: 'DOKONALÝ KRYT! · Rozhozen', tone: 'combo', shake: 5, hitFlash: false });
+    appendLog(next, 'combo', `Dokonalé vykrytí štítem! ${enemy.name} ztratil rovnováhu a je odkrytý pro protiúder!`);
+    return { state: next, outcome: 'parried', damage: 0, targetId: target.id };
+  }
+
+  // Standard D&D 5e resolution with Active Shield Block
+  const guarding = defense.blocking && hasShield;
+  const calmMod = getCalmModifiers(next.calm);
+  const effectiveAc = target.ac + (guarding ? 3 : 0) + calmMod.acPenalty;
+  const atkMode = getEnemyAttackRollMode(enemy, next);
+  const d20 = rollD20Mode(roll, atkMode).value;
+  const modTag = formatRollModeTag(atkMode);
+  const total = d20 + enemy.atkBonus;
+
+  const wasEmpowered = Boolean(enemy.empoweredNextAttack && intent.kind === 'heavy');
+  const disrupted = Boolean(intent.disruptable) && (enemy.conditions.includes('blinded') || enemy.conditions.includes('unbalanced'));
+
+  recordEnemyAttackSound(next, {
+    enemy: { id: enemy.id, sprite: enemy.sprite, floor: enemy.floor, x: enemy.x, y: enemy.y },
+    intent: intent.kind,
+    target: target.id,
+    hit: total >= effectiveAc,
+    guarded: guarding,
+    opportunity: false,
+  });
+
+  let outcome: 'blocked' | 'hit' | 'miss' = 'miss';
+  let dmg = 0;
+
+  if (total >= effectiveAc) {
+    const [minD, maxD] = intent.damageRange;
+    const rollZeroBased = Math.max(0, Math.min(99, roll(100) - 1));
+    dmg = Math.max(minD, Math.min(maxD, minD + Math.floor((rollZeroBased / 100) * (maxD - minD + 1))));
+    if (wasEmpowered) dmg += 3;
+    if (disrupted) dmg = Math.max(1, Math.floor(dmg * 0.5));
+    if (guarding) dmg = Math.max(1, Math.floor(dmg * 0.5));
+    target.hp = Math.max(0, target.hp - dmg);
+    outcome = guarding ? 'blocked' : 'hit';
+
+    if (intent.lightDrain) next.torchFuel = Math.max(0, next.torchFuel - intent.lightDrain);
+    if (intent.cloudsVision) next.visionCloudedTurns = 1;
+
+    let saveNote = '';
+    if (intent.calmLoss && intent.saveDc) {
+      const saveTotal = roll(20) + next.party.player.stats.vul + calmMod.saveBonus;
+      const saved = saveTotal >= intent.saveDc;
+      const calmLoss = saved ? Math.max(2, Math.floor(intent.calmLoss / 2)) : intent.calmLoss;
+      next.calm = Math.max(0, next.calm - calmLoss);
+      saveNote = saved
+        ? ` · Záchrana VUL OK (-${calmLoss} Klid)`
+        : ` · Záchrana VUL neuspěla (-${calmLoss} Klid)`;
+    }
+
+    pushFx(next, {
+      id: next.nextLogId,
+      target: target.id,
+      text: guarding ? `-${dmg} HP (Kryt štítem)` : `-${dmg} HP`,
+      tone: intent.kind === 'curse' ? 'fear' : guarding ? 'heal' : 'hit',
+      shake: guarding ? 4 : 8,
+      hitFlash: !guarding,
+    });
+    appendLog(
+      next,
+      guarding ? 'roll' : 'warning',
+      `${enemy.name}: ${intent.label} → ${target.name} ${guarding ? `zkrotil ránu štítem (-${dmg} HP)` : `utrpěl ${dmg} HP!`}${saveNote}`,
+      `${modTag ? modTag + ' · ' : ''}d20: ${d20}+${enemy.atkBonus}=${total} vs AC ${effectiveAc}`
+    );
+  } else {
+    outcome = guarding ? 'blocked' : 'miss';
+    pushFx(next, { id: next.nextLogId, target: target.id, text: guarding ? 'Vykryto štítem!' : 'Mimo!', tone: 'heal', shake: guarding ? 2 : 0, hitFlash: false });
+    appendLog(
+      next,
+      'roll',
+      `${enemy.name} zaútočil (${intent.label}), ale ${target.name} ránu ${guarding ? 'vykryl štítem' : 'odrazil'}!`,
+      `${modTag ? modTag + ' · ' : ''}d20: ${d20}+${enemy.atkBonus}=${total} vs AC ${effectiveAc}`
+    );
+  }
+
+  if (wasEmpowered) enemy.empoweredNextAttack = false;
+  if (intent.empowersNextAttack) enemy.empoweredNextAttack = true;
+  if (!intent.cloudsVision && (next.visionCloudedTurns ?? 0) > 0) {
+    next.visionCloudedTurns = Math.max(0, (next.visionCloudedTurns ?? 0) - 1);
+  }
+
+  enemy.intentIndex = chooseNextEnemyIntentIndex(enemy, next);
+  enemy.aiTurns = (enemy.aiTurns ?? 0) + 1;
+  enemy.lastActionWasAttack = true;
+
+  if (next.party.havel.hp <= 0 && !next.deathSaves) {
+    rollDeathSave(next, roll);
+  }
+  if (next.party.player.hp <= 0) {
+    next.mode = 'gameover';
+    next.outcome = 'defeat';
+    next.injuryDays = roll(2);
+    next.activeEnemyId = null;
+    next.initiative = null;
+    appendLog(
+      next,
+      'warning',
+      next.party.havel.hp > 0
+        ? 'Klesl jsi k zemi. Havel tě v poslední chvíli odtáhl nahoru a sám skončil v Infirmariu.'
+        : 'Oba leží v hlubinách. Našli vás bratři a odnesli do Infirmaria.'
+    );
+  }
+
+  return { state: next, outcome, damage: dmg, targetId: target.id };
+}
+
+export type RealtimeScribeActionId =
+  | 'scribe_trip'
+  | 'player_smoke'
+  | 'player_bandage'
+  | 'player_torch'
+  | 'player_tactic';
+
+/**
+ * Resolves Písař's real-time tactical cooldown skills against the focused/nearest 3D enemy
+ * without requiring turn-based activeEnemyId lock.
+ */
+export function resolveRealtimeScribeAction(
+  state: GameState,
+  action: RealtimeScribeActionId,
+  targetEnemyId: string | null,
+  customRoll?: RollFn
+): { state: GameState; ok: boolean; interrupted: boolean; sound: 'hit' | 'combo' | 'heal' | 'miss' } {
+  if (state.mode !== 'playing') return { state, ok: false, interrupted: false, sound: 'miss' };
+  const next = cloneState(state);
+  const roll = resolveRollFn(next, customRoll);
+  const enemy = targetEnemyId
+    ? next.enemies.find((e) => e.id === targetEnemyId && !e.defeated && e.floor === next.floor) ?? null
+    : null;
+  const calmMod = getCalmModifiers(next.calm);
+  const darkPenalty = !getLocationInfo(next).isOutdoors && effectiveLight(next) <= 0;
+  const tired = fatiguePenalty(state);
+
+  if (action === 'player_bandage') {
+    if (bagCount(next, 'bandage') <= 0) return { state, ok: false, interrupted: false, sound: 'miss' };
+    if (next.party.player.hp >= next.party.player.maxHp && next.party.havel.hp >= next.party.havel.maxHp && !next.deathSaves) {
+      return { state, ok: false, interrupted: false, sound: 'miss' };
+    }
+    changeBag(next, 'bandage', -1);
+    const target = moreWounded(next);
+    const raised = target.id === 'havel' && target.hp <= 0;
+    const heal = 8 + next.party.player.stats.duv;
+    target.hp = Math.min(target.maxHp, target.hp + heal);
+    if (raised) next.deathSaves = null;
+    next.calm = Math.min(100, next.calm + 6);
+    pushFx(next, { id: next.nextLogId, target: target.id, text: `+${heal} HP · Obvaz`, tone: 'heal', shake: 0, hitFlash: false });
+    appendLog(
+      next,
+      raised ? 'combo' : 'narrative',
+      raised ? `Stáhl jsi Havlovi ránu a postavil ho na nohy (+${heal} HP)!` : `Bylinným obvazem jsi ošetřil (${target.name} +${heal} HP, +6 Klid).`
+    );
+    return { state: next, ok: true, interrupted: false, sound: 'heal' };
+  }
+
+  if (action === 'player_torch') {
+    if (torchBlocker(next, undefined, true)) return { state, ok: false, interrupted: false, sound: 'miss' };
+    lightTorch(next, undefined, true);
+    return { state: next, ok: true, interrupted: false, sound: 'heal' };
+  }
+
+  if (action === 'player_smoke') {
+    if (bagCount(next, 'smoke_pellet') <= 0) return { state, ok: false, interrupted: false, sound: 'miss' };
+    changeBag(next, 'smoke_pellet', -1);
+    // Blind target enemy and any other foe within 2.5 tiles of target (or player)
+    const cx = enemy ? enemy.x : next.x;
+    const cy = enemy ? enemy.y : next.y;
+    let blindedCount = 0;
+    for (const foe of next.enemies) {
+      if (foe.defeated || foe.floor !== next.floor) continue;
+      if (foe.id === enemy?.id || Math.hypot(foe.x - cx, foe.y - cy) <= 2.4) {
+        setEnemyCondition(foe, 'blinded', 2);
+        blindedCount++;
+      }
+    }
+    pushFx(next, { id: next.nextLogId, target: 'enemy', text: blindedCount > 0 ? 'Oslepen dýmem!' : 'Dýmová clona', tone: 'combo', shake: 4, hitFlash: false });
+    appendLog(
+      next,
+      'combo',
+      blindedCount > 0
+        ? `Hodil jsi sirnou dýmovou šišku! ${blindedCount === 1 && enemy ? enemy.name : `${blindedCount} protivníci`} oslepeni — Havlův úder teď platí dvojnásob!`
+        : 'Hodil jsi sirnou dýmovou šišku do chodby.'
+    );
+    return { state: next, ok: true, interrupted: blindedCount > 0, sound: 'combo' };
+  }
+
+  if (!enemy) return { state, ok: false, interrupted: false, sound: 'miss' };
+
+  if (action === 'scribe_trip') {
+    const staff = next.party.player.gear.weapon;
+    const mode = resolveRollMode(enemy.conditions.includes('blinded') || enemy.conditions.includes('frightened'), darkPenalty || calmMod.disadvantage || !staff);
+    const d20 = rollD20Mode(roll, mode).value;
+    const mod = next.party.player.stats.obr + 2 + (staff ? (itemDef(staff).hit ?? 0) : 0) + calmMod.attackBonus + tired;
+    const total = d20 + mod;
+    const badge = `Hůl d20: ${d20}${mod >= 0 ? '+' : ''}${mod}=${total} vs AC ${enemy.ac}`;
+    if (d20 !== 1 && (d20 === 20 || total >= enemy.ac)) {
+      setEnemyCondition(enemy, 'unbalanced', 2);
+      pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Podražen!', tone: 'combo', shake: 5, hitFlash: false });
+      appendLog(next, 'combo', `Podrazil jsi holí ${enemy.name}! Vrávorá a Havel má otevřeno pro Průraz zbrojí.`, badge);
+      return { state: next, ok: true, interrupted: true, sound: 'combo' };
+    }
+    pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Vyhnul se holi', tone: 'miss', shake: 1, hitFlash: false });
+    appendLog(next, 'roll', 'Poutnická hůl jen zametla dlažbu.', badge);
+    return { state: next, ok: true, interrupted: false, sound: 'miss' };
+  }
+
+  // player_tactic (parley / intimidate_fire / exorcise)
+  const meta = getTacticalActionMeta(enemy, next);
+  if (meta.disabledReason) return { state, ok: false, interrupted: false, sound: 'miss' };
+  const playerCha = next.party.player.stats.cha;
+  const enemyMouMod = abilityMod(enemy.dnd.abilities.mou);
+
+  if (meta.kind === 'parley') {
+    if (enemy.moraleState === 'surrendering') {
+      pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Kapitulace přijata!', tone: 'heal', shake: 0, hitFlash: false });
+      appendLog(
+        next,
+        'combo',
+        enemy.id === 'smuggler_vit'
+          ? 'Přijal jsi Vítovu kapitulaci. „Pátá cihla na východní stěně, bratře…“ šeptl a zmizel ze sklepení.'
+          : `${enemy.name} se vzdal. Přijal jsi a necháváš ho jít.`
+      );
+      grantEnemyResolutionRewards(next, enemy, 'spared');
+      return { state: next, ok: true, interrupted: true, sound: 'heal' };
+    }
+    const hpRatio = enemy.hp / enemy.maxHp;
+    const rolled = rollD20Mode(roll, resolveRollMode(hpRatio <= 0.45 || enemy.moraleState === 'shaken', calmMod.disadvantage));
+    const total = rolled.value + playerCha + 1;
+    const dc = hpRatio <= 0.4 ? 10 : hpRatio <= 0.65 ? 12 + enemyMouMod : 15 + enemyMouMod;
+    const badge = `CHA d20: ${rolled.value}+${playerCha + 1}=${total} vs DC ${dc}`;
+    if (total >= dc) {
+      if (hpRatio <= 0.5 || enemy.moraleState === 'shaken') {
+        pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Vzdal se!', tone: 'heal', shake: 0, hitFlash: false });
+        appendLog(next, 'combo', `Tvůj pevný hlas zlomil odpor! ${enemy.name} odhodil zbraň a ustoupil.`, badge);
+        grantEnemyResolutionRewards(next, enemy, 'spared');
+        return { state: next, ok: true, interrupted: true, sound: 'heal' };
+      }
+      enemy.moraleState = 'shaken';
+      setEnemyCondition(enemy, 'frightened', 2);
+      pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Zviklán slovem!', tone: 'combo', shake: 0, hitFlash: false });
+      appendLog(next, 'combo', `${enemy.name} zaváhal nad tvou výzvou! Je zviklaný a má Nevýhodu.`, badge);
+      return { state: next, ok: true, interrupted: true, sound: 'combo' };
+    }
+    pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Odmítl jednat', tone: 'miss', shake: 1, hitFlash: false });
+    appendLog(next, 'roll', `${enemy.name} si odplivl: „Kázání si nech pro opatství!“`, badge);
+    return { state: next, ok: true, interrupted: false, sound: 'miss' };
+  }
+
+  if (meta.kind === 'intimidate_fire') {
+    next.torchFuel = Math.max(0, next.torchFuel - 5);
+    const adv = next.torchFuel >= 50 || enemy.hp / enemy.maxHp <= 0.5;
+    const rolled = rollD20Mode(roll, resolveRollMode(adv, calmMod.disadvantage));
+    const bonus = Math.max(playerCha, next.party.player.stats.vul) + 1 + calmMod.saveBonus;
+    const total = rolled.value + bonus;
+    const dc = 10 + enemyMouMod + (enemy.hp / enemy.maxHp > 0.65 ? 2 : 0);
+    const badge = `Oheň d20: ${rolled.value}+${bonus}=${total} vs DC ${dc}`;
+    if (total >= dc) {
+      setEnemyCondition(enemy, 'frightened', 2);
+      const fireDmg = computeDamageAgainstEnemy(3 + roll(3), enemy, 'fire').damage;
+      enemy.hp = Math.max(1, enemy.hp - fireDmg);
+      const morale = evaluateEnemyMorale(enemy, 'fire', roll, 2);
+      if (morale.broken && morale.nextState === 'fleeing') {
+        pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Zahnán ohněm!', tone: 'combo', shake: 5, hitFlash: false });
+        appendLog(next, 'combo', `Vykročil jsi s planoucí pochodní! ${enemy.name} vzal nohy na ramena!`, badge);
+        grantEnemyResolutionRewards(next, enemy, 'fled');
+        return { state: next, ok: true, interrupted: true, sound: 'combo' };
+      }
+      pushFx(next, { id: next.nextLogId, target: 'enemy', text: `-${fireDmg} · Vyděšen ohněm!`, tone: 'combo', shake: 5, hitFlash: true });
+      appendLog(next, 'combo', `Šlehl jsi pochodní! ${enemy.name} couvl (-${fireDmg} HP) a má Nevýhodu.`, badge);
+      return { state: next, ok: true, interrupted: true, sound: 'hit' };
+    }
+    pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Odolal ohni', tone: 'miss', shake: 1, hitFlash: false });
+    appendLog(next, 'roll', `${enemy.name} vycenil tesáky a před ohněm neustoupil.`, badge);
+    return { state: next, ok: true, interrupted: false, sound: 'miss' };
+  }
+
+  // exorcise
+  const bonus = Math.max(next.party.player.stats.vul, next.party.player.stats.duv) + 1 + calmMod.saveBonus;
+  const rolled = rollD20Mode(roll, resolveRollMode(next.calm >= 60, calmMod.disadvantage));
+  const total = rolled.value + bonus;
+  const dc = 10 + enemyMouMod;
+  const badge = `VUL/DUV d20: ${rolled.value}+${bonus}=${total} vs DC ${dc}`;
+  if (total >= dc) {
+    setEnemyCondition(enemy, 'exorcised');
+    const dmg = computeDamageAgainstEnemy(roll(6) + next.party.player.stats.vul + 2, enemy, 'sacred').damage;
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    next.calm = Math.min(100, next.calm + 10);
+    pushFx(next, { id: next.nextLogId, target: 'enemy', text: `-${dmg} · Odolnost zlomena!`, tone: 'combo', shake: 8, hitFlash: true });
+    appendLog(next, 'combo', `„Exsurgat Deus!“ Svatý žalm rozrazil mlhu za ${dmg} HP a zlomil odolnost vůči oceli (+10 Klid)!`, badge);
+    if (enemy.hp <= 0) grantEnemyResolutionRewards(next, enemy, 'killed');
+    else checkMoraleAfterPlayerAttack(next, enemy, dmg, roll);
+    return { state: next, ok: true, interrupted: true, sound: 'combo' };
+  }
+  enemy.hp = Math.max(0, enemy.hp - 2);
+  next.calm = Math.min(100, next.calm + 4);
+  pushFx(next, { id: next.nextLogId, target: 'enemy', text: '-2 · +4 Klid', tone: 'heal', shake: 2, hitFlash: false });
+  appendLog(next, 'roll', 'Modlitba ukrojila 2 HP a dodala družině +4 Klid.', badge);
+  if (enemy.hp <= 0) grantEnemyResolutionRewards(next, enemy, 'killed');
+  return { state: next, ok: true, interrupted: false, sound: 'heal' };
+}
+
+/** Ticks bleeding damage (-3 HP) on a bleeding enemy in real-time combat. */
+export function tickRealtimeEnemyBleed(state: GameState, enemyId: string): GameState {
+  const src = state.enemies.find((e) => e.id === enemyId && !e.defeated && e.floor === state.floor);
+  if (!src || !src.conditions.includes('bleeding') || state.mode !== 'playing') return state;
+  const next = cloneState(state);
+  const enemy = next.enemies.find((e) => e.id === enemyId)!;
+  enemy.hp = Math.max(0, enemy.hp - 3);
+  pushFx(next, { id: next.nextLogId, target: 'enemy', text: '-3 HP · Krvácí', tone: 'hit', shake: 1, hitFlash: true });
+  appendLog(next, 'combat', enemy.sprite === 'fire_guardian' ? 'Z prasklin Ohnivého strážce uniká žár (-3 HP).' : `${enemy.name} krvácí (-3 HP).`);
+  if (enemy.hp <= 0) grantEnemyResolutionRewards(next, enemy, 'killed');
+  return next;
+}
+
+/** Clears an expired temporary enemy condition in real-time mode. */
+export function expireRealtimeEnemyCondition(state: GameState, enemyId: string, cond: EnemyCondition): GameState {
+  const src = state.enemies.find((e) => e.id === enemyId && !e.defeated && e.floor === state.floor);
+  if (!src || !src.conditions.includes(cond)) return state;
+  const next = cloneState(state);
+  const enemy = next.enemies.find((e) => e.id === enemyId)!;
+  removeEnemyCondition(enemy, cond);
+  return next;
+}
+
+/** Resolves a fleeing enemy escaping in real-time mode. */
+export function resolveRealtimeEnemyFled(state: GameState, enemyId: string): GameState {
+  const src = state.enemies.find((e) => e.id === enemyId && !e.defeated && e.floor === state.floor);
+  if (!src || state.mode !== 'playing') return state;
+  const next = cloneState(state);
+  const enemy = next.enemies.find((e) => e.id === enemyId)!;
+  grantEnemyResolutionRewards(next, enemy, 'fled');
+  return next;
+}
+
+/** Advances Havel's death save roll in real-time combat when he is down (0 HP). */
+export function tickRealtimeDeathSave(state: GameState, customRoll?: RollFn): GameState {
+  if (state.mode !== 'playing' || state.party.havel.hp > 0 || !state.deathSaves) return state;
+  const next = cloneState(state);
+  const roll = resolveRollFn(next, customRoll);
+  rollDeathSave(next, roll);
+  return next;
+}
+
+/** Updates an enemy's discrete tile coordinate when its 3D real-time position crosses a tile boundary. */
+export function syncRealtimeEnemyTile(state: GameState, enemyId: string, tx: number, ty: number): GameState {
+  const src = state.enemies.find((e) => e.id === enemyId && !e.defeated && e.floor === state.floor);
+  if (!src || (src.x === tx && src.y === ty)) return state;
+  const next = cloneState(state);
+  const enemy = next.enemies.find((e) => e.id === enemyId)!;
+  enemy.x = tx;
+  enemy.y = ty;
+  return next;
+}
+

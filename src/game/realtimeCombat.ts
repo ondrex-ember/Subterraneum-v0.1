@@ -1,0 +1,1012 @@
+/**
+ * Ultima Underworld II-Inspired Real-Time 3D D&D 5e Combat Simulation
+ * Pure TypeScript spatial AI, melee charge/stance geometry, active parry/dodge physics,
+ * and enemy wind-up state machine. Zero React/DOM/Three.js dependencies.
+ */
+
+import {
+  getEnemyCurrentIntent,
+  RealtimeMeleeTarget,
+  RealtimeScribeActionId,
+  RealtimeStrikeStyle,
+} from './engine';
+import { collidesAt, FREE_PLAYER_RADIUS, normalizeAngle } from './freeLook';
+import { itemDef } from './itemCatalog';
+import { DungeonEnemy, EnemyCondition, GameState } from './types';
+
+export type EnemyAiState =
+  | 'idle'
+  | 'chase'
+  | 'orbit'
+  | 'windup'
+  | 'strike'
+  | 'recover'
+  | 'staggered'
+  | 'fleeing'
+  | 'surrendering';
+
+export interface RealtimeEnemyActor {
+  id: string;
+  floor: number;
+  /** Continuous tile-space coordinates (tile center = x + 0.5, y + 0.5) */
+  wx: number;
+  wz: number;
+  vx: number;
+  vz: number;
+  radius: number;
+  facingYaw: number;
+  aiState: EnemyAiState;
+  stateTimer: number;
+  stateDuration: number;
+  windupProgress: number; // 0..1 while in 'windup'
+  lungeAmount: number;    // 0..1 forward strike lunge
+  hitRecoil: number;      // 0..1 recoil flash on hit
+  orbitDir: -1 | 1;
+  bleedTimer: number;
+  fleeTimer: number;
+  conditionTimers: Partial<Record<EnemyCondition, number>>;
+}
+
+export interface RealtimePlayerCombat {
+  style: RealtimeStrikeStyle;
+  charging: boolean;
+  chargeTime: number;
+  chargeRatio: number; // 0..1
+  swingPhase: 'idle' | 'swing' | 'recover';
+  swingTimer: number;
+  swingDuration: number;
+  swingStyle: RealtimeStrikeStyle;
+  swingCharge: number;
+  swingHitFired: boolean;
+  blocking: boolean;
+  blockHeldTime: number;
+  blockAnim: number; // 0..1 smoothed shield raise
+  parryFlash: number; // 0..1 bright parry feedback
+  stamina: number;
+  maxStamina: number;
+  dodgeTimer: number;
+  dodgeCooldown: number;
+  dodgeDirX: number;
+  dodgeDirY: number;
+  scribeCooldowns: Record<RealtimeScribeActionId, number>;
+  deathSaveTimer: number;
+}
+
+export interface RealtimeCombatRuntime {
+  floor: number;
+  seed: number;
+  player: RealtimePlayerCombat;
+  enemies: Map<string, RealtimeEnemyActor>;
+  focusedEnemyId: string | null;
+  combatActive: boolean;
+  tacticalPaused: boolean;
+}
+
+export interface StrikeStyleSpec {
+  id: RealtimeStrikeStyle;
+  label: string;
+  short: string;
+  hint: string;
+  chargeSeconds: number;
+  reachTiles: number;
+  halfConeRad: number;
+  swingDuration: number;
+  recoverDuration: number;
+  staminaBase: number;
+  maxTargetsAtFullCharge: number;
+}
+
+export const STRIKE_SPECS: Record<RealtimeStrikeStyle, StrikeStyleSpec> = {
+  slash: {
+    id: 'slash',
+    label: 'Sek',
+    short: 'SEK',
+    hint: 'Široký oblouk · plný rozmach zasáhne až 2 cíle',
+    chargeSeconds: 0.72,
+    reachTiles: 1.54,
+    halfConeRad: (56 * Math.PI) / 180,
+    swingDuration: 0.24,
+    recoverDuration: 0.26,
+    staminaBase: 14,
+    maxTargetsAtFullCharge: 2,
+  },
+  bash: {
+    id: 'bash',
+    label: 'Drtivý úder',
+    short: 'DRTIVÝ',
+    hint: 'Silný rozmach · přeruší nápřah nepřítele a rozhodí ho',
+    chargeSeconds: 0.92,
+    reachTiles: 1.42,
+    halfConeRad: (42 * Math.PI) / 180,
+    swingDuration: 0.28,
+    recoverDuration: 0.34,
+    staminaBase: 20,
+    maxTargetsAtFullCharge: 1,
+  },
+  thrust: {
+    id: 'thrust',
+    label: 'Bodnutí',
+    short: 'BOD',
+    hint: 'Dlouhý dosah · +2 zásah · 2× ze zálohy či do oslepeného',
+    chargeSeconds: 0.58,
+    reachTiles: 1.82,
+    halfConeRad: (28 * Math.PI) / 180,
+    swingDuration: 0.2,
+    recoverDuration: 0.22,
+    staminaBase: 12,
+    maxTargetsAtFullCharge: 1,
+  },
+};
+
+export const SCRIBE_COOLDOWNS: Record<RealtimeScribeActionId, number> = {
+  scribe_trip: 5.0,
+  player_smoke: 6.5,
+  player_bandage: 7.0,
+  player_torch: 3.0,
+  player_tactic: 6.0,
+};
+
+export const PERFECT_PARRY_WINDOW_SEC = 0.30;
+export const DODGE_DURATION_SEC = 0.22;
+export const DODGE_COOLDOWN_SEC = 0.85;
+export const DODGE_STAMINA_COST = 18;
+export const DODGE_SPEED_TILES_PER_SEC = 4.6;
+
+export interface EnemyArchetypeSpeed {
+  moveSpeed: number;
+  meleeRange: number;
+  strikeReach: number;
+  radius: number;
+  detectRange: number;
+}
+
+export function getEnemyMobility(enemy: DungeonEnemy): EnemyArchetypeSpeed {
+  switch (enemy.sprite) {
+    case 'wolf':
+      return { moveSpeed: 1.55, meleeRange: 1.05, strikeReach: 1.55, radius: 0.31, detectRange: 6.8 };
+    case 'giant_rat':
+      return { moveSpeed: 1.42, meleeRange: 0.96, strikeReach: 1.4, radius: 0.26, detectRange: 5.8 };
+    case 'giant_snake':
+      return { moveSpeed: 1.24, meleeRange: 1.12, strikeReach: 1.62, radius: 0.27, detectRange: 5.4 };
+    case 'giant_toad':
+      return { moveSpeed: 1.02, meleeRange: 1.18, strikeReach: 1.68, radius: 0.34, detectRange: 5.6 };
+    case 'wraith':
+      return { moveSpeed: 1.18, meleeRange: 1.25, strikeReach: 1.72, radius: 0.31, detectRange: 6.6 };
+    case 'fire_guardian':
+      return { moveSpeed: 0.96, meleeRange: 1.22, strikeReach: 1.68, radius: 0.38, detectRange: 6.4 };
+    case 'spider_mother':
+      return { moveSpeed: 1.18, meleeRange: 1.2, strikeReach: 1.66, radius: 0.42, detectRange: 6.4 };
+    case 'spiderling':
+      return { moveSpeed: 1.66, meleeRange: 0.9, strikeReach: 1.36, radius: 0.24, detectRange: 6.2 };
+    case 'smuggler':
+    default:
+      return { moveSpeed: 1.28, meleeRange: 1.08, strikeReach: 1.52, radius: 0.31, detectRange: 6.2 };
+  }
+}
+
+export function getEnemyWindupDuration(enemy: DungeonEnemy): number {
+  const intent = getEnemyCurrentIntent(enemy);
+  let base = 0.84;
+  if (intent.kind === 'quick') base = 0.62;
+  else if (intent.kind === 'heavy') base = 1.08;
+  else if (intent.kind === 'curse' || intent.kind === 'drain_light') base = 0.96;
+  else if (intent.kind === 'howl') base = 0.85;
+  if (enemy.conditions.includes('unbalanced') || enemy.conditions.includes('blinded')) {
+    base *= 1.22;
+  }
+  return base;
+}
+
+export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRuntime {
+  const rt: RealtimeCombatRuntime = {
+    floor: state.floor,
+    seed: state.seed,
+    player: {
+      style: 'slash',
+      charging: false,
+      chargeTime: 0,
+      chargeRatio: 0,
+      swingPhase: 'idle',
+      swingTimer: 0,
+      swingDuration: 0.24,
+      swingStyle: 'slash',
+      swingCharge: 0,
+      swingHitFired: false,
+      blocking: false,
+      blockHeldTime: 0,
+      blockAnim: 0,
+      parryFlash: 0,
+      stamina: 100,
+      maxStamina: 100,
+      dodgeTimer: 0,
+      dodgeCooldown: 0,
+      dodgeDirX: 0,
+      dodgeDirY: 0,
+      scribeCooldowns: {
+        scribe_trip: 0,
+        player_smoke: 0,
+        player_bandage: 0,
+        player_torch: 0,
+        player_tactic: 0,
+      },
+      deathSaveTimer: 5.0,
+    },
+    enemies: new Map(),
+    focusedEnemyId: null,
+    combatActive: false,
+    tacticalPaused: false,
+  };
+  syncEnemiesToRuntime(rt, state);
+  return rt;
+}
+
+/** Ensures runtime enemy actors match living enemies on the current floor without teleporting existing actors. */
+export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState): void {
+  if (rt.floor !== state.floor || rt.seed !== state.seed) {
+    rt.floor = state.floor;
+    rt.seed = state.seed;
+    rt.enemies.clear();
+    rt.focusedEnemyId = null;
+    rt.combatActive = false;
+    rt.player.charging = false;
+    rt.player.chargeTime = 0;
+    rt.player.chargeRatio = 0;
+    rt.player.swingPhase = 'idle';
+    rt.player.blocking = false;
+  }
+
+  const aliveIds = new Set<string>();
+  for (const e of state.enemies) {
+    if (e.defeated || e.floor !== state.floor || e.hp <= 0) continue;
+    aliveIds.add(e.id);
+    const existing = rt.enemies.get(e.id);
+    if (!existing) {
+      const mob = getEnemyMobility(e);
+      rt.enemies.set(e.id, {
+        id: e.id,
+        floor: e.floor,
+        wx: e.x + 0.5,
+        wz: e.y + 0.5,
+        vx: 0,
+        vz: 0,
+        radius: mob.radius,
+        facingYaw: 0,
+        aiState: e.moraleState === 'surrendering' ? 'surrendering' : e.moraleState === 'fleeing' ? 'fleeing' : 'idle',
+        stateTimer: 0,
+        stateDuration: 0.6,
+        windupProgress: 0,
+        lungeAmount: 0,
+        hitRecoil: 0,
+        orbitDir: e.id.charCodeAt(0) % 2 === 0 ? 1 : -1,
+        bleedTimer: 3.0,
+        fleeTimer: 0,
+        conditionTimers: {},
+      });
+    } else {
+      // Sync newly applied conditions so they get real-time expiration timers
+      for (const cond of e.conditions) {
+        if (cond === 'exorcised' || cond === 'guarded') continue;
+        if (existing.conditionTimers[cond] === undefined) {
+          existing.conditionTimers[cond] =
+            cond === 'blinded' ? 6.5 : cond === 'bleeding' ? 9.5 : cond === 'frightened' ? 6.0 : 4.5;
+        }
+      }
+      for (const key of Object.keys(existing.conditionTimers) as EnemyCondition[]) {
+        if (!e.conditions.includes(key)) delete existing.conditionTimers[key];
+      }
+      if (e.moraleState === 'surrendering' && existing.aiState !== 'surrendering') {
+        existing.aiState = 'surrendering';
+        existing.windupProgress = 0;
+      } else if (e.moraleState === 'fleeing' && existing.aiState !== 'fleeing' && existing.aiState !== 'surrendering') {
+        existing.aiState = 'fleeing';
+        existing.windupProgress = 0;
+      }
+    }
+  }
+
+  for (const id of rt.enemies.keys()) {
+    if (!aliveIds.has(id)) rt.enemies.delete(id);
+  }
+}
+
+/** Fast sampled line-of-sight check in continuous tile coordinates so strikes & vision never pass through walls. */
+export function hasTileLineOfSight(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  isWalkable: (tx: number, ty: number) => boolean
+): boolean {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.05) return true;
+  const steps = Math.max(2, Math.ceil(dist / 0.18));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const tx = Math.floor(x0 + dx * t);
+    const ty = Math.floor(y0 + dy * t);
+    if (!isWalkable(tx, ty)) return false;
+  }
+  return true;
+}
+
+/** Begins charging Havel's current Ultima Underworld II strike style. */
+export function startChargeAttack(rt: RealtimeCombatRuntime, state: GameState): boolean {
+  if (state.mode !== 'playing' || state.party.havel.hp <= 0) return false;
+  const p = rt.player;
+  if (p.swingPhase !== 'idle' || p.charging) return false;
+  const minStamina = Math.round(STRIKE_SPECS[p.style].staminaBase * 0.5);
+  if (p.stamina < minStamina) return false;
+  p.blocking = false;
+  p.blockHeldTime = 0;
+  p.charging = true;
+  p.chargeTime = 0;
+  p.chargeRatio = 0;
+  return true;
+}
+
+/** Releases a charged strike and transitions into the active 3D weapon swing phase. */
+export function releaseChargeAttack(rt: RealtimeCombatRuntime, state: GameState): boolean {
+  const p = rt.player;
+  if (!p.charging) return false;
+  p.charging = false;
+  if (state.mode !== 'playing' || state.party.havel.hp <= 0) {
+    p.chargeTime = 0;
+    p.chargeRatio = 0;
+    return false;
+  }
+  const spec = STRIKE_SPECS[p.style];
+  const charge = Math.max(0, Math.min(1, p.chargeRatio));
+  const staminaCost = Math.round(spec.staminaBase * (0.7 + charge * 0.55));
+  p.stamina = Math.max(0, p.stamina - staminaCost);
+  p.swingPhase = 'swing';
+  p.swingStyle = p.style;
+  p.swingCharge = charge;
+  p.swingDuration = spec.swingDuration;
+  p.swingTimer = spec.swingDuration;
+  p.swingHitFired = false;
+  p.chargeTime = 0;
+  p.chargeRatio = 0;
+  return true;
+}
+
+/** Toggles Havel's active 3D shield guard / timed parry window. */
+export function setShieldBlock(rt: RealtimeCombatRuntime, state: GameState, active: boolean): void {
+  const p = rt.player;
+  const hasShield = Boolean(
+    state.party.havel.hp > 0 &&
+      state.party.havel.gear.offhand &&
+      itemDef(state.party.havel.gear.offhand).guard
+  );
+  if (!active || !hasShield || state.mode !== 'playing') {
+    p.blocking = false;
+    p.blockHeldTime = 0;
+    return;
+  }
+  if (!p.blocking) {
+    p.blocking = true;
+    p.blockHeldTime = 0;
+    // Raising shield cancels an un-released charge cleanly
+    p.charging = false;
+    p.chargeTime = 0;
+    p.chargeRatio = 0;
+  }
+}
+
+/** Initiates a quick-step sidestep/backstep dodge in 3D space. */
+export function triggerDodgeStep(
+  rt: RealtimeCombatRuntime,
+  yaw: number,
+  forward: number,
+  strafe: number
+): boolean {
+  const p = rt.player;
+  if (p.dodgeTimer > 0 || p.dodgeCooldown > 0 || p.stamina < DODGE_STAMINA_COST) return false;
+  let f = forward;
+  let s = strafe;
+  // Default dodge if standing still: brisk backstep out of enemy reach!
+  if (Math.abs(f) < 0.05 && Math.abs(s) < 0.05) {
+    f = -1;
+    s = 0;
+  }
+  const mag = Math.hypot(f, s) || 1;
+  f /= mag;
+  s /= mag;
+  const fwdX = Math.cos(yaw);
+  const fwdY = Math.sin(yaw);
+  const rightX = -fwdY;
+  const rightY = fwdX;
+  p.dodgeDirX = fwdX * f + rightX * s;
+  p.dodgeDirY = fwdY * f + rightY * s;
+  p.dodgeTimer = DODGE_DURATION_SEC;
+  p.dodgeCooldown = DODGE_COOLDOWN_SEC;
+  p.stamina = Math.max(0, p.stamina - DODGE_STAMINA_COST);
+  return true;
+}
+
+/** Selects enemies currently struck inside Havel's 3D directional melee reach & cone. */
+export function findMeleeTargets(
+  state: GameState,
+  rt: RealtimeCombatRuntime,
+  playerX: number,
+  playerY: number,
+  playerYaw: number,
+  style: RealtimeStrikeStyle,
+  chargeRatio: number,
+  isWalkable: (tx: number, ty: number) => boolean
+): RealtimeMeleeTarget[] {
+  const spec = STRIKE_SPECS[style];
+  const maxTargets = chargeRatio >= 0.65 ? spec.maxTargetsAtFullCharge : 1;
+  const candidates: Array<RealtimeMeleeTarget & { score: number }> = [];
+
+  for (const actor of rt.enemies.values()) {
+    const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
+    if (!enemy) continue;
+    const dx = actor.wx - playerX;
+    const dy = actor.wz - playerY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > spec.reachTiles + actor.radius * 0.5) continue;
+    const angleToEnemy = Math.atan2(dy, dx);
+    const angleDiff = Math.abs(normalizeAngle(angleToEnemy - playerYaw));
+    if (angleDiff > spec.halfConeRad) continue;
+    if (!hasTileLineOfSight(playerX, playerY, actor.wx, actor.wz, isWalkable)) continue;
+
+    // Flanking check: is player striking from side/behind enemy's current facing?
+    const angleToPlayer = Math.atan2(playerY - actor.wz, playerX - actor.wx);
+    const enemyFacingDiff = Math.abs(normalizeAngle(angleToPlayer - actor.facingYaw));
+    const flanking = enemyFacingDiff > Math.PI * 0.58 || actor.aiState === 'staggered' || actor.aiState === 'recover';
+
+    candidates.push({
+      enemyId: actor.id,
+      distance: dist,
+      flanking,
+      enemyWindingUp: actor.aiState === 'windup',
+      score: angleDiff * 1.4 + dist * 0.6,
+    });
+  }
+
+  candidates.sort((a, b) => a.score - b.score);
+  return candidates.slice(0, maxTargets).map(({ score: _score, ...rest }) => rest);
+}
+
+/** Picks the best enemy in front of the player (or nearest engaged enemy) for the Focus HUD & Scribe targeting. */
+export function selectFocusedEnemy(
+  state: GameState,
+  rt: RealtimeCombatRuntime,
+  playerX: number,
+  playerY: number,
+  playerYaw: number,
+  isWalkable: (tx: number, ty: number) => boolean
+): string | null {
+  let bestId: string | null = null;
+  let bestScore = Infinity;
+
+  for (const actor of rt.enemies.values()) {
+    const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
+    if (!enemy) continue;
+    const dx = actor.wx - playerX;
+    const dy = actor.wz - playerY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 7.0) continue;
+    if (!hasTileLineOfSight(playerX, playerY, actor.wx, actor.wz, isWalkable)) continue;
+    const angleDiff = Math.abs(normalizeAngle(Math.atan2(dy, dx) - playerYaw));
+    if (angleDiff > Math.PI * 0.55 && dist > 2.2) continue;
+    const aggroBonus = actor.aiState !== 'idle' ? -0.7 : 0;
+    const score = dist + angleDiff * 2.1 + aggroBonus;
+    if (score < bestScore) {
+      bestScore = score;
+      bestId = actor.id;
+    }
+  }
+  return bestId;
+}
+
+/** Applies knockback & stagger to a runtime enemy actor after taking a heavy hit, Bash interrupt, Parry, or Trip. */
+export function staggerRuntimeEnemy(
+  rt: RealtimeCombatRuntime,
+  enemyId: string,
+  playerX: number,
+  playerY: number,
+  durationSec: number,
+  knockbackTiles: number,
+  isWalkable: (tx: number, ty: number) => boolean
+): void {
+  const actor = rt.enemies.get(enemyId);
+  if (!actor) return;
+  actor.aiState = 'staggered';
+  actor.stateTimer = durationSec;
+  actor.stateDuration = durationSec;
+  actor.windupProgress = 0;
+  actor.lungeAmount = 0;
+  actor.hitRecoil = 1;
+
+  if (knockbackTiles > 0.01) {
+    const dx = actor.wx - playerX;
+    const dz = actor.wz - playerY;
+    const dist = Math.hypot(dx, dz) || 1;
+    const nx = actor.wx + (dx / dist) * knockbackTiles;
+    const nz = actor.wz + (dz / dist) * knockbackTiles;
+    if (!collidesAt(nx, actor.wz, actor.radius, isWalkable)) actor.wx = nx;
+    if (!collidesAt(actor.wx, nz, actor.radius, isWalkable)) actor.wz = nz;
+  }
+}
+
+/** Registers visual recoil & alerts an enemy struck by a hit (even without full stagger). */
+export function registerEnemyHitFeedback(
+  rt: RealtimeCombatRuntime,
+  enemyId: string,
+  playerX: number,
+  playerY: number,
+  knockbackTiles: number,
+  isWalkable: (tx: number, ty: number) => boolean
+): void {
+  const actor = rt.enemies.get(enemyId);
+  if (!actor) return;
+  actor.hitRecoil = 1;
+  if (actor.aiState === 'idle') {
+    actor.aiState = 'chase';
+  }
+  if (knockbackTiles > 0.01) {
+    const dx = actor.wx - playerX;
+    const dz = actor.wz - playerY;
+    const dist = Math.hypot(dx, dz) || 1;
+    const nx = actor.wx + (dx / dist) * knockbackTiles;
+    const nz = actor.wz + (dz / dist) * knockbackTiles;
+    if (!collidesAt(nx, actor.wz, actor.radius, isWalkable)) actor.wx = nx;
+    if (!collidesAt(actor.wx, nz, actor.radius, isWalkable)) actor.wz = nz;
+  }
+}
+
+export interface RealtimeCombatStepCallbacks {
+  onPlayerSwingImpact: (style: RealtimeStrikeStyle, chargeRatio: number, targets: RealtimeMeleeTarget[]) => void;
+  onEnemyStrikeImpact: (
+    enemyId: string,
+    defense: { blocking: boolean; perfectParry: boolean; dodged: boolean }
+  ) => void;
+  onEnemyBleed: (enemyId: string) => void;
+  onConditionExpire: (enemyId: string, cond: EnemyCondition) => void;
+  onEnemyFled: (enemyId: string) => void;
+  onEnemyTileMoved: (enemyId: string, tx: number, ty: number) => void;
+  onDeathSaveTick: () => void;
+}
+
+/**
+ * Advances one frame of the full 3D real-time combat simulation:
+ * player charge/swing/parry/stamina/cooldowns + continuous 3D enemy AI, movement, telegraphs, and attacks.
+ */
+export function stepRealtimeCombat(
+  rt: RealtimeCombatRuntime,
+  state: GameState,
+  playerX: number,
+  playerY: number,
+  playerYaw: number,
+  rawDt: number,
+  isWalkable: (tx: number, ty: number) => boolean,
+  callbacks: RealtimeCombatStepCallbacks
+): { dodgeDx: number; dodgeDy: number } {
+  const dt = Math.min(Math.max(rawDt, 0), 0.06);
+  syncEnemiesToRuntime(rt, state);
+
+  if (state.mode !== 'playing' || rt.tacticalPaused || dt <= 0) {
+    return { dodgeDx: 0, dodgeDy: 0 };
+  }
+
+  const p = rt.player;
+
+  // 1. Cooldowns & timers
+  for (const key of Object.keys(p.scribeCooldowns) as RealtimeScribeActionId[]) {
+    if (p.scribeCooldowns[key] > 0) p.scribeCooldowns[key] = Math.max(0, p.scribeCooldowns[key] - dt);
+  }
+  if (p.dodgeCooldown > 0) p.dodgeCooldown = Math.max(0, p.dodgeCooldown - dt);
+  if (p.parryFlash > 0) p.parryFlash = Math.max(0, p.parryFlash - dt * 3.2);
+
+  // Dodge impulse displacement
+  let dodgeDx = 0;
+  let dodgeDy = 0;
+  if (p.dodgeTimer > 0) {
+    const step = Math.min(dt, p.dodgeTimer);
+    p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
+    dodgeDx = p.dodgeDirX * DODGE_SPEED_TILES_PER_SEC * step;
+    dodgeDy = p.dodgeDirY * DODGE_SPEED_TILES_PER_SEC * step;
+  }
+
+  // 2. Shield block timing & smooth 3D shield raise
+  if (p.blocking) {
+    p.blockHeldTime += dt;
+    p.blockAnim = Math.min(1, p.blockAnim + dt * 9.5);
+  } else {
+    p.blockHeldTime = 0;
+    p.blockAnim = Math.max(0, p.blockAnim - dt * 8.0);
+  }
+
+  // 3. Stamina regeneration
+  const regenRate = p.charging ? 0 : p.blocking ? 7 : p.swingPhase === 'idle' ? 27 : 8;
+  p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
+
+  // 4. Ultima Underworld II charge bar & weapon swing hit frame
+  if (p.charging) {
+    const spec = STRIKE_SPECS[p.style];
+    p.chargeTime = Math.min(spec.chargeSeconds, p.chargeTime + dt);
+    p.chargeRatio = Math.min(1, p.chargeTime / spec.chargeSeconds);
+  }
+
+  if (p.swingPhase === 'swing') {
+    p.swingTimer -= dt;
+    const progress = 1 - Math.max(0, p.swingTimer) / Math.max(0.01, p.swingDuration);
+    if (!p.swingHitFired && progress >= 0.42) {
+      p.swingHitFired = true;
+      const targets = findMeleeTargets(state, rt, playerX, playerY, playerYaw, p.swingStyle, p.swingCharge, isWalkable);
+      callbacks.onPlayerSwingImpact(p.swingStyle, p.swingCharge, targets);
+    }
+    if (p.swingTimer <= 0) {
+      const spec = STRIKE_SPECS[p.swingStyle];
+      p.swingPhase = 'recover';
+      p.swingTimer = spec.recoverDuration * (0.85 + p.swingCharge * 0.35);
+      p.swingDuration = p.swingTimer;
+    }
+  } else if (p.swingPhase === 'recover') {
+    p.swingTimer -= dt;
+    if (p.swingTimer <= 0) {
+      p.swingPhase = 'idle';
+      p.swingTimer = 0;
+    }
+  }
+
+  // 5. Real-time death saves if Havel is down
+  if (state.party.havel.hp <= 0 && state.deathSaves) {
+    p.deathSaveTimer -= dt;
+    if (p.deathSaveTimer <= 0) {
+      p.deathSaveTimer = 5.0;
+      callbacks.onDeathSaveTick();
+    }
+  } else {
+    p.deathSaveTimer = 5.0;
+  }
+
+  // 6. Enemy 3D spatial AI, collision separation, telegraphs & combat strikes
+  let anyActiveAggro = false;
+  const torchLit = state.torchFuel > 0;
+  const actors = [...rt.enemies.values()];
+
+  for (const actor of actors) {
+    const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
+    if (!enemy) continue;
+
+    if (actor.hitRecoil > 0) actor.hitRecoil = Math.max(0, actor.hitRecoil - dt * 4.5);
+    if (actor.lungeAmount > 0 && actor.aiState !== 'strike') {
+      actor.lungeAmount = Math.max(0, actor.lungeAmount - dt * 4.2);
+    }
+
+    // Condition real-time expiration & bleed ticks
+    for (const cond of Object.keys(actor.conditionTimers) as EnemyCondition[]) {
+      const rem = (actor.conditionTimers[cond] ?? 0) - dt;
+      if (rem <= 0) {
+        delete actor.conditionTimers[cond];
+        callbacks.onConditionExpire(actor.id, cond);
+      } else {
+        actor.conditionTimers[cond] = rem;
+      }
+    }
+    if (enemy.conditions.includes('bleeding')) {
+      actor.bleedTimer -= dt;
+      if (actor.bleedTimer <= 0) {
+        actor.bleedTimer = 3.0;
+        callbacks.onEnemyBleed(actor.id);
+      }
+    }
+
+    const mob = getEnemyMobility(enemy);
+    const dx = playerX - actor.wx;
+    const dz = playerY - actor.wz;
+    const dist = Math.hypot(dx, dz);
+    const dirX = dist > 1e-4 ? dx / dist : 0;
+    const dirZ = dist > 1e-4 ? dz / dist : 1;
+    const angleToPlayer = Math.atan2(dz, dx);
+    const canSee = dist <= (torchLit ? mob.detectRange : mob.detectRange * 0.65) && hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkable);
+    const blinded = enemy.conditions.includes('blinded');
+
+    // Surrendering enemy holds ground passively
+    if (actor.aiState === 'surrendering' || enemy.moraleState === 'surrendering') {
+      actor.aiState = 'surrendering';
+      actor.facingYaw = angleToPlayer;
+      actor.windupProgress = 0;
+      actor.vx = 0;
+      actor.vz = 0;
+      if (dist < 4.5) anyActiveAggro = true;
+      continue;
+    }
+
+    // Fleeing enemy runs away from player; resolves fled after 3.2s or distance > 6.5
+    if (actor.aiState === 'fleeing' || enemy.moraleState === 'fleeing') {
+      actor.aiState = 'fleeing';
+      actor.windupProgress = 0;
+      actor.fleeTimer += dt;
+      const moveX = -dirX * mob.moveSpeed * 1.15 * dt;
+      const moveZ = -dirZ * mob.moveSpeed * 1.15 * dt;
+      const moved = moveActorWithCollision(actor, moveX, moveZ, playerX, playerY, actors, isWalkable);
+      actor.facingYaw = Math.atan2(-dirZ, -dirX);
+      if (dist > 6.2 || actor.fleeTimer >= 3.2 || (!moved && actor.fleeTimer >= 1.5)) {
+        callbacks.onEnemyFled(actor.id);
+      }
+      continue;
+    }
+
+    // Staggered / interrupted enemy cannot move or attack
+    if (actor.aiState === 'staggered') {
+      anyActiveAggro = true;
+      actor.windupProgress = 0;
+      actor.stateTimer -= dt;
+      if (actor.stateTimer <= 0) {
+        actor.aiState = 'chase';
+      }
+      continue;
+    }
+
+    if (actor.aiState === 'idle') {
+      if (canSee || dist <= 2.3) {
+        actor.aiState = 'chase';
+        actor.facingYaw = angleToPlayer;
+      }
+      continue;
+    }
+
+    // Active combat states
+    if (dist < 8.0) anyActiveAggro = true;
+    // Drop aggro if player runs very far away and breaks line of sight
+    if (dist > 9.5 && !canSee) {
+      actor.aiState = 'idle';
+      actor.windupProgress = 0;
+      continue;
+    }
+
+    // Smooth facing toward player (slower if blinded)
+    const turnDelta = normalizeAngle(angleToPlayer - actor.facingYaw);
+    actor.facingYaw = normalizeAngle(actor.facingYaw + turnDelta * Math.min(1, dt * (blinded ? 2.2 : 7.5)));
+
+    if (actor.aiState === 'chase') {
+      const speedMult = blinded ? 0.55 : enemy.conditions.includes('frightened') ? 0.72 : 1.0;
+      if (dist > mob.meleeRange) {
+        moveActorWithCollision(
+          actor,
+          dirX * mob.moveSpeed * speedMult * dt,
+          dirZ * mob.moveSpeed * speedMult * dt,
+          playerX,
+          playerY,
+          actors,
+          isWalkable
+        );
+      } else if (canSee) {
+        // Brief strafe/orbit beat or go directly into attack wind-up
+        if (enemy.sprite === 'smuggler' || enemy.sprite === 'wolf') {
+          actor.aiState = 'orbit';
+          actor.stateDuration = 0.42 + ((enemy.aiTurns ?? 0) % 3) * 0.14;
+          actor.stateTimer = actor.stateDuration;
+          actor.orbitDir = (enemy.aiTurns ?? 0) % 2 === 0 ? 1 : -1;
+        } else {
+          enterWindup(actor, enemy);
+        }
+      }
+    } else if (actor.aiState === 'orbit') {
+      actor.stateTimer -= dt;
+      const tangentX = -dirZ * actor.orbitDir;
+      const tangentZ = dirX * actor.orbitDir;
+      const radialCorrection = dist > mob.meleeRange + 0.18 ? 0.45 : dist < mob.meleeRange - 0.16 ? -0.35 : 0;
+      const mx = (tangentX * 0.65 + dirX * radialCorrection) * mob.moveSpeed * 0.75 * dt;
+      const mz = (tangentZ * 0.65 + dirZ * radialCorrection) * mob.moveSpeed * 0.75 * dt;
+      moveActorWithCollision(actor, mx, mz, playerX, playerY, actors, isWalkable);
+      if (dist > mob.strikeReach + 0.4) {
+        actor.aiState = 'chase';
+      } else if (actor.stateTimer <= 0) {
+        enterWindup(actor, enemy);
+      }
+    } else if (actor.aiState === 'windup') {
+      actor.stateTimer -= dt;
+      actor.windupProgress = Math.max(0, Math.min(1, 1 - actor.stateTimer / Math.max(0.05, actor.stateDuration)));
+      // Subtle closing step during early wind-up
+      if (dist > mob.meleeRange * 0.95 && actor.windupProgress < 0.55) {
+        moveActorWithCollision(
+          actor,
+          dirX * mob.moveSpeed * 0.35 * dt,
+          dirZ * mob.moveSpeed * 0.35 * dt,
+          playerX,
+          playerY,
+          actors,
+          isWalkable
+        );
+      }
+      if (actor.stateTimer <= 0) {
+        // Execute strike!
+        actor.aiState = 'strike';
+        actor.stateDuration = 0.24;
+        actor.stateTimer = 0.24;
+        actor.windupProgress = 0;
+        actor.lungeAmount = 1;
+
+        const intent = getEnemyCurrentIntent(enemy);
+        const isRangedOrAura = intent.kind === 'curse' || intent.kind === 'howl' || intent.kind === 'drain_light';
+        const effectiveReach = isRangedOrAura ? mob.strikeReach + 1.2 : mob.strikeReach;
+        const dodged = dist > effectiveReach || !hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkable);
+        const perfectParry = !dodged && p.blocking && p.blockHeldTime <= PERFECT_PARRY_WINDOW_SEC;
+        const blocking = !dodged && p.blocking;
+
+        if (perfectParry) {
+          p.parryFlash = 1;
+          staggerRuntimeEnemy(rt, actor.id, playerX, playerY, 2.2, 0.32, isWalkable);
+        } else if (blocking) {
+          p.stamina = Math.max(0, p.stamina - 14);
+        }
+
+        callbacks.onEnemyStrikeImpact(actor.id, { blocking, perfectParry, dodged });
+      }
+    } else if (actor.aiState === 'strike') {
+      actor.stateTimer -= dt;
+      actor.lungeAmount = Math.max(0, actor.stateTimer / Math.max(0.05, actor.stateDuration));
+      if (actor.stateTimer <= 0) {
+        actor.aiState = 'recover';
+        actor.stateDuration = enemy.sprite === 'wolf' || enemy.sprite === 'giant_rat' ? 0.68 : 0.92;
+        actor.stateTimer = actor.stateDuration;
+        actor.lungeAmount = 0;
+      }
+    } else if (actor.aiState === 'recover') {
+      actor.stateTimer -= dt;
+      if (actor.stateTimer <= 0) {
+        actor.aiState = 'chase';
+      }
+    }
+
+    // Sync tile coordinates if enemy crossed into a new tile
+    const tx = Math.floor(actor.wx);
+    const ty = Math.floor(actor.wz);
+    if (tx !== enemy.x || ty !== enemy.y) {
+      callbacks.onEnemyTileMoved(actor.id, tx, ty);
+    }
+  }
+
+  rt.combatActive = anyActiveAggro;
+  rt.focusedEnemyId = selectFocusedEnemy(state, rt, playerX, playerY, playerYaw, isWalkable);
+
+  return { dodgeDx, dodgeDy };
+}
+
+function enterWindup(actor: RealtimeEnemyActor, enemy: DungeonEnemy): void {
+  const dur = getEnemyWindupDuration(enemy);
+  actor.aiState = 'windup';
+  actor.stateDuration = dur;
+  actor.stateTimer = dur;
+  actor.windupProgress = 0;
+}
+
+function moveActorWithCollision(
+  actor: RealtimeEnemyActor,
+  dx: number,
+  dz: number,
+  playerX: number,
+  playerY: number,
+  allActors: RealtimeEnemyActor[],
+  isWalkable: (tx: number, ty: number) => boolean
+): boolean {
+  const prevX = actor.wx;
+  const prevZ = actor.wz;
+
+  // Soft separation from other enemies and from player body radius
+  let sepX = 0;
+  let sepZ = 0;
+  const minPlayerDist = actor.radius + FREE_PLAYER_RADIUS + 0.14;
+  const pdx = actor.wx + dx - playerX;
+  const pdz = actor.wz + dz - playerY;
+  const pDist = Math.hypot(pdx, pdz);
+  if (pDist < minPlayerDist && pDist > 1e-4) {
+    const push = (minPlayerDist - pDist) * 0.7;
+    sepX += (pdx / pDist) * push;
+    sepZ += (pdz / pDist) * push;
+  }
+
+  for (const other of allActors) {
+    if (other.id === actor.id) continue;
+    const odx = actor.wx + dx - other.wx;
+    const odz = actor.wz + dz - other.wz;
+    const minDist = actor.radius + other.radius + 0.08;
+    const oDist = Math.hypot(odx, odz);
+    if (oDist < minDist && oDist > 1e-4) {
+      const push = (minDist - oDist) * 0.35;
+      sepX += (odx / oDist) * push;
+      sepZ += (odz / oDist) * push;
+    }
+  }
+
+  const tryX = actor.wx + dx + sepX;
+  if (!collidesAt(tryX, actor.wz, actor.radius, isWalkable)) {
+    actor.wx = tryX;
+  }
+  const tryZ = actor.wz + dz + sepZ;
+  if (!collidesAt(actor.wx, tryZ, actor.radius, isWalkable)) {
+    actor.wz = tryZ;
+  }
+
+  return Math.hypot(actor.wx - prevX, actor.wz - prevZ) > 0.001;
+}
+
+/** Lightweight read-only HUD snapshot pushed to React at ~20–30 Hz without re-rendering per mousemove. */
+export interface RealtimeHudSnapshot {
+  combatMode: 'realtime3d';
+  style: RealtimeStrikeStyle;
+  charging: boolean;
+  chargeRatio: number;
+  blocking: boolean;
+  parryActive: boolean;
+  parryFlash: number;
+  stamina: number;
+  maxStamina: number;
+  combatActive: boolean;
+  tacticalPaused: boolean;
+  scribeCooldowns: Record<RealtimeScribeActionId, number>;
+  focusedEnemy: {
+    id: string;
+    name: string;
+    hp: number;
+    maxHp: number;
+    ac: number;
+    int: number;
+    distanceMeters: number;
+    aiState: EnemyAiState;
+    windupProgress: number;
+    intentLabel: string;
+    intentKind: string;
+    intentDisruptable: boolean;
+    moraleState: DungeonEnemy['moraleState'];
+    conditions: EnemyCondition[];
+    inMeleeReach: boolean;
+  } | null;
+}
+
+export function buildRealtimeHudSnapshot(
+  rt: RealtimeCombatRuntime,
+  state: GameState,
+  playerX: number,
+  playerY: number
+): RealtimeHudSnapshot {
+  const p = rt.player;
+  let focusedEnemy: RealtimeHudSnapshot['focusedEnemy'] = null;
+  if (rt.focusedEnemyId) {
+    const actor = rt.enemies.get(rt.focusedEnemyId);
+    const enemy = state.enemies.find((e) => e.id === rt.focusedEnemyId && !e.defeated && e.floor === state.floor);
+    if (actor && enemy) {
+      const distTiles = Math.hypot(actor.wx - playerX, actor.wz - playerY);
+      const intent = getEnemyCurrentIntent(enemy);
+      focusedEnemy = {
+        id: enemy.id,
+        name: enemy.name,
+        hp: enemy.hp,
+        maxHp: enemy.maxHp,
+        ac: enemy.ac,
+        int: enemy.dnd.abilities.int,
+        distanceMeters: Math.round(distTiles * 3 * 10) / 10,
+        aiState: actor.aiState,
+        windupProgress: actor.windupProgress,
+        intentLabel: intent.label,
+        intentKind: intent.kind,
+        intentDisruptable: Boolean(intent.disruptable),
+        moraleState: enemy.moraleState,
+        conditions: [...enemy.conditions],
+        inMeleeReach: distTiles <= STRIKE_SPECS[p.style].reachTiles + actor.radius * 0.5,
+      };
+    }
+  }
+
+  return {
+    combatMode: 'realtime3d',
+    style: p.style,
+    charging: p.charging,
+    chargeRatio: p.chargeRatio,
+    blocking: p.blocking,
+    parryActive: p.blocking && p.blockHeldTime <= PERFECT_PARRY_WINDOW_SEC,
+    parryFlash: p.parryFlash,
+    stamina: Math.round(p.stamina),
+    maxStamina: p.maxStamina,
+    combatActive: rt.combatActive,
+    tacticalPaused: rt.tacticalPaused,
+    scribeCooldowns: { ...p.scribeCooldowns },
+    focusedEnemy,
+  };
+}

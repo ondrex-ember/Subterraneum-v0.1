@@ -1,10 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ViewportAnimState } from '../game/viewportAnimState';
-import { Dungeon3DRenderer } from '../game/renderer3d';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  RealtimeMeleeHitResult,
+  RealtimeMeleeTarget,
+  RealtimeScribeActionId,
+  RealtimeStrikeStyle,
+} from '../game/engine';
 import {
   clampPitch,
+  collidesAt,
   ControlSettings,
   createFreeCameraFromState,
+  FREE_PLAYER_RADIUS,
   FreeCameraPose,
   getTileEyeOffsetY,
   isFreeTileWalkable,
@@ -12,9 +18,26 @@ import {
   stepFree3DPosition,
   yawToCardinal,
 } from '../game/freeLook';
+import {
+  buildRealtimeHudSnapshot,
+  createRealtimeCombatRuntime,
+  RealtimeCombatRuntime,
+  RealtimeHudSnapshot,
+  registerEnemyHitFeedback,
+  releaseChargeAttack,
+  SCRIBE_COOLDOWNS,
+  setShieldBlock,
+  staggerRuntimeEnemy,
+  startChargeAttack,
+  stepRealtimeCombat,
+  triggerDodgeStep,
+} from '../game/realtimeCombat';
 import { DIR_TO_RAD } from '../game/raycasterMath';
-import { Direction, GameState } from '../game/types';
-import type {ActorContact} from '../game/bestiaryLocomotion';
+import { Dungeon3DRenderer } from '../game/renderer3d';
+import { Direction, EnemyCondition, GameState } from '../game/types';
+import type { ActorContact } from '../game/bestiaryLocomotion';
+import { RealtimeEnemyRenderSnapshot, ViewportAnimState } from '../game/viewportAnimState';
+import { RealtimeCombatHud } from './RealtimeCombatHud';
 
 interface DungeonViewportProps {
   stateRef: React.MutableRefObject<GameState>;
@@ -27,8 +50,26 @@ interface DungeonViewportProps {
   onCatInteract: () => void;
   onFreeStepTile: (dx: number, dy: number) => void;
   onFreeSetDir: (dir: Direction) => void;
-  actorIdsRef:React.MutableRefObject<ReadonlySet<string>>;
-  onActorContacts:(falls:ActorContact[])=>void;
+  actorIdsRef: React.MutableRefObject<ReadonlySet<string>>;
+  onActorContacts: (falls: ActorContact[]) => void;
+  onRealtimePlayerSwing: (
+    style: RealtimeStrikeStyle,
+    chargeRatio: number,
+    targets: RealtimeMeleeTarget[]
+  ) => RealtimeMeleeHitResult[];
+  onRealtimeEnemyStrike: (
+    enemyId: string,
+    defense: { blocking: boolean; perfectParry: boolean; dodged: boolean }
+  ) => void;
+  onRealtimeScribeAction: (
+    action: RealtimeScribeActionId,
+    targetEnemyId: string | null
+  ) => { ok: boolean; interrupted: boolean };
+  onRealtimeBleed: (enemyId: string) => void;
+  onRealtimeConditionExpire: (enemyId: string, cond: EnemyCondition) => void;
+  onRealtimeEnemyFled: (enemyId: string) => void;
+  onRealtimeEnemyTileMoved: (enemyId: string, tx: number, ty: number) => void;
+  onRealtimeDeathSave: () => void;
 }
 
 const TONE_COLORS: Record<NonNullable<ViewportAnimState['floatingText']>['tone'], string> = {
@@ -59,6 +100,8 @@ const FREE_KEYS = new Set([
   'ShiftRight',
 ]);
 
+const STRIKE_ORDER: RealtimeStrikeStyle[] = ['slash', 'bash', 'thrust'];
+
 export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   stateRef,
   animRef,
@@ -70,12 +113,22 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatInteract,
   onFreeStepTile,
   onFreeSetDir,
-  actorIdsRef,onActorContacts,
+  actorIdsRef,
+  onActorContacts,
+  onRealtimePlayerSwing,
+  onRealtimeEnemyStrike,
+  onRealtimeScribeAction,
+  onRealtimeBleed,
+  onRealtimeConditionExpire,
+  onRealtimeEnemyFled,
+  onRealtimeEnemyTileMoved,
+  onRealtimeDeathSave,
 }) => {
   const [artStatus, setArtStatus] = useState<'loading' | 'ready' | 'degraded'>('loading');
   const [missing, setMissing] = useState<string[]>([]);
   const [dismissed, setDismissed] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const floatRef = useRef<HTMLDivElement | null>(null);
@@ -84,7 +137,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const diceValueRef = useRef<HTMLSpanElement | null>(null);
   const diceDetailRef = useRef<HTMLSpanElement | null>(null);
   const rendererRef = useRef<Dungeon3DRenderer | null>(null);
-  const actorAudioRef=useRef(onActorContacts);actorAudioRef.current=onActorContacts;
+  const actorAudioRef = useRef(onActorContacts);
+  actorAudioRef.current = onActorContacts;
+
   const interactRef = useRef(onCanvasInteract);
   interactRef.current = onCanvasInteract;
   const catInteractRef = useRef(onCatInteract);
@@ -98,8 +153,36 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const modalOpenRef = useRef(modalOpen);
   modalOpenRef.current = modalOpen;
 
+  const rtCallbacksRef = useRef({
+    onRealtimePlayerSwing,
+    onRealtimeEnemyStrike,
+    onRealtimeScribeAction,
+    onRealtimeBleed,
+    onRealtimeConditionExpire,
+    onRealtimeEnemyFled,
+    onRealtimeEnemyTileMoved,
+    onRealtimeDeathSave,
+  });
+  rtCallbacksRef.current = {
+    onRealtimePlayerSwing,
+    onRealtimeEnemyStrike,
+    onRealtimeScribeAction,
+    onRealtimeBleed,
+    onRealtimeConditionExpire,
+    onRealtimeEnemyFled,
+    onRealtimeEnemyTileMoved,
+    onRealtimeDeathSave,
+  };
+
   const heldKeysRef = useRef<Set<string>>(new Set());
   const freePoseRef = useRef<FreeCameraPose>(createFreeCameraFromState(stateRef.current));
+  const rtRef = useRef<RealtimeCombatRuntime>(createRealtimeCombatRuntime(stateRef.current));
+  const rtVisualEnemiesRef = useRef<Map<string, RealtimeEnemyRenderSnapshot>>(new Map());
+  const lastHudPushRef = useRef(0);
+  const [rtHud, setRtHud] = useState<RealtimeHudSnapshot>(() =>
+    buildRealtimeHudSnapshot(rtRef.current, stateRef.current, freePoseRef.current.x, freePoseRef.current.y)
+  );
+
   const lastSyncRef = useRef<{ floor: number; x: number; y: number; mode: ControlSettings['cameraMode'] }>({
     floor: stateRef.current.floor,
     x: stateRef.current.x,
@@ -126,9 +209,99 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   });
   const suppressClickUntilRef = useRef(0);
 
-  const isFree3D = controlSettings.cameraMode === 'free3d';
+  const isRealtime3D = controlSettings.combatMode === 'realtime3d';
+  const isFree3D = controlSettings.cameraMode === 'free3d' || isRealtime3D;
 
-  // Release pointer lock cleanly whenever mode leaves free3d, combat starts, or any modal/pause opens
+  const pushHudNow = useCallback(() => {
+    const pose = freePoseRef.current;
+    lastHudPushRef.current = performance.now();
+    setRtHud(buildRealtimeHudSnapshot(rtRef.current, stateRef.current, pose.x, pose.y));
+  }, [stateRef]);
+
+  const canControlFree3DNow = useCallback(() => {
+    const s = stateRef.current;
+    const cfg = settingsRef.current;
+    return (
+      (cfg.cameraMode === 'free3d' || cfg.combatMode === 'realtime3d') &&
+      s.mode === 'playing' &&
+      !modalOpenRef.current &&
+      !s.activeEnemyId &&
+      !s.activeContainerId &&
+      !s.activeInscription
+    );
+  }, [stateRef]);
+
+  const handleSelectStyle = useCallback(
+    (style: RealtimeStrikeStyle) => {
+      rtRef.current.player.style = style;
+      pushHudNow();
+    },
+    [pushHudNow]
+  );
+
+  const handleScribeSkill = useCallback(
+    (action: RealtimeScribeActionId) => {
+      const s = stateRef.current;
+      if (settingsRef.current.combatMode !== 'realtime3d' || s.mode !== 'playing' || modalOpenRef.current) return;
+      if (s.activeContainerId || s.activeInscription || s.activeEnemyId) return;
+      const rt = rtRef.current;
+      if (rt.player.scribeCooldowns[action] > 0.05) return;
+      const targetId = rt.focusedEnemyId;
+      const res = rtCallbacksRef.current.onRealtimeScribeAction(action, targetId);
+      if (res.ok) {
+        rt.player.scribeCooldowns[action] = SCRIBE_COOLDOWNS[action];
+        if (res.interrupted && targetId) {
+          const pose = freePoseRef.current;
+          const isWalkable = (tx: number, ty: number) =>
+            isFreeTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current);
+          staggerRuntimeEnemy(
+            rt,
+            targetId,
+            pose.x,
+            pose.y,
+            action === 'scribe_trip' ? 2.4 : 1.5,
+            action === 'scribe_trip' ? 0.28 : 0.2,
+            isWalkable
+          );
+        }
+        pushHudNow();
+      }
+    },
+    [stateRef, chunkReadyRef, pushHudNow]
+  );
+
+  const handleToggleTacticalPause = useCallback(() => {
+    if (settingsRef.current.combatMode !== 'realtime3d') return;
+    const rt = rtRef.current;
+    rt.tacticalPaused = !rt.tacticalPaused;
+    if (rt.tacticalPaused) {
+      rt.player.charging = false;
+      rt.player.blocking = false;
+    }
+    pushHudNow();
+  }, [pushHudNow]);
+
+  const handleQuickStrike = useCallback(() => {
+    const s = stateRef.current;
+    const rt = rtRef.current;
+    if (settingsRef.current.combatMode !== 'realtime3d' || s.mode !== 'playing') return;
+    if (rt.tacticalPaused) rt.tacticalPaused = false;
+    if (startChargeAttack(rt, s)) {
+      rt.player.chargeRatio = 0.65;
+      releaseChargeAttack(rt, s);
+      pushHudNow();
+    }
+  }, [stateRef, pushHudNow]);
+
+  const handleToggleBlock = useCallback(
+    (active: boolean) => {
+      setShieldBlock(rtRef.current, stateRef.current, active);
+      pushHudNow();
+    },
+    [stateRef, pushHudNow]
+  );
+
+  // Release pointer lock cleanly whenever mode leaves free3d, turn-based combat starts, or any modal/pause opens
   useEffect(() => {
     const s = stateRef.current;
     const blocked =
@@ -140,6 +313,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       Boolean(s.activeInscription);
     if (blocked) {
       heldKeysRef.current.clear();
+      rtRef.current.player.charging = false;
+      rtRef.current.player.blocking = false;
       if (document.pointerLockElement && document.exitPointerLock) {
         try {
           document.exitPointerLock();
@@ -150,7 +325,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     }
   }, [isFree3D, modalOpen, stateRef]);
 
-  // Pointer Lock + Keyboard state listeners for Free 3D Mode
+  // Pointer Lock + Mouse Combat + Keyboard listeners for Free 3D & Ultima Underworld II Real-Time Combat
   useEffect(() => {
     const onPointerLockChange = () => {
       const container = containerRef.current;
@@ -162,29 +337,23 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       setPointerLocked(locked);
       if (!locked) {
         heldKeysRef.current.clear();
+        rtRef.current.player.charging = false;
+        rtRef.current.player.blocking = false;
       }
     };
 
-    const onMouseMove = (e: MouseEvent) => {
-      if (settingsRef.current.cameraMode !== 'free3d') return;
+    const isContainerPointerLocked = () => {
       const container = containerRef.current;
-      if (
-        !document.pointerLockElement ||
-        !container ||
-        (document.pointerLockElement !== container && !container.contains(document.pointerLockElement))
-      ) {
-        return;
-      }
-      const s = stateRef.current;
-      if (
-        s.mode !== 'playing' ||
-        modalOpenRef.current ||
-        s.activeEnemyId ||
-        s.activeContainerId ||
-        s.activeInscription
-      ) {
-        return;
-      }
+      return Boolean(
+        document.pointerLockElement &&
+          container &&
+          (document.pointerLockElement === container || container.contains(document.pointerLockElement))
+      );
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!canControlFree3DNow()) return;
+      if (!isContainerPointerLocked()) return;
       const sens = settingsRef.current.mouseSensitivity;
       const ySign = settingsRef.current.invertY ? 1 : -1;
       const pose = freePoseRef.current;
@@ -196,31 +365,128 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       pose.swayPitch = Math.max(-1, Math.min(1, pose.swayPitch + dpitch * 6));
     };
 
+    const onMouseDown = (e: MouseEvent) => {
+      if (!isContainerPointerLocked()) return;
+      if (!canControlFree3DNow()) return;
+      if (settingsRef.current.combatMode !== 'realtime3d') return;
+      const rt = rtRef.current;
+      const s = stateRef.current;
+      if (e.button === 0) {
+        if (rt.tacticalPaused) rt.tacticalPaused = false;
+        if (startChargeAttack(rt, s)) pushHudNow();
+      } else if (e.button === 2) {
+        if (rt.tacticalPaused) rt.tacticalPaused = false;
+        setShieldBlock(rt, s, true);
+        pushHudNow();
+      }
+    };
+
+    const onMouseUp = (e: MouseEvent) => {
+      if (settingsRef.current.combatMode !== 'realtime3d') return;
+      const rt = rtRef.current;
+      const s = stateRef.current;
+      if (e.button === 0 && rt.player.charging) {
+        if (releaseChargeAttack(rt, s)) pushHudNow();
+      } else if (e.button === 2 && rt.player.blocking) {
+        setShieldBlock(rt, s, false);
+        pushHudNow();
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (settingsRef.current.combatMode !== 'realtime3d') return;
+      if (!canControlFree3DNow()) return;
+      if (!isContainerPointerLocked()) return;
+      const rt = rtRef.current;
+      const idx = STRIKE_ORDER.indexOf(rt.player.style);
+      const nextIdx = (idx + (e.deltaY > 0 ? 1 : -1) + STRIKE_ORDER.length) % STRIKE_ORDER.length;
+      rt.player.style = STRIKE_ORDER[nextIdx];
+      pushHudNow();
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (settingsRef.current.cameraMode !== 'free3d') return;
+      if (!canControlFree3DNow()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+
+      const isRt = settingsRef.current.combatMode === 'realtime3d';
+      const rt = rtRef.current;
       const s = stateRef.current;
-      if (
-        s.mode !== 'playing' ||
-        modalOpenRef.current ||
-        s.activeEnemyId ||
-        s.activeContainerId ||
-        s.activeInscription
-      ) {
-        return;
-      }
+
       if (e.code === 'Home') {
         e.preventDefault();
         freePoseRef.current.pitch = 0;
         return;
       }
+
+      if (isRt && !e.repeat) {
+        if (e.code === 'Digit1') {
+          e.preventDefault();
+          rt.player.style = 'slash';
+          pushHudNow();
+          return;
+        }
+        if (e.code === 'Digit2') {
+          e.preventDefault();
+          rt.player.style = 'bash';
+          pushHudNow();
+          return;
+        }
+        if (e.code === 'Digit3') {
+          e.preventDefault();
+          rt.player.style = 'thrust';
+          pushHudNow();
+          return;
+        }
+        if (e.code === 'Digit4') {
+          e.preventDefault();
+          handleScribeSkill('scribe_trip');
+          return;
+        }
+        if (e.code === 'Digit5') {
+          e.preventDefault();
+          handleScribeSkill('player_smoke');
+          return;
+        }
+        if (e.code === 'Digit6') {
+          e.preventDefault();
+          handleScribeSkill('player_bandage');
+          return;
+        }
+        if (e.code === 'Digit7') {
+          e.preventDefault();
+          handleScribeSkill('player_tactic');
+          return;
+        }
+        if (e.code === 'Tab') {
+          e.preventDefault();
+          handleToggleTacticalPause();
+          return;
+        }
+        if (e.code === 'KeyJ') {
+          e.preventDefault();
+          if (rt.tacticalPaused) rt.tacticalPaused = false;
+          if (startChargeAttack(rt, s)) pushHudNow();
+          return;
+        }
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (rt.tacticalPaused) rt.tacticalPaused = false;
+          const keys = heldKeysRef.current;
+          const forward =
+            (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+            (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+          const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+          if (triggerDodgeStep(rt, freePoseRef.current.yaw, forward, strafe)) {
+            animRef.current.stepPulse = 0.7;
+            pushHudNow();
+          }
+          return;
+        }
+      }
+
       if (FREE_KEYS.has(e.code)) {
-        if (
-          e.code.startsWith('Arrow') ||
-          e.code === 'PageUp' ||
-          e.code === 'PageDown'
-        ) {
+        if (e.code.startsWith('Arrow') || e.code === 'PageUp' || e.code === 'PageDown') {
           e.preventDefault();
         }
         heldKeysRef.current.add(e.code);
@@ -229,15 +495,23 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
     const onKeyUp = (e: KeyboardEvent) => {
       heldKeysRef.current.delete(e.code);
+      if (e.code === 'KeyJ' && settingsRef.current.combatMode === 'realtime3d' && rtRef.current.player.charging) {
+        if (releaseChargeAttack(rtRef.current, stateRef.current)) pushHudNow();
+      }
     };
 
     const clearKeys = () => {
       heldKeysRef.current.clear();
       dragRef.current.active = false;
+      rtRef.current.player.charging = false;
+      rtRef.current.player.blocking = false;
     };
 
     document.addEventListener('pointerlockchange', onPointerLockChange);
     document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', clearKeys);
@@ -246,12 +520,15 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     return () => {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearKeys);
       document.removeEventListener('visibilitychange', clearKeys);
     };
-  }, [stateRef]);
+  }, [stateRef, animRef, canControlFree3DNow, handleScribeSkill, handleToggleTacticalPause, pushHudNow]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -369,11 +646,13 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       }
 
       const curState = stateRef.current;
-      const curMode = settingsRef.current.cameraMode;
+      const curSettings = settingsRef.current;
+      const curRt = curSettings.combatMode === 'realtime3d';
+      const curFree = curSettings.cameraMode === 'free3d' || curRt;
       let activeFreePose: FreeCameraPose | null = null;
 
       if (curState.mode !== 'title') {
-        if (curMode === 'free3d') {
+        if (curFree) {
           const pose = freePoseRef.current;
           const prevSync = lastSyncRef.current;
           const teleported =
@@ -400,6 +679,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             Boolean(curState.activeContainerId) ||
             Boolean(curState.activeInscription);
 
+          const isWalkable = (tx: number, ty: number) =>
+            isFreeTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current);
+
           if (freeControlBlocked) {
             if (document.pointerLockElement && document.exitPointerLock) {
               try {
@@ -410,11 +692,13 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             }
             heldKeysRef.current.clear();
             const k = 1 - Math.exp(-9 * dt);
-            pose.x += (curState.x + 0.5 - pose.x) * k;
-            pose.y += (curState.y + 0.5 - pose.y) * k;
-            const targetYaw = DIR_TO_RAD[curState.dir];
-            pose.yaw = normalizeAngle(pose.yaw + normalizeAngle(targetYaw - pose.yaw) * k);
-            pose.pitch += (0 - pose.pitch) * k;
+            if (!curRt) {
+              pose.x += (curState.x + 0.5 - pose.x) * k;
+              pose.y += (curState.y + 0.5 - pose.y) * k;
+              const targetYaw = DIR_TO_RAD[curState.dir];
+              pose.yaw = normalizeAngle(pose.yaw + normalizeAngle(targetYaw - pose.yaw) * k);
+              pose.pitch += (0 - pose.pitch) * k;
+            }
             pose.bobAmp *= Math.exp(-10 * dt);
           } else {
             const keys = heldKeysRef.current;
@@ -441,16 +725,82 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               pose.swayPitch = Math.max(-1, Math.min(1, pose.swayPitch + dp * 4));
             }
 
+            const rt = rtRef.current;
+            const movementScale = curRt && rt.player.blocking ? 0.58 : curRt && rt.player.charging ? 0.76 : 1.0;
+
             const moved = stepFree3DPosition(
               pose.x,
               pose.y,
               pose.yaw,
-              { forward, strafe, sprint },
+              {
+                forward: forward * movementScale,
+                strafe: strafe * movementScale,
+                sprint: sprint && (!curRt || (!rt.player.blocking && !rt.player.charging)),
+              },
               dt,
-              (tx, ty) => isFreeTileWalkable(curState, tx, ty, chunkReadyRef.current)
+              isWalkable
             );
             pose.x = moved.x;
             pose.y = moved.y;
+
+            // Step Ultima Underworld II Real-Time 3D Combat simulation
+            if (curRt) {
+              const stepOut = stepRealtimeCombat(rt, stateRef.current, pose.x, pose.y, pose.yaw, dt, isWalkable, {
+                onPlayerSwingImpact: (style, chargeRatio, targets) => {
+                  const hits = rtCallbacksRef.current.onRealtimePlayerSwing(style, chargeRatio, targets);
+                  for (const h of hits) {
+                    if (h.hit && !h.killed) {
+                      if (h.interrupted || h.staggered) {
+                        staggerRuntimeEnemy(
+                          rt,
+                          h.enemyId,
+                          pose.x,
+                          pose.y,
+                          h.interrupted ? 2.1 : 1.5,
+                          0.34,
+                          isWalkable
+                        );
+                      } else {
+                        registerEnemyHitFeedback(
+                          rt,
+                          h.enemyId,
+                          pose.x,
+                          pose.y,
+                          style === 'bash' ? 0.24 : 0.13,
+                          isWalkable
+                        );
+                      }
+                    }
+                  }
+                },
+                onEnemyStrikeImpact: (enemyId, defense) => {
+                  rtCallbacksRef.current.onRealtimeEnemyStrike(enemyId, defense);
+                },
+                onEnemyBleed: (enemyId) => {
+                  rtCallbacksRef.current.onRealtimeBleed(enemyId);
+                },
+                onConditionExpire: (enemyId, cond) => {
+                  rtCallbacksRef.current.onRealtimeConditionExpire(enemyId, cond);
+                },
+                onEnemyFled: (enemyId) => {
+                  rtCallbacksRef.current.onRealtimeEnemyFled(enemyId);
+                },
+                onEnemyTileMoved: (enemyId, tx, ty) => {
+                  rtCallbacksRef.current.onRealtimeEnemyTileMoved(enemyId, tx, ty);
+                },
+                onDeathSaveTick: () => {
+                  rtCallbacksRef.current.onRealtimeDeathSave();
+                },
+              });
+
+              // Apply quick-step dodge displacement with wall-sliding collision
+              if (Math.abs(stepOut.dodgeDx) > 1e-4 || Math.abs(stepOut.dodgeDy) > 1e-4) {
+                const tryX = pose.x + stepOut.dodgeDx;
+                if (!collidesAt(tryX, pose.y, FREE_PLAYER_RADIUS, isWalkable)) pose.x = tryX;
+                const tryY = pose.y + stepOut.dodgeDy;
+                if (!collidesAt(pose.x, tryY, FREE_PLAYER_RADIUS, isWalkable)) pose.y = tryY;
+              }
+            }
 
             const speed = dt > 0.0001 ? moved.movedDistance / dt : 0;
             const targetBob = Math.min(1, speed / 1.45);
@@ -459,11 +809,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               pose.bobPhase += dt * (sprint ? 11.2 : 8.4);
             }
 
+            const stateBeforeTile = stateRef.current;
             const curTx = Math.floor(pose.x);
             const curTy = Math.floor(pose.y);
-            if (curTx !== curState.x || curTy !== curState.y) {
-              const dx = Math.sign(curTx - curState.x);
-              const dy = Math.sign(curTy - curState.y);
+            if (curTx !== stateBeforeTile.x || curTy !== stateBeforeTile.y) {
+              const dx = Math.sign(curTx - stateBeforeTile.x);
+              const dy = Math.sign(curTy - stateBeforeTile.y);
               if (dx !== 0) {
                 freeStepRef.current(dx, 0);
               } else if (dy !== 0) {
@@ -471,15 +822,15 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
 
               const afterStep = stateRef.current;
-              if (afterStep.floor !== curState.floor) {
+              if (afterStep.floor !== stateBeforeTile.floor) {
                 const fresh = createFreeCameraFromState(afterStep);
                 pose.x = fresh.x;
                 pose.y = fresh.y;
                 pose.yaw = fresh.yaw;
                 pose.pitch = 0;
-              } else if (afterStep.x === curState.x && afterStep.y === curState.y) {
-                pose.x = Math.max(curState.x + 0.14, Math.min(curState.x + 0.86, pose.x));
-                pose.y = Math.max(curState.y + 0.14, Math.min(curState.y + 0.86, pose.y));
+              } else if (afterStep.x === stateBeforeTile.x && afterStep.y === stateBeforeTile.y) {
+                pose.x = Math.max(stateBeforeTile.x + 0.14, Math.min(stateBeforeTile.x + 0.86, pose.x));
+                pose.y = Math.max(stateBeforeTile.y + 0.14, Math.min(stateBeforeTile.y + 0.86, pose.y));
               }
             }
 
@@ -490,6 +841,51 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                 freeDirRef.current(nearestDir);
               }
             }
+          }
+
+          // Populate 3D renderer real-time visual state (kept frozen smoothly behind modals/pause)
+          if (curRt && !stateRef.current.activeEnemyId) {
+            const rt = rtRef.current;
+            const p = rt.player;
+            const visMap = rtVisualEnemiesRef.current;
+            visMap.clear();
+            for (const actor of rt.enemies.values()) {
+              visMap.set(actor.id, {
+                wx: actor.wx,
+                wz: actor.wz,
+                windupProgress: actor.windupProgress,
+                lungeAmount: actor.lungeAmount,
+                hitRecoil: actor.hitRecoil,
+                aiState: actor.aiState,
+              });
+            }
+            const swingProgress =
+              p.swingPhase === 'idle'
+                ? 0
+                : Math.max(0, Math.min(1, 1 - p.swingTimer / Math.max(0.01, p.swingDuration)));
+            anim.realtimeView = {
+              active: true,
+              style: p.style,
+              charging: p.charging,
+              chargeRatio: p.chargeRatio,
+              swingPhase: p.swingPhase,
+              swingProgress,
+              swingStyle: p.swingStyle,
+              blockAnim: p.blockAnim,
+              parryFlash: p.parryFlash,
+              bobPhase: pose.bobPhase,
+              bobAmp: pose.bobAmp,
+              swayYaw: pose.swayYaw,
+              swayPitch: pose.swayPitch,
+              enemies: visMap,
+            };
+
+            if (now - lastHudPushRef.current >= 50) {
+              lastHudPushRef.current = now;
+              setRtHud(buildRealtimeHudSnapshot(rt, stateRef.current, pose.x, pose.y));
+            }
+          } else {
+            anim.realtimeView = null;
           }
 
           const latestState = stateRef.current;
@@ -508,6 +904,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           };
           activeFreePose = pose;
         } else {
+          anim.realtimeView = null;
           lastSyncRef.current = {
             floor: curState.floor,
             x: curState.x,
@@ -517,9 +914,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         }
 
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose);
-        actorIdsRef.current=renderer.activeActorIds();
-        const falls=renderer.drainActorContacts();
-        if(falls.length&&stateRef.current.mode==='playing')actorAudioRef.current(falls);
+        actorIdsRef.current = renderer.activeActorIds();
+        const falls = renderer.drainActorContacts();
+        if (falls.length && stateRef.current.mode === 'playing') actorAudioRef.current(falls);
       }
 
       cancelNext = renderer.scheduleNextFrame(tick);
@@ -537,21 +934,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         mount.removeChild(renderer.domElement);
       }
       renderer.dispose();
-      rendererRef.current = null;actorIdsRef.current=new Set();
+      rendererRef.current = null;
+      actorIdsRef.current = new Set();
       chunkReadyRef.current = () => false;
       delete debugWindow.__subterraRender;
     };
   }, [stateRef, animRef, chunkReadyRef, actorIdsRef]);
 
   const canFreeLookNow = () => {
-    const s = stateRef.current;
     return (
-      settingsRef.current.cameraMode === 'free3d' &&
-      s.mode === 'playing' &&
-      !modalOpenRef.current &&
-      !s.activeEnemyId &&
-      !s.activeContainerId &&
-      !s.activeInscription &&
+      canControlFree3DNow() &&
       artStatus !== 'loading' &&
       !(artStatus === 'degraded' && !dismissed)
     );
@@ -560,13 +952,19 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canFreeLookNow()) return;
     if (document.pointerLockElement) {
-      if (e.button === 2 && document.exitPointerLock) {
+      // In turn-based free3d, RMB exits pointer lock; in realtime3d, RMB raises the 3D shield (Esc unlocks pointer).
+      if (e.button === 2 && settingsRef.current.combatMode !== 'realtime3d' && document.exitPointerLock) {
         try {
           document.exitPointerLock();
         } catch {
           // ignore
         }
       }
+      return;
+    }
+    if (e.button === 2 && settingsRef.current.combatMode === 'realtime3d') {
+      setShieldBlock(rtRef.current, stateRef.current, true);
+      pushHudNow();
       return;
     }
     if (e.button !== 0 && e.button !== 2) return;
@@ -613,6 +1011,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button === 2 && settingsRef.current.combatMode === 'realtime3d' && rtRef.current.player.blocking) {
+      setShieldBlock(rtRef.current, stateRef.current, false);
+      pushHudNow();
+    }
     const drag = dragRef.current;
     if (!drag.active || drag.pointerId !== e.pointerId) return;
     if (drag.moved) {
@@ -640,6 +1042,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
     if (canFreeLookNow()) {
       if (document.pointerLockElement) {
+        // In realtime3d, LMB is handled by mousedown/mouseup for UW2 charge & swing!
+        if (settingsRef.current.combatMode === 'realtime3d') return;
         if (renderer.isPointOnCat(0.5, 0.5, stateRef.current)) {
           renderer.petCat();
           catInteractRef.current();
@@ -693,6 +1097,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     !s.activeInscription &&
     artStatus !== 'loading';
 
+  const showRealtimeHud = showCrosshair && isRealtime3D;
+  const reticleHot = Boolean(
+    hasHotspotAction || (isRealtime3D && rtHud.focusedEnemy?.inMeleeReach)
+  );
+
   return (
     <div
       ref={containerRef}
@@ -715,6 +1124,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       }`}
       data-testid="dungeon-viewport"
       data-camera-mode={controlSettings.cameraMode}
+      data-combat-mode={controlSettings.combatMode}
       data-pointer-locked={pointerLocked ? '1' : '0'}
       data-art-status={artStatus}
     >
@@ -738,10 +1148,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           >
             <path
               d="M14 2v7M14 19v7M2 14h7M19 14h7"
-              stroke={hasHotspotAction ? '#f7d58b' : '#c5a059'}
-              strokeWidth={hasHotspotAction ? '2' : '1.5'}
+              stroke={
+                isRealtime3D && rtHud.charging && rtHud.chargeRatio >= 0.8
+                  ? '#ffcf6b'
+                  : reticleHot
+                    ? '#f7b96b'
+                    : '#c5a059'
+              }
+              strokeWidth={reticleHot ? '2' : '1.5'}
               strokeLinecap="square"
-              opacity={pointerLocked ? 0.92 : 0.72}
+              opacity={pointerLocked ? 0.94 : 0.76}
             />
             <rect
               x="12.5"
@@ -749,26 +1165,52 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               width="3"
               height="3"
               transform="rotate(45 14 14)"
-              fill={hasHotspotAction ? '#ffdfa0' : '#e6cf9e'}
-              opacity={pointerLocked ? 0.95 : 0.75}
+              fill={
+                isRealtime3D && rtHud.focusedEnemy?.inMeleeReach
+                  ? '#e85a44'
+                  : hasHotspotAction
+                    ? '#ffdfa0'
+                    : '#e6cf9e'
+              }
+              opacity={pointerLocked ? 0.96 : 0.78}
             />
           </svg>
         </div>
       )}
-      {/* Subtle diegetic Free 3D desktop control hint (fades out once pointer-locked) */}
+
+      {/* Ultima Underworld II Real-Time 3D Combat HUD */}
+      {showRealtimeHud && (
+        <RealtimeCombatHud
+          state={s}
+          hud={rtHud}
+          pointerLocked={pointerLocked}
+          onSelectStyle={handleSelectStyle}
+          onScribeAction={handleScribeSkill}
+          onToggleTacticalPause={handleToggleTacticalPause}
+          onQuickStrike={handleQuickStrike}
+          onToggleBlock={handleToggleBlock}
+        />
+      )}
+
+      {/* Subtle diegetic desktop control hint (fades out once pointer-locked) */}
       {showCrosshair && !pointerLocked && (
         <div
           data-testid="free3d-hint"
-          className="pointer-events-none absolute bottom-1.5 left-3 z-10 text-[10px] tracking-wide text-[#d4c2a1]/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]"
+          className={`pointer-events-none absolute left-3 z-10 text-[10px] tracking-wide text-[#d4c2a1]/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] ${
+            isRealtime3D ? 'bottom-[96px]' : 'bottom-1.5'
+          }`}
         >
-          Volný 3D · Klik zamkne myš nebo táhni pohled · WASD pohyb · R/V nahoru/dolů · F akce
+          {isRealtime3D
+            ? '3D Real-Time (UW2) · Klik zamkne myš · LMB/J rozmach · RMB štít · Space úskok · 1–3 styl · 4–7 Písař · F akce'
+            : 'Volný 3D · Klik zamkne myš nebo táhni pohled · WASD pohyb · R/V nahoru/dolů · F akce'}
         </div>
       )}
+
       {artStatus === 'loading' && (
         <div className="ap051-art-message" role="status">
           <div>
             <strong>Načítám grafiku</strong>
-            <small>Scriptorium · Subterraneum v0.5.1</small>
+            <small>Scriptorium · Subterraneum UW2 3D Fork</small>
             <span className="ap051-loader" />
           </div>
         </div>
@@ -788,7 +1230,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           </div>
         </div>
       )}
-      {artStatus === 'degraded' && dismissed && <span className="ap051-degraded">Náhradní grafika · v0.5.1</span>}
+      {artStatus === 'degraded' && dismissed && <span className="ap051-degraded">Náhradní grafika · UW2 3D</span>}
       <div ref={impactRef} className="subterra-contact-edge" data-kind="hurt" aria-hidden="true" />
       <div ref={diceRef} className="subterra-dice-readout" data-mode="normal" aria-hidden="true">
         <span ref={diceValueRef} className="subterra-dice-face" />

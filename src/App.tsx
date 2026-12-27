@@ -29,14 +29,15 @@ import { BookTab, PartyBook } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
-import { AudioAction, deriveAudioCues, actorContactCues } from './game/audio/events';
-import {combatSoundTrace} from './game/audio/combatTrace';
-import {modelApproachDelay,modelAudible} from './game/bestiaryLocomotion';
+import { AudioAction, actorContactCues, deriveAudioCues } from './game/audio/events';
+import { combatSoundTrace } from './game/audio/combatTrace';
+import { modelApproachDelay, modelAudible } from './game/bestiaryLocomotion';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
 import { ControlSettingsPanel } from './components/ControlSettingsPanel';
 import type { HomeAction } from './game/monasteryData';
 import {
   closeContainer,
+  expireRealtimeEnemyCondition,
   fireSling,
   waitRanged,
   CombatActionId,
@@ -49,13 +50,24 @@ import {
   moveParty,
   performCombatAction,
   performHomeAction,
+  RealtimeMeleeHitResult,
+  RealtimeMeleeTarget,
+  RealtimeScribeActionId,
+  RealtimeStrikeStyle,
   receiveLinkedGarden,
   relightTorch,
   extinguishTorch,
+  resolveRealtimeEnemyFled,
+  resolveRealtimeEnemyStrike,
+  resolveRealtimeMeleeStrike,
+  resolveRealtimeScribeAction,
   setPartyDirection,
+  syncRealtimeEnemyTile,
   throwExplorationSmoke,
   takeAllContainerItems,
   takeContainerItem,
+  tickRealtimeDeathSave,
+  tickRealtimeEnemyBleed,
   toggleChalkMark,
   turnParty,
   useBandageOutOfCombat,
@@ -75,7 +87,7 @@ import { readLinkedExpedition, startGardenLink, startResultHandover } from './ga
 import { troughIndex } from './game/winterGarden';
 import { ViewportAnimState } from './game/viewportAnimState';
 import {combatVisualMoments,readRollBadge} from './game/combatPresentation';
-import { Direction, GameState } from './game/types';
+import { Direction, EnemyCondition, GameState } from './game/types';
 
 interface PlaytestParams {
   floor: number;
@@ -251,7 +263,7 @@ function Game() {
     // Persist the terminal receipt before displaying a result (not only in a React effect).
     if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
     const enemyAttack=combatSoundTrace(next).enemyAttack;
-    if(enemyAttack&&modelAudible(actorIdsRef.current,enemyAttack.enemy.id)){
+    if(enemyAttack&&modelAudible(actorIdsRef.current,enemyAttack.enemy.id)&&action?.kind!=='realtime_combat'){
       const delay=enemyAttack.opportunity ? .04 : action?.kind==='combat' ? (action.action==='player_tactic'&&enemyAttack.enemy.sprite==='smuggler'?1.05:.39) :
         action?.kind==='move'&&action.moved ? .37 : action?.kind==='interact' ? .44 : .28;
       animRef.current.actorAttack={enemyId:enemyAttack.enemy.id,logId:next.nextLogId,delay:delay+modelApproachDelay(before,next,enemyAttack.enemy.id,actorIdsRef.current)};
@@ -277,16 +289,29 @@ function Game() {
     else void audioRef.current?.unlock().then((ok)=>setAudioActive(ok&&!settingsRef.current.muted));
   },[]);
   const changeControlSettings = useCallback((settings: ControlSettings) => {
-    controlSettingsRef.current = settings;
-    setControlSettings(settings);
-    saveControlSettings(settings);
-  }, []);
+    const normalized: ControlSettings =
+      settings.combatMode === 'realtime3d' ? { ...settings, cameraMode: 'free3d' } : settings;
+    controlSettingsRef.current = normalized;
+    setControlSettings(normalized);
+    saveControlSettings(normalized);
+    // Switching from turn-based combat into real-time 3D mid-fight cleanly releases the 1v1 lock
+    if (normalized.combatMode === 'realtime3d' && stateRef.current.activeEnemyId) {
+      const before = stateRef.current;
+      commit(before, {
+        ...before,
+        activeEnemyId: null,
+        initiative: null,
+        actedThisRound: { player: false, havel: false },
+      });
+    }
+  }, [commit]);
   const toggleCameraMode = useCallback(() => {
     const cur = controlSettingsRef.current;
-    changeControlSettings({
-      ...cur,
-      cameraMode: cur.cameraMode === 'free3d' ? 'grid' : 'free3d',
-    });
+    if (cur.combatMode === 'realtime3d') {
+      changeControlSettings({ ...cur, combatMode: 'turn_based', cameraMode: 'grid' });
+    } else {
+      changeControlSettings({ ...cur, combatMode: 'realtime3d', cameraMode: 'free3d' });
+    }
   }, [changeControlSettings]);
   const startGame = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -400,18 +425,25 @@ function Game() {
       const moveKind = deltaToMoveKind(prev.dir, dx, dy);
       if (!moveKind) return;
       void audioRef.current?.unlock();
-      const res = moveParty(prev, moveKind, undefined, chunkReadyRef.current);
+      const isRt = controlSettingsRef.current.combatMode === 'realtime3d';
+      const res = moveParty(prev, moveKind, undefined, chunkReadyRef.current, isRt);
       if (res.moved) {
         if (prev.floor !== res.state.floor) {
           animRef.current.breach = null;
           animRef.current.turnPulse = 0;
+          animRef.current.floatingText = null;
+          animRef.current.weaponSwing = null;
+          animRef.current.impact = null;
+          animRef.current.dice = null;
+          animRef.current.hitStop = 0;
+        } else if (!isRt) {
+          animRef.current.floatingText = null;
+          animRef.current.weaponSwing = null;
+          animRef.current.impact = null;
+          animRef.current.dice = null;
+          animRef.current.hitStop = 0;
         }
         animRef.current.stepPulse = 0.5;
-        animRef.current.floatingText = null;
-        animRef.current.weaponSwing = null;
-        animRef.current.impact = null;
-        animRef.current.dice = null;
-        animRef.current.hitStop = 0;
       } else if (res.bumpReason === 'combat_start') {
         animRef.current.shake = 6;
       }
@@ -420,6 +452,134 @@ function Game() {
     },
     [commit, playFx]
   );
+
+  const handleRealtimePlayerSwing = useCallback(
+    (
+      style: RealtimeStrikeStyle,
+      chargeRatio: number,
+      targets: RealtimeMeleeTarget[]
+    ): RealtimeMeleeHitResult[] => {
+      void audioRef.current?.unlock();
+      const prev = stateRef.current;
+      const res = resolveRealtimeMeleeStrike(prev, style, chargeRatio, targets);
+      const primaryEnemyId = targets[0]?.enemyId ?? null;
+      if (res.state !== prev) {
+        if (res.hits.some((h) => h.hit && (h.crit || h.interrupted || Boolean(h.comboLabel)))) {
+          animRef.current.hitStop = 0.055;
+        }
+        playFx(prev, res.state, 'havel_strike');
+        commit(prev, res.state, {
+          kind: 'realtime_combat',
+          sub: 'player_swing',
+          enemyId: primaryEnemyId,
+          result: res.sound,
+        });
+      } else {
+        // Whiff in empty air still plays Havel's tactile weapon whoosh
+        audioRef.current?.emit(
+          deriveAudioCues(prev, { ...prev, nextLogId: prev.nextLogId + 1 }, {
+            kind: 'realtime_combat',
+            sub: 'player_swing',
+            enemyId: null,
+            result: 'miss',
+          })
+        );
+      }
+      return res.hits;
+    },
+    [commit, playFx]
+  );
+
+  const handleRealtimeEnemyStrike = useCallback(
+    (enemyId: string, defense: { blocking: boolean; perfectParry: boolean; dodged: boolean }) => {
+      void audioRef.current?.unlock();
+      const prev = stateRef.current;
+      const res = resolveRealtimeEnemyStrike(prev, enemyId, defense);
+      if (res.state === prev) return;
+      if (res.outcome === 'parried') {
+        animRef.current.hitStop = 0.07;
+        animRef.current.shake = Math.max(animRef.current.shake, 5);
+      }
+      playFx(prev, res.state);
+      commit(prev, res.state, {
+        kind: 'realtime_combat',
+        sub: 'enemy_strike',
+        enemyId,
+        result: res.outcome,
+      });
+    },
+    [commit, playFx]
+  );
+
+  const handleRealtimeScribeAction = useCallback(
+    (action: RealtimeScribeActionId, targetEnemyId: string | null) => {
+      void audioRef.current?.unlock();
+      const prev = stateRef.current;
+      const res = resolveRealtimeScribeAction(prev, action, targetEnemyId);
+      if (!res.ok || res.state === prev) return { ok: false, interrupted: false };
+      if (action === 'scribe_trip') {
+        animRef.current.weaponSwing = { kind: 'staff', life: 1.0 };
+      }
+      playFx(prev, res.state, action);
+      commit(prev, res.state, {
+        kind: 'realtime_combat',
+        sub: 'scribe_action',
+        enemyId: targetEnemyId,
+        result: res.sound,
+        scribeAction: action,
+      });
+      return { ok: true, interrupted: res.interrupted };
+    },
+    [commit, playFx]
+  );
+
+  const handleRealtimeBleed = useCallback(
+    (enemyId: string) => {
+      const prev = stateRef.current;
+      const next = tickRealtimeEnemyBleed(prev, enemyId);
+      if (next !== prev) {
+        playFx(prev, next);
+        commit(prev, next);
+      }
+    },
+    [commit, playFx]
+  );
+
+  const handleRealtimeConditionExpire = useCallback(
+    (enemyId: string, cond: EnemyCondition) => {
+      const prev = stateRef.current;
+      const next = expireRealtimeEnemyCondition(prev, enemyId, cond);
+      if (next !== prev) commit(prev, next);
+    },
+    [commit]
+  );
+
+  const handleRealtimeEnemyFled = useCallback(
+    (enemyId: string) => {
+      const prev = stateRef.current;
+      const next = resolveRealtimeEnemyFled(prev, enemyId);
+      if (next !== prev) {
+        playFx(prev, next);
+        commit(prev, next);
+      }
+    },
+    [commit, playFx]
+  );
+
+  const handleRealtimeEnemyTileMoved = useCallback(
+    (enemyId: string, tx: number, ty: number) => {
+      const prev = stateRef.current;
+      const next = syncRealtimeEnemyTile(prev, enemyId, tx, ty);
+      if (next !== prev) commit(prev, next);
+    },
+    [commit]
+  );
+
+  const handleRealtimeDeathSave = useCallback(() => {
+    const prev = stateRef.current;
+    const next = tickRealtimeDeathSave(prev);
+    if (next !== prev) commit(prev, next);
+  }, [commit]);
 
   const handleFreeSetDir = useCallback(
     (dir: Direction) => {
@@ -703,7 +863,8 @@ function Game() {
       }
 
       const k = e.key.toLowerCase();
-      const free3D = controlSettingsRef.current.cameraMode === 'free3d';
+      const isRt = controlSettingsRef.current.combatMode === 'realtime3d';
+      const free3D = controlSettingsRef.current.cameraMode === 'free3d' || isRt;
       if (!free3D && (k === 'w' || e.key === 'ArrowUp')) {
         e.preventDefault();
         handleMove('forward');
@@ -716,7 +877,7 @@ function Game() {
       } else if (!free3D && (k === 'e' || k === 'd' || e.key === 'ArrowRight')) {
         e.preventDefault();
         handleTurn(1);
-      } else if (k === 'f' || e.key === 'Enter' || e.key === ' ') {
+      } else if (k === 'f' || e.key === 'Enter' || (!isRt && e.key === ' ')) {
         e.preventDefault();
         handleInteract('default');
       } else if (!free3D && k === 'r') {
@@ -783,7 +944,7 @@ function Game() {
   }
 
   const currentFloor = getLocationInfo(game);
-  const inSilva=game.floor===0&&!!getTile(game,game.x,game.y)?.silva;
+  const inSilva = game.floor === 0 && !!getTile(game, game.x, game.y)?.silva;
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
     : null;
@@ -809,7 +970,7 @@ function Game() {
             stateRef={stateRef}
             chunkReadyRef={chunkReadyRef}
             actorIdsRef={actorIdsRef}
-            onActorContacts={falls=>audioRef.current?.emit(actorContactCues(stateRef.current,falls))}
+            onActorContacts={(falls) => audioRef.current?.emit(actorContactCues(stateRef.current, falls))}
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}
@@ -818,6 +979,14 @@ function Game() {
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
             onFreeSetDir={handleFreeSetDir}
+            onRealtimePlayerSwing={handleRealtimePlayerSwing}
+            onRealtimeEnemyStrike={handleRealtimeEnemyStrike}
+            onRealtimeScribeAction={handleRealtimeScribeAction}
+            onRealtimeBleed={handleRealtimeBleed}
+            onRealtimeConditionExpire={handleRealtimeConditionExpire}
+            onRealtimeEnemyFled={handleRealtimeEnemyFled}
+            onRealtimeEnemyTileMoved={handleRealtimeEnemyTileMoved}
+            onRealtimeDeathSave={handleRealtimeDeathSave}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>
@@ -837,14 +1006,14 @@ function Game() {
           <div className="ap03-location pointer-events-none absolute top-3 left-4 right-24 flex flex-col">
             <div className="flex items-baseline gap-2.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
               <span className="font-display text-sm font-semibold tracking-wider text-[#f3e4c6] sm:text-base">
-                {inSilva?'Silva · Les za klášterem':currentFloor.name}
+                {inSilva ? 'Silva · Les za klášterem' : currentFloor.name}
               </span>
               <span className="font-mono-num text-xs text-[#c5a059]">
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
               </span>
             </div>
             <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-              {inSilva?'Kraj · Olomoucko 1465':currentFloor.subtitle}
+              {inSilva ? 'Kraj · Olomoucko 1465' : currentFloor.subtitle}
             </div>
           </div>
 
@@ -855,26 +1024,26 @@ function Game() {
               tabIndex={-1}
               data-testid="camera-mode-toggle"
               aria-label={
-                controlSettings.cameraMode === 'free3d'
-                  ? 'Přepnout na klasický krokový pohled'
-                  : 'Přepnout na volný 3D pohled myší a klávesami'
+                controlSettings.combatMode === 'realtime3d'
+                  ? 'Přepnout na klasický tahový režim'
+                  : 'Přepnout na 3D real-time boj (Ultima Underworld II)'
               }
               title={
-                controlSettings.cameraMode === 'free3d'
-                  ? 'Volný 3D pohled (kliknutím přepneš na klasický krok)'
-                  : 'Klasický krok (kliknutím přepneš na volný 3D pohled)'
+                controlSettings.combatMode === 'realtime3d'
+                  ? '3D Real-Time boj UW2 (kliknutím přepneš na tahový režim)'
+                  : 'Tahový režim (kliknutím přepneš na 3D Real-Time boj UW2)'
               }
               onClick={(e) => {
                 e.currentTarget.blur();
                 toggleCameraMode();
               }}
               className={`font-display flex h-9 cursor-pointer items-center justify-center border px-2 text-[11px] font-semibold tracking-wider transition-colors ${
-                controlSettings.cameraMode === 'free3d'
+                controlSettings.combatMode === 'realtime3d'
                   ? 'border-[#c5a059] bg-[#362417]/92 text-[#f7e5c0]'
                   : 'border-[#c5a059]/35 bg-[#16110d]/85 text-[#e8dcc4] hover:border-[#c5a059] hover:text-[#f7ecd7]'
               }`}
             >
-              {controlSettings.cameraMode === 'free3d' ? '3D' : 'KROK'}
+              {controlSettings.combatMode === 'realtime3d' ? 'RT 3D' : 'TAH'}
             </button>
             <button
               type="button"
@@ -916,7 +1085,11 @@ function Game() {
           {canInspectCat&&<FriendlyCatButton state={game} onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
           {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus) && (
-            <div className="ap03-context absolute bottom-4 left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3">
+            <div
+              className={`ap03-context absolute left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3 ${
+                controlSettings.combatMode === 'realtime3d' ? 'bottom-[114px]' : 'bottom-4'
+              }`}
+            >
               {interactLabel&&<button
                 type="button"
                 onClick={() => handleInteract('default')}
