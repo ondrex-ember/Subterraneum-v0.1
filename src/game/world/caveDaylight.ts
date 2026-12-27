@@ -285,12 +285,28 @@ export function createCaveDaylight(kind:CaveDaylightKind,origin:CavePoint,art:Da
  const dir=end.clone().sub(start),length=dir.length(),slope=(spec.far-spec.near)/length,offset=spec.near/slope;
  dir.divideScalar(length);
  const door=kind==='high_door';
- const bouncePosition=start.clone().add(new THREE.Vector3(0,door?-.31:.08,door?.57:0));
+ // The real lamp remains behind the grille. Project its transmitted light
+ // from the exit plane of the masonry, rather than a shadowless virtual
+ // point inside the rock (which could penetrate the solid door and jambs).
+ // The outermost sill ends at z0+.56; even the extreme rays of this spot
+ // now travel into +Z, never backwards onto the facade.
+ const source=door?start.clone().setZ(CAVE_HIGH_DOOR.ty*S+.575).add(new THREE.Vector3(0,-.065,0)):start.clone().addScaledVector(dir,-offset);
+ const oldDistance=length+offset,exitDistance=source.distanceTo(end);
+ const transmissionScale=door?exitDistance/oldDistance:1;
+ // Keep the ground footprint and central irradiance: compensate for
+ // inverse-square attenuation and scale the cutoff distance likewise.
+ const angle=door?Math.atan(spec.far/exitDistance):Math.atan(slope);
+ const range=oldDistance*1.8*transmissionScale;
+ const directIntensity=spec.intensity*transmissionScale*transmissionScale;
+ // Only a tiny local approximation of diffuse bounce at the illuminated
+ // floor. Never a point light in front of the window shining at its face.
+ const bouncePosition=door?end.clone().add(new THREE.Vector3(0,.42,0)):start.clone().add(new THREE.Vector3(0,.08,0));
+ const bounceRange=door?2.3:3.4,bounceIntensity=door?.045:1.35;
  group.add(beam.mesh,beam.dust);group.userData.beam={...spec};
  let previous:TitleAtmosphere|undefined,profile=caveSkyProfile(),strength=door?1:profile.strength,lastTime:number|undefined;
  const tint=rgb(spec.color),target=rgb(spec.color),oilTint=rgb(spec.color);
  const node:CaveDaylightNode={
-  group,spec,source:start.clone().addScaledVector(dir,-offset),angle:Math.atan(slope),range:(length+offset)*1.8,bouncePosition,bounceRange:door?4.8:3.4,color:tint,intensity:spec.intensity*strength,bounceIntensity:(door?4.1:1.35)*strength,
+  group,spec,source,angle,range,bouncePosition,bounceRange,color:tint,intensity:directIntensity*strength,bounceIntensity:bounceIntensity*strength,
   update(time,atmosphere,nearby=true){
    if(!door&&atmosphere!==previous){profile=caveSkyProfile(atmosphere);previous=atmosphere;}
    const blend=lastTime===undefined?1:1-Math.exp(-Math.min(.5,Math.abs(time-lastTime))*1.5);
@@ -299,8 +315,8 @@ export function createCaveDaylight(kind:CaveDaylightKind,origin:CavePoint,art:Da
    strength=THREE.MathUtils.lerp(strength,desired,blend);
    target.copy(door?oilTint:profile.color);tint.lerp(target,blend);
    const flicker=door?1+.035*Math.sin(time*5.7)+.018*Math.sin(time*11.4):1;
-   node.intensity=spec.intensity*strength*flicker;
-   node.bounceIntensity=(door?4.1:1.35)*strength*flicker;
+   node.intensity=directIntensity*strength*flicker;
+   node.bounceIntensity=bounceIntensity*strength*flicker;
    beam.mesh.material.uniforms.shaftColor.value.copy(tint);
    beam.mesh.material.uniforms.density.value=spec.density*strength*flicker;
    beam.mesh.visible=strength>.025;

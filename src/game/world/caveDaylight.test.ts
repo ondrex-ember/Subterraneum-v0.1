@@ -94,9 +94,44 @@ test('daylight follows real sky transmission, while the yellow oil lamp does not
  assert.ok(Math.abs(density(door)-oil)<.008);
  r.update(s,12,19,7,night);
  assert.equal(r.root.getObjectByName('steady daylight'),l);
- assert.ok(l.intensity>130&&l.color.r>l.color.b*2&&l.visible);
+ assert.ok(l.intensity>85&&l.color.r>l.color.b*2&&l.visible);
  s.x=160;s.y=160;
  for(let i=0;i<9;i++)r.update(s,13+i*.5,480,480,night);
  assert.equal(lights(),2);assert.equal(l.intensity,0);
+ r.dispose();
+});
+
+
+test('the transom projects forward only, with local floor bounce and preserved ground illuminance',()=>{
+ const s=stateAt(6,5),r=new CaveChunkRenderer();
+ for(let i=0;i<9;i++)r.update(s,0,19.5,12,getPresetAtmosphere('dark_rain_night'));
+ r.root.updateMatrixWorld(true);
+ const portal=r.root.getObjectByName('high_door')!;
+ const spot=r.root.getObjectByName('steady daylight') as THREE.SpotLight;
+ const bounce=r.root.getObjectByName('aperture bounce') as THREE.PointLight;
+ const source=spot.getWorldPosition(new THREE.Vector3()),landing=spot.target.getWorldPosition(new THREE.Vector3());
+ // The lamp itself is still visibly recessed behind the bars.
+ assert.ok(portal.getObjectByName('oil flame')!.getWorldPosition(new THREE.Vector3()).z<source.z);
+ const doorMeshes=['closed oak door','forged fittings','carved stone portal'];
+ for(const name of doorMeshes){
+  const bounds=new THREE.Box3().setFromObject(portal.getObjectByName(name)!);
+  assert.ok(bounds.max.z<source.z,name+' is behind the exit plane, not in the direct cone');
+  assert.ok(bounds.distanceToPoint(bounce.position)>bounce.distance,name+' is outside floor bounce');
+ }
+ const direction=landing.clone().sub(source).normalize();
+ assert.ok(direction.angleTo(new THREE.Vector3(0,0,1))+spot.angle<Math.PI/2,'even the outermost light ray goes into the cave');
+ assert.ok(Math.abs(Math.tan(spot.angle)*source.distanceTo(landing)-1.25)<.001,'same spot radius at ground');
+ // Compare Three.js inverse-square + range falloff to the v7.16 projection
+ // at the actual floor landing. The source shift must not dim the floor.
+ const spec=portal.userData.beam as {start:number[];landing:number[];near:number;far:number;intensity:number};
+ const length=new THREE.Vector3(...spec.start as [number,number,number]).distanceTo(landing);
+ const previousDistance=length+spec.near/(spec.far-spec.near)*length;
+ const irradiance=(intensity:number,d:number,range:number)=>intensity/(d*d)*Math.pow(1-Math.pow(d/range,4),2);
+ const previous=irradiance(spec.intensity,previousDistance,previousDistance*1.8);
+ const next=irradiance(spot.intensity,source.distanceTo(landing),spot.distance);
+ assert.ok(Math.abs(previous-next)/previous<.005,'the floor receives the same central direct irradiance');
+ assert.ok(bounce.intensity>0&&bounce.intensity<.1&&bounce.position.distanceTo(landing)<.5);
+ assert.equal(spot.castShadow,false);
+ let lights=0;r.root.traverse(o=>{if(o instanceof THREE.Light)lights++;});assert.equal(lights,2);
  r.dispose();
 });
