@@ -221,7 +221,7 @@ function prop(w:GeometryWriter,a:SilvaAsset,r:()=>number){
 }
 /** Bake diffuse terrain transitions and contact shadows into one compact
  * pixel atlas. Adjacent tile borders share the same blend; no shader passes. */
-function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps:readonly GroundStamp[]){
+function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps:readonly GroundStamp[],snow=false){
  const N=Math.max(8,Math.min(96,Math.floor(4096/Math.max(map.width,map.height)))),W=map.width*N,H=map.height*N,buf=new Uint8Array(W*H*4);
  const mats=new Map(SILVA_GROUNDS.map(g=>[g.id,texture(g.id)]));
  // Bake contact AO and ground-hugging moss into the existing terrain atlas:
@@ -262,6 +262,7 @@ function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps
    if(pathMix>0){const p=mats.get('path')!.image.data as Uint8Array,i=(fract(gy*2)*128+fract(gx*2))*4;c=mix(c,[p[i],p[i+1],p[i+2]],pathMix*.91);}
    const idx=gy*W+gx,mi=mossMask[idx]*(1-pathMix*.96);
    if(mi>.015){const p=mats.get('moss')!.image.data as Uint8Array,i=(fract(gy*2)*128+fract(gx*2))*4;c=mix(c,[p[i],p[i+1],p[i+2]],mi*.91);}
+   if(snow){const f=Math.sin(gx*.047+Math.cos(gy*.061)*2.2)+Math.cos(gy*.053+gx*.021)+.55*Math.sin(gx*.31+gy*.27)-pathMix*1.5;if(f>.15)c=mix(c,[198,208,222],Math.min(.86,.45+f*.4));}
    const sh=(1-shade*Math.max(0,1-Math.hypot(fx-.5,fy-.5)*2.1))*(1-shadeMask[idx]*.83);
    const at=(gy*W+gx)*4;buf[at]=c[0]*sh;buf[at+1]=c[1]*sh;buf[at+2]=c[2]*sh;buf[at+3]=255;
   }
@@ -270,7 +271,8 @@ function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps
  const t=new THREE.DataTexture(buf,W,H);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapNearestFilter;t.generateMipmaps=true;t.needsUpdate=true;
  return t;
 }
-export function buildSilvaForest(root:THREE.Group,map:FloorMap){
+/** `within` = a piece of forest inside a larger scene: no land, trees or slopes beyond its own squares. `snow` = a thin cover between the trails. */
+export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,snow=false}:{within?:boolean;snow?:boolean}={}){
  const w=new GeometryWriter(),textures:THREE.Texture[]=[],time={value:0};let cells=0;const land=buildSilvaLand(map);
  const ground=(x:number,z:number)=>land.height(x/CELL_SIZE,z/CELL_SIZE);
  const Q=8,step=CELL_SIZE/Q,heights=new Map<string,number>();
@@ -322,11 +324,11 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap){
   const d=Math.max(0,-x,x-map.width*CELL_SIZE,z-map.height*CELL_SIZE);
   const fade=Math.min(1,d/12);return -.024+fade*fade*(1.9+.9*Math.sin(x*.13+z*.10)+.65*Math.cos(z*.17-x*.09));
  };
- for(let z=firstY;z<map.height*CELL_SIZE+42;z+=3)for(let x=-36;x<map.width*CELL_SIZE+36;x+=3){
+ if(!within)for(let z=firstY;z<map.height*CELL_SIZE+42;z+=3)for(let x=-36;x<map.width*CELL_SIZE+36;x+=3){
   const pt=(px:number,pz:number):V=>[px,farGround(px,pz),pz];w.quad('leaves',pt(x,z),pt(x,z+3),pt(x+3,z+3),pt(x+3,z),[x/3,z/3,x/3,z/3+1,x/3+1,z/3+1,x/3+1,z/3],.83);
  }
  // Forest continues outside the playable border; simplified branches, no colliders.
- for(let y=Math.max(0,map.tiles.findIndex(row=>row.some(t=>t.silva)));y<=map.height+5;y+=2)for(let x=-5;x<=map.width+5;x+=2){
+ if(!within)for(let y=Math.max(0,map.tiles.findIndex(row=>row.some(t=>t.silva)));y<=map.height+5;y+=2)for(let x=-5;x<=map.width+5;x+=2){
   if(x>=0&&x<map.width&&y<map.height)continue;
   const near=map.tiles[Math.min(map.height-1,Math.max(0,y))]?.[Math.min(map.width-1,Math.max(0,x))]?.silva;if(!near)continue;
   const r=rng(x*17913+y*6173),a=silvaAsset(['birch_tall','beech_old','spruce_tall','fir_tall'][Math.floor(r()*4)])!;
@@ -335,7 +337,7 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap){
  const group=new THREE.Group();group.name='SILVA · matný 3D les';
  for(const [id,b] of w.batches){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(b.color,3));g.computeVertexNormals();g.computeBoundingSphere();
-  const tex=id==='terrain'?terrainAtlas(map,land,w.stamps):texture(id);textures.push(tex);
+  const tex=id==='terrain'?terrainAtlas(map,land,w.stamps,snow):texture(id);textures.push(tex);
   const mat=new THREE.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,metalness:0,side:THREE.DoubleSide});
   if(['leaf','needle','green','grass','birch','bark','beech'].includes(id)){mat.onBeforeCompile=shader=>{shader.uniforms.silvaTime=time;shader.vertexShader='uniform float silvaTime;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n float sway = clamp((position.y-1.6)*.19,0.,1.); transformed.x += sin(silvaTime*.9+position.x*.57+position.z*.42)*.045*sway; transformed.z += cos(silvaTime*.68+position.z*.6)*.025*sway;');};mat.customProgramCacheKey=()=> 'silva-wind-v1';}
   makeMatte(mat);

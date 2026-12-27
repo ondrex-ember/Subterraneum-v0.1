@@ -1063,7 +1063,7 @@ function Game() {
   }
 
   const currentFloor = getLocationInfo(game);
-  const inRoom = currentFloor.id === 1 ? currentFloor.rooms?.find((r) => game.x >= r.x0 && game.x <= r.x1 && game.y >= r.y0 && game.y <= r.y1) : undefined;
+  const inRoom = currentFloor.id !== 3 && 'rooms' in currentFloor && (currentFloor.id === 1 || currentFloor.id < 0) ? currentFloor.rooms?.find((r) => game.x >= r.x0 && game.x <= r.x1 && game.y >= r.y0 && game.y <= r.y1) : undefined;
   const inSilva = game.floor === 0 && !!getTile(game, game.x, game.y)?.silva;
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
@@ -1143,7 +1143,7 @@ function Game() {
               </span>
             </div>
             <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-              {inSilva ? 'Kraj · Olomoucko 1465' : inRoom ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
+              {inSilva ? 'Kraj · Olomoucko 1465' : inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
             </div>
           </div>
 

@@ -4,7 +4,7 @@ import {createInitialGameState,createMonasteryVisit,interactDungeon,moveParty,pe
 import {FACILITIES,HOME_FUEL_MAX,HOME_POS,JOB_DEFS} from './monasteryData';
 test('The new upper floor preserves the original underground start and all three existing floors',()=>{
  const s=createInitialGameState(1465,true);assert.equal(s.floor,1);assert.deepEqual([s.x,s.y],[3,8]);
- assert.deepEqual(Object.keys(s.floors).sort(),['-1','0','1','2']);
+ assert.deepEqual(Object.keys(s.floors).sort(),['-1','-2','0','1','2']);
  assert.equal(s.floors[0].tiles[HOME_POS.garden.y][HOME_POS.garden.x].kind,'monastery_up');
  assert.equal(s.floors[0].tiles.some(r=>r.some(t=>t.kind==='hatch_down')),true);
 });
@@ -21,10 +21,10 @@ test('Both rooms are connected, actual fixtures block steps, and the route spend
  const found=s.floors[-1].tiles.flat().map(t=>t.facility??t.wallFacility?.facility).filter(Boolean);
  assert.deepEqual([...new Set(found)].sort(),Object.keys(FACILITIES).sort());
 });
-test('The same player returns from upper hall to the original grove and re-enters',()=>{
- let s=createMonasteryVisit();s.x=3;s.y=5;s.dir=2;
+test('The same player goes out by the north wing to the original grove and re-enters',()=>{
+ let s=createMonasteryVisit();s.x=6;s.y=3;s.dir=0;
  s=interactDungeon(s).state;assert.equal(s.floor,0);assert.deepEqual([s.x,s.y],[HOME_POS.garden.x,HOME_POS.garden.y]);
- s=interactDungeon(s).state;assert.equal(s.floor,-1);assert.deepEqual([s.x,s.y],[HOME_POS.entry.x,HOME_POS.entry.y]);
+ s=interactDungeon(s).state;assert.equal(s.floor,-1);assert.deepEqual([s.x,s.y],[6,3]);
 });
 test('Fuel duration, cap, ash/soot cooldown and station authorization follow local rules',()=>{
  let s=createMonasteryVisit();assert.equal(performHomeAction(s,{kind:'fuel',fuel:'log'}),s);

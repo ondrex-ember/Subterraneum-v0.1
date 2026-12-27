@@ -1,3 +1,4 @@
+import { HOME_DOORS, PRECINCT, homeDoor, outside } from './precinctData';
 import {hasGift} from './catBond';
 import {holeWords} from './catWays';
 import {burstCrate,cagedBehind,crateAt,crateLabel,crateSensing,isCaged,type EnemyCrate} from './enemyCrates';
@@ -93,7 +94,13 @@ export function resolveRollFn(state: GameState, customRoll?: RollFn): RollFn {
 export const defaultRoll: RollFn = (sides) => Math.floor(Math.random() * sides) + 1;
 
 export function cloneState(state: GameState): GameState {
-  return structuredClone(state);
+  // The abbey grounds are two thousand squares that never change; copies share them, patchTile writes beside them
+  const grounds = state.floors[PRECINCT];
+  if (!grounds) return structuredClone(state);
+  const { [PRECINCT]: _shared, ...floors } = state.floors;
+  const next = structuredClone({ ...state, floors }) as GameState;
+  next.floors[PRECINCT] = { ...grounds };
+  return next;
 }
 
 function directionFromTo(ax: number, ay: number, bx: number, by: number, fallback: Direction): Direction {
@@ -661,8 +668,9 @@ export function getContextualInteractLabel(state: GameState): string | null {
     return 'Sestoupit moravským poklopem do podzemí';
   }
   if (state.floor === 1 && here?.kind === 'foculus_up') return 'Vystoupat žebříkem do Foculu';
-  if (here?.kind === 'monastery_up' || front?.kind === 'monastery_up'||atGardenDoor(state)) return 'Vystoupat do Foculu a kuchyně';
-  if (here?.kind === 'monastery_down' || front?.kind === 'monastery_down') return 'Sestoupit do klášterního háje';
+  const way = homeDoor(state);
+  if (way) return way.leaving ? way.door.leave : way.door.come;
+  if (state.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up'||atGardenDoor(state))) return HOME_DOORS[2].come;
   const facility = facingHomeFacility(state);
   const trough = facility === 'trough' ? state.monastery.garden?.troughs[troughIndex(state.x, state.y) ?? -1] : undefined;
   if (trough) return troughLabel(trough, gardenTime(state.monastery));
@@ -703,6 +711,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
       ? 'Odemknout mříž klíčem'
       : 'Otevřít kovanou mříž (paklíč OBR / vypáčit SIL)';
   }
+  if (front?.site) return `Prohlédnout: ${front.note?.title}`;
   if (front?.catHole) return 'Nahlédnout do díry u podlahy';
   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
   if (front?.kind === 'alcove' && front.loot && !front.loot.collected) return front.loot.id===CAVE_PICKAXE.lootId?'Sebrat pohozený krumpáč':'Dosáhnout do výklenku';
@@ -1004,30 +1013,19 @@ function interactDungeonCore(
     appendLog(next, 'narrative', 'Vystoupal jsi žebříkem a zavřel za sebou moravský poklop ve Foculu.');
     return { state: next, sound: 'stairs' };
   }
-  if (next.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up'||atGardenDoor(next))) {
-    const dest = HOME_POS.entry;
-    delete next.explorationSmoke;next.floor = MONASTERY_FLOOR;
+  const fromScrub = next.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up' || atGardenDoor(next));
+  const way = fromScrub ? { door: HOME_DOORS[2], leaving: false } : homeDoor(next);
+  if (way) {
+    const { door, leaving } = way;
+    const dest = leaving ? outside(door) : door.enter;
+    delete next.explorationSmoke;
+    next.floor = leaving ? door.floor : MONASTERY_FLOOR;
     next.x = dest.x;
     next.y = dest.y;
-    next.dir = arrivalDirection(next,dest.dir);
+    next.dir = arrivalDirection(next, dest.dir);
     next.activeInscription = null;
     revealAround(next, next.floor, dest.x, dest.y);
-    appendLog(
-      next,
-      'narrative',
-      'Po kamenných schodech jsi vstoupil do kláštera. Ve Foculu žhne krb, vedle voní kuchyně.'
-    );
-    return { state: next, sound: 'stairs' };
-  }
-  if (next.floor === MONASTERY_FLOOR && (here?.kind === 'monastery_down' || front?.kind === 'monastery_down')) {
-    const dest = HOME_POS.garden;
-    delete next.explorationSmoke;next.floor = 0;
-    next.x = dest.x;
-    next.y = dest.y;
-    next.dir = arrivalDirection(next,dest.dir);
-    next.activeInscription = null;
-    revealAround(next, 0, dest.x, dest.y);
-    appendLog(next, 'narrative', 'Vrátil ses do klášterního háje.');
+    appendLog(next, 'narrative', leaving ? door.left : door.entered);
     return { state: next, sound: 'stairs' };
   }
   const facility = facingHomeFacility(next);
@@ -1044,7 +1042,7 @@ function interactDungeonCore(
     const ty = Math.max(0, Math.min(targetMap.height - 1, portal.targetY));
     delete next.explorationSmoke;
     next.floor = portal.targetFloor;
-    if (portal.targetFloor !== MONASTERY_FLOOR && portal.targetFloor !== 0) {
+    if (portal.targetFloor !== MONASTERY_FLOOR && portal.targetFloor !== 0 && portal.targetFloor !== PRECINCT) {
       next.expeditionStarted = true;
     }
     next.x = tx;
@@ -2489,7 +2487,7 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       message = 'Rozžhavil jsi kadidelnici.';
       break;
     case 'wait':
-      if (fixture === 'window' || fixture === 'gardenWindow' || fixture === 'gossip' || fixture === 'refectoryDoor') return state;
+      if (fixture === 'window' || fixture === 'gardenWindow' || fixture === 'gossip' || fixture === 'abbotTable' || fixture === 'refectoryTable' || fixture === 'pulpit') return state;
       advanceMonastery(h, action.seconds);
       message = 'Čas v klášteře pokročil o ' + action.seconds / 60 + ' min.';
       break;

@@ -10,14 +10,15 @@ import type {GameState} from './types';
 
 const at=(i:number):GameState=>{const s=createMonasteryVisit();s.x=TROUGH_FIRST_X+i;s.y=TROUGH_Y;s.dir=2;return interactDungeon(reconcileFriendlyCat(s)).state;};
 
-test('Corridor is reached on foot from the kitchen, all troughs work and the refectory door explains itself',()=>{
+test('Corridor is reached on foot from the kitchen, all troughs work and it leads on to the refectory',()=>{
  let s=createMonasteryVisit();s.x=8;s.y=5;s.dir=2;
  for(let i=0;i<3;i++){const r=moveParty(s,'forward');assert.equal(r.moved,true);s=r.state;}
  assert.deepEqual([s.x,s.y],[8,TROUGH_Y]);assert.equal(currentMonasteryRoom(s),'hibernaculum');
  assert.equal(moveParty(s,'forward').moved,false);
  for(let i=0;i<TROUGH_COUNT;i++)assert.equal(at(i).activeInscription?.facility,'trough');
  s=createMonasteryVisit();s.x=11;s.y=7;s.dir=1;
- assert.equal(moveParty(s,'forward').moved,false);assert.equal(interactDungeon(s).state.activeInscription?.facility,'refectoryDoor');
+ for(let i=0;i<2;i++){const r=moveParty(s,'forward');assert.equal(r.moved,true);s=r.state;}
+ assert.deepEqual([s.x,s.y],[13,7]);assert.equal(currentMonasteryRoom(s),'refectorium');
 });
 test('Harvest, sow, water and grow one trough; nothing leaks into the bag, XP or groats',()=>{
  let s=at(0);const bag=structuredClone(s.bag),xp=s.party.player.xp,grose=s.grose;
@@ -34,6 +35,20 @@ test('Harvest, sow, water and grow one trough; nothing leaks into the bag, XP or
  s=performHomeAction(s,{kind:'wait',seconds:3600});assert.equal(troughStage(s.monastery.garden!.troughs[0],s.monastery.time),'ripe');
  assert.deepEqual(s.bag,bag);assert.equal(s.party.player.xp,xp);assert.equal(s.grose,grose);
  s=turnParty(s,1);assert.equal(performHomeAction(s,{kind:'harvest'}),s);
+});
+test('Refectory: a round through kitchen, hall and corridor; tables and pulpit stand in the way and tell about themselves',()=>{
+ let s=createMonasteryVisit();const walk=(dir:0|1|2|3,steps:number)=>{for(let i=0;i<steps;i++){s={...s,dir};const r=moveParty(s,'forward');assert.equal(r.moved,true,`${s.x},${s.y} ${dir}`);s=r.state;}};
+ s.x=11;s.y=3;walk(1,3);assert.deepEqual([s.x,s.y],[14,3]);walk(2,4);walk(3,3);assert.deepEqual([s.x,s.y],[11,7]);assert.equal(currentMonasteryRoom(s),'hibernaculum');
+ for(const [x,y,dir,id] of [[14,2,0,'abbotTable'],[14,5,3,'refectoryTable'],[15,6,1,'refectoryTable'],[15,3,1,'pulpit']] as const){
+  const t={...createMonasteryVisit(),x,y,dir} as GameState;assert.equal(moveParty(t,'forward').moved,false,id);
+  const read=interactDungeon(t).state;assert.equal(read.activeInscription?.facility,id);assert.equal(performHomeAction(read,{kind:'wait',seconds:60}),read);
+ }
+});
+test('An expedition from before the refectory gets it, keeps chalk marks and forgets the closed door',()=>{
+ const s=createMonasteryVisit(),f=s.floors[-1];f.width=13;f.tiles=f.tiles.map(r=>r.slice(0,13));f.explored=f.explored.map(r=>r.slice(0,13));f.tiles[3][12]={kind:'wall'};f.tiles[7][12]={kind:'wall'};
+ f.tiles[4][3].chalkMark=true;s.activeInscription={title:'Dveře do refektáře',body:'',facility:'refectoryDoor'} as never;
+ installWinterGarden(s);const now=s.floors[-1];assert.equal(now.width,18);assert.equal(now.tiles[7][12].kind,'floor');assert.equal(now.tiles[4][3].chalkMark,true);assert.equal(s.activeInscription,null);
+ delete now.tiles[4][3].chalkMark;assert.deepEqual(now,createMonasteryFloor());
 });
 test('Every herb has both drawings',()=>{
  const files=new Set(readdirSync(new URL('../assets/subterraneum/monastery/garden/',import.meta.url)));

@@ -1,3 +1,4 @@
+import {PRECINCT,chalkPrecinct} from '../precinctData';
 import type { DungeonEnemy,DungeonTile,EnemyInvestigation,EnemyRoamMemory,FloorMap,GameState,LocationId,WorldState } from '../types';
 import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
 import {address,chunkOf,chunkKey,CHUNK} from './coords';
@@ -30,6 +31,7 @@ export function tileAt(state:GameState,location:LocationId,x:number,y:number):Du
 }
 export const getTile=(state:GameState,x:number,y:number)=>tileAt(state,state.floor,x,y);
 export function patchTile(state:GameState,x:number,y:number,patch:Partial<DungeonTile>):void{
+ if(state.floor===PRECINCT){chalkPrecinct(state.floors[PRECINCT],x,y,patch);return;}
  if(state.floor!==3){const tile=getTile(state,x,y);if(tile)Object.assign(tile,structuredClone(patch));return;}
  const {key,index}=address(x,y);
  const chunk=state.world.changes[key]??(state.world.changes[key]={});

@@ -28,10 +28,10 @@ function snowTexture():THREE.DataTexture{
  const t=new THREE.DataTexture(data,n,n);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
  t.magFilter=THREE.NearestFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return snowMap=t;
 }
-export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'):THREE.Group{
+export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'court'):THREE.Group{
  const root=new THREE.Group();root.name='view-'+kind;
  const raw=(color:number,map:THREE.Texture|null=null)=>new THREE.MeshBasicMaterial({color,map,toneMapped:false,fog:false});
- const snow=kind==='garden'&&!!art.snow;
+ const snow=kind!=='grove'&&!!art.snow;
  const ground=snow?raw(0xffffff,snowTexture()):raw(0x9ca99e,art.ground.map),pathMat=snow?raw(0xc3cad3,ground.map):raw(0xb9b6a7,art.path.map),
        masonry=raw(0x9ca8b7,art.stone.map),cap=snow?raw(0xf2f6fa,ground.map):raw(0xb9bdc2,art.coping.map),
        arcadeBack=raw(0x586579,art.stone.map),soil=snow?ground:raw(0x777663,art.ground.map),sky=raw(art.sky?0xffffff:0x26374d,art.sky);
@@ -73,6 +73,7 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'):TH
    plane(pathMat,11.7,1.7,1.65,base+.019,-8.7,-Math.PI/2,2.4);
    plane(pathMat,24,1.7,-13.2,base+.019,-11.2,-Math.PI/2,2.4);
    for(const sign of [-1,1])for(const z of [-3.6,-6.8,-11.6]){
+     if(sign<0&&z>-10)continue; // the corridor stands there
      const x=sign<0?-2.95:3.1;
      box(soil,2.62,.16,2.65,x,base+.08,z);
      for(const a of [-1,1]){
@@ -82,35 +83,31 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'):TH
      for(let i=0;i<3;i++)for(let j=0;j<3;j++)
        plant((i+j)%3===0?'fern':'meadow',x+(i-1)*.68,z+(j-1)*.65,.42+.10*((i+j)%2),base+.15);
    }
-   wall(20,-11.6,-13.6);wall(5.5,4.3,-13.6);
+   wall(5.5,4.3,-19.6);
    // West gable of the corridor, seen from the Foculus casement; its roof leans on the kitchen wall.
    const gable=new THREE.Shape([[0,base],[9.5,base],[9.5,5.0],[0,6.6]].map(([a,b])=>new THREE.Vector2(a,b)));
    const side=new THREE.Mesh(new THREE.ShapeGeometry(gable),masonry),sideUv=side.geometry.attributes.uv;
    for(let i=0;i<sideUv.count;i++)sideUv.setXY(i,sideUv.getX(i)/2.7,sideUv.getY(i)/2.7);
-   side.position.set(-4.38,0,0);side.rotation.y=Math.PI/2;root.add(side);
-   const verge=box(cap,.34,.16,9.8,-4.38,5.86,-4.75);verge.rotation.x=-Math.atan2(1.6,9.5);
-   box(cap,.30,.20,9.6,-4.36,base+.5,-4.75);
-   // Visible Gothic arcade beyond the walk, with real gaps and a shaded back wall.
-   const z=-19.2;
-   box(arcadeBack,36,3.8,.4,-7.5,base+1.90,z-1.6);
-   box(masonry,36,.58,1.7,-7.5,base+3.99,z-.6);
-   box(cap,36.5,.20,1.93,-7.5,base+4.40,z-.6);
-   for(let i=-8;i<=3;i++){
-     const x=i*3;
-     box(masonry,.39,2.65,.44,x,base+1.325,z);
-     box(cap,.64,.20,.63,x,base+.10,z);
-     box(cap,.60,.21,.61,x,base+2.55,z);
-     if(i===3)continue;
-     // Segmented pointed arch, with voussoirs falling towards the two columns.
-     for(let k=0;k<12;k++){
-       const f=(t:number)=>new THREE.Vector3(x+t*3,base+2.52+1.12*(1-Math.abs(t*2-1))**.61,z);
-       const a=f(k/12),b=f((k+1)/12),c=a.clone().add(b).multiplyScalar(.5),d=b.clone().sub(a);
-       const m=box(masonry,.36,d.length()+.017,.44,c.x,c.y,c.z);
-       m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
-     }
-   }
+   side.position.set(-1.46,0,0);side.rotation.y=Math.PI/2;root.add(side);
+   const verge=box(cap,.34,.16,9.8,-1.46,5.86,-4.75);verge.rotation.x=-Math.atan2(1.6,9.5);
+   box(cap,.30,.20,9.6,-1.30,base+.5,-4.75);
+   // Behind the beds lie the arboretum and, before the corridor and the refectory, the forest.
+   for(let i=0;i<16;i++)plant(i%3?'hornbeam':'oak',-6-i*2.1,-10.6-(i*7%5)*1.7,5.2+(i*5%4)*.8);
    for(const [x,z,h] of [[-10.2,-12.3,4.8],[5.3,-10.9,5.6],[-8,-14.5,6.8],[3.6,-15.4,4.8],[-1.9,-16.2,5.4],[8.4,-15.7,5.9],[-14.2,-15.2,6.2],[-19.4,-14.9,5.6]])plant('oak',x,z,h);
    for(let i=0;i<15;i++)plant(i%2?'thorn':'hornbeam',(i-9.5)*3.2,-23-(i%3)*.65,5.6+(i%3));
+ }else if(kind==='court'){
+   // East of the refectory: a yard, the infirmary with its lit windows and the infirmarian's beds south of it.
+   plane(pathMat,30,2.3,0,base+.018,-3.4,-Math.PI/2,2.4);plane(pathMat,2.1,8,5,base+.019,-7,-Math.PI/2,2.4);
+   const lit=raw(0xd2a562),dark=raw(0x2c3440),roof=raw(snow?0xe6ecf2:0x6f5648,snow?ground.map:art.stone.map);
+   box(masonry,17,4.4,6,5.2,base+2.2,-14);box(cap,17.4,.22,6.3,5.2,base+4.45,-14);
+   const slope=box(roof,17.8,.22,4.9,5.2,base+6.05,-12.35);slope.rotation.x=.72;
+   for(let i=0;i<6;i++){const x=-1.9+i*2.85,door=i===2;box(cap,door?1.5:1.06,door?2.6:1.72,.14,x,base+(door?1.3:2.55),-10.98);box(door?dark:i%2?dark:lit,door?1.14:.72,door?2.35:1.36,.16,x,base+(door?1.17:2.55),-10.95);}
+   for(const x of [-7.2,-10.3,-13.4])for(const z of [-7.4,-10.6]){
+     box(soil,2.4,.16,2.2,x,base+.08,z);for(const a of [-1,1]){box(masonry,2.6,.2,.16,x,base+.1,z+a*1.12);box(masonry,.16,.2,2.4,x+a*1.22,base+.1,z);}
+     for(let i=0;i<3;i++)for(let j=0;j<2;j++)plant((i+j)%2?'fern':'meadow',x+(i-1)*.66,z+(j-.5)*.9,.42+.09*((i+j)%3),base+.15);
+   }
+   wall(12,-10.5,-13.6);plant('oak',-6.3,-12.6,5.4);plant('hornbeam',-12.4,-15,6.2);plant('oak',14.8,-9.6,5.2);
+   for(let i=0;i<12;i++)plant(i%2?'oak':'hornbeam',(i-5.5)*3.3,-21-(i%3)*.8,6.4+(i%3)*.7);
  }else{
    // A different angle: the grove's stone boundary, path and mature trees.
    plane(pathMat,2.6,23,-.8,base+.02,-12,-Math.PI/2,2.4);

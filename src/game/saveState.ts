@@ -1,4 +1,4 @@
-import {appendSilva,upgradeSilvaTrails,extendSilvaArboretum} from './mapBlueprints';
+import {foldPrecinct,installPrecinct,unfoldPrecinct} from './precinctData';
 import {validSilva} from './silvaData';
 import {installBestiary,installCatWays} from './dungeonData';
 import {validCrate} from './enemyCrates';
@@ -176,7 +176,7 @@ export function serializeExpedition(state:GameState):string{
  // Generated tiles never enter the serialized graph. Pristine generated foes are reconstructible;
  // keep active combat or wounded foes in the current window; exploration positions are sparse world.roaming deltas.
  const enemies=state.enemies.filter(e=>e.floor!==3||!e.defeated&&(e.id===state.activeEnemyId||e.hp!==e.maxHp||e.intentIndex!==0||e.conditions.length>0||e.moraleState!=='steady'));
- return JSON.stringify(settleRoaming({...state,enemies}));
+ return JSON.stringify(foldPrecinct(settleRoaming({...state,enemies})));
 }
 /** Keeps an unreadable save under its own key, up to three of them. */
 function setAside(raw:string,storage:Storage):void{
@@ -199,7 +199,7 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
  let parsed:unknown;
  try{parsed=JSON.parse(raw);}catch{bad('soubor');return null;}
  if(isPreWorldV6(parsed))return {state:parsed as GameState,preWorld:true};
- const mended=settleRoaming(parsed);
+ const mended=settleRoaming(unfoldPrecinct(parsed));
  return validBase(mended,6)?{state:mended,preWorld:false}:null;
 }
 function saveResult(state:GameState,storage:Storage){
@@ -255,7 +255,7 @@ export function loadExpeditionState():GameState|null{
   }
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);if(s.floors[0]){appendSilva(s.floors[0]);upgradeSilvaTrails(s.floors[0]);extendSilvaArboretum(s.floors[0]);}}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);}
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;delete s.catBond?.shining;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
  }catch(e){issue='Uloženou výpravu nelze načíst. Novou můžeš začít hned, stará zůstane odložená v prohlížeči. '+(e instanceof Error?e.message:'');return null;}

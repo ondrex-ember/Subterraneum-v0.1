@@ -254,6 +254,10 @@ export interface DungeonTile {
   silva?: SilvaTile;
   facility?: FacilityId;
   wallFacility?: {face:Direction;facility:FacilityId};
+  /** Abbey grounds: what lies on this square, for the eye only. */
+  yard?: 'path'|'grass'|'bed'|'hedge';
+  /** Abbey grounds: the building that stands or is being built here, see precinctData. */
+  site?: string;
   note?: TileNote;
   loot?: TileLoot;
   portal?: TilePortal;

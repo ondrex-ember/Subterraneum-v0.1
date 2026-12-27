@@ -19,7 +19,7 @@ import {TitleWeatherAudio} from './audio/titleWeatherAudio';
 type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean};
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
-const bedIds:Record<Scene['floor'],SoundId>={[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed'};
+const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed'};
 const MUSIC_PREF='scriptorium.subterraneum.musica.v1';
 const TRACK_PREF='scriptorium.subterraneum.musica.track';
 const REPEAT_PREF='scriptorium.subterraneum.musica.repeat';
@@ -252,7 +252,7 @@ export class DungeonAudio {
     }else{
       // Forest has its own wind/leaf/bird bed. Leave existing grove and cellar audio unchanged.
       ambient('environment',scene.silva?'silvaBed':bedIds[scene.floor],scene.silva?(scene.silvaMist?.85:1):scene.floor>0&&scene.torchFuel<=0?1.18:1);
-      if(scene.floor!==0&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
+      if(scene.floor!==0&&scene.floor!==-2&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
       if(scene.builtFire){
        const f=scene.builtFire,def=SOUND_CATALOG.torchBed,file=def.files[0];
        desired.set('built-fire:'+f.x+','+f.y,{signature:file,bus:def.bus,gain:def.gain*(f.stage!=='fire'?.95:.76),position:{x:f.x,y:f.y,z:.35},fade:.45,load:()=>bank.load(file)});

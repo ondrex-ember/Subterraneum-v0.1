@@ -43,7 +43,7 @@ export const Automap: React.FC<AutomapProps> = ({
   const svgW = floor.width * cell + pad * 2;
   // An authored floor grows on the parchment as it is discovered; its unknown rest is neither drawn nor hinted at.
   const lastSeen = floor.explored.reduce((last, row, y) => (row.some(Boolean) ? y : last), 0);
-  const rowsShown = floor.id === 3 || floor.id === -1 ? floor.height : Math.min(floor.height, Math.max(10, lastSeen + 1));
+  const rowsShown = floor.id === 3 || floor.id < 0 ? floor.height : Math.min(floor.height, Math.max(10, lastSeen + 1));
   const svgH = rowsShown * cell + pad * 2;
 
   return (
@@ -58,14 +58,14 @@ export const Automap: React.FC<AutomapProps> = ({
           </div>
         </div>
         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
-          {floor.id === -1 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : `Patro ${floor.id}`}
+          {floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : `Patro ${floor.id}`}
         </span>
       </div>
 
       <div className="flex justify-center">
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className={'h-auto w-full ' + (floor.id === -1 ? 'max-w-[310px]' : floor.id===3?'max-w-[310px]':'max-w-[230px]')}
+          className={'h-auto w-full ' + (floor.id < 0 ? 'max-w-[310px]' : floor.id===3?'max-w-[310px]':'max-w-[230px]')}
           role="img"
           aria-label={`Pergamenová mapa: ${floor.name}`}
         >
@@ -94,7 +94,11 @@ export const Automap: React.FC<AutomapProps> = ({
                 tile.kind === 'fixture';
 
               let fill = floor.isOutdoors ? '#d2d4be' : '#f1e5cc';
-              if (tile.kind === 'fixture') fill = '#a87b47';
+              if (tile.site) fill = tile.site && ['foculus', 'hibernaculum', 'refectorium'].includes(tile.site) ? '#8a4a38' : '#c9b48a';
+              else if (tile.yard === 'path') fill = '#efe3c4';
+              else if (tile.yard === 'grass') fill = '#c3cba6';
+              else if (tile.yard === 'bed') fill = '#9caa74';
+              else if (tile.kind === 'fixture') fill = '#a87b47';
               else if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
               else if (tile.kind === 'water') fill = '#9ab9bd';
               else if (tile.kind === 'gas') fill = '#a7c6ab';

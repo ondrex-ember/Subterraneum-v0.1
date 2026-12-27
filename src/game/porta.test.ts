@@ -29,7 +29,7 @@ test('Porta: breach collapses on success only; return faces west into crypt and 
 test('Porta: all authored portals face playable interior, including a serialized old cellar stair direction',()=>{
  const portalCases:[LocationId,number,number,Direction,LocationId][]=[
   [0,HOME_POS.garden.x,HOME_POS.garden.y,1,-1],
-  [-1,HOME_POS.entry.x,HOME_POS.entry.y,2,0],
+  [-1,HOME_POS.entry.x,HOME_POS.entry.y,2,-2],[-1,6,3,0,0],[-1,7,8,3,-2],[-2,23,12,0,-1],[-2,25,13,1,-1],[-2,19,0,0,0],[0,6,7,2,-2],
   [-1,HOME_POS.hatch.x,HOME_POS.hatch.y,3,1],
   [1,HOME_POS.cellar.x,HOME_POS.cellar.y,2,-1],
   [0,4,6,2,1],[1,1,1,3,0],[1,7,1,1,2],[2,1,1,3,1],

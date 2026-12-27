@@ -4,11 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {gothicFloorAO,gothicWallAO,gothicVaultAO} from './gothicPolish';
 import { CELL_SIZE,createGothicGroinVaultGeometry,createSoftMistTexture,createContactShadowTexture } from './gothicVaultGeo';
 import type { FloorMap } from './types';
-import type { MonasteryState } from './monasteryData';
+import {REFECTORY_X,type MonasteryState} from './monasteryData';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine'}
-export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number,viewerY?:number)=>void;dispose:()=>void}
+export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number,viewerY?:number,viewerX?:number)=>void;dispose:()=>void}
 const H=3.12,R=2.15;
 const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 const elevation=(u:number,w:number)=>{
@@ -51,6 +51,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const north:Profile[]=[-.47,.47].map(x=>({x,half:.40,sill:.95,spring:2.56,top:3.22}));
  const south:Profile[]=[{x:0,half:.57,sill:.99,spring:2.05,top:2.57}];
  const tall:Profile={x:0,half:1.10,sill:.98,spring:2.95,top:4.42};
+ // Above the panelling and the heads of those who sit under it.
+ const high:Profile={x:0,half:.86,sill:1.95,spring:3.15,top:4.42};
  const outline=(p:Profile):THREE.Vector2[]=>{
   const pts=[new THREE.Vector2(p.x-p.half,p.sill),new THREE.Vector2(p.x+p.half,p.sill)];
   for(let i=0;i<=24;i++){let t=1-i/12;pts.push(new THREE.Vector2(p.x+t*p.half,p.spring+(p.top-p.spring)*(1-Math.abs(t))**.61));}
@@ -112,7 +114,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(const [dx,dz,rot] of [[0,-1,0],[1,0,-Math.PI/2],[0,1,Math.PI],[-1,0,Math.PI/2]]){
    if(!open(x+dx,y+dz)){
     const a=group(stat,cx+dx*1.5,0,cz+dz*1.5,rot);
-    const profiles=x===2&&y===1&&dz===-1?north:x===5&&y===5&&dz===1?south:dz===1&&map.tiles[y][x].wallFacility?.facility==='trough'?[tall]:null;
+    const profiles=x===2&&y===1&&dz===-1?north:x===5&&y===5&&dz===1?south:dz===1&&map.tiles[y][x].wallFacility?.facility==='trough'?[tall]:x>=REFECTORY_X&&(dz===1||dx===1&&map.tiles[y][x].facility!=='pulpit')?[high]:null;
     if(profiles)windowWall(a,profiles);
     else {const q=mesh(a,gothicWallAO(3,5.55),wall,0,2.775,0);
      const uv=q.geometry.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*1.22,uv.getY(i)*2.1);
@@ -135,8 +137,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    groove.quaternion.copy(q.quaternion);
   }
  };
- const pillar=(x:number,z:number)=>{
-  const p=group(stat,x,0,z);
+ const pillar=(x:number,z:number,slim=1)=>{
+  const p=group(stat,x,0,z);p.scale.set(slim,1,slim);
   plane(p,shadowMat,1.52,1.52,0,.009,0,-Math.PI/2);
   box(p,trim,.91,.16,.91,0,.08,0);cyl(p,carved,.48,.56,.18,0,.25,0,8);
   cyl(p,trim,.36,.48,.24,0,.44,0,8);cyl(p,carved,.32,.36,2.24,0,1.66,0,12);
@@ -174,23 +176,34 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   const xs=[start,start+3,start+12,start+15],zs=[3,9,15,18];
   for(let i=0;i<3;i++)for(let j=0;j<3;j++)bay(xs[i],xs[i+1],zs[j],zs[j+1]);
   for(const x of xs)for(const z of zs){
-   if((x===18||x===21)&&z===9)continue; // clear shared doorway
+   if((x===18||x===21||x===36&&open(12,3))&&z===9)continue; // clear shared doorway
    addPillar(x,z);
   }
  }
+ const refectory=open(REFECTORY_X,2);
  bay(18,21,9,12);bay(9,12,18,21);
+ // Two more doors out: to the north wing between the rooms, and from the corridor to the arboretum
+ const northDoor=map.tiles[2]?.[6]?.kind==='monastery_down',westDoor=map.tiles[8]?.[6]?.kind==='monastery_down';
+ if(northDoor)bay(18,21,6,9);if(westDoor)bay(18,21,24,27);
+ if(refectory){
+  bay(36,39,9,12);bay(36,39,21,24);
+  const xs=[39,45,51],zs=[3,9,15,21,27];
+  for(let i=0;i<2;i++)for(let j=0;j<4;j++)bay(xs[i],xs[i+1],zs[j],zs[j+1]);
+  for(const z of zs.slice(1,4))pillar(45,z,.68); // one row of columns down the middle, between the tiles
+ }
  // Pointed relief and door frame (profile face forward).
  const pointed=(p:THREE.Object3D,mat:THREE.Material,x:number,base:number,z:number,w:number,h:number,r:number)=>{
   const pts=Array.from({length:21},(_,i)=>{const u=i/10-1;return v(x+u*w*.5,base+h*(1-Math.abs(u))**.64,z);});path(p,mat,pts,r);
   line(p,mat,v(x-w/2,.22,z),pts[0],r);line(p,mat,v(x+w/2,.22,z),pts[20],r);
  };
- for(const xx of [18.03,20.97]){
-  const p=group(stat,xx,0,10.5,xx<19?-Math.PI/2:Math.PI/2);
+ for(const [xx,zz,yaw] of [[18.03,10.5,-1],[20.97,10.5,1],...(refectory?[[36.03,10.5,-1],[38.97,10.5,1],[36.03,22.5,-1],[38.97,22.5,1]]:[])]){
+  const p=group(stat,xx,0,zz,yaw*Math.PI/2);
   pointed(p,carved,0,2.6,.02,2.62,1.18,.13);
   for(const k of [-1,1]){box(p,trim,.40,.24,.36,k*1.27,.12,.02);cyl(p,carved,.13,.16,2.52,k*1.31,1.5,.04,8);}
  }
- const door=group(stat,10.5,0,20.98,Math.PI);box(door,darkWood,2.7,3.4,.15,0,1.7,.06);for(let i=0;i<7;i++)box(door,oak,.365,3.25,.13,(i-3)*.37,1.69,.13);
- for(const yy of [.65,2.35])box(door,iron,2.55,.105,.10,0,yy,.22);ring(door,iron,.135,.035,.92,1.32,.26);pointed(door,carved,0,2.65,.24,2.8,1.1,.13);
+ for(const [dx,dz,yaw] of [[10.5,20.98,Math.PI],...(northDoor?[[19.5,6.02,0]]:[]),...(westDoor?[[18.02,25.5,Math.PI/2]]:[])]){const door=group(stat,dx,0,dz,yaw);box(door,darkWood,2.7,3.4,.15,0,1.7,.06);for(let i=0;i<7;i++)box(door,oak,.365,3.25,.13,(i-3)*.37,1.69,.13);
+ for(const yy of [.65,2.35])box(door,iron,2.55,.105,.10,0,yy,.22);ring(door,iron,.135,.035,.92,1.32,.26);pointed(door,carved,0,2.65,.24,2.8,1.1,.13);}
+ if(westDoor){const p=group(stat,20.97,0,25.5,Math.PI/2);pointed(p,carved,0,2.6,.02,2.62,1.18,.13);for(const k of [-1,1]){box(p,trim,.40,.24,.36,k*1.27,.12,.02);cyl(p,carved,.13,.16,2.52,k*1.31,1.5,.04,8);}}
  const station=(x:number,z:number,yaw=0)=>group(stat,x,0,z,yaw);
  // Fixed wall sconces, real world point lights and separate ember sprites.
  const sconce=(p:THREE.Group,px:number,py:number,pz:number)=>{
@@ -322,7 +335,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // Slim wall shafts instead of the nave pillars, so that the corridor stays clear.
   for(let i=0;i<=TROUGH_COUNT;i++)for(const s of [1,-1]){
    const x=x0+i*3+(i===0?.10:i===TROUGH_COUNT?-.10:0);
-   if(s===1&&(x===24||x===27))continue; // the kitchen doorway
+   if(s===1&&(x===24||x===27||i===TROUGH_COUNT&&refectory))continue; // the doorways
    const z=(s===1?zN:zS)+s*.12;
    box(stat,trim,.46,.30,.40,x,.15,z);cyl(stat,carved,.12,.13,2.6,x,1.6,z,10);cyl(stat,trim,.20,.13,.20,x,2.95,z,8);box(stat,carved,.46,.12,.40,x,3.09,z);
   }
@@ -355,13 +368,82 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    for(const s of [-1,1]){const o=mesh(bed,glowG,glow,s*.55,.022,2.9);o.rotation.x=Math.PI/2;o.scale.set(.86,4.3,1);}
    light(cx,2.55,zS-1,0xbcd0e6,17,11,'moon');
   }
-  // Closed door to the refectory at the end, a shelf with pots at the other.
-  const end=group(stat,x1-.02,0,zN+1.5,-Math.PI/2);box(end,darkWood,1.8,2.75,.12,0,1.37,.04);for(let i=0;i<5;i++)box(end,oak,.33,2.65,.10,(i-2)*.345,1.35,.10);
-  for(const y of [.6,1.95])box(end,iron,1.6,.09,.08,0,y,.17);ring(end,iron,.11,.03,.58,1.2,.21);pointed(end,carved,0,2.05,.16,2.0,.95,.11);
+  // A shelf with pots on the west wall; the other end is open to the refectory.
   const pots=station(x0+.05,zN+1.5,Math.PI/2);shelf(pots,0,1.55,0,2.2);sprite(pots,'jug',-.62,1.62,.30,.55);sprite(pots,'pitcher',.05,1.62,.30,.46);sprite(pots,'jug',.66,1.62,.30,.48);
   for(let i=0;i<3;i++)sprite(pots,'herbs',(i-1)*.62,2.15,.22,.78);
   for(const x of [x0+7.5,x0+13.5])sconce(station(x,zN+.08),0,2.18,.10);
   for(const l of lights.slice(firstLight))corridorLights.push({light:l,base:l.baseIntensity});
+ }
+ // REFECTORIUM — two aisles, tables along the walls as the brothers sit, the abbot's under the cross, a reader's pulpit.
+ const hallLights:{light:HomeLight;base:number}[]=[];
+ if(refectory){
+  const firstLight=lights.length;
+  const windows:[number,number,number][]=[];
+  for(let y=1;y<=8;y++)if(map.tiles[y][16].facility!=='pulpit')windows.push([51,y*3+1.5,-Math.PI/2]);
+  for(let x=13;x<=16;x++)windows.push([x*3+1.5,27,Math.PI]);
+  for(const [x,z,yaw] of windows){
+   const w=group(stat,x,0,z,yaw);
+   joinery(w,high,carved,.03,.09,false);joinery(w,high,darkWood,-.24,.028,true);
+   box(w,carved,.11,1.35,.22,0,2.60,-.08);
+   for(const s of [-1,1])path(w,carved,outline({x:s*.42,half:.37,sill:2.0,spring:3.0,top:3.62}).map(q=>v(q.x,q.y,-.06)),.040);
+   ring(w,carved,.22,.045,0,3.86,-.06);box(w,iron,1.64,.035,.035,0,2.55,-.20);stoneSill(w,1.96,1.88);
+  }
+  for(const [x,z] of [[39,15],[51,9],[51,15],[51,21]]){
+   const s=x===39?1:-1;box(stat,trim,.40,.30,.46,x+s*.12,.15,z);cyl(stat,carved,.12,.13,2.6,x+s*.12,1.6,z,10);cyl(stat,trim,.20,.13,.20,x+s*.12,2.95,z,8);box(stat,carved,.40,.12,.46,x+s*.12,3.09,z);
+  }
+  // Tables of the brothers: panelling, a bench at the wall and the table before it.
+  for(const [x,z,yaw,seed] of [[39,16.5,Math.PI/2,0],[51,19.5,-Math.PI/2,3]]){
+   const p=group(stat,x,0,z,yaw),len=8.7;
+   box(p,oak,len,1.45,.07,0,.90,.05);box(p,trim,len+.1,.10,.16,0,1.66,.08);
+   for(let i=0;i<9;i++)pointed(p,trim,-3.84+i*.96,1.02,.10,.72,.38,.026);
+   box(p,oak,len,.10,.52,0,.50,.42);for(let i=0;i<5;i++)box(p,oak,.12,.46,.44,-3.9+i*1.95,.23,.42);
+   const t=group(p,0,0,1.55);plane(t,shadowMat,len+1,2,0,.008,0,-Math.PI/2);
+   box(t,oak,len,.12,.84,0,.88,0);box(t,trim,len-.2,.10,.10,0,.24,0);
+   for(let i=0;i<4;i++){const lx=-3.7+i*2.47;box(t,oak,.16,.80,.60,lx,.42,0);box(t,trim,.26,.10,.78,lx,.05,0);}
+   for(let i=0;i<9;i++){
+    const lx=-3.84+i*.96,k=(i*5+seed)%4;
+    cyl(t,pot,.145,.085,.085,lx,.985,-.17,10);cyl(t,soot,.115,.115,.012,lx,1.022,-.17,10);
+    const spoon=box(t,oak,.035,.018,.24,lx+.23,.952,-.17);spoon.rotation.y=.2*(k-1.5);
+    if(k===1)sprite(t,'bread',lx+.44,.94,.16,.36);else if(k===3)sprite(t,'jug',lx+.40,.94,.14,.42);else if(k===0)cyl(t,pot,.052,.044,.12,lx-.22,1.0,-.02,8);
+   }
+  }
+  // The abbot's table stands on a step, with the only cloth in the hall.
+  const dais=group(stat,45,0,3);
+  box(dais,wall,6.0,.16,2.86,0,.08,1.45);box(dais,trim,6.1,.05,.10,0,.165,2.84);
+  const head=group(dais,0,.16,1.80);box(head,oak,5.1,.12,.92,0,.90,0);
+  for(const x of [-2.1,0,2.1]){box(head,oak,.20,.84,.66,x,.42,0);box(head,trim,.32,.10,.82,x,.05,0);}
+  box(head,linen,5.16,.02,.98,0,.97,0);box(head,linen,5.16,.34,.02,0,.80,.49);for(const x of [-2.58,2.58])box(head,linen,.02,.34,.98,x,.80,0);
+  for(const x of [-1.75,0,1.75]){
+   const big=x===0,c=group(dais,x,.16,.82);
+   box(c,oak,big?.92:.74,.10,.62,0,.50,0);for(const s of [-1,1])box(c,oak,.10,big?1.05:.50,.60,s*(big?.44:.32),big?.52:.25,0);
+   box(c,oak,big?.98:.74,big?1.95:1.25,.10,0,big?1.0:.66,-.28);if(big){pointed(c,trim,0,1.72,-.20,.80,.42,.04);box(c,linen,.70,.09,.50,0,.58,.02);}
+  }
+  cyl(head,pot,.15,.09,.09,0,1.02,-.12,10);sprite(head,'pitcher',.52,.98,.05,.52);sprite(head,'bread',-.62,.98,.10,.46);sprite(head,'cheese',-1.62,.98,.05,.46);sprite(head,'jug',1.62,.98,.02,.46);
+  for(const s of [-1,1]){
+   const x=s*1.12;cyl(head,copper,.13,.15,.035,x,1.0,-.05,10);cyl(head,copper,.035,.045,.24,x,1.13,-.05,8);cyl(head,copper,.09,.05,.05,x,1.27,-.05,8);cyl(head,wax,.035,.038,.26,x,1.42,-.05,8);flame(head,x,1.55,-.05,.12,.22);
+   pointed(dais,relief,s*2.15,2.75,.06,1.05,.75,.05);
+  }
+  light(45,2.15,5.7,0xffc890,17,11);
+  // The cross hangs under the springing of the vault, right above the abbot's seat
+  box(dais,copper,.11,.66,.08,0,2.75,.18);box(dais,copper,.46,.11,.08,0,2.88,.18);
+  // The reader's pulpit in the east wall, three steps lead up from the south.
+  const desk=group(stat,50.98,0,10.5,-Math.PI/2);
+  plane(desk,shadowMat,3.4,2.8,0,.009,.8,-Math.PI/2);
+  box(desk,wall,1.50,1.02,1.34,-.32,.51,.68);box(desk,trim,1.62,.12,1.46,-.32,1.06,.70);
+  box(desk,carved,1.52,.86,.13,-.32,1.55,1.30);box(desk,carved,.13,.86,1.30,-1.02,1.55,.68);box(desk,trim,1.62,.09,.22,-.32,2.01,1.30);box(desk,trim,.22,.09,1.40,-1.02,2.01,.68);
+  for(const x of [-.72,-.32,.08])pointed(desk,relief,x,1.45,1.38,.30,.34,.030);
+  for(let i=0;i<3;i++)box(desk,wall,.30,.80-i*.27,1.05,.58+i*.30,.40-i*.135,.60);
+  const stand=group(desk,-.32,2.12,1.18);stand.rotation.x=.42;box(stand,oak,.86,.06,.56,0,.05,0);
+  for(const s of [-1,1]){const leafs=box(stand,linen,.32,.045,.42,s*.165,.10,0);leafs.rotation.z=s*.10;for(let i=0;i<5;i++)box(stand,darkWood,.22,.004,.012,s*.165,.128,-.15+i*.07);}
+  pointed(desk,carved,-.32,3.02,.04,1.72,1.05,.09);
+  sconce(desk,-1.28,2.75,.02);
+  // Bowls and jugs wait by the kitchen door.
+  const ware=station(39.05,6,Math.PI/2);shelf(ware,0,1.42,0,2.5);shelf(ware,0,2.12,0,2.5);
+  for(let i=0;i<5;i++)for(let k=0;k<3;k++)cyl(ware,pot,.15,.09,.07,-.92+i*.40,1.53+k*.055,.27,10);
+  sprite(ware,'jug',-.70,2.19,.30,.52);sprite(ware,'pitcher',.02,2.19,.30,.46);sprite(ware,'jug',.72,2.19,.30,.48);
+  for(const z of [13.5,19.5])sconce(station(39.08,z,Math.PI/2),0,2.35,.10);
+  light(49.4,2.9,16.5,0xbcd0e6,24,14,'moon');light(45,2.9,25.4,0xbcd0e6,24,14,'moon');light(49.4,2.9,5.5,0xbcd0e6,17,11,'moon');
+  for(const l of lights.slice(firstLight))hallLights.push({light:l,base:l.baseIntensity});
  }
  // The chest at the west wall. Until there is one, only the paler square it once left on the floor.
  const chest=group(dyn,2.98,0,7.5,Math.PI/2),chestMark=group(dyn,3.08,0,7.5,Math.PI/2);
@@ -383,8 +465,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    const p=station(a[0],a[1],a[2]);sconce(p,0,2.18,.10);
  }
  // Suspended iron candle coronae — the raised nave can be lit without a carried torch.
- for(const x of [10.5,28.5]){
-   const chandelier=group(stat,x,3.54,10.5);
+ for(const [x,z] of [[10.5,10.5],[28.5,10.5],...(refectory?[[45,12],[45,18]]:[])]){
+   const chandelier=group(stat,x,3.54,z);
    const overhead=ring(chandelier,iron,.77,.038,0,0,0);overhead.rotation.x=Math.PI/2;
    const lower=ring(chandelier,trim,.62,.045,0,-.12,0);lower.rotation.x=Math.PI/2;
    for(let i=0;i<6;i++){
@@ -394,7 +476,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
      if(i%2===0)line(chandelier,iron,v(px,-.04,pz),v(0,1.08,0),.019);
    }
    line(chandelier,iron,v(0,1.08,0),v(0,1.78,0),.022);
-   light(x,3.65,10.5,0xffd0a0,18,14,'shrine');
+   const crown=light(x,x===45?3.35:3.65,z,0xffd0a0,x===45?38:18,x===45?19:14,'shrine');if(x===45)hallLights.push({light:crown,base:38});
  }
  // Batch architectural meshes by material; preserve all sprites and animated meshes.
  // Keeping stat group unmerged for sprites is intentional: they face the live camera.
@@ -408,9 +490,10 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  });
  collected.forEach(o=>{o.removeFromParent();o.geometry.dispose();});
  for(const [mat,geos] of batches){const g=mergeGeometries(geos);geos.forEach(o=>o.dispose());if(g)stat.add(new THREE.Mesh(g,mat));}
- return {lights,update:(s,time,viewerY=0)=>{
+ return {lights,update:(s,time,viewerY=0,viewerX=0)=>{
   // Only the five nearest lamps are lit and walls do not stop them: the corridor takes its share only with somebody in it.
-  for(const l of corridorLights)l.light.baseIntensity=viewerY>=TROUGH_Y-2?l.base:0;
+  for(const l of corridorLights)l.light.baseIntensity=viewerY>=TROUGH_Y-2&&viewerX<=REFECTORY_X?l.base:0;
+  for(const l of hallLights)l.light.baseIntensity=viewerX>=REFECTORY_X-3?l.base:0;
   troughs.forEach((t,i)=>{
    const bed=s.garden?.troughs[i],stage=bed?troughStage(bed,gardenTime(s)):'empty';
    const name=stage==='growing'||stage==='ripe'?bed!.herb+'-'+stage:stage==='sprout'?'sprout':'';

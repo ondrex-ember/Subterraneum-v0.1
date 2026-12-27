@@ -1,3 +1,4 @@
+import { installPrecinct } from './precinctData';
 import { BREACH, CAVE_PICKAXE } from './world/caveData';
 import { ANTIMONY_LIMIT } from './expeditionResult';
 import {
@@ -151,6 +152,7 @@ export function createInitialFloors(seed: number, packOverride?: StaticFloorsPac
   if (floors[2]) {
     carveProceduralWing(floors[2], seed);
   }
+  installPrecinct({ floors });
 
   return floors;
 }

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {SILVA_ASSETS,SILVA_GROUNDS,SILVA_ORIGINAL_ROWS,validSilva,silvaWeather,silvaSampleTile} from './silvaData';
 import {appendSilva,upgradeSilvaTrails,extendSilvaArboretum,buildFloorFromBlueprint,serializeFloorToBlueprint,validateStaticFloor,type StaticFloorsPack} from './mapBlueprints';
-import {createInitialFloors} from './dungeonData';
 import {createInitialGameState,isPassable,moveParty} from './engine';
 import {buildSilvaLand,silvaTrailLinks} from './silvaTrails';
 import {buildSilvaForest} from './silvaRenderer';
@@ -13,16 +12,18 @@ import {footstep} from './audio/events';
 import packJson from '../maps/static-floors.json';
 import type {DungeonTile} from './types';
 const pack=packJson as unknown as StaticFloorsPack;
+/** The scrub with the forest and the arboretum added in the editor, as the game itself had it until the abbey got its plan. */
+const wooded=()=>{const f=old();appendSilva(f);upgradeSilvaTrails(f);extendSilvaArboretum(f);return f;};
 const old=()=>buildFloorFromBlueprint({id:0,name:'Kraj',subtitle:'',era:'',isOutdoors:true,wallKind:'bush_wall',rows:SILVA_ORIGINAL_ROWS,entryFromBelow:{x:4,y:6,dir:0}});
 test('SILVA integrates without relocating existing entrances; all new open tiles reachable',()=>{
- const f=createInitialFloors(1465)[0];
+ const f=wooded();
  assert.equal(f.width,9);assert.equal(f.height,24);
  assert.equal(f.tiles[4][6].kind,'monastery_up');assert.equal(f.tiles[6][4].kind,'hatch_down');
  assert.equal(f.tiles[7][6].kind,'floor');assert.deepEqual(f.entryFromBelow,{x:4,y:6,dir:0});
  const seen=new Set<string>(),q:[[number,number]]|[number,number][]=[[6,7]];
  while(q.length){const [x,y]=q.shift()!,key=x+','+y;if(seen.has(key)||!isPassable(f.tiles[y]?.[x]??null))continue;seen.add(key);for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]])q.push([x+dx,y+dy]);}
  for(let y=7;y<f.height;y++)for(let x=0;x<f.width;x++)if(isPassable(f.tiles[y][x]))assert.ok(seen.has(x+','+y),'unreachable '+x+','+y);
- const result=validateStaticFloor(pack.floors[0],pack.enemies,pack.containers,pack.floors);assert.deepEqual(result.issues.filter(i=>i.severity==='error'),[]);
+ const result=validateStaticFloor(serializeFloorToBlueprint(f,'bush_wall'),pack.enemies,pack.containers,pack.floors);assert.deepEqual(result.issues.filter(i=>i.severity==='error'),[]);
 });
 test('existing untouched maps extend once; changed maps stay unchanged',()=>{
  const f=old();f.tiles[6][4].chalkMark=true;f.explored[6][4]=true;const previous=structuredClone(f.tiles[6][4]);
@@ -31,7 +32,7 @@ test('existing untouched maps extend once; changed maps stay unchanged',()=>{
 });
 test('forest catalog has 54 valid variants; blueprint and brush preserve all settings',()=>{
  assert.equal(SILVA_ASSETS.length,54);assert.equal(new Set(SILVA_ASSETS.map(a=>a.id)).size,54);assert.equal(SILVA_GROUNDS.length,6);
- const f=createInitialFloors(1465)[0],t=f.tiles[8][6];
+ const f=wooded(),t=f.tiles[8][6];
  const brush=applySilvaBrush(t,{type:'asset',asset:'birch_bent',blocking:true});
  assert.equal(brush.kind,'bush_wall');assert.equal(brush.silva?.asset,'birch_bent');
  f.tiles[8][6]={...brush,silva:{...brush.silva!,scale:1.35,rotation:135,seed:1234}};
@@ -42,7 +43,7 @@ test('forest catalog has 54 valid variants; blueprint and brush preserve all set
  const painted=applySilvaBrush(t,{type:'ground',ground:'moss',density:'dense'});assert.equal(painted.kind,t.kind);assert.equal(painted.silva?.ground,'moss');
 });
 test('normal movement enters the forest and natural barriers use existing collision; sound responds to terrain',()=>{
- const s=createInitialGameState(1465,true);s.floor=0;s.x=6;s.y=6;s.dir=2;s.enemies=[];
+ const s=createInitialGameState(1465,true);s.floors[0]=wooded();s.floor=0;s.x=6;s.y=6;s.dir=2;s.enemies=[];
  const entry=moveParty(s,'forward');assert.equal(entry.moved,true);assert.equal(entry.state.y,7);assert.equal(footstep(entry.state),'stepSoil');
  const next=moveParty(entry.state,'forward');assert.equal(next.moved,true);assert.equal(next.state.y,8);
  next.state.dir=1;assert.equal(moveParty(next.state,'forward').moved,false);
@@ -57,7 +58,7 @@ test('every catalog asset renders finite real 3D geometry with nearest textures'
 });
 
 test('the meandering trail is one connected network and adjacent widths meet exactly',()=>{
- const f=createInitialFloors(1465)[0],land=buildSilvaLand(f),seen=new Set<string>(),q=[[6,7]];
+ const f=wooded(),land=buildSilvaLand(f),seen=new Set<string>(),q=[[6,7]];
  while(q.length){const [x,y]=q.shift()!,key=x+','+y;if(seen.has(key)||!land.routes.has(key))continue;seen.add(key);for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]])q.push([x+dx,y+dy]);}
  assert.equal(seen.size,land.routes.size);
  const south=silvaTrailLinks(f,6,7).find(l=>l.points.at(-1)?.y===8)!;
@@ -66,7 +67,7 @@ test('the meandering trail is one connected network and adjacent widths meet exa
  assert.ok(land.edge(6.5,7.5)<0);
 });
 test('visual terrain is continuous with flat movement axes and nonzero banks',()=>{
- const f=createInitialFloors(1465)[0],land=buildSilvaLand(f);
+ const f=wooded(),land=buildSilvaLand(f);
  for(let y=7;y<f.height;y++)for(let x=0;x<f.width;x++){if(f.tiles[y][x].kind==='floor')assert.equal(land.height(x+.5,y+.5),0);}
  assert.ok(land.height(7.5,8.5)>.3);
  assert.ok(Math.abs(land.height(7.999999,8.5)-land.height(8.000001,8.5))<.001);
@@ -101,7 +102,6 @@ test('arboretum appends only the three gates and fresh rows; unchanged maps and 
  const snapshot=structuredClone(custom);assert.equal(extendSilvaArboretum(custom),false);assert.deepEqual(custom,snapshot);
  const protectedGate=structuredClone(before);protectedGate.tiles[15][4].note={title:'vlastní',body:'zachovat'};
  assert.equal(extendSilvaArboretum(protectedGate),false);
- const blueprint=buildFloorFromBlueprint(pack.floors[0]);assert.deepEqual(f.tiles.slice(16),blueprint.tiles.slice(16));
 });
 type Point=[number,number,number];
 function formProbe(){

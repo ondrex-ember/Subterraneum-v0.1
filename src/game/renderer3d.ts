@@ -7,6 +7,8 @@ import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
 import {mergeStatic} from './mergeStatic';
+import {buildPrecinct,type PrecinctVisual} from './precinctView';
+import {PRECINCT,SCRUB_GATE} from './precinctData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
@@ -196,6 +198,7 @@ export class Dungeon3DRenderer {
 
   private monasteryArt: MonasteryArt | null = null;
   private monasteryVisual: HomeVisual | null = null;
+  private precinctVisual: PrecinctVisual | null = null;
   private foculusHatch: THREE.Group | null = null;
   private breachVisual:ReturnType<typeof createBreachVisual>|null=null;
   private readonly exteriorRoof=exteriorRoofMaterial();
@@ -978,7 +981,7 @@ export class Dungeon3DRenderer {
     const floorMap = getLocationInfo(state);
       if(state.floor===3){
       if(!this.caveRenderer){
-        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;
+        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
@@ -995,6 +998,7 @@ export class Dungeon3DRenderer {
     }
 
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,!!getTile(state,state.x,state.y)?.silva&&silvaWeather(state.steps)==='rain',!!getTile(state,state.x,state.y)?.silva);
+    {const here=getTile(state,state.x,state.y)?.silva;this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,!!here&&silvaWeather(state.steps)==='rain',!!here);}
     if(state.floor===2)this.breachVisual?.update(anim.breach);
 
     // 2. Smooth 3D grid camera glide or Free 3D Look pose
@@ -1088,7 +1092,7 @@ export class Dungeon3DRenderer {
       this.moonDirLight.intensity = 0;
       
       this.emberPoints.visible = false;
-      this.monasteryVisual?.update(state.monastery, timeSec, state.y);
+      this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x);
     } else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchRig.visible = false;
@@ -1101,7 +1105,9 @@ export class Dungeon3DRenderer {
       this.hemiLight.intensity = this.groveArtReady ? 1.48 : 1.36;
       this.moonDirLight.intensity = this.groveArtReady ? 1.08 : 1.02;
       
-      if(getTile(state,state.x,state.y)?.silva){
+      if(state.floor===PRECINCT){
+        this.scene.backgroundIntensity=1;this.hemiLight.intensity=1.62;this.moonDirLight.intensity=1.25;
+      }else if(getTile(state,state.x,state.y)?.silva){
         this.hemiLight.color.setHex(0xd0cec1);this.hemiLight.groundColor.setHex(0x81755b);
         this.hemiLight.intensity=1.85;this.moonDirLight.intensity=1.23;
         this.torchLight.color.setHex(0xc5c8bb);
@@ -2016,6 +2022,8 @@ export class Dungeon3DRenderer {
   /** Rebuilds the complete 3D Gothic Vaulted level, Foculus monastery hall, or Chronicon 3D outdoor twilight grove */
   private rebuildLevelGeometry(floorId: number, map: FloorMap): void {
     this.monasteryVisual?.dispose();
+    this.precinctVisual?.dispose();
+    this.precinctVisual=null;
     this.silvaVisual=null;
     this.monasteryVisual = null;
     this.foculusHatch = null;
@@ -2044,6 +2052,7 @@ export class Dungeon3DRenderer {
       const viewArt={ground:this.groveGroundMat,path:this.forestFloorMats[0],stone:this.outdoorMossWallMat,coping:this.groveCopingMat,foliage:this.foliageArt,sky:this.skyArt,snow,bareTree:this.monasteryArt?.garden['bare-tree']};
       const groveView=createExteriorView(viewArt,'grove');groveView.position.set(7.5,0,3);group.add(groveView);
       const gardenView=createExteriorView(viewArt,'garden');gardenView.position.set(16.5,0,18);gardenView.rotation.y=Math.PI;group.add(gardenView);
+      const courtView=createExteriorView(viewArt,'court');courtView.position.set(51,0,15);courtView.rotation.y=-Math.PI/2;group.add(courtView);
       // Exact authored oak/iron hatch used in the original Moravian grove.
       for (let y = 0; y < map.height; y++) {
         for (let x = 0; x < map.width; x++) {
@@ -2058,6 +2067,15 @@ export class Dungeon3DRenderer {
           }
         }
       }
+    } else if (floorId === PRECINCT) {
+      this.scene.background = this.skyArt??new THREE.Color(0x0f182c);
+      this.scene.fog = new THREE.FogExp2(0x2b3a4c, 0.021);
+      const winter=[11,0,1].includes(new Date().getMonth()),bareTree=this.monasteryArt?.garden['bare-tree'],oak=this.foliageArt?.oak;
+      const clean=(src:THREE.MeshStandardMaterial,tint:number)=>{const m=src.clone();m.vertexColors=false;m.color.setHex(tint);m.normalScale.set(.22,.22);return makeMatte(m);};
+      const lift=(m:THREE.MeshStandardMaterial,k:number)=>{m.color.multiplyScalar(k);return m;};
+      this.precinctVisual=buildPrecinct(group,map,{wall:lift(clean(this.cellarWallMats[0],0xe9ddd1),1.55),trim:lift(clean(this.cellarWallMats[1],0xf0e2cc),2.0),base:lift(clean(this.cellarWallMats[2]??this.cellarWallMats[0],0xe2d8cc),1.25),wood:lift(clean(this.propMats.oakWood,0xd8c3a6),1.45),herbs:Object.entries(this.monasteryArt?.garden??{}).filter(([n])=>/^(sage|mint|yarrow|plantain|chamomile)-growing$/.test(n)).map(([,a])=>a),iron:clean(this.propMats.forgedIron,0x5a5a60),roof:this.exteriorRoof,
+        bareTree:winter?bareTree:undefined,leafy:oak?{map:oak.material.map,aspect:oak.aspect,bottomRatio:oak.bottomRatio}:null,flame:()=>this.authoredProps.createWorldFlame()},winter);
+      this.worldLights=this.precinctVisual.lights;
     } else if (map.isOutdoors) {
       this.scene.background = this.skyArt??new THREE.Color(0x0f182c);
       this.scene.backgroundIntensity=1;
@@ -2751,7 +2769,7 @@ export class Dungeon3DRenderer {
       floor.position.set(cx,0,cz);floor.receiveShadow=!this.isSoftwareGl;root.add(floor);
       for(let j=0;j<edges.length;j++){
         const [dx,dz]=edges[j];
-        if(!isSolid(tx+dx,ty+dz)||dx===1&&monasteryFootprint(cx+CELL_SIZE,cz))continue;
+        if(!isSolid(tx+dx,ty+dz)||dx===1&&monasteryFootprint(cx+CELL_SIZE,cz)||tile.portal&&dz===1)continue;
         const ry=dx!==0?Math.PI/2:0;
         const height=.84+hashTile(tx,ty,300+j*17)*.055;
         const wall=new THREE.Mesh(wallGeo,this.outdoorMossWallMat);
@@ -2763,6 +2781,14 @@ export class Dungeon3DRenderer {
           const tangential=(hashTile(tx,ty,82+j)-.5)*1.7;
           plants.push({kind:j%2===0?'fern':'meadow',x:cx+dx*1.26+dz*tangential,z:cz+dz*1.26+dx*tangential,height:.28+h*.30,seed:h*30+j});
         }
+      }
+      if(tile.portal&&tx===SCRUB_GATE.x&&ty===SCRUB_GATE.y){
+        // The north wall of the abbey closes the scrub from the south; a small gate stands open in it
+        const z=cz+1.75,part=(mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,zz=z,ry=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,zz);m.rotation.y=ry;const uv=m.geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*Math.max(w,d)/2.7,uv.getY(i)*h/2.7);root.add(m);};
+        for(const [x0,x1] of [[-6,cx-1.3],[cx+1.3,map.width*CELL_SIZE+6]])part(this.outdoorMossWallMat,x1-x0,3.3,.9,(x0+x1)/2,1.65),part(this.groveCopingMat,x1-x0,.2,1.25,(x0+x1)/2,3.38);
+        for(const k of [-1,1])part(this.groveCopingMat,.5,3.9,1.2,cx+k*1.3,1.95);
+        part(this.outdoorMossWallMat,3.1,.8,1,cx,3.55);part(this.groveCopingMat,3.5,.16,1.25,cx,4.03);
+        part(this.propMats.oakWood,.12,2.8,1.15,cx-1.0,1.4,z-.75);
       }
       if(tile.kind==='hatch_down'){
         const hatch=createOutdoorHatch(this.propMats);

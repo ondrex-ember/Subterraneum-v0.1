@@ -28,7 +28,7 @@ export function catSafeTile(s:GameState,x:number,y:number):boolean {
 function validCat(value:unknown):value is FriendlyCat {
   if(!value||typeof value!=='object')return false;
   const c=value as FriendlyCat;
-  return c.id==='subterra-felis-black'&&typeof c.following==='boolean'&&[-1,0,1,2,3].includes(c.floor)
+  return c.id==='subterra-felis-black'&&typeof c.following==='boolean'&&[-2,-1,0,1,2,3].includes(c.floor)
     &&Number.isSafeInteger(c.x)&&Number.isSafeInteger(c.y)&&Number.isInteger(c.hp)&&c.hp>=0&&c.hp<=CAT_PROFILE.maxHp;
 }
 /** Where she settles once the party stands still: a dry square in front, off the

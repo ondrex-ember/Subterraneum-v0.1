@@ -122,7 +122,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       add('bump',{pan:0,gain:.75});
     }
   }else if(action.kind==='turn'){
-    if(before.dir!==after.dir)add(cell(after)?.kind==='water'?'stepWater':after.floor===0?'stepSoil':'pivot',{gain:.42,pan:.08});
+    if(before.dir!==after.dir)add(cell(after)?.kind==='water'?'stepWater':getLocationInfo(after).isOutdoors?'stepSoil':'pivot',{gain:.42,pan:.08});
   }else if(action.kind==='interact'){
     const target=front(before),ft=getTile(before,target.x,target.y);
     switch(action.result){
@@ -411,7 +411,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       add(enemySounds(foe).alert,{position:{x:e.x,y:e.y,z:.85},gain:(e.kind==='suspicious' ? .78 : 1.0)*o.gain,lowpass:o.lowpass,delay:action.kind==='combat' ? .8 : .12,priority:2});
     }
   }
-  if(before.torchFuel>0&&after.torchFuel===0&&after.floor!==0&&after.floor!==-1)add('extinguish',{delay:.15,pan:.42});
+  if(before.torchFuel>0&&after.torchFuel===0&&after.floor>0)add('extinguish',{delay:.15,pan:.42});
   const stress=somaticStress(after);
   if(stress>0&&(action.kind==='move'&&action.moved||action.kind==='combat'&&after.nextLogId>before.nextLogId)
     &&(somaticStress(before)===0||(action.kind==='move'?after.steps:after.nextLogId)%4===0)){
