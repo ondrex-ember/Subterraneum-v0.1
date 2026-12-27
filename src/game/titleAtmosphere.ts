@@ -29,6 +29,8 @@ export interface TitleAtmosphere {
   presetId: AtmospherePresetId;
   source: 'live' | 'scriptorium' | 'fallback' | 'preview';
   hour: number;
+  /** Approximate solar altitude at Olomouc (degrees); omitted for title preview presets. */
+  solarElevation?: number;
   dayPhase: DayPhase;
   weather: WeatherKind;
   weatherLabel: string;
@@ -186,6 +188,7 @@ export function buildAtmosphere(params: {
   temperatureC: number | null;
   windKmh?: number;
   moonIllumination?: number;
+  solarElevation?: number;
 }): TitleAtmosphere {
   const hour = ((params.hour % 24) + 24) % 24;
   const dayPhase = hourToDayPhase(hour);
@@ -218,6 +221,7 @@ export function buildAtmosphere(params: {
     presetId: params.presetId,
     source: params.source,
     hour,
+    solarElevation: params.solarElevation,
     dayPhase,
     weather,
     weatherLabel: WEATHER_LABELS[weather],
@@ -379,6 +383,32 @@ export function getPresetAtmosphere(presetId: Exclude<AtmospherePresetId, 'live'
   }
 }
 
+const pragueClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Prague', year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+/** The monastery lives in Olomouc, even if the device is in another time zone. */
+export function olomoucClock(now: Date) {
+  const values = Object.fromEntries(pragueClock.formatToParts(now).map(p => [p.type, Number(p.value)]));
+  const { year, month, day, hour, minute } = values;
+  const localAsUtc = Date.UTC(year, month - 1, day, hour, minute);
+  const utcOffset = (localAsUtc - Math.floor(now.getTime() / 60000) * 60000) / 3600000;
+  return { year, month: month - 1, day, hour: hour + minute / 60, utcOffset };
+}
+
+/** Seasonal solar altitude, sufficient for a slow diffuse light transition.
+ * No external astronomy call; includes Prague's DST and longitude. */
+export function olomoucSolarElevation(now: Date, localHour = olomoucClock(now).hour): number {
+  const c = olomoucClock(now), rad = Math.PI / 180;
+  const day = (Date.UTC(c.year, c.month, c.day) - Date.UTC(c.year, 0, 0)) / 86400000;
+  const b = (day - 81) * 2 * Math.PI / 365;
+  const equationOfTime = 9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b);
+  const decl = 23.44 * Math.sin((day - 81) * 2 * Math.PI / 365.24) * rad;
+  const solarHour = localHour - c.utcOffset + OLOMOUC_LON / 15 + equationOfTime / 60;
+  const h = (solarHour - 12) * 15 * rad, lat = OLOMOUC_LAT * rad;
+  return Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h)) / rad;
+}
+
 /** Optional query-string override when launched from Scriptorium (?weather=rain&hour=21&temp=8). */
 export function parseScriptoriumAtmosphere(search: string, now: Date = new Date()): TitleAtmosphere | null {
   const params = new URLSearchParams(search);
@@ -401,7 +431,7 @@ export function parseScriptoriumAtmosphere(search: string, now: Date = new Date(
 
   const rawTemp = params.get('temp');
   const parsedTemp = rawTemp !== null && rawTemp !== '' ? Number(rawTemp) : NaN;
-  const hour = hasHour ? parsedHour : now.getHours() + now.getMinutes() / 60;
+  const hour = hasHour ? parsedHour : olomoucClock(now).hour;
 
   return buildAtmosphere({
     presetId: 'live',
@@ -410,14 +440,14 @@ export function parseScriptoriumAtmosphere(search: string, now: Date = new Date(
     weather: validWeather ?? 'cloudy',
     temperatureC: Number.isFinite(parsedTemp) ? Math.max(-30, Math.min(45, parsedTemp)) : null,
     moonIllumination: computeMoonIllumination(now),
+    solarElevation: olomoucSolarElevation(now, hour),
   });
 }
 
 /** Offline deterministic fallback based on date & season so title screen always feels alive. */
 export function fallbackOlomoucAtmosphere(now: Date = new Date()): TitleAtmosphere {
-  const hour = now.getHours() + now.getMinutes() / 60;
-  const month = now.getMonth(); // 0..11
-  const dayHash = (now.getFullYear() * 372 + month * 31 + now.getDate()) % 12;
+  const {year, month, day, hour} = olomoucClock(now);
+  const dayHash = (year * 372 + month * 31 + day) % 12;
   const weather: WeatherKind =
     dayHash < 4 ? 'clear' : dayHash < 7 ? 'cloudy' : dayHash < 9 ? 'fog' : dayHash < 11 ? 'rain' : month <= 1 || month === 11 ? 'snow' : 'rain';
   const seasonalBase = [0, 2, 7, 12, 17, 20, 22, 21, 16, 10, 5, 1][month] ?? 10;
@@ -430,6 +460,7 @@ export function fallbackOlomoucAtmosphere(now: Date = new Date()): TitleAtmosphe
     weather,
     temperatureC: Math.round(seasonalBase + diurnalOffset),
     moonIllumination: computeMoonIllumination(now),
+    solarElevation: olomoucSolarElevation(now, hour),
   });
 }
 
@@ -494,7 +525,7 @@ export async function fetchLiveOlomoucAtmosphere(signal?: AbortSignal): Promise<
     if (linked) return linked;
   }
 
-  const hour = now.getHours() + now.getMinutes() / 60;
+  const hour = olomoucClock(now).hour;
   const cached = readWeatherCache(now.getTime());
   if (cached) {
     return buildAtmosphere({
@@ -505,6 +536,7 @@ export async function fetchLiveOlomoucAtmosphere(signal?: AbortSignal): Promise<
       temperatureC: cached.temperatureC,
       windKmh: cached.windKmh,
       moonIllumination: computeMoonIllumination(now),
+      solarElevation: olomoucSolarElevation(now, hour),
     });
   }
 
@@ -532,8 +564,24 @@ export async function fetchLiveOlomoucAtmosphere(signal?: AbortSignal): Promise<
       temperatureC,
       windKmh,
       moonIllumination: computeMoonIllumination(now),
+      solarElevation: olomoucSolarElevation(now, hour),
     });
   } catch {
     return fallbackOlomoucAtmosphere(now);
   }
+}
+
+/** Reuse the last valid weather between poll intervals; never fetch per frame. */
+export function refreshOlomoucClock(previous: TitleAtmosphere, now = new Date(), search = ''): TitleAtmosphere {
+  const linked = parseScriptoriumAtmosphere(search, now);
+  if (linked) return linked;
+  if (previous.source === 'fallback') return fallbackOlomoucAtmosphere(now);
+  const hour = olomoucClock(now).hour;
+  return buildAtmosphere({...previous, hour, moonIllumination: computeMoonIllumination(now), solarElevation: olomoucSolarElevation(now, hour)});
+}
+export function initialOlomoucAtmosphere(now = new Date()): TitleAtmosphere {
+  const linked = typeof window !== 'undefined' ? parseScriptoriumAtmosphere(window.location.search, now) : null;
+  if (linked) return linked;
+  const cached = readWeatherCache(now.getTime());
+  return cached ? refreshOlomoucClock(buildAtmosphere({presetId:'live',source:'live',hour:olomoucClock(now).hour,...cached}),now) : fallbackOlomoucAtmosphere(now);
 }

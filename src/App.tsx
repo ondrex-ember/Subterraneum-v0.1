@@ -1,3 +1,4 @@
+import { useOlomoucAtmosphere } from './game/useOlomoucAtmosphere';
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
 import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
@@ -152,6 +153,7 @@ export default function App() {
 }
 
 function Game() {
+  const atmosphere = useOlomoucAtmosphere();
   const [seed, setSeed] = useState<number>(linked?.seed ?? 1465);
   const [game, setGame] = useState<GameState>(() => moveIn((() => {
     if (linked) {
@@ -1040,6 +1042,7 @@ function Game() {
     return (
       <>
       <TitleScreen
+        liveAtmosphere={atmosphere}
         seed={seed}
         canContinue={saved!==null}
         muted={muted}
@@ -1092,6 +1095,7 @@ function Game() {
       <div className="ap03-stage">
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <DungeonViewport
+            atmosphere={atmosphere}
             stateRef={stateRef}
             chunkReadyRef={chunkReadyRef}
             actorIdsRef={actorIdsRef}

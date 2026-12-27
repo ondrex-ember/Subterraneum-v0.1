@@ -1,3 +1,4 @@
+import type {TitleAtmosphere} from '../titleAtmosphere';
 import {createSpiderWeb} from '../spiderWeb';
 import {chunkEnemies} from './populate';
 import {getChunk} from './worldStore';
@@ -184,6 +185,13 @@ function makeWaterTexture():THREE.DataTexture{
 export class CaveChunkRenderer{
  readonly root=new THREE.Group();
  private readonly nodes=new Map<string,Node>();
+ // Always two light slots, regardless of which authored chunks are streamed
+ // or their strength. Never change the shader's spotlight/point-light count.
+ private readonly apertureSpot=new THREE.SpotLight(0xffcb69,0,20,.14,.71,2);
+ private readonly apertureBounce=new THREE.PointLight(0xffcb69,0,4.8,2);
+ private readonly apertureRig=new THREE.Group();
+ get daylightGroups(){return Array.from(this.nodes.values()).flatMap(n=>n.daylight?[n.daylight.group]:[]);}
+
  private readonly lifeRenderer=new CaveLifeRenderer();
  private readonly ecologyRenderer=new CaveEcologyRenderer();
  private readonly surfaceArt=[createCaveSurface('floor'),createCaveSurface('wall'),createCaveSurface('roof')];
@@ -219,6 +227,10 @@ export class CaveChunkRenderer{
  get lights(){return Array.from(this.nodes.values()).flatMap(n=>n.lights);}
  get diagnostics(){return {chunks:this.count,meshBuilds:this.lastBuilt,keys:[...this.nodes.keys()],ambientLife:[...this.nodes.values()].reduce((n,c)=>n+(c.life?.count??0),0),ecology:[...this.nodes.values()].reduce((n,c)=>n+(c.ecology?.count??0),0)};}
  constructor(reflection=new TorchWetReflection()){this.root.name='Subterra/chunks';
+  this.apertureRig.name='shared aperture lighting';
+  this.apertureSpot.name='steady daylight';this.apertureBounce.name='aperture bounce';
+  this.apertureRig.add(this.apertureSpot,this.apertureSpot.target,this.apertureBounce);
+
   reflection.bind(this.rockMats[0],'dampRock');reflection.bind(this.rockMats[1],'dampRock');reflection.bind(this.waterMat,'caveWater');
   for(const mat of [this.rockPropMat,this.markerMat,this.ironMat,this.mineralMat,this.chalkMat,this.fungusMat,this.fabricMat])makeMatte(applyCavePixelLightRamp(mat));
  }
@@ -228,11 +240,11 @@ export class CaveChunkRenderer{
  private free(key:string){const n=this.nodes.get(key);if(!n)return;
   this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.spiderWeb?.dispose();n.daylight?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
  }
- clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';}
+ clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';this.apertureSpot.intensity=0;this.apertureBounce.intensity=0;}
  /** One complete chunk build per invocation/frame. Floor, wall, roof and water use
   * at most four material groups on the SAME merged mesh; props remain instanced.
   */
- update(state:GameState,timeSec=0,camX?:number,camZ?:number):void{
+ update(state:GameState,timeSec=0,camX?:number,camZ?:number,atmosphere?:TitleAtmosphere):void{
   if(this.disposed)return;
   const id=`${state.world.seed}:${state.world.generatorVersion}`;
   if(this.worldId!==id){this.clear();this.worldId=id;}
@@ -248,14 +260,30 @@ export class CaveChunkRenderer{
    if(this.nodes.get(c.key)?.signature===sig)continue;
    const node=this.build(state,c.cx,c.cy,sig);this.free(c.key);this.nodes.set(c.key,node);this.root.add(node.group);this.lastBuilt++;break;
   }
+  if(!this.apertureRig.parent)this.root.add(this.apertureRig);
   this.waterTex.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);
   const viewX=camX??(state.x+.5)*S,viewZ=camZ??(state.y+.5)*S;
   // Update only nearby chunk animation; the same shared instance buffers are reused.
   for(const node of this.nodes.values())if(node.life||node.ecology||node.daylight){
    const minX=node.cx*CHUNK,maxX=minX+CHUNK,minY=node.cy*CHUNK,maxY=minY+CHUNK;
    const dx=Math.max(minX-state.x,0,state.x-maxX),dy=Math.max(minY-state.y,0,state.y-maxY);
-   if(dx*dx+dy*dy<=144){node.life?.update(timeSec,viewX,viewZ);node.ecology?.update(timeSec,viewX,viewZ);node.daylight?.update(timeSec);}
+   if(dx*dx+dy*dy<=144){node.life?.update(timeSec,viewX,viewZ);node.ecology?.update(timeSec,viewX,viewZ);}
   }
+  // The apertures are 55m apart, their actual light radii do not overlap.
+  // Choose the closest landing, not a visibility/frustum test (which would
+  // make the light pop when turning the camera away from its source).
+  let nearest:CaveDaylightNode|undefined,best=Infinity;
+  for(const n of this.nodes.values())if(n.daylight){
+   const d=n.daylight,[x,,z]=d.spec.landing,dist=(viewX-x)**2+(viewZ-z)**2;
+   d.update(timeSec,atmosphere,dist<26*26);
+   if(dist<best){nearest=d;best=dist;}
+  }
+  const spot=this.apertureSpot,bounce=this.apertureBounce;
+  if(nearest){
+   const d=nearest;spot.position.copy(d.source);spot.target.position.set(...d.spec.landing);
+   spot.angle=d.angle;spot.distance=d.range;spot.color.copy(d.color);spot.intensity=d.intensity;
+   bounce.position.copy(d.bouncePosition);bounce.distance=d.bounceRange;bounce.color.copy(d.color);bounce.intensity=d.bounceIntensity;
+  }else{spot.intensity=0;bounce.intensity=0;}
  }
  private build(state:GameState,cx:number,cy:number,sig:string):Node{
   const group=new THREE.Group();group.name='Cave '+chunkKey(cx,cy);group.position.set(cx*CHUNK*S,0,cy*CHUNK*S);
@@ -703,7 +731,7 @@ export class CaveChunkRenderer{
   if(daylight){group.add(daylight.group);group.userData.daylight=daylight.group.name;}
   return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode,ecology,spiderWeb,daylight};
  }
- dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.surfaceArt.forEach(a=>{a.map.dispose();a.normalMap.dispose();});
+ dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.apertureRig.removeFromParent();this.apertureSpot.dispose();this.apertureBounce.dispose();this.surfaceArt.forEach(a=>{a.map.dispose();a.normalMap.dispose();});
   for(const s of [this.woodSurface,this.ironSurface,this.chalkSurface,this.fabricSurface]){s.map.dispose();s.normalMap.dispose();}
   this.waterTex.dispose();this.shadowTex?.dispose();this.shadowGeo.dispose();this.shadowMat.dispose();
   this.lifeRenderer.dispose();this.ecologyRenderer.dispose();this.cutouts.dispose();

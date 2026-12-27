@@ -1,3 +1,4 @@
+import type {TitleAtmosphere} from './titleAtmosphere';
 import {silvaWeather} from './silvaData';
 import {buildSilvaForest} from './silvaRenderer';
 import {SpiderModel} from './spiderModel';
@@ -305,6 +306,9 @@ export class Dungeon3DRenderer {
   // Dynamic level scene containers
   private levelGroup: THREE.Group | null = null;
   private caveRenderer:CaveChunkRenderer|null=null;
+  private readonly warmedApertures=new WeakSet<THREE.Group>();
+  private apertureWarmPending=false;
+
   private enemyGroup: THREE.Group;
   private enemyNodes = new Map<string, EnemyBillboardNode>();
   private readonly guardianLight=new THREE.PointLight(0xff8a36,0,6.5,2);
@@ -975,7 +979,8 @@ export class Dungeon3DRenderer {
     timeSec: number,
     dt: number,
     anim: ViewportAnimState,
-    freePose?: FreeCameraPose | null
+    freePose?: FreeCameraPose | null,
+    atmosphere?: TitleAtmosphere
   ): void {
     if (this.disposed || state.mode === 'title') return;
     const floorMap = getLocationInfo(state);
@@ -988,7 +993,7 @@ export class Dungeon3DRenderer {
         this.scene.background=new THREE.Color(0x0c131d);this.scene.fog=new THREE.FogExp2(0x0c131d,0.072);
         this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
       }
-      this.caveRenderer.update(state,timeSec,this.camera.position.x,this.camera.position.z);this.worldLights=this.caveRenderer.lights;
+      this.caveRenderer.update(state,timeSec,freePose?.active?freePose.x*CELL_SIZE:(state.x+.5)*CELL_SIZE,freePose?.active?freePose.y*CELL_SIZE:(state.y+.5)*CELL_SIZE,atmosphere);this.worldLights=this.caveRenderer.lights;
     }
     else{
       if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;this.camera.far=85;this.camera.updateProjectionMatrix();this.lastLevelSignature='';}
@@ -1180,7 +1185,11 @@ export class Dungeon3DRenderer {
     this.lightByCat(state,anim,appearance.lit,timeSec);
 
     // 4. Update 5 closest dynamic world lights (wall sconces, shrines, Carbunculus crimson glow)
-    this.updatePooledWorldLights(worldX, worldZ, timeSec);
+    // Cave receivers have baked contact shading, not shadow-map receivers;
+    // avoid six pointless point-shadow passes during first reveal.
+    this.torchLight.castShadow=!this.isSoftwareGl&&state.floor!==3;
+    if(state.floor===3&&!this.torchLight.visible){this.torchLight.intensity=0;this.torchLight.visible=true;}
+    this.updatePooledWorldLights(worldX, worldZ, timeSec,state.floor===3);
     this.wetReflection.beginFrame(timeSec);
     if(indoor){
       this.wetReflection.setLight(0,this.torchLight);
@@ -1257,6 +1266,23 @@ export class Dungeon3DRenderer {
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
     this.catStage.leave();
+    this.prewarmCaveApertures();
+  }
+
+  /** Only precompile the two small landmark groups, in an idle slice and
+   * only with nonblocking driver support. Never force a full scene compile. */
+  private prewarmCaveApertures():void{
+    if(!this.caveRenderer||this.apertureWarmPending||typeof window==='undefined'||!window.requestIdleCallback||!this.renderer.extensions.has('KHR_parallel_shader_compile'))return;
+    const cave=this.caveRenderer,group=cave.daylightGroups.find(g=>!this.warmedApertures.has(g));
+    if(!group)return;
+    this.apertureWarmPending=true;
+    window.requestIdleCallback(()=>{
+      if(this.disposed||this.caveRenderer!==cave||!cave.daylightGroups.includes(group)){this.apertureWarmPending=false;return;}
+      this.warmedApertures.add(group);
+      try{
+        void this.renderer.compileAsync(group,this.camera,this.scene).catch(()=>{/* First normal draw remains the fallback. */}).finally(()=>{this.apertureWarmPending=false;});
+      }catch{this.apertureWarmPending=false;}
+    });
   }
 
   /** Through her eyes the dark is only dim and the torch burns by the empty body; her own glowing eyes light the way for a while. */
@@ -1521,7 +1547,7 @@ export class Dungeon3DRenderer {
     m.instanceMatrix.needsUpdate=true;atlas.needsUpdate=true;
   }
 
-  private updatePooledWorldLights(playerX: number, playerZ: number, timeSec: number): void {
+  private updatePooledWorldLights(playerX: number, playerZ: number, timeSec: number, stableCave=false): void {
     _vLightSort.length = 0;
     for (let i = 0; i < this.worldLights.length; i++) {
       const a = this.worldLights[i];
@@ -1551,7 +1577,7 @@ export class Dungeon3DRenderer {
         pl.intensity = a.baseIntensity * (candle?fire.intensity:flick);
         pl.distance = a.distance;
       } else {
-        pl.visible = false;
+        pl.visible = stableCave;
         pl.intensity = 0;
       }
     }
@@ -1803,13 +1829,17 @@ export class Dungeon3DRenderer {
       model?.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity);
     }
 
-    // Exactly one small local light, only for the nearest visible living guardian.
-    // No added light or shader cost in the fixed dungeon or distant chunks.
+    // The nearest living guardian uses one light. Cave mode keeps the slot
+    // at zero intensity even when empty to avoid recompiling material variants.
     if(fireNode){
       if(!this.guardianLight.parent)this.scene.add(this.guardianLight);
       this.guardianLight.position.set(fireNode.group.position.x,fireNode.baseH*.48,fireNode.group.position.z);
       this.guardianLight.intensity=8.5+1.25*Math.sin(timeSec*9.3)+.55*Math.cos(timeSec*17.4);
-    }else if(this.guardianLight.parent){this.guardianLight.removeFromParent();this.guardianLight.intensity=0;}
+    }else{
+      this.guardianLight.intensity=0;
+      if(state.floor===3){if(!this.guardianLight.parent)this.scene.add(this.guardianLight);}
+      else this.guardianLight.removeFromParent();
+    }
 
     // Visual fade/fall only for a defeated enemy still on the same floor.
     // It never blocks a tile or affects the already resolved reward.

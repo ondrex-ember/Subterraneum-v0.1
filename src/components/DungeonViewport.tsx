@@ -1,3 +1,4 @@
+import type { TitleAtmosphere } from '../game/titleAtmosphere';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   RealtimeMeleeHitResult,
@@ -73,6 +74,7 @@ interface Soul {
 }
 
 interface DungeonViewportProps {
+  atmosphere: TitleAtmosphere;
   stateRef: React.MutableRefObject<GameState>;
   animRef: React.MutableRefObject<ViewportAnimState>;
   hasHotspotAction: boolean;
@@ -144,6 +146,7 @@ const FREE_KEYS = new Set([
 const STRIKE_ORDER: RealtimeStrikeStyle[] = ['slash', 'bash', 'thrust'];
 
 export const DungeonViewport: React.FC<DungeonViewportProps> = ({
+  atmosphere,
   stateRef,
   animRef,
   hasHotspotAction,
@@ -229,6 +232,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   };
 
   const heldKeysRef = useRef<Set<string>>(new Set());
+  const atmosphereRef = useRef(atmosphere);
+  atmosphereRef.current = atmosphere;
   const freePoseRef = useRef<FreeCameraPose>(createFreeCameraFromState(stateRef.current));
   const rtRef = useRef<RealtimeCombatRuntime>(createRealtimeCombatRuntime(stateRef.current));
   const catRef = useRef(createCatRuntime());
@@ -1129,7 +1134,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         anim.torchView = curSettings.torchView;
         // Below 640 px the real-time panel spans the whole view, see RealtimeCombatHud.
         anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 132 / Math.max(1, container.clientHeight)) : 0;
-        renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose);
+        renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose, atmosphereRef.current);
         actorIdsRef.current = renderer.activeActorIds();
         const falls = renderer.drainActorContacts();
         if (falls.length && stateRef.current.mode === 'playing') actorAudioRef.current(falls);

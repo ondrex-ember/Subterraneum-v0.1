@@ -140,3 +140,15 @@ test('synodic moon illumination stays strictly within [0, 1]', () => {
   const illum = computeMoonIllumination(new Date(Date.UTC(2026, 6, 15)));
   assert.ok(illum >= 0 && illum <= 1);
 });
+
+import {olomoucClock,olomoucSolarElevation,refreshOlomoucClock} from './titleAtmosphere';
+test('the monastery uses Prague clock including DST, regardless of browser time zone',()=>{
+ const winter=new Date('2026-12-27T16:00:00Z'),summer=new Date('2026-06-27T16:00:00Z');
+ assert.equal(olomoucClock(winter).hour,17);assert.equal(olomoucClock(summer).hour,18);
+ assert.ok(olomoucSolarElevation(winter)<-5);
+ assert.ok(olomoucSolarElevation(summer)>15);
+ const linked=refreshOlomoucClock(getPresetAtmosphere('sunny_day'),winter,'?weather=rain&hour=9&temp=7');
+ assert.equal(linked.hour,9);assert.equal(linked.weather,'rain');assert.equal(linked.source,'scriptorium');
+ const next=refreshOlomoucClock(buildAtmosphere({source:'live',presetId:'live',hour:12,weather:'fog',temperatureC:3}),winter);
+ assert.equal(next.hour,17);assert.equal(next.weather,'fog');assert.ok(next.solarElevation!<0);
+});

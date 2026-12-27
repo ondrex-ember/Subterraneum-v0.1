@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {CAVE_SKYLIGHT,CAVE_HIGH_DOOR,skylightShape} from './caveDaylight';
+import {CAVE_SKYLIGHT,CAVE_HIGH_DOOR,skylightShape,caveSkyProfile} from './caveDaylight';
+import {getPresetAtmosphere} from '../titleAtmosphere';
 import {CaveChunkRenderer} from './caveChunkRenderer';
 import {createInitialGameState} from '../engine';
 import {makeRoofSampler} from './caveAppearance';
@@ -46,13 +47,16 @@ test('shaft mesh replaces the ceiling only at the irregular opening; sealed door
  assert.ok(ray.intersectObject(wall,false)[0].point.z>=z-.01,'unbroken ground-level wall');
  assert.equal(getTile(s,CAVE_HIGH_DOOR.tx,CAVE_HIGH_DOOR.ty-1)?.kind,'wall');
  assert.ok(second.getObjectByName('closed oak door'));assert.ok(second.getObjectByName('forged fittings'));
+ const light=r.root.getObjectByName('steady daylight') as THREE.SpotLight;
+ assert.ok(light.isSpotLight&&!light.castShadow&&light.intensity>0&&light.position.y>light.target.position.y);
  for(const node of [first,second]){
-  const l=node.getObjectByName('steady daylight') as THREE.SpotLight;
-  assert.ok(l.isSpotLight&&!l.castShadow&&l.intensity>0&&l.position.y>l.target.position.y);
+  assert.equal(node.getObjectByName('steady daylight'),undefined,'no light allocation in a streamed chunk');
   const beam=node.getObjectByName('daylight volume') as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;
   assert.ok(beam.material.transparent&&!beam.material.depthWrite&&beam.material.depthTest);
-  const before=l.intensity;r.update(s,9);assert.equal(l.intensity,before);
  }
+ assert.ok(second.getObjectByName('oil lamp in transom'));
+ const lampBeam=second.getObjectByName('daylight volume') as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;
+ assert.ok(lampBeam.material.uniforms.shaftColor.value.r>lampBeam.material.uniforms.shaftColor.value.b);
  assert.equal(JSON.stringify(s),snapshot);r.dispose();
 });
 test('daylight volumes are disposed on streamer eviction; blocked landmark never opens a new path',()=>{
@@ -69,5 +73,30 @@ test('daylight volumes are disposed on streamer eviction; blocked landmark never
  s.x=160;s.y=160;
  for(let i=0;i<9;i++)r.update(s,2);
  assert.ok(r.root.children.every(n=>!n.userData.daylight));
+ r.dispose();
+});
+
+
+test('daylight follows real sky transmission, while the yellow oil lamp does not depend on weather or torch',()=>{
+ const day=getPresetAtmosphere('sunny_day'),rain=getPresetAtmosphere('rainy_day'),night=getPresetAtmosphere('dark_rain_night');
+ assert.ok(caveSkyProfile(day).strength>caveSkyProfile(rain).strength*3);
+ assert.ok(caveSkyProfile(rain).strength>caveSkyProfile(night).strength*5);
+ const s=stateAt(7,16),r=new CaveChunkRenderer();
+ for(let i=0;i<9;i++)r.update(s,i/10,25,62,day);
+ const sky=r.root.getObjectByName('natural_skylight')!,door=r.root.getObjectByName('high_door')!;
+ const density=(g:THREE.Object3D)=>(g.getObjectByName('daylight volume') as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>).material.uniforms.density.value as number;
+ const clear=density(sky),oil=density(door);
+ const l=r.root.getObjectByName('steady daylight') as THREE.SpotLight;
+ const lights=()=>{let n=0;r.root.traverse(o=>{if(o instanceof THREE.Light)n++;});return n;};
+ assert.equal(lights(),2);
+ for(let i=0;i<20;i++)r.update(s,1+i*.5,25,62,night);
+ assert.ok(density(sky)<clear*.08);
+ assert.ok(Math.abs(density(door)-oil)<.008);
+ r.update(s,12,19,7,night);
+ assert.equal(r.root.getObjectByName('steady daylight'),l);
+ assert.ok(l.intensity>130&&l.color.r>l.color.b*2&&l.visible);
+ s.x=160;s.y=160;
+ for(let i=0;i<9;i++)r.update(s,13+i*.5,480,480,night);
+ assert.equal(lights(),2);assert.equal(l.intensity,0);
  r.dispose();
 });

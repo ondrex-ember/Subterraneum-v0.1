@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {TILE_METERS,hash32} from './coords';
 import {applyPixelLightRamp} from '../matteMaterial';
+import type {TitleAtmosphere,WeatherKind} from '../titleAtmosphere';
 
 export type CavePoint=[number,number,number];
 export const CAVE_SKYLIGHT={tx:8,ty:20,cx:0,cy:1,kind:'natural_skylight'} as const;
@@ -37,10 +38,34 @@ type DaylightArt={stone:Art;wood:Art;iron:Art};
 type BeamSpec={start:CavePoint;landing:CavePoint;near:number;far:number;color:number;intensity:number;density:number};
 export interface CaveDaylightNode{
  group:THREE.Group;
- update(time:number):void;
+ /** World-space light parameters, applied by the streamer's fixed light rig. */
+ spec:BeamSpec;
+ source:THREE.Vector3;
+ angle:number;
+ range:number;
+ bouncePosition:THREE.Vector3;
+ bounceRange:number;
+ color:THREE.Color;
+ intensity:number;
+ bounceIntensity:number;
+ update(time:number,atmosphere?:TitleAtmosphere,nearby?:boolean):void;
  dispose():void;
 }
 const rgb=(hex:number)=>new THREE.Color(hex);
+
+const SKY_TRANSMISSION:Record<WeatherKind,number>={clear:1,cloudy:.47,fog:.19,rain:.27,snow:.52,storm:.13};
+const smooth=(a:number,b:number,x:number)=>THREE.MathUtils.smoothstep(x,a,b);
+export function caveSkyProfile(atmosphere?:TitleAtmosphere){
+ // Approximate solar height for explicit title preview fixtures; live weather
+ // always supplies Prague's seasonal solar elevation.
+ const elevation=atmosphere?.solarElevation??(atmosphere?.dayPhase==='night'?-18:atmosphere?.dayPhase==='dawn'||atmosphere?.dayPhase==='dusk'?2:32);
+ const transmission=SKY_TRANSMISSION[atmosphere?.weather??'clear'];
+ const sun=smooth(-6,18,elevation),twilight=smooth(-9,0,elevation);
+ const moon=(.012+.075*(atmosphere?.moonIllumination??.5))*transmission;
+ const strength=moon*(1-twilight)+transmission*(sun*.87+twilight*.07);
+ const color=rgb(0x779bc8).lerp(rgb(atmosphere?.weather==='clear'?(elevation<12?0xffc892:0xc2d7e5):0xb2c3d1),twilight);
+ return {strength,color};
+}
 
 function pixelSurface(art:Art,normalStrength:number){
  return applyPixelLightRamp(new THREE.MeshStandardMaterial({vertexColors:true,...art,side:THREE.DoubleSide,roughness:1,metalness:0,normalScale:new THREE.Vector2(normalStrength,normalStrength)}));
@@ -65,17 +90,44 @@ function block(out:THREE.BufferGeometry[],x:number,y:number,z:number,w:number,h:
  }
  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));if(rotation)g.rotateZ(rotation);g.translate(x,y,z);out.push(g);
 }
-function skyFace(ring:CavePoint[],origin:CavePoint,kind:CaveDaylightKind){
+function skyFace(ring:CavePoint[],origin:CavePoint){
  const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false,toneMapped:false});
  const positions:number[]=[],colors:number[]=[];
  const center=new THREE.Vector3();for(const p of ring)center.add(new THREE.Vector3(...p));center.divideScalar(ring.length);
- const edge=rgb(kind==='natural_skylight'?0x758eaa:0x9caab5),bright=rgb(kind==='natural_skylight'?0xe1e8e7:0xf2eee0);
+ const edge=rgb(0x758eaa),bright=rgb(0xe1e8e7);
  const put=(p:THREE.Vector3,c:THREE.Color)=>{positions.push(p.x-origin[0],p.y-origin[1],p.z-origin[2]);colors.push(c.r,c.g,c.b);};
  for(let i=0;i<ring.length;i++){
   put(center,bright);put(new THREE.Vector3(...ring[i]),edge);put(new THREE.Vector3(...ring[(i+1)%ring.length]),edge);
  }
  const geometry=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(positions,3)).setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
  const mesh=new THREE.Mesh(geometry,material);mesh.name='distant sky';return mesh;
+}
+
+/** An actual tiny oil lamp behind the bars: a dark recess, bronze bowl and
+ * warm flame, rather than a uniformly white emissive pane. */
+function oilLamp(x:number,y:number,z:number){
+ const group=new THREE.Group();group.name='oil lamp in transom';group.position.set(x,y,z);
+ const parts:THREE.BufferGeometry[]=[];
+ // Recess is deliberately much darker than the flame.
+ const back=new THREE.PlaneGeometry(.46,.40);
+ const cols:number[]=[];const p=back.getAttribute('position');
+ for(let i=0;i<p.count;i++){const c=rgb(p.getY(i)<0?0x50301b:0x33231b);cols.push(c.r,c.g,c.b);}
+ back.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));back.translate(0,0,-.055);
+ const backdrop=new THREE.Mesh(back,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+ group.add(backdrop);
+ const B=(x:number,y:number,z:number,w:number,h:number,d:number,c:number)=>block(parts,x,y,z,w,h,d,c);
+ // Shallow faceted bowl, rim, wick, foot and raised curved tip.
+ B(0,-.143,0,.13,.025,.08,0x48351f);
+ B(0,-.106,0,.19,.055,.10,0x9f682c);
+ B(0,-.073,0,.24,.029,.11,0xdfa34a);
+ B(.068,-.054,0,.04,.031,.048,0x44301b);
+ group.add(blocks(parts,new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false}),'earthen oil bowl'));
+ const flame=new THREE.Group();flame.name='oil flame';flame.position.set(.058,-.043,.012);
+ const outer=new THREE.Mesh(new THREE.ConeGeometry(.049,.163,7),new THREE.MeshBasicMaterial({color:0xffae27,toneMapped:false}));
+ outer.position.y=.075;outer.rotation.z=-.09;
+ const inner=new THREE.Mesh(new THREE.ConeGeometry(.031,.102,6),new THREE.MeshBasicMaterial({color:0xffe684,toneMapped:false}));
+ inner.position.set(0,.044,.027);
+ flame.add(outer,inner);group.add(flame);return {group,flame};
 }
 
 /** Bounded translucent 3D shaft, not a screen overlay or opaque cone.
@@ -87,8 +139,8 @@ function skyFace(ring:CavePoint[],origin:CavePoint,kind:CaveDaylightKind){
 function lightShaft(spec:BeamSpec,origin:CavePoint){
  const start=new THREE.Vector3(...spec.start),end=new THREE.Vector3(...spec.landing);
  const dir=end.clone().sub(start),length=dir.length();dir.divideScalar(length);
- const slope=(spec.far-spec.near)/length,offset=spec.near/slope;
- const geometry=new THREE.CylinderGeometry(spec.far,spec.near,length,24,1,false);
+ const slope=(spec.far-spec.near)/length;
+ const geometry=new THREE.CylinderGeometry(spec.far,spec.near,length,16,1,false);
  geometry.translate(0,length*.5,0);
  const material=new THREE.ShaderMaterial({
   uniforms:{beamStart:{value:start},beamAxis:{value:dir},beamLength:{value:length},nearRadius:{value:spec.near},radiusSlope:{value:slope},shaftColor:{value:rgb(spec.color)},density:{value:spec.density}},
@@ -129,7 +181,7 @@ function lightShaft(spec:BeamSpec,origin:CavePoint){
     float fog=exp(-0.0022*dot(vWorld-cameraPosition,vWorld-cameraPosition));
     float alpha=min(0.31,1.0-exp(-max(0.0,travel)*density))*mix(1.0,0.57,axial)*fog;
     // Very subtle native-pixel grain, static rather than flickering.
-    float grain=fract(sin(dot(mod(floor(gl_FragCoord.xy),vec2(79.0)),vec2(23.17,37.83)))*18371.13);
+    float grain=fract(dot(mod(floor(gl_FragCoord.xy),vec2(79.0)),vec2(0.75487766,0.56984029)));
     alpha*=mix(0.91,1.04,grain);
     gl_FragColor=vec4(shaftColor,alpha);
     #include <colorspace_fragment>
@@ -139,30 +191,28 @@ function lightShaft(spec:BeamSpec,origin:CavePoint){
  material.forceSinglePass=true;
  const mesh=new THREE.Mesh(geometry,material);mesh.name='daylight volume';mesh.position.set(start.x-origin[0],start.y-origin[1],start.z-origin[2]);
  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);mesh.renderOrder=3;
- // Aim the real diffuse spotlight through the aperture, not at the player.
- // Its virtual apex is behind the opening, so light and shaft expand together.
- const source=start.clone().addScaledVector(dir,-offset);
- const light=new THREE.SpotLight(spec.color,spec.intensity,(length+offset)*1.8,Math.atan(slope),.71,2);
- light.name='steady daylight';light.position.set(source.x-origin[0],source.y-origin[1],source.z-origin[2]);
- light.target.position.set(end.x-origin[0],end.y-origin[1],end.z-origin[2]);
- light.castShadow=false;
  // A tiny pixel dust population restricted to the shaft, deterministic animation.
  const u=new THREE.Vector3(0,1,0).cross(dir);
  if(u.lengthSq()<.00001)u.set(1,0,0);else u.normalize();
  const v=dir.clone().cross(u).normalize();
- const count=20,positions=new Float32Array(count*3),colors=new Float32Array(count*3);
+ const count=16,positions=new Float32Array(count*3),colors=new Float32Array(count*3);
  const pr=(i:number,j:number)=>hash32(0x736b79,i,j)/4294967296;
+ const seeds=Array.from({length:count},(_,i)=>[pr(i,1),pr(i,2),pr(i,3),pr(i,4)]);
  for(let i=0;i<count;i++){const c=.21+pr(i,7)*.30;colors.set([c,c*.96,c*.84],i*3);}
  const dustGeo=new THREE.BufferGeometry();
  dustGeo.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));
  dustGeo.setAttribute('color',new THREE.BufferAttribute(colors,3));
  const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:spec.color,vertexColors:true,size:.031,transparent:true,opacity:.40,depthWrite:false,blending:THREE.AdditiveBlending}));
- dust.name='dust in daylight';dust.frustumCulled=false;dust.renderOrder=4;
+ dust.name='dust in daylight';dust.renderOrder=4;
  const local=start.clone().sub(new THREE.Vector3(...origin));
+ dustGeo.boundingSphere=new THREE.Sphere(local.clone().addScaledVector(dir,length*.5),Math.hypot(length*.5,spec.far));
+ let last=-Infinity;
  const update=(time:number)=>{
+  if(Math.abs(time-last)<1/24)return;
+  last=time;
   for(let i=0;i<count;i++){
-   const h=(pr(i,1)+time*(.013+pr(i,2)*.012))%1;
-   const a=pr(i,3)*Math.PI*2+Math.sin(time*.23+i)*.3,r=(spec.near+(spec.far-spec.near)*h)*(.12+pr(i,4)*.68);
+   const [s1,s2,s3,s4]=seeds[i],h=(s1+time*(.013+s2*.012))%1;
+   const a=s3*Math.PI*2+Math.sin(time*.23+i)*.3,r=(spec.near+(spec.far-spec.near)*h)*(.12+s4*.68);
    const cx=Math.cos(a)*r,cy=Math.sin(a)*r,t=h*length;
    positions[i*3]=local.x+dir.x*t+u.x*cx+v.x*cy;
    positions[i*3+1]=local.y+dir.y*t+u.y*cx+v.y*cy;
@@ -171,16 +221,17 @@ function lightShaft(spec:BeamSpec,origin:CavePoint){
   dustGeo.attributes.position.needsUpdate=true;
  };
  update(0);
- return {mesh,light,dust,update};
+ return {mesh,dust,update};
 }
 
 export function createCaveDaylight(kind:CaveDaylightKind,origin:CavePoint,art:DaylightArt,shape?:ReturnType<typeof skylightShape>):CaveDaylightNode{
  const group=new THREE.Group();group.name=kind;group.userData.decorativeOnly=true;
  let spec:BeamSpec;
+ let sky:ReturnType<typeof skyFace>|undefined,lamp:ReturnType<typeof oilLamp>|undefined;
  if(kind==='natural_skylight'){
   if(!shape)throw new Error('Skylight geometry is required');
-  group.add(skyFace(shape.crown,origin,kind));
-  spec={start:shape.start,landing:shape.landing,near:.35,far:1.36,color:0xbacfe3,intensity:340,density:.106};
+  sky=skyFace(shape.crown,origin);group.add(sky);
+  spec={start:shape.start,landing:shape.landing,near:.35,far:1.36,color:0xbacfe3,intensity:260,density:.083};
  }else{
   const {tx,ty,base}=CAVE_HIGH_DOOR,mx=(tx+.5)*S,z0=ty*S,dx=mx-origin[0],dz=z0-origin[2];
   const stone:THREE.BufferGeometry[]=[],wood:THREE.BufferGeometry[]=[],iron:THREE.BufferGeometry[]=[];
@@ -220,27 +271,51 @@ export function createCaveDaylight(kind:CaveDaylightKind,origin:CavePoint,art:Da
   B(stone,0,2.47,Z+.15,.70,.12,.38,0xa29b87);
   B(stone,0,2.98,Z+.16,.70,.12,.37,0xaaa18b);
   // Light through a narrow barred opening ABOVE the closed, solid door.
-  const sx=.23,sy=base+2.725,sz=z0+Z+.135;
-  const pane:CavePoint[]=[[mx-sx,sy-.20,sz],[mx+sx,sy-.20,sz],[mx+sx,sy+.20,sz],[mx-sx,sy+.20,sz]];
-  group.add(skyFace(pane,origin,kind));
+  const sy=base+2.725,sz=z0+Z+.135;
+  lamp=oilLamp(mx-origin[0],sy-origin[1],sz-origin[2]-.04);group.add(lamp.group);
   for(const xx of [-.12,.12])B(iron,xx,2.725,Z+.175,.038,.44,.038,0x424746);
   B(iron,0,2.725,Z+.179,.46,.033,.038,0x52534b);
   group.add(blocks(stone,pixelSurface(art.stone,.58),'carved stone portal'),blocks(wood,pixelSurface(art.wood,.70),'closed oak door'),blocks(iron,pixelSurface(art.iron,.38),'forged fittings'));
-  spec={start:[mx,sy,z0+Z+.16],landing:[mx+.45,.04,z0+6.6],near:.24,far:1.25,color:0xe1dfc1,intensity:225,density:.107};
+  spec={start:[mx,sy,z0+Z+.16],landing:[mx+.45,.04,z0+6.6],near:.24,far:1.25,color:0xffcb69,intensity:153,density:.061};
  }
  const beam=lightShaft(spec,origin);
- // Short-range diffuse bounce only around the mouth / stone window.
- // Unlike the direct beam this stays on the nearby dressed rock and wood,
- // ensuring the source can be read even when the party's torch is out.
- const bounce=new THREE.PointLight(spec.color,kind==='high_door'?4.5:1.35,kind==='high_door'?4.8:3.4,2);
- bounce.name='aperture bounce';bounce.castShadow=false;
- bounce.position.set(spec.start[0]-origin[0],spec.start[1]-(kind==='high_door'?.31:-.08)-origin[1],spec.start[2]+(kind==='high_door'?.57:0)-origin[2]);
- group.add(beam.mesh,beam.light,beam.light.target,beam.dust,bounce);
- group.userData.beam={...spec};
- return {group,update:beam.update,dispose(){
-  group.traverse(o=>{
-   if(o instanceof THREE.Mesh||o instanceof THREE.Points){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];for(const m of ms)m.dispose();}
-   if(o instanceof THREE.SpotLight||o instanceof THREE.PointLight)o.dispose();
-  });
- }};
+ // The beam and bounce are public world-space parameters, no per-chunk
+ // lights. The streamer uses ONE stable pair for both distant landmarks.
+ const start=new THREE.Vector3(...spec.start),end=new THREE.Vector3(...spec.landing);
+ const dir=end.clone().sub(start),length=dir.length(),slope=(spec.far-spec.near)/length,offset=spec.near/slope;
+ dir.divideScalar(length);
+ const door=kind==='high_door';
+ const bouncePosition=start.clone().add(new THREE.Vector3(0,door?-.31:.08,door?.57:0));
+ group.add(beam.mesh,beam.dust);group.userData.beam={...spec};
+ let previous:TitleAtmosphere|undefined,profile=caveSkyProfile(),strength=door?1:profile.strength,lastTime:number|undefined;
+ const tint=rgb(spec.color),target=rgb(spec.color),oilTint=rgb(spec.color);
+ const node:CaveDaylightNode={
+  group,spec,source:start.clone().addScaledVector(dir,-offset),angle:Math.atan(slope),range:(length+offset)*1.8,bouncePosition,bounceRange:door?4.8:3.4,color:tint,intensity:spec.intensity*strength,bounceIntensity:(door?4.1:1.35)*strength,
+  update(time,atmosphere,nearby=true){
+   if(!door&&atmosphere!==previous){profile=caveSkyProfile(atmosphere);previous=atmosphere;}
+   const blend=lastTime===undefined?1:1-Math.exp(-Math.min(.5,Math.abs(time-lastTime))*1.5);
+   lastTime=time;
+   const desired=door?1:profile.strength;
+   strength=THREE.MathUtils.lerp(strength,desired,blend);
+   target.copy(door?oilTint:profile.color);tint.lerp(target,blend);
+   const flicker=door?1+.035*Math.sin(time*5.7)+.018*Math.sin(time*11.4):1;
+   node.intensity=spec.intensity*strength*flicker;
+   node.bounceIntensity=(door?4.1:1.35)*strength*flicker;
+   beam.mesh.material.uniforms.shaftColor.value.copy(tint);
+   beam.mesh.material.uniforms.density.value=spec.density*strength*flicker;
+   beam.mesh.visible=strength>.025;
+   beam.dust.material.color.copy(tint);
+   beam.dust.material.opacity=.34*strength;
+   beam.dust.visible=nearby&&strength>.12;
+   if(beam.dust.visible)beam.update(time);
+   if(sky)sky.material.color.copy(tint).multiplyScalar(Math.max(.035,strength));
+   if(lamp&&nearby){lamp.flame.scale.y=.98+.065*Math.sin(time*7.9);lamp.flame.rotation.z=.065*Math.sin(time*5.1);}
+  },
+  dispose(){
+   group.traverse(o=>{
+    if(o instanceof THREE.Mesh||o instanceof THREE.Points){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];for(const m of ms)m.dispose();}
+   });
+  }
+ };
+ return node;
 }

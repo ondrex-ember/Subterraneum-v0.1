@@ -18,8 +18,6 @@ import scriptoriumLogo from '../assets/subterraneum/interface/scriptorium-logo.p
 import {
   ATMOSPHERE_PRESET_NAMES,
   AtmospherePresetId,
-  fallbackOlomoucAtmosphere,
-  fetchLiveOlomoucAtmosphere,
   formatTimePhaseLabel,
   getPresetAtmosphere,
   nextAtmospherePreset,
@@ -33,6 +31,7 @@ import { ItemIcon } from './ItemIcon';
 import { TitleTorchBackdrop } from './TitleTorchBackdrop';
 
 interface TitleScreenProps {
+  liveAtmosphere: TitleAtmosphere;
   seed: number;
   canContinue: boolean;
   muted: boolean;
@@ -69,6 +68,7 @@ function WeatherGlyph({ atmo }: { atmo: TitleAtmosphere }) {
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
+  liveAtmosphere,
   seed,
   canContinue,
   muted,
@@ -87,27 +87,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   // A new run overwrites the saved one, so it takes a second press.
   const [confirming, setConfirming] = useState<'start' | 'monastery' | null>(null);
-  const [liveAtmosphere, setLiveAtmosphere] = useState<TitleAtmosphere>(() => fallbackOlomoucAtmosphere());
   const [presetId, setPresetId] = useState<AtmospherePresetId>('live');
   const [timeMode, setTimeMode] = useState<TimeLabelMode>(() => readTimeLabelMode());
-
-  // Fetch free live Olomouc weather from Open-Meteo on mount + refresh every 15 minutes
-  useEffect(() => {
-    const controller = new AbortController();
-    let mounted = true;
-    const load = () => {
-      void fetchLiveOlomoucAtmosphere(controller.signal).then((atmo) => {
-        if (mounted) setLiveAtmosphere(atmo);
-      });
-    };
-    load();
-    const timer = window.setInterval(load, 15 * 60 * 1000);
-    return () => {
-      mounted = false;
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, []);
 
   const atmosphere = useMemo<TitleAtmosphere>(
     () => (presetId === 'live' ? liveAtmosphere : getPresetAtmosphere(presetId)),
