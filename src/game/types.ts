@@ -262,6 +262,12 @@ export interface DungeonTile {
   lockKey?: ItemId;
   /** A loose brick in this wall. What lies behind it is `loot`; nothing but its look gives it away. */
   looseBrick?: true;
+  /** A hole by the floor of this wall, from one side to the other. Only the cat gets through. */
+  catHole?: true;
+  /** A grate held by a bar from inside: no key, no picklock, no force. A lever lifts it. */
+  barred?: true;
+  /** A lever low on the wall, moved by the cat: "x,y" of the barred grate it opens. */
+  catLever?: string;
   /** A lantern hangs here and never goes out. */
   lamp?: true;
   /** Opened once, then closed without locking. Uses existing grate geometry. */

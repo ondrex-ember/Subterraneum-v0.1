@@ -1160,3 +1160,102 @@ export function createHangingLanternGroup(mats: SharedPropMaterials): THREE.Grou
   g.add(flame);
   return g;
 }
+
+/** Outline of a hole for the cat, from its left foot over the arch to the right one; metres, floor at 0. */
+const catArch = (): [number, number][] => {
+  const w = 0.34, spring = 0.36, out: [number, number][] = [[-w, 0]];
+  for (let i = 0; i <= 8; i++) {
+    const a = Math.PI - (Math.PI * i) / 8;
+    // Worn, not cut: the arch is a little uneven
+    out.push([Math.cos(a) * (w + (i % 3 === 1 ? 0.018 : 0)), spring + Math.sin(a) * (0.31 + (i % 2 ? 0.014 : 0))]);
+  }
+  out.push([w, 0]);
+  return out;
+};
+/** The same face as gothicWallAO, with a hole for the cat by the floor. Local origin in the middle of the face. */
+export function createCatHoleWallGeometry(width: number, height: number): THREE.BufferGeometry {
+  const h = height / 2, shape = new THREE.Shape();
+  shape.moveTo(-width / 2, -h);
+  for (const [x, y] of catArch()) shape.lineTo(x, y - h);
+  shape.lineTo(width / 2, -h);
+  shape.lineTo(width / 2, h);
+  shape.lineTo(-width / 2, h);
+  const geo = new THREE.ShapeGeometry(shape);
+  const p = geo.getAttribute('position'), uv = geo.getAttribute('uv'), colors: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    uv.setXY(i, p.getX(i) / width + 0.5, p.getY(i) / height + 0.5);
+    const a = Math.abs(p.getX(i)) < 0.4 ? 0.78 : p.getY(i) < 0 ? 0.74 : 0.82;
+    colors.push(a, a, a);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geo;
+}
+/** The way through the wall itself, along Z, one square long; seen from inside and through its mouths. */
+export function createCatTunnel(wall: THREE.Material, length: number): THREE.Mesh {
+  const arch = catArch(), pos: number[] = [], uv: number[] = [], col: number[] = [], steps = 4;
+  const quad = (a: number[], b: number[], c: number[], d: number[], ua: number, ub: number, va: number, vb: number, la: number, lb: number) => {
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    uv.push(ua, va, ub, va, ub, vb, ua, va, ub, vb, ua, vb);
+    for (const l of [la, la, lb, la, lb, lb]) col.push(l, l, l);
+  };
+  const rim = [...arch, arch[0]];
+  for (let s = 0; s < steps; s++) {
+    const z0 = -length / 2 + (length * s) / steps, z1 = -length / 2 + (length * (s + 1)) / steps;
+    const light = (z: number) => 0.34 + 0.4 * Math.abs(z / (length / 2)) ** 2;
+    let run = 0;
+    for (let i = 0; i < rim.length - 1; i++) {
+      const [x0, y0] = rim[i], [x1, y1] = rim[i + 1], len = Math.hypot(x1 - x0, y1 - y0);
+      quad([x0, y0, z0], [x1, y1, z0], [x1, y1, z1], [x0, y0, z1], run / length, (run + len) / length, z0 / length, z1 / length, light(z0), light(z1));
+      run += len;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, wall);
+}
+/** An iron lever low on a wall, facing +Z. Its foot is at the origin. */
+export function createCatLever(pulled: boolean, mats: SharedPropMaterials): THREE.Group {
+  const g = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.34, 0.05), mats.forgedIron);
+  plate.position.set(0, 0.3, 0.03);
+  const arm = new THREE.Group();
+  arm.position.set(0, 0.32, 0.06);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.44, 6), mats.forgedIron);
+  rod.position.y = 0.22;
+  const grip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 5), mats.oakWood);
+  grip.position.y = 0.45;
+  arm.add(rod, grip);
+  arm.rotation.x = pulled ? 2.2 : 0.75;
+  g.add(plate, arm);
+  return g;
+}
+/** A small bag forgotten on the floor. */
+export function createCatFind(mats: SharedPropMaterials): THREE.Group {
+  const g = new THREE.Group();
+  const cloth = new THREE.MeshLambertMaterial({ color: 0x6f5334, flatShading: true });
+  const bag = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), cloth);
+  bag.scale.set(1.15, 0.72, 0.95);
+  bag.position.y = 0.115;
+  const neck = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.15, 6), cloth);
+  neck.position.set(0.05, 0.25, 0);
+  neck.rotation.z = -0.4;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.02), mats.brassGold);
+  buckle.position.set(0.02, 0.13, 0.165);
+  g.add(bag, neck, buckle);
+  return g;
+}
+/** Twelve old strokes and a fresh one, scratched low into a wall facing +Z. */
+export function createCatTally(): THREE.Group {
+  const g = new THREE.Group();
+  const old = new THREE.MeshBasicMaterial({ color: 0x8d7c62 }), fresh = new THREE.MeshBasicMaterial({ color: 0xe8d3a4 });
+  for (let i = 0; i < 13; i++) {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(i === 12 ? 0.021 : 0.016, 0.17 + ((i * 7) % 5) * 0.012), i === 12 ? fresh : old);
+    s.position.set(-0.42 + i * 0.066 + (i === 12 ? 0.03 : 0), 0.34 + ((i * 5) % 3) * 0.01, 0.02);
+    s.rotation.z = -0.12 + ((i * 3) % 7) * 0.035;
+    g.add(s);
+  }
+  return g;
+}

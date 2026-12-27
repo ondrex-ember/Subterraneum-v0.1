@@ -1,6 +1,6 @@
 import {appendSilva,upgradeSilvaTrails,extendSilvaArboretum} from './mapBlueprints';
 import {validSilva} from './silvaData';
-import {installBestiary} from './dungeonData';
+import {installBestiary,installCatWays} from './dungeonData';
 import {validCrate} from './enemyCrates';
 import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
@@ -38,6 +38,7 @@ function validTile(t:unknown,partial=false):boolean{
  if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
  if(t.doorUnlocked!==undefined&&t.doorUnlocked!==true)return false;
  if(t.lockKey!==undefined&&!knownItems.has(t.lockKey)||t.looseBrick!==undefined&&t.looseBrick!==true||t.lamp!==undefined&&t.lamp!==true)return false;
+ if(t.catHole!==undefined&&t.catHole!==true||t.barred!==undefined&&t.barred!==true||t.catLever!==undefined&&(typeof t.catLever!=='string'||!coordKey.test(t.catLever)))return false;
  if(t.forageTaken!==undefined&&t.forageTaken!==true)return false;
  if(t.forageReadyAt!==undefined&&(!int(t.forageReadyAt)||t.forageReadyAt<1||t.forageTaken!==true))return false;
  return true;
@@ -169,7 +170,7 @@ export function loadExpeditionState():GameState|null{
   }
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCavePickaxe(s);installWinterGarden(s);if(s.floors[0]){appendSilva(s.floors[0]);upgradeSilvaTrails(s.floors[0]);extendSilvaArboretum(s.floors[0]);}}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);if(s.floors[0]){appendSilva(s.floors[0]);upgradeSilvaTrails(s.floors[0]);extendSilvaArboretum(s.floors[0]);}}
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;delete s.catBond?.shining;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
  }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}

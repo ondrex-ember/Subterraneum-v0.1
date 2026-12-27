@@ -1,10 +1,12 @@
-import {bondedCat,type CatBond,type CatLevel} from './catBond';
+import {bondedCat,hasGift,type CatBond,type CatLevel} from './catBond';
 import {computeDamageAgainstEnemy} from './dndRules';
-import {appendLog,checkMoraleAfterPlayerAttack,cloneState,grantEnemyResolutionRewards,isPassable,pushFx,resolveRollFn,setEnemyCondition,type RollFn} from './engine';
+import {appendLog,checkMoraleAfterPlayerAttack,cloneState,grantEnemyResolutionRewards,pushFx,resolveRollFn,setEnemyCondition,type RollFn} from './engine';
 import {isCaged} from './enemyCrates';
 import {normalizeAngle} from './freeLook';
 import {hasTileLineOfSight,staggerRuntimeEnemy,type RealtimeCombatRuntime,type RealtimeEnemyActor} from './realtimeCombat';
-import {revealAt,tileAt} from './world/worldStore';
+import {tileAt} from './world/worldStore';
+import {catFinds,scoutRings,takeForPocket} from './catWays';
+import {itemName} from './itemCatalog';
 import type {DungeonEnemy,GameState} from './types';
 
 /** What Felis does in the real-time fight. Two halves: her own clock and body (CatRuntime, never saved) and pure
@@ -41,12 +43,18 @@ export interface CatRuntime {
  hissed:Map<string,number>;
  still:number;lastX:number;lastY:number;
  scouted:number;
+ /** Ids of rats that have met her, and the gas she has already smelled. */
+ known:Set<string>;
 }
-export const createCatRuntime=():CatRuntime=>({key:'',cooldown:{eyes:0,roar:0,still:0,scout:0,glow:0,giant:0,become:0},swipe:0,act:null,warn:null,hissed:new Map(),still:0,lastX:0,lastY:0,scouted:0});
+export const createCatRuntime=():CatRuntime=>({key:'',cooldown:{eyes:0,roar:0,still:0,scout:0,glow:0,giant:0,become:0},swipe:0,act:null,warn:null,hissed:new Map(),still:0,lastX:0,lastY:0,scouted:0,known:new Set()});
 
 export type CatEvent=
  |{kind:'swipe';enemyId:string}
  |{kind:'warn';enemyId:string}
+ /** Her hair stands up before the firedamp, or a rat has seen her. */
+ |{kind:'gas'}
+ |{kind:'dread';enemyId:string}
+ |{kind:'find'}
  |{kind:'scout';ring:number}
  |{kind:'end';power:CatAct['kind']};
 
@@ -66,6 +74,10 @@ function foesNear(rt:RealtimeCombatRuntime,s:GameState,px:number,py:number,range
 }
 const hunts=(f:Foe)=>!['idle','fleeing','surrendering'].includes(f.actor.aiState);
 const knows=(b:CatBond,id:CatPowerId)=>b.level>=CAT_POWERS[id].level;
+/** Her gifts change the numbers of her powers. */
+export const powerCooldown=(b:CatBond,id:CatPowerId)=>id==='eyes'&&hasGift(b,'eyes18')?18:CAT_POWERS[id].cooldown;
+export const powerSeconds=(b:CatBond,id:CatPowerId)=>id==='giant'&&hasGift(b,'giant16')?16:id==='still'&&hasGift(b,'still35')?3.5:CAT_POWERS[id].seconds;
+const roarRadius=(b:CatBond)=>ROAR_RADIUS+(hasGift(b,'roar3')?1:0);
 const spent=(b:CatBond,id:CatPowerId)=>!!CAT_POWERS[id].once&&!!b.trip[CAT_POWERS[id].once!];
 
 export interface CatOffer {id:CatPowerId;label:string;cooldown:number;ready:boolean;hint:string;why?:string}
@@ -77,7 +89,7 @@ export function offerCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,px:
  const b=bondedCat(s);
  if(!b||b.level<2||s.mode!=='playing')return {tap:null,hold:null,become:null};
  const near=foesNear(rt,s,px,py,GLOW_RANGE,walk).filter(f=>f.enemy.moraleState!=='surrendering'),focus=near.find(f=>f.actor.id===rt.focusedEnemyId&&f.dist<=EYES_RANGE);
- const fight=rt.combatActive,close=near.filter(f=>f.dist<=ROAR_RADIUS+f.actor.radius&&hunts(f)),free=(id:CatPowerId)=>knows(b,id)&&!spent(b,id)&&cat.cooldown[id]<=.05;
+ const fight=rt.combatActive,close=near.filter(f=>f.dist<=roarRadius(b)+f.actor.radius&&hunts(f)),free=(id:CatPowerId)=>knows(b,id)&&!spent(b,id)&&cat.cooldown[id]<=.05;
  const pick=():CatOffer|null=>{
   if(free('glow')&&fight&&(s.torchFuel<=0||near.some(f=>f.enemy.dnd.archetype==='undead')))return offer(cat,'glow');
   if(!fight)return knows(b,'scout')&&s.floor!==-1?offer(cat,'scout'):null;
@@ -100,12 +112,13 @@ export function giantSpot(rt:RealtimeCombatRuntime,s:GameState,px:number,py:numb
  const pushed=[...rt.enemies.values()].filter(a=>Math.abs(a.wx-x-.5)<.5+a.radius&&Math.abs(a.wz-y-.5)<.5+a.radius);
  return pushed.length&&!walk(x+dx,y+dy)?null:{x:x+.5,y:y+.5,pushed,dx,dy};
 }
+const heldBy=(b:CatBond,rt:RealtimeCombatRuntime,s:GameState,x:number,y:number,walk:Walk)=>foesNear(rt,s,x,y,2.8,walk).filter(hunts).slice(0,hasGift(b,'giant2')?2:1).map(f=>f.actor.id);
 export interface CatOrder {id:CatPowerId;targets:string[]}
 /** Starts what the offer promised: her body, her clock and what the simulation feels at once. The state changes in resolveCatPower. */
 export function askCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,id:CatPowerId,px:number,py:number,yaw:number,walk:Walk):CatOrder|{why:string}|null{
  const b=bondedCat(s);
  if(!b||!knows(b,id)||spent(b,id)||busy(cat)||cat.cooldown[id]>.05||s.mode!=='playing')return null;
- const p=CAT_POWERS[id],start=(x:number,y:number,seconds:number,enemyId?:string)=>{if(id!=='become')cat.act={kind:id,t:0,seconds,x,y,fromX:px,fromY:py,...(enemyId&&{enemyId})};cat.cooldown[id]=p.cooldown;};
+ const p={...CAT_POWERS[id],cooldown:powerCooldown(b,id),seconds:powerSeconds(b,id)},start=(x:number,y:number,seconds:number,enemyId?:string)=>{if(id!=='become')cat.act={kind:id,t:0,seconds,x,y,fromX:px,fromY:py,...(enemyId&&{enemyId})};cat.cooldown[id]=p.cooldown;};
  // A square ahead and a little to the left: nearer she would be under the lower edge of the view
  const c=Math.cos(yaw),n=Math.sin(yaw),ahead=()=>{const d=walk(Math.floor(px+c*1.2+n*.3),Math.floor(py+n*1.2-c*.3))?1.15:.75;return [px+c*d+n*.3,py+n*d-c*.3] as const;};
  if(id==='become'){start(px,py,p.seconds);return {id,targets:[]};}
@@ -114,13 +127,12 @@ export function askCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,id:Ca
   if(!at)return {why:'Nevejde se tam. Není kam ho odstrčit.'};
   // She grows and shoves them out of her square
   at.pushed.forEach((a,i)=>{const side=(i-(at.pushed.length-1)/2)*.3;a.wx=at.x+at.dx*(.52+a.radius)+at.dy*side;a.wz=at.y+at.dy*(.52+a.radius)+at.dx*side;a.windupProgress=0;if(hunts({actor:a} as Foe))a.aiState='chase';});
-  const held=foesNear(rt,s,at.x,at.y,2.8,walk).filter(hunts)[0];
-  start(at.x,at.y,p.seconds,held?.actor.id);rt.guard={x:at.x,y:at.y,heldId:held?.actor.id??null};
-  return {id,targets:held?[held.actor.id]:[]};
+  start(at.x,at.y,p.seconds);rt.guard={x:at.x,y:at.y,held:heldBy(b,rt,s,at.x,at.y,walk)};
+  return {id,targets:rt.guard.held};
  }
  if(id==='scout'){start(px,py,p.seconds);cat.scouted=0;return {id,targets:[]};}
  if(id==='roar'){
-  const close=foesNear(rt,s,px,py,ROAR_RADIUS+.45,walk).filter(hunts);
+  const close=foesNear(rt,s,px,py,roarRadius(b)+.45,walk).filter(hunts);
   for(const f of close)if(f.actor.aiState==='windup'||f.actor.aiState==='orbit')staggerRuntimeEnemy(rt,f.actor.id,px,py,.9,0,walk);
   for(const f of close)f.actor.conditionTimers.frightened=Math.max(p.seconds,f.actor.conditionTimers.frightened??0);
   start(...ahead(),1.3);return {id,targets:close.map(f=>f.actor.id)};
@@ -130,12 +142,36 @@ export function askCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,id:Ca
  if(!f)return null;
  if(id==='eyes'){
   if(isUncanny(f.enemy))return {why:'Tohle nemá oči.'};
-  f.actor.conditionTimers.blinded=Math.max(p.seconds,f.actor.conditionTimers.blinded??0);start(f.actor.wx,f.actor.wz,.85,f.actor.id);
+  const both=[f,...(hasGift(b,'eyes2')?foesNear(rt,s,f.actor.wx,f.actor.wz,1.6,walk).filter(o=>o.actor.id!==f.actor.id&&!isUncanny(o.enemy)).slice(0,1):[])];
+  for(const o of both)o.actor.conditionTimers.blinded=Math.max(p.seconds,o.actor.conditionTimers.blinded??0);
+  start(f.actor.wx,f.actor.wz,.85,f.actor.id);
+  return {id,targets:both.map(o=>o.actor.id)};
  }else{
-  if(isUncanny(f.enemy))f.actor.slowTimer=p.seconds*2;else staggerRuntimeEnemy(rt,f.actor.id,px,py,p.seconds,0,walk);
+  if(isUncanny(f.enemy)){f.actor.slowTimer=p.seconds*2;if(hasGift(b,'still_ghost'))staggerRuntimeEnemy(rt,f.actor.id,px,py,1.5,0,walk);}else staggerRuntimeEnemy(rt,f.actor.id,px,py,p.seconds,0,walk);
   start(...ahead(),1.5,f.actor.id);
  }
  return {id,targets:[f.actor.id]};
+}
+
+/** She brings what she has found once the party has walked this far, also counting the way home. */
+export const FIND_STEPS=40;
+const gasAhead=(s:GameState,px:number,py:number,yaw:number):string|null=>{
+ const x=Math.floor(px),y=Math.floor(py);if(tileAt(s,s.floor,x,y)?.kind==='gas')return null;
+ const along=Math.abs(Math.cos(yaw))>=Math.abs(Math.sin(yaw)),dx=along?Math.sign(Math.cos(yaw)):0,dy=along?0:Math.sign(Math.sin(yaw));
+ for(let i=1;i<=2;i++){const t=tileAt(s,s.floor,x+dx*i,y+dy*i);if(t?.kind==='gas')return `gas:${s.floor}:${x+dx*i},${y+dy*i}`;if(!t||t.kind==='wall')return null;}
+ return null;
+};
+/** Small things she does by her gifts. */
+export function resolveCatGift(s:GameState,e:Extract<CatEvent,{kind:'gas'|'dread'|'find'}>):GameState{
+ if(!bondedCat(s)||s.mode!=='playing')return s;
+ const next=cloneState(s),b=next.catBond!;
+ if(e.kind==='gas')appendLog(next,'warning',`${b.name} se naježila a couvla. Vpředu je zátuch.`);
+ else if(e.kind==='dread'){const rat=foe(next,e.enemyId);if(!rat)return s;setEnemyCondition(rat,'frightened',2);appendLog(next,'combat',`${rat.name} uviděla kočku a rozmyslela si to.`);}
+ else{
+  b.trip.found=true;const item=hasGift(b,'herb')?{item:'bandage' as const,amount:1}:{item:'cave_stone' as const,amount:4};
+  if(takeForPocket(next,[item]))appendLog(next,'loot',`${b.name} ti něco položila k nohám: ${itemName(item.item).toLocaleLowerCase('cs')}${item.amount>1?` ×${item.amount}`:''}. Čeká to v její kapse.`);
+ }
+ return next;
 }
 
 /** One frame of her own life at the party's side. Runs before the enemies move. */
@@ -144,7 +180,7 @@ export function stepCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,px:n
  if(!cat.key)cat.key=key;
  if(cat.key!==key||!b){
   if(cat.act)on({kind:'end',power:cat.act.kind});
-  cat.key=key;cat.act=null;cat.warn=null;cat.hissed.clear();rt.guard=null;
+  cat.key=key;cat.act=null;cat.warn=null;cat.hissed.clear();cat.known.clear();rt.guard=null;
  }
  rt.stealth=0;
  if(!b||s.mode!=='playing'||rt.tacticalPaused||dt<=0)return;
@@ -156,12 +192,15 @@ export function stepCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,px:n
  if(act){
   act.t+=dt;
   if(act.kind==='scout')while(cat.scouted<SCOUT_REACH&&act.t>=(cat.scouted+1)*SCOUT_STEP)on({kind:'scout',ring:++cat.scouted});
-  if(act.kind==='giant'&&act.enemyId&&!rt.enemies.has(act.enemyId)){const next=foesNear(rt,s,act.x,act.y,2.8,walk).filter(hunts)[0];act.enemyId=next?.actor.id;if(rt.guard)rt.guard.heldId=next?.actor.id??null;}
+  if(act.kind==='giant'&&rt.guard?.held.some(id=>!rt.enemies.has(id)))rt.guard.held=heldBy(b,rt,s,act.x,act.y,walk);
   if(act.t>=act.seconds){cat.act=null;if(act.kind==='giant')rt.guard=null;on({kind:'end',power:act.kind});}
  }
  // Away on her errand she neither warns nor scratches.
  if(act?.kind==='scout'){cat.warn=null;return;}
  const near=foesNear(rt,s,px,py,WARN_RANGE,walk).filter(hunts);
+ if(hasGift(b,'rats'))for(const f of near)if(f.enemy.sprite==='giant_rat'&&f.dist<=3&&!cat.known.has(f.actor.id)){cat.known.add(f.actor.id);f.actor.conditionTimers.frightened=4;on({kind:'dread',enemyId:f.actor.id});}
+ if(hasGift(b,'gas')){const smell=gasAhead(s,px,py,yaw);if(smell&&!cat.known.has(smell)){cat.known.add(smell);on({kind:'gas'});}}
+ if(!rt.combatActive&&!b.trip.found&&s.floor>0&&s.steps>=FIND_STEPS&&(hasGift(b,'herb')||hasGift(b,'stones')))on({kind:'find'});
  let warn:CatRuntime['warn']=null;
  for(const f of near){
   const angle=normalizeAngle(Math.atan2(f.actor.wz-py,f.actor.wx-px)-yaw);
@@ -212,7 +251,7 @@ const foe=(s:GameState,id:string)=>s.enemies.find(e=>e.id===id&&!e.defeated&&e.f
 export function resolveCatSwipe(s:GameState,enemyId:string,custom?:RollFn):GameState{
  if(!bondedCat(s)||s.mode!=='playing'||!foe(s,enemyId))return s;
  const next=cloneState(s),roll=resolveRollFn(next,custom),enemy=foe(next,enemyId)!,name=next.catBond!.name;
- const dealt=blow(next,enemy,roll(CAT_SWIPE.die)+Math.ceil(next.catBond!.level/2),'steel',roll);
+ const dealt=blow(next,enemy,roll(CAT_SWIPE.die+(hasGift(next.catBond,'swipe4')?1:0))+Math.ceil(next.catBond!.level/2),'steel',roll);
  pushFx(next,{id:next.nextLogId,target:'enemy',text:dealt?`-${dealt} · Drápy`:'Drápy',tone:'hit',shake:1,hitFlash:false});
  appendLog(next,'combat',dealt?`${name} využila zaváhání a sekla (${enemy.name} -${dealt} HP).`:`${name} sekla, ale dobít ho nechala na vás (${enemy.name}).`);
  return next;
@@ -225,8 +264,8 @@ export function resolveCatPower(s:GameState,{id,targets}:CatOrder,custom?:RollFn
  const hit=targets.map(t=>foe(next,t)).filter(e=>!!e),who=hit.length===1?hit[0].name:`${hit.length} protivníci`;
  const say=(text:string,fx:string)=>{pushFx(next,{id:next.nextLogId,target:'enemy',text:fx,tone:'combo',shake:id==='roar'||id==='giant'?6:1,hitFlash:false});appendLog(next,'combo',mine.mood==='offended'?text+' Tváří se, že to byl její nápad.':text);};
  if(once)mine.trip[once]=true;
- if(id==='eyes'){if(!hit[0])return s;setEnemyCondition(hit[0],'blinded',2);say(`${name} skočila po očích (${who}). Neuvidí 4 vteřiny.`,'Oslepen!');}
- else if(id==='roar'){for(const e of hit)setEnemyCondition(e,'frightened',2);say(hit.length?`${name} zařvala hlasem, který se do kočky nevejde. ${who}: strach a konec nápřahu.`:`${name} zařvala do prázdna.`,'Řev!');}
+ if(id==='eyes'){if(!hit[0])return s;for(const e of hit)setEnemyCondition(e,'blinded',2);say(`${name} skočila po očích (${who}). Neuvidí 4 vteřiny.`,'Oslepen!');}
+ else if(id==='roar'){for(const e of hit)setEnemyCondition(e,'frightened',2);if(hasGift(mine,'calm5'))next.calm=Math.min(100,next.calm+5);say(hit.length?`${name} zařvala hlasem, který se do kočky nevejde. ${who}: strach a konec nápřahu.`:`${name} zařvala do prázdna.`,'Řev!');}
  else if(id==='still'){if(!hit[0])return s;say(isUncanny(hit[0])?`${name} se zadívala (${who}). Pohybuje se, jako by šlapal vodu.`:`${name} se mu podívala do očí a on se zapomněl hýbat (${who}).`,isUncanny(hit[0])?'Zpomalen!':'Ztuhl!');}
  else if(id==='giant')say(hit[0]?`${name} vyrostla ke klenbě a zahradila chodbu. ${who} teď vidí jen ji.`:`${name} vyrostla ke klenbě a zahradila chodbu.`,'Tudy ne.');
  else if(id==='scout')appendLog(next,'narrative',`${name} zprůhledněla a odešla. Mříže pro ni nejsou.`);
@@ -240,33 +279,8 @@ export function resolveCatPower(s:GameState,{id,targets}:CatOrder,custom?:RollFn
 export function endCatPower(s:GameState,power:CatAct['kind'],from?:{x:number;y:number}):GameState{
  if(power==='glow'&&s.catBond?.shining){const next=cloneState(s);delete next.catBond!.shining;return next;}
  if(power!=='scout'||!s.catBond||s.mode!=='playing')return s;
- const next=cloneState(s),at=from??next,seen=new Set(scoutRings(next,at.x,at.y,SCOUT_REACH).flat().map(t=>t.x+','+t.y)),names=new Map<string,number>();
+ const next=cloneState(s),at=from??next,walked=scoutRings(next,at.x,at.y,SCOUT_REACH).flat(),seen=new Set(walked.map(t=>t.x+','+t.y)),found=catFinds(next,walked),names=new Map<string,number>();
  for(const e of next.enemies)if(!e.defeated&&e.floor===next.floor&&seen.has(e.x+','+e.y))names.set(e.name,(names.get(e.name)??0)+1);
- appendLog(next,'narrative',`${next.catBond!.name} je zpátky. ${names.size?`Viděla: ${[...names].map(([n,c])=>c>1?`${n} (${c}×)`:n).join(', ')}.`:'Nikoho neviděla.'}`);
- return next;
-}
-
-/** Where a cat gets and people do not: through grates. Water is out of the question. */
-export function catCanPass(s:GameState,x:number,y:number):boolean{
- const t=tileAt(s,s.floor,x,y);
- return !!t&&(t.kind==='door_locked'||t.kind!=='water'&&t.kind!=='gas'&&isPassable(t));
-}
-/** The squares she reaches, by the number of steps from the party. */
-export function scoutRings(s:GameState,x:number,y:number,reach:number):{x:number;y:number}[][]{
- const seen=new Set([x+','+y]),rings=[[{x,y}]];
- while(rings.length<=reach){
-  const next:{x:number;y:number}[]=[];
-  for(const t of rings.at(-1)!)for(const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]){
-   const nx=t.x+dx,ny=t.y+dy,k=nx+','+ny;
-   if(!seen.has(k)&&catCanPass(s,nx,ny)){seen.add(k);next.push({x:nx,y:ny});}
-  }
-  if(!next.length)break;rings.push(next);
- }
- return rings;
-}
-/** Draws into the map what she has just seen. */
-export function catSees(s:GameState,tiles:readonly {x:number;y:number}[]):GameState{
- if(!tiles.length)return s;
- const next=cloneState(s);for(const t of tiles)revealAt(next,next.floor,t.x,t.y,1);
+ appendLog(next,'narrative',`${next.catBond!.name} je zpátky. ${names.size?`Viděla: ${[...names].map(([n,c])=>c>1?`${n} (${c}×)`:n).join(', ')}.`:'Nikoho neviděla.'}${found.length?` Tam, kam nemůžeš, našla: ${found.join(', ')}.`:''}`);
  return next;
 }

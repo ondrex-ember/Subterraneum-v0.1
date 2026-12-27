@@ -5,6 +5,7 @@ import {isSpider} from './spiderNest';
 import {createSpiderWeb} from './spiderWeb';
 import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
+import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
 import {CAVE_PICKAXE,BREACH} from './world/caveData';
@@ -47,6 +48,11 @@ import {
   createEnemyCrateGroup,
   createHangingLanternGroup,
   createLooseBrickGroup,
+  createCatFind,
+  createCatHoleWallGeometry,
+  createCatLever,
+  createCatTally,
+  createCatTunnel,
   createFirstPersonTorchGroup,
   createFirstPersonWeaponRig,
   createGothicDiagonalRibGeometry,
@@ -250,6 +256,7 @@ export class Dungeon3DRenderer {
   private readonly floorPlaneGeo: THREE.PlaneGeometry;
   private readonly aoFloorGeos=new Map<number,THREE.PlaneGeometry>();
   private readonly aoWallGeo=gothicWallAO(CELL_SIZE,WALL_HEIGHT+.06);
+  private readonly catWallGeo=createCatHoleWallGeometry(CELL_SIZE,WALL_HEIGHT+.06);
   private readonly clutterAtlas=new DungeonSpriteAtlas();
   private readonly impactCards=this.clutterAtlas.batch(Array.from({length:10},()=> 'stone_dust' as const));
   private readonly impactDummy=new THREE.Object3D();
@@ -533,7 +540,7 @@ export class Dungeon3DRenderer {
     this.floorPlaneGeo = new THREE.PlaneGeometry(CELL_SIZE, CELL_SIZE);
     this.floorPlaneGeo.rotateX(-Math.PI / 2);
     this.ownedMaterials.push(...this.clutterAtlas.materials);this.ownedTextures.push(this.clutterAtlas.texture);
-    this.ownedGeometries.push(this.aoWallGeo,this.impactCards.geometry,this.trailCards.geometry,this.smokeCards.geometry,this.projectileCard.geometry);
+    this.ownedGeometries.push(this.aoWallGeo,this.catWallGeo,this.impactCards.geometry,this.trailCards.geometry,this.smokeCards.geometry,this.projectileCard.geometry);
     this.projectileCard.visible=false;this.projectileCard.frustumCulled=false;this.scene.add(this.projectileCard);
     this.impactCards.visible=false;this.impactCards.frustumCulled=false;this.impactCards.name='Combat contact particles';this.scene.add(this.impactCards);
     // Smoke is the one translucent layer: the ordinary prop and combat
@@ -1987,7 +1994,7 @@ export class Dungeon3DRenderer {
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const t = map.tiles[y][x];
-        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.looseBrick ? 'b' : '') + (t.lamp ? 'l' : '') + (t.silva?JSON.stringify(t.silva):'');
+        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.looseBrick ? 'b' : '') + (t.lamp ? 'l' : '') + (t.catHole ? 'h' : '') + (t.barred ? 'i' : '') + (t.silva?JSON.stringify(t.silva):'');
       }
     }
     return s;
@@ -2225,6 +2232,7 @@ export class Dungeon3DRenderer {
     };
 
     const placedCorners = new Set<string>();
+    const placedHoles = new Set<string>();
     const placedTransverse = new Set<string>();
     type Clutter={kind:DungeonSprite;x:number;y:number;z:number;yaw:number;w:number;h:number};
     const upright:Clutter[]=[],decals:Clutter[]=[],vaultWebs:Clutter[]=[],wallDetails:Clutter[]=[];
@@ -2350,8 +2358,18 @@ export class Dungeon3DRenderer {
           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
 
           useVertexColor(wMat);
+          // A hole for the cat opens only to the two sides it joins
+          const hole = nTile?.catHole ? holeAxis(getTile, side.nx, side.ny) : null;
+          const mouth = hole !== null && (hole === 'x') === (side.nx !== tx);
+          if (mouth && !placedHoles.has(side.nx + ',' + side.ny)) {
+            placedHoles.add(side.nx + ',' + side.ny);
+            const tunnel = createCatTunnel(wMat, CELL_SIZE);
+            tunnel.position.set((side.nx + 0.5) * CELL_SIZE, 0.004, (side.ny + 0.5) * CELL_SIZE);
+            tunnel.rotation.y = hole === 'x' ? Math.PI / 2 : 0;
+            root.add(tunnel);
+          }
           if(nTile?.kind!=='breachable_wall'){
-            const wallMesh = new THREE.Mesh(this.aoWallGeo, wMat);
+            const wallMesh = new THREE.Mesh(mouth ? this.catWallGeo : this.aoWallGeo, wMat);
             wallMesh.position.set(side.px, WALL_HEIGHT * 0.5, side.pz);
             wallMesh.rotation.y = side.rotY;
             wallMesh.receiveShadow = !this.isSoftwareGl;
@@ -2400,7 +2418,7 @@ export class Dungeon3DRenderer {
 
           // One low-key painted detail per selected ordinary wall. Deliberately
           // exclude actual secret/quest/interactive walls so art never lies about gameplay.
-          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.facility&&!tile.wallFacility&&nTile?.kind==='wall'&&!nTile.wallFacility&&!nTile.note&&!nTile.looseBrick){
+          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.facility&&!tile.wallFacility&&nTile?.kind==='wall'&&!nTile.wallFacility&&!nTile.note&&!nTile.looseBrick&&!nTile.catHole){
             const r=hashTile(tx,ty,5603+si*53),o=(hashTile(tx,ty,6407+si*23)-.5)*1.5;
             if(r>.64){
               const kind:DungeonSprite=r>.95?'cloth_remnant':r>.90?'iron_eye':r>.85?'inscription':r>.80?'nailed_plank':r>.73?'crack':'damp_stain';
@@ -2413,7 +2431,7 @@ export class Dungeon3DRenderer {
 
           // Small painted signs of age. These are not tiles, loot or interactive props.
           // Keep the entire walkable centre and any clue/quest wall clear.
-          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.chalkMark&&nTile?.kind==='wall'){
+          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.chalkMark&&nTile?.kind==='wall'&&!nTile.catHole){
             const roll=hashTile(tx,ty,3401+si*13),along=(hashTile(tx,ty,4117+si)-.5)*1.5;
             const x=side.px+Math.sin(side.rotY)*.45+Math.cos(side.rotY)*along;
             const z=side.pz+Math.cos(side.rotY)*.45-Math.sin(side.rotY)*along;
@@ -2425,7 +2443,7 @@ export class Dungeon3DRenderer {
           }
 
           // Sparse, grounded abandoned barrels beside ordinary walls, never on a quest tile.
-          if (floorId === 1 && tile.kind === 'floor' && nTile?.kind === 'wall' &&
+          if (floorId === 1 && tile.kind === 'floor' && nTile?.kind === 'wall' && !nTile.catHole && !tile.catLever &&
             ((tx === 3 && ty === 6 && si === 2) ||
              (hashTile(tx,ty,987+si*13)>0.965 && h>0.35))) {
             const barrel = createDecorativeBarrelGroup(this.propMats);
@@ -2522,6 +2540,29 @@ export class Dungeon3DRenderer {
           this.worldLights.push({ x: lx, y: 1.9, z: lz, color: 0xffb468, baseIntensity: 15, distance: 7.5, phase: tx * 1.9 + ty, kind: 'sconce' });
         }
 
+        // What waits for the cat: on the floor, or low on the wall opposite to the way in
+        if (tile.kind === 'floor' && (tile.catLever || tile.note || (tile.loot && !tile.loot.collected))) {
+          const sides = ([[0, -1, 0], [0, 1, Math.PI], [-1, 0, Math.PI / 2], [1, 0, -Math.PI / 2]] as const).filter(([dx, dz]) => !isOpen(tx + dx, ty + dz) && !getTile(tx + dx, ty + dz)?.catHole);
+          const back = sides.find(([dx, dz]) => isOpen(tx - dx, ty - dz) || getTile(tx - dx, ty - dz)?.catHole) ?? sides[0];
+          const onWall = (g: THREE.Object3D) => {
+            if (!back) return;
+            g.position.set(cx + back[0] * CELL_SIZE * 0.5, 0, cz + back[1] * CELL_SIZE * 0.5);
+            g.rotation.y = back[2];
+            root.add(g);
+          };
+          if (tile.catLever) {
+            const [gx, gy] = tile.catLever.split(',').map(Number);
+            onWall(createCatLever(!getTile(gx, gy)?.barred, this.propMats));
+          }
+          if (tile.note) onWall(createCatTally());
+          if (tile.loot && !tile.loot.collected) {
+            const find = createCatFind(this.propMats);
+            find.position.set(cx + 0.35, 0, cz - 0.2);
+            find.rotation.y = h * 6;
+            root.add(find);
+          }
+        }
+
         // 6. Grounded 3D Composite Medieval Props
         const faceCorridorYaw = (): number => {
           if (isOpen(tx, ty + 1)) return 0; // Face South (+Z)
@@ -2539,6 +2580,11 @@ export class Dungeon3DRenderer {
           const northSouthCorridor = isOpen(tx, ty - 1) || isOpen(tx, ty + 1);
           if (eastWestCorridor && !northSouthCorridor) {
             gate.rotation.y = Math.PI / 2;
+          }
+          if (tile.barred) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.86, 0.13, 0.1), this.propMats.oakWood);
+            bar.position.set(0, 1.12, eastWestCorridor && isOpen(tx - 1, ty) && getTile(tx + 1, ty)?.kind === 'floor' ? 0.16 : -0.16);
+            gate.add(bar);
           }
           root.add(gate);
         } else if (tile.kind === 'alcove' && tile.loot?.id===CAVE_PICKAXE.lootId) {

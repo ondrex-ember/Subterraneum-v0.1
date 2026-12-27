@@ -63,6 +63,10 @@ import { NewFloorModal } from './NewFloorModal';
 import {
   CAVE_CELL_BRUSHES,
   type EditorTool,
+  brushTile,
+  CAT_HOLE,
+  sameAsBrush,
+  type TileBrush,
   TILE_PALETTE,
   VERTICAL_ALIGNMENT_OFFSETS,
 } from './palette';
@@ -95,7 +99,7 @@ export const MapBuilderApp: React.FC = () => {
   const [ghostFloorId, setGhostFloorId] = useState<FloorId | 'none'>('none');
 
   const [tool, setTool] = useState<EditorTool>('brush');
-  const [activeTileBrush, setActiveTileBrush] = useState<TileKind>('floor');
+  const [activeTileBrush, setActiveTileBrush] = useState<TileBrush>('floor');
   const [creatureBrush, setCreatureBrush] = useState<CreatureBrush>(DEFAULT_CREATURE_BRUSH);
   const [silvaBrush,setSilvaBrush]=useState<SilvaBrush|null>(null);
   const [activeCaveBrush, setActiveCaveBrush] = useState<'#' | '.' | '~'>('.');
@@ -304,11 +308,11 @@ export const MapBuilderApp: React.FC = () => {
         if (y < 0 || x < 0 || y >= floor.height || x >= floor.width) return bp;
         const cur = floor.tiles[y][x];
         if(bp.isOutdoors&&silvaBrush){floor.tiles[y][x]=applySilvaBrush(cur,silvaBrush);return serializeFloorToBlueprint(floor,bp.wallKind,bp.proceduralZone);}
-        if (cur.kind === activeTileBrush) return bp;
-        const next: DungeonTile = { kind: activeTileBrush, ...(bp.isOutdoors&&cur.silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...cur.silva}}:{}) };
+        if (sameAsBrush(cur, activeTileBrush)) return bp;
+        const next: DungeonTile = { ...brushTile(activeTileBrush), ...(bp.isOutdoors&&cur.silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...cur.silva}}:{}) };
         // Preserve note/loot when tweaking walkable tiles
-        if (cur.note && activeTileBrush !== 'wall' && activeTileBrush !== 'bush_wall') next.note = cur.note;
-        if (cur.loot && activeTileBrush !== 'wall' && activeTileBrush !== 'bush_wall') next.loot = cur.loot;
+        if (cur.note && !['wall', 'bush_wall', CAT_HOLE.brush].includes(activeTileBrush)) next.note = cur.note;
+        if (cur.loot && !['wall', 'bush_wall', CAT_HOLE.brush].includes(activeTileBrush)) next.loot = cur.loot;
         if (activeTileBrush === 'door_locked') next.lockDc = cur.lockDc ?? 13;
         if (activeTileBrush === 'secret_wall') next.secretDc = cur.secretDc ?? 12;
         floor.tiles[y][x] = next;
@@ -355,7 +359,7 @@ export const MapBuilderApp: React.FC = () => {
               if (y >= 0 && x >= 0 && y < floor.height && x < floor.width) {
                 if(bp.isOutdoors&&silvaBrush){floor.tiles[y][x]=applySilvaBrush(floor.tiles[y][x],silvaBrush);continue;}
                 floor.tiles[y][x] = {
-                  kind: activeTileBrush,
+                  ...brushTile(activeTileBrush),
                   ...(bp.isOutdoors&&floor.tiles[y][x].silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...floor.tiles[y][x].silva!}}:{}),
                   ...(activeTileBrush === 'door_locked' ? { lockDc: 13 } : {}),
                   ...(activeTileBrush === 'secret_wall' ? { secretDc: 12 } : {}),
@@ -389,12 +393,12 @@ export const MapBuilderApp: React.FC = () => {
           const floor = buildFloorFromBlueprint(bp);
           const targetKind = floor.tiles[sy]?.[sx]?.kind;
           const brush=bp.isOutdoors?silvaBrush:null;const startGround=floor.tiles[sy]?.[sx]?.silva?.ground;
-          if (!targetKind || (!brush&&targetKind === activeTileBrush)) return bp;
+          if (!targetKind || (!brush&&sameAsBrush(floor.tiles[sy][sx],activeTileBrush))) return bp;
           const queue: [number, number][] = [[sx, sy]];
           const seen = new Set<string>([`${sx},${sy}`]);
           while (queue.length > 0) {
             const [cx, cy] = queue.shift()!;
-            floor.tiles[cy][cx] = brush?applySilvaBrush(floor.tiles[cy][cx],brush):{kind:activeTileBrush,...(bp.isOutdoors&&floor.tiles[cy][cx].silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...floor.tiles[cy][cx].silva!}}:{})};
+            floor.tiles[cy][cx] = brush?applySilvaBrush(floor.tiles[cy][cx],brush):{...brushTile(activeTileBrush),...(bp.isOutdoors&&floor.tiles[cy][cx].silva&&['floor','wall','bush_wall'].includes(activeTileBrush)?{silva:{...floor.tiles[cy][cx].silva!}}:{})};
             for (const [dx, dy] of [
               [0, -1],
               [1, 0],
@@ -1026,7 +1030,7 @@ export const MapBuilderApp: React.FC = () => {
                   <div key={group}>
                     <div className="mb-1.5 text-[11px] font-medium text-[#b5a389]">{title}</div>
                     <div className="grid grid-cols-2 gap-1.5">
-                      {TILE_PALETTE.filter((item) => item.group === group).map((item) => {
+                      {[...TILE_PALETTE.filter((item) => item.group === group), ...(group === 'architecture' && !activeFloorBp?.isOutdoors ? [{ ...CAT_HOLE, kind: CAT_HOLE.brush }] : [])].map((item) => {
                         const active =
                           (!silvaBrush||!activeFloorBp?.isOutdoors) && activeTileBrush === item.kind &&
                           tool !== 'select' &&

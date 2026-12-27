@@ -12,7 +12,7 @@ import { buildFloorFromBlueprint } from '../game/mapBlueprints';
 import type { Direction, DungeonEnemy, FloorMap, WorldContainer } from '../game/types';
 import { speciesOf, speciesOfEnemy } from '../game/enemyCatalog';
 import type { EnemyCrate } from '../game/enemyCrates';
-import { type EditorTool, TILE_STYLE_MAP } from './palette';
+import { CAT_HOLE, type EditorTool, TILE_STYLE_MAP } from './palette';
 
 export interface CameraMarker {
   x: number;
@@ -282,6 +282,16 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
                 ctx.fillStyle = '#a896de';
                 ctx.fillRect(sx + 4, sy + 4, 5, 5);
               }
+            }
+            if (tile.catHole || tile.catLever || tile.barred) {
+              ctx.save();
+              ctx.fillStyle = CAT_HOLE.textColor;
+              ctx.font = `700 ${Math.max(10, Math.floor(zoom * (tile.catHole ? 0.55 : 0.36)))}px "JetBrains Mono", monospace`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              if (tile.catHole) ctx.fillText(CAT_HOLE.glyph, sx + zoom * 0.5, sy + zoom * 0.56);
+              else ctx.fillText(tile.catLever ? '⌐' : '▬', sx + zoom * 0.5, sy + zoom * 0.82);
+              ctx.restore();
             }
             // Portal link indicator (⇄) for explicit cross-floor transitions
             if (tile.portal) {

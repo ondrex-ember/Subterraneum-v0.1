@@ -83,8 +83,8 @@ export interface RealtimeCombatRuntime {
   focusedEnemyId: string | null;
   combatActive: boolean;
   tacticalPaused: boolean;
-  /** The great cat standing in a passage: nobody walks through her square and one enemy fights her instead of the party. */
-  guard: { x: number; y: number; heldId: string | null } | null;
+  /** The great cat standing in a passage: nobody walks through her square and those she holds fight her instead of the party. */
+  guard: { x: number; y: number; held: string[] } | null;
   /** Tiles by which a creature that does not hunt yet notices the party later. */
   stealth: number;
 }
@@ -714,7 +714,7 @@ export function stepRealtimeCombat(
 
     const mob = getEnemyMobility(enemy);
     // The one held by the great cat goes for her, everybody else for the party
-    const lured = guard !== null && guard.heldId === actor.id;
+    const lured = guard !== null && guard.held.includes(actor.id);
     const aimX = lured ? guard.x : playerX;
     const aimY = lured ? guard.y : playerY;
     const dx = aimX - actor.wx;

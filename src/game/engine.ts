@@ -1,3 +1,5 @@
+import {hasGift} from './catBond';
+import {holeWords} from './catWays';
 import {burstCrate,cagedBehind,crateAt,crateLabel,crateSensing,isCaged,type EnemyCrate} from './enemyCrates';
 import {isSpider,sameBrood} from './spiderNest';
 import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabel,type WinterGarden} from './winterGarden';
@@ -423,7 +425,7 @@ function movePartyCore(
       crateAt(state, state.floor, tx, ty)
         ? 'V cestě stojí zatlučená bedna. Něco se v ní hýbe [F].'
         : targetTile?.kind === 'door_locked'
-        ? targetTile.doorUnlocked?'Mříž je přivřená. Otevři ji [F].':targetTile.lockKey?'Mříž se ani nehne. Tenhle zámek chce svůj klíč.':'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
+        ? targetTile.doorUnlocked?'Mříž je přivřená. Otevři ji [F].':targetTile.barred?'Mříž se ani nehne. Zevnitř ji drží závora.':targetTile.lockKey?'Mříž se ani nehne. Tenhle zámek chce svůj klíč.':'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
         : targetTile?.kind === 'secret_wall'
         ? 'Zeď vypadá pevně, ale spára kolem kamene se lehce drolí… zkus ji prohledat [F].'
         : targetTile?.kind === 'breachable_wall'
@@ -693,6 +695,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (front?.kind === 'door_locked') {
     const inside = cagedBehind(state, frontPos.x, frontPos.y);
     if(front.doorUnlocked)return inside ? `Znovu otevřít klec: ${inside.name}` : 'Otevřít odjištěnou mříž';
+    if(front.barred)return 'Prohlédnout mříž';
     if(front.lockKey)return bagCount(state, front.lockKey) > 0
       ? inside ? `Otevřít klec: ${inside.name}` : 'Odemknout mříž klíčem'
       : inside ? `Zamčená klec: ${inside.name}` : 'Prohlédnout zámek';
@@ -700,6 +703,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
       ? 'Odemknout mříž klíčem'
       : 'Otevřít kovanou mříž (paklíč OBR / vypáčit SIL)';
   }
+  if (front?.catHole) return 'Nahlédnout do díry u podlahy';
   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
   if (front?.kind === 'alcove' && front.loot && !front.loot.collected) return front.loot.id===CAVE_PICKAXE.lootId?'Sebrat pohozený krumpáč':'Dosáhnout do výklenku';
   if (front?.kind === 'inscription') return front.note?.book ? 'Otevřít knihu zvířat' : 'Přečíst nápis na stěně';
@@ -1147,6 +1151,11 @@ function interactDungeonCore(
       advanceMap(next,'door_noise',roll,undefined,realtimeMode);ageExplorationSmoke(next);
       return {state:next,sound:'door'};
     }
+    if (front.barred) {
+      if (front.note) next.activeInscription = front.note;
+      appendLog(next, 'warning', 'Mříž nemá zámek. Zevnitř ji drží závora a k páce je to přes celou místnost. Člověk se mezi pruty neprotáhne.');
+      return { state: next, sound: 'fail' };
+    }
     if (front.lockKey) {
       if (bagCount(next, front.lockKey) <= 0) {
         if (front.note) next.activeInscription = front.note;
@@ -1275,6 +1284,10 @@ function interactDungeonCore(
     return {state:next,sound:'none'};
   }
 
+  if (front?.catHole) {
+    appendLog(next, 'narrative', holeWords(next));
+    return { state: next, sound: 'none' };
+  }
   if (front?.note) {
     next.activeInscription = front.note;
     return { state: next, sound: 'none' };
@@ -2379,6 +2392,7 @@ export function finishExpeditionReturn(state:GameState):GameState{
  next.outcome=state.objectiveReached&&objectiveCleared(state)?'victory':'retreat';
  next.activeEnemyId=null;next.initiative=null;
  appendLog(next,'narrative','Vrátil ses živý do Foculu. Výprava byla zaznamenána.');
+ if(hasGift(next.catBond,'coin')&&!next.catBond!.locked){next.grose+=8;appendLog(next,'loot',`${next.catBond!.name} ti nechala na polštáři 8 grošů. Neptej se čích.`);}
  return next;
 }
 export function finishExpeditionVictory(state:GameState):GameState{

@@ -3,7 +3,7 @@ import {ITEM_IDS,isGear,itemDef,type GearSlot,type ItemId} from './itemCatalog';
 import {canWear,carriedItems,changeBag,refreshMember} from './inventory';
 import {CAVE_PICKAXE} from './world/caveData';
 import {createLinkedGarden} from './winterGarden';
-import {joinCat,strayCat,whisperDone,type CatBond,type CatLevel,type ScrollId} from './catBond';
+import {joinCat,strayCat,whisperDone,type CatBond,type CatLevel,type GiftId,type ScrollId} from './catBond';
 import {callCat,chestKept} from './homeKeep';
 import {openChest,pocketSaved,staysBelow,storeItems,type HomeChest,type Stock} from './stores';
 /** The most antimony one expedition may hold and bring out. Not a reward authorization. */
@@ -27,7 +27,7 @@ export interface ExpeditionResult{
  condition:{playerHp:number; companionHp:number; injuryDays:number};
  trust:'unverified-local';
  /** What the cat learned; missing when there is no bond with her. Also from a defeat. */
- cat?:{deed:boolean;whisper:boolean;care:boolean;lore:string[];scrolls:ScrollId[];level:CatLevel};
+ cat?:{deed:boolean;whisper:boolean;care:boolean;lore:string[];scrolls:ScrollId[];level:CatLevel;gifts:GiftId[]};
  /** What waits in the chest for the next expedition. Its other content is counted in `items`. */
  chest?:Stock;
 }
@@ -52,7 +52,7 @@ export function buildExpeditionResult(state:GameState):ExpeditionResult|null{
   condition:{playerHp:state.party.player.hp,companionHp:state.party.havel.hp,injuryDays:state.injuryDays},trust:'unverified-local',
   ...(state.catBond&&!state.catBond.locked&&{cat:catResult(state.catBond)}),...(state.monastery.chest&&{chest:chestKept(state)})};
 }
-const catResult=(b:CatBond)=>({deed:!!b.trip.deed,whisper:whisperDone(b),care:!!b.trip.care,lore:[...b.lore],scrolls:[...b.scrolls],level:b.level});
+const catResult=(b:CatBond)=>({deed:!!b.trip.deed,whisper:whisperDone(b),care:!!b.trip.care,lore:[...b.lore],scrolls:[...b.scrolls],level:b.level,gifts:[...(b.gifts??[])]});
 /** A body as Scriptorium raised it: health and own AC without gear, level, XP missing to its next step. */
 export interface LinkedBody{hp:number; ac:number; level:1|2|3; next:number; sil?:number; obr?:number;}
 export interface LinkedLaunch{
@@ -71,7 +71,7 @@ export interface LinkedLaunch{
  /** Stats of the scribe raised by 1 for his life in the monastery. */
  life?:LifeStat[];
  /** The cat adopted in Scriptorium; without Cura Felium only her name and coat. */
- cat?:Pick<CatBond,'name'|'coat'>&{bond?:Pick<CatBond,'bond'|'level'|'scrolls'|'lore'|'mood'>&{care:boolean}};
+ cat?:Pick<CatBond,'name'|'coat'>&{bond?:Pick<CatBond,'bond'|'level'|'scrolls'|'lore'|'gifts'|'mood'>&{care:boolean}};
  chest?:HomeChest;
 }
 export const LIFE_STATS=['odo','duv','vul','cha'] as const;

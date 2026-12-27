@@ -1,6 +1,6 @@
 import { LIFE_STATS, type LinkedBody, type LinkedLaunch } from './expeditionResult';
 import { ITEM_IDS } from './itemCatalog';
-import { CAT_COATS, CAT_MOODS, LORE, SCROLL_IDS, validCatMemory } from './catBond';
+import { CAT_COATS, CAT_MOODS, GIFT_IDS, LORE, SCROLL_IDS, validCatMemory } from './catBond';
 import { staysBelow, storeRefuses, type Stock } from './stores';
 import { MERCENARY_NAMES, type MercenaryId } from './mercenary';
 import { listExpeditionResults } from './saveState';
@@ -27,7 +27,7 @@ export interface LinkedExpedition {
 /** ?expedition=<ticket>&seed=<number>&mercenary=<hanus|marik>[&tools=iron_pickaxe,...][&metallurgia=1]
  * [&torches=<0-3>&bread=<0-2>][&found=pavise,...][&gear=pavise,...][&scribe=scapular,...]
  * [&player=<hp>,<ac>,<level>,<xp to the next step>&man=<the same>,<sil>,<obr>][&life=duv,...]
- * [&catname=<name>&coat=<coat>[&cat=<bond>,<level>,<mood>,<0|1 cared for today>&scrolls=<ids>&lore=<ids>]][&chest=<places>&stored=<item>.<n>,...] */
+ * [&catname=<name>&coat=<coat>[&cat=<bond>,<level>,<mood>,<0|1 cared for today>&scrolls=<ids>&lore=<ids>&gifts=<ids>]][&chest=<places>&stored=<item>.<n>,...] */
 export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const params = new URLSearchParams(search);
   const ticketId = params.get('expedition') ?? '';
@@ -58,7 +58,7 @@ export function parseLinkedExpedition(search: string): LinkedExpedition | null {
   const list = (name: string) => (params.get(name) ?? '').split(',');
   const name = (params.get('catname') ?? '').trim().slice(0, 40), coat = CAT_COATS.find((c) => c === params.get('coat')) ?? 'black';
   const [bond, level, mood, care] = list('cat');
-  const memory = { bond: Number(bond || NaN), level: Number(level), scrolls: SCROLL_IDS.filter((id) => list('scrolls').includes(id)), lore: Object.values(LORE).map((l) => l.id).filter((id) => list('lore').includes(id)) };
+  const memory = { bond: Number(bond || NaN), level: Number(level), scrolls: SCROLL_IDS.filter((id) => list('scrolls').includes(id)), lore: Object.values(LORE).map((l) => l.id).filter((id) => list('lore').includes(id)), gifts: GIFT_IDS.filter((id) => list('gifts').includes(id)) };
   const cat = name ? { name, coat, ...(validCatMemory(memory) && { bond: { ...memory, mood: CAT_MOODS.find((m) => m === mood) ?? 'mystic', care: care === '1' } }) } : undefined;
   const stored: Stock = {};
   for (const entry of list('stored')) {

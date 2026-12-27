@@ -38,6 +38,9 @@ import { asTraining, type EnemyCrate } from '../game/enemyCrates';
 import { CrateInspector, SpeciesOptions } from './CreaturePanel';
 import { TILE_PALETTE } from './palette';
 
+/** Grates that only a lever opens, as "x,y". */
+const barredGates = (bp: StaticFloorBlueprint | null): string[] => Object.entries(bp?.tileProps ?? {}).filter(([, p]) => p.barred).map(([k]) => k);
+
 interface InspectorPanelProps {
   mode: 'floors' | 'caveRooms';
   floorBp: StaticFloorBlueprint | null;
@@ -240,15 +243,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <label className="block space-y-1">
                     <span className="text-[11px] text-[#b5a389]">Čím se otevře</span>
                     <select
-                      value={selectedTile.lockKey ?? ''}
+                      value={selectedTile.barred ? 'barred' : selectedTile.lockKey ?? ''}
                       onChange={(e) => {
-                        const key = e.target.value as ItemId | '';
-                        onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({ ...t, lockKey: key || undefined }));
+                        const key = e.target.value as ItemId | '' | 'barred';
+                        onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({
+                          ...t,
+                          lockKey: key && key !== 'barred' ? key : undefined,
+                          barred: key === 'barred' ? true : undefined,
+                        }));
                       }}
                       className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2.5 py-1 text-[#f0e2c8]"
                     >
                       <option value="">Sklepní klíč, paklíč nebo síla</option>
                       <option value="bestiary_key">Jen {itemName('bestiary_key')}</option>
+                      {selectedTile.kind === 'door_locked' && <option value="barred">Nic, jen kočičí páka zevnitř</option>}
                     </select>
                   </label>
                 )}
@@ -263,6 +271,37 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       }
                     />
                     <span>Kořist je za viklavou cihlou</span>
+                  </label>
+                )}
+
+                {selectedTile.kind === 'wall' && !floorBp?.isOutdoors && (
+                  <label className="flex items-center gap-2 text-[11px] text-[#d5c5a8]">
+                    <input
+                      type="checkbox"
+                      data-testid="cat-hole"
+                      checked={Boolean(selectedTile.catHole)}
+                      onChange={(e) => onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({ ...t, catHole: e.target.checked ? true : undefined }))}
+                    />
+                    <span>Díra u podlahy, projde jen kočka</span>
+                  </label>
+                )}
+
+                {selectedTile.kind === 'floor' && !floorBp?.isOutdoors && (
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-[#b5a389]">Kočičí páka</span>
+                    <select
+                      value={selectedTile.catLever ?? ''}
+                      onChange={(e) => onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({ ...t, catLever: e.target.value || undefined }))}
+                      className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2.5 py-1 text-[#f0e2c8]"
+                    >
+                      <option value="">Žádná</option>
+                      {[...new Set([...barredGates(floorBp), ...(selectedTile.catLever ? [selectedTile.catLever] : [])])].map((k) => (
+                        <option key={k} value={k}>
+                          Zvedne mříž ({k})
+                        </option>
+                      ))}
+                    </select>
+                    <span className="block text-[10px] leading-snug text-[#8f7f66]">Kořist a nápis na podlaze sebere a přečte také jen kočka.</span>
                   </label>
                 )}
 

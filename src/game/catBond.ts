@@ -39,12 +39,15 @@ export const CAT_LEVELS:ReadonlyArray<{name:string;bond:number;scroll?:ScrollId}
 export const BOND_MAX=1000;
 export const BOND_GAIN={deed:8,lore:6,whisper:3,care:3};
 export const POCKET_PER_LEVEL=10;
+export const pocketPlaces=(b:Pick<CatBond,'level'|'gifts'>)=>b.level*POCKET_PER_LEVEL+(hasGift(b,'pocket2')?2:0);
 /** Every text worth reading together, by the title of its note. The id is what gets saved; four of them hide a scroll. */
-export const LORE:Readonly<Record<string,{id:string;deep?:true;scroll?:ScrollId}>>={
+export const LORE:Readonly<Record<string,{id:string;deep?:true;scroll?:ScrollId;own?:true}>>={
  'Boží muka u stezky k Moravě · Chronicon 1465':{id:'shrine',scroll:'isidorus'},
  'Nápis opata Bertolda (L. P. 1241)':{id:'bertold'},
  'Kryptogram z husitského obležení (1428)':{id:'cryptogram'},
  'Zapečetěná brána do 3. patra · Žíla Carbunculi':{id:'gate',scroll:'cantimpratensis'},
+ // Only she can get to it, on the fifth level: `own`
+ 'Čárky u podlahy':{id:'tally',own:true},
  'Průlom · Útočiště':{id:'refuge',deep:true},
  'Síň ozvěn':{id:'echoes',deep:true},
  'Jezírko':{id:'pool',deep:true},
@@ -56,6 +59,22 @@ export const LORE:Readonly<Record<string,{id:string;deep?:true;scroll?:ScrollId}
  'Podzemní cisterna':{id:'cistern',deep:true},
  'Opuštěná kovárna':{id:'forge',deep:true,scroll:'anglicus'},
 };
+/** A small gift between two levels: at the given bond the scribe picks one of two and keeps it. Scriptorium knows the same list. */
+export const CAT_GIFTS=[
+ {bond:160,pair:[['swipe4','Ostřejší drápy','Seká za 1k4 místo 1k3.'],['gas','Nos na zátuch','Naježí se dvě pole před zátuchem.']]},
+ {bond:220,pair:[['pocket2','Druhé dno','Kapsa má o 2 místa víc.'],['rats','Postrach krys','Velká krysa se jí při střetu na 4 s lekne.']]},
+ {bond:340,pair:[['eyes18','Rychlé tlapky','Oči vyškrábe znovu za 18 s místo 25.'],['eyes2','Obě strany','Vyškrábe oči i druhému vedle.']]},
+ {bond:400,pair:[['roar3','Hlas ze sklepa','Řev dosáhne o pole dál.'],['calm5','Domácí hlas','Řev vrátí družině 5 Klidu.']]},
+ {bond:460,pair:[['herb','Bylinkářka','Jednou za výpravu přinese bylinný obvaz.'],['stones','Sběratelka','Jednou za výpravu přinese 4 kameny do praku.']]},
+ {bond:640,pair:[['giant16','Dlouhý hřbet','Velká kočka stojí 16 s místo 12.'],['giant2','Dvě tlapy','Velká kočka vezme na sebe dva.']]},
+ {bond:700,pair:[['still35','Delší pohled','Ochromí na 3,5 s místo 2,5.'],['still_ghost','Pohled skrz','I přízrak a strážce na 1,5 s úplně zastaví.']]},
+ {bond:760,pair:[['coin','Mince na polštáři','Kdo se vrátí živý, najde o 8 grošů víc.'],['save2','Pevnější zuby','Při prohře zachrání z kapsy o 2 místa víc.']]},
+] as const;
+export type GiftId=typeof CAT_GIFTS[number]['pair'][number][0];
+export const GIFT_IDS=CAT_GIFTS.flatMap(g=>g.pair.map(p=>p[0])) as GiftId[];
+export const hasGift=(b:Pick<CatBond,'gifts'>|null|undefined,id:GiftId)=>!!b?.gifts?.includes(id);
+/** Only what the bond has really opened, one of each pair. */
+export const validGifts=(gifts:readonly string[],bond:number):GiftId[]=>CAT_GIFTS.flatMap(g=>{const own=g.bond<=bond&&g.pair.find(p=>gifts.includes(p[0]));return own?[own[0]]:[];});
 export type WhisperId='inscription'|'mercy'|'chalk'|'chapel'|'meat'|'rat';
 /** One task she puts into the scribe's head. `deep` ones need a pickaxe for the breach. */
 export const WHISPERS:Record<WhisperId,{voice:string;task:string;goal:number;deep?:true}>={
@@ -74,9 +93,11 @@ export interface CatBond {
  locked?:true;
  /** As it was at the start of the expedition; catBondNow() adds what this one brought. */
  bond:number;level:CatLevel;scrolls:ScrollId[];lore:string[];
+ /** Chosen gifts; missing in expeditions and memories from before them. */
+ gifts?:GiftId[];
  whisper:Whisper|null;
  /** `giant` and `glow` are the powers she lends once in an expedition, see catPowers.ts. */
- trip:{deed?:true;lore?:true;care?:true;giant?:true;glow?:true};
+ trip:{deed?:true;lore?:true;care?:true;giant?:true;glow?:true;found?:true};
  /** Her eyes shine right now; never survives a load. */
  shining?:true;
  /** Set by ?felis=N for looking at the higher levels; such a bond is not remembered. */
@@ -84,7 +105,7 @@ export interface CatBond {
  pocket:Partial<Record<ItemId,number>>;
 }
 /** What is remembered between expeditions. */
-export type CatMemory=Pick<CatBond,'bond'|'level'|'scrolls'|'lore'>;
+export type CatMemory=Pick<CatBond,'bond'|'level'|'scrolls'|'lore'|'gifts'>;
 export const NAMELESS='Černá kočka';
 export const catName=(s:GameState)=>s.catBond?.name||NAMELESS;
 export const strayCat=():CatBond=>({name:NAMELESS,coat:'black',mood:'mystic',locked:true,bond:0,level:1,scrolls:[],lore:[],whisper:null,trip:{},pocket:{}});
@@ -98,13 +119,13 @@ export const bondedCat=(s:GameState):CatBond|null=>s.catBond&&!s.catBond.locked&
 
 /** Her idea for this expedition. A pure function of the map's seed, so that it never touches the dice. */
 export function chooseWhisper(s:GameState,lore:string[]):Whisper{
- const deep=hasPickaxe(s),unread=Object.values(LORE).some(l=>(deep||!l.deep)&&!lore.includes(l.id));
+ const deep=hasPickaxe(s),unread=Object.values(LORE).some(l=>(deep||!l.deep)&&!l.own&&!lore.includes(l.id));
  const can=WHISPER_IDS.filter(id=>(deep||!WHISPERS[id].deep)&&(id!=='inscription'||unread));
  return {id:can[s.seed%can.length],count:0};
 }
 /** Starts the expedition with her at the scribe's side. Changes the given, already cloned state. */
 export function joinCat(s:GameState,cat:CatMemory&Pick<CatBond,'name'|'coat'|'mood'>&{care?:boolean}):void{
- s.catBond={name:cat.name,coat:cat.coat,mood:cat.mood,bond:cat.bond,level:cat.level,scrolls:[...cat.scrolls],lore:[...cat.lore],whisper:chooseWhisper(s,cat.lore),trip:cat.care?{care:true}:{},pocket:{}};
+ s.catBond={name:cat.name,coat:cat.coat,mood:cat.mood,bond:cat.bond,level:cat.level,scrolls:[...cat.scrolls],lore:[...cat.lore],gifts:validGifts(cat.gifts??[],cat.bond),whisper:chooseWhisper(s,cat.lore),trip:cat.care?{care:true}:{},pocket:{}};
 }
 
 const newly=(next:GameState,before:GameState,test:(e:GameState['enemies'][number])=>boolean)=>
@@ -191,6 +212,20 @@ export const CARBUNCLE={latin:'Carbunculus invenitur in Libia … mittit radios 
 /** The last sentence waits at the sealed gate for him who has read all four. Nobody explains it. */
 export const gateSentence=(s:GameState)=>s.catBond?.level===5&&!s.catBond.locked&&s.activeInscription&&LORE[s.activeInscription.title]?.id==='gate'?CARBUNCLE:null;
 
+/** The first pair the bond has opened and nobody has chosen from yet. The gifts of a level wait until she has reached it. */
+export function openGift(s:GameState):typeof CAT_GIFTS[number]|null{
+ const b=s.catBond;if(!b||b.locked)return null;
+ const now=catBondNow(b);
+ return CAT_GIFTS.find(g=>g.bond<=now&&CAT_LEVELS.filter(l=>l.bond<g.bond).length<=b.level&&!g.pair.some(p=>hasGift(b,p[0])))??null;
+}
+export function chooseGift(s:GameState,id:GiftId):GameState{
+ const open=openGift(s),picked=open?.pair.find(p=>p[0]===id);
+ if(!picked||!bondedCat(s)||!calm(s))return s;
+ const next=cloneState(s),b=next.catBond!;b.gifts=[...(b.gifts??[]),id];
+ appendLog(next,'combo',`${b.name}: „${picked[1]}. Dobrá volba. Moje.“ ${picked[2]}`);
+ return next;
+}
+
 /** What stands between her and the next level; null on the last one. */
 export function nextCatLevel(s:GameState):{level:CatLevel;name:string;bond:number;scroll:ScrollId;needs:{label:string;done:boolean}[];ready:boolean}|null{
  const b=s.catBond;if(!b||b.locked||b.level>=CAT_LEVELS.length)return null;
@@ -206,7 +241,7 @@ export function nextCatLevel(s:GameState):{level:CatLevel;name:string;bond:numbe
 export function readScroll(s:GameState):GameState{
  const up=nextCatLevel(s);if(!up?.ready||!bondedCat(s)||!calm(s))return s;
  const next=cloneState(s),b=next.catBond!;b.level=up.level;
- appendLog(next,'combo',`Dočetl jsi a oheň na chvíli ztichl. ${b.name} zívla: „To už vím.“ Je z ní ${up.name}, do kapsy se vejde ${b.level*POCKET_PER_LEVEL} míst.`);
+ appendLog(next,'combo',`Dočetl jsi a oheň na chvíli ztichl. ${b.name} zívla: „To už vím.“ Je z ní ${up.name}, do kapsy se vejde ${pocketPlaces(b)} míst.`);
  return next;
 }
 
@@ -214,7 +249,7 @@ const known=<T extends string>(v:unknown,all:readonly T[]):v is T[]=>Array.isArr
 const LORE_IDS=Object.values(LORE).map(l=>l.id);
 export function validCatMemory(v:unknown):v is CatMemory{
  const c=v as CatMemory|null;
- return typeof c==='object'&&c!==null&&Number.isInteger(c.bond)&&c.bond>=0&&c.bond<=BOND_MAX&&[1,2,3,4,5].includes(c.level)&&known(c.scrolls,SCROLL_IDS)&&known(c.lore,LORE_IDS);
+ return typeof c==='object'&&c!==null&&Number.isInteger(c.bond)&&c.bond>=0&&c.bond<=BOND_MAX&&[1,2,3,4,5].includes(c.level)&&known(c.scrolls,SCROLL_IDS)&&known(c.lore,LORE_IDS)&&(c.gifts===undefined||known(c.gifts,GIFT_IDS));
 }
 export const validStock=(v:unknown):v is Partial<Record<ItemId,number>>=>typeof v==='object'&&v!==null&&!Array.isArray(v)&&Object.entries(v).every(([k,n])=>(ITEM_IDS as string[]).includes(k)&&Number.isSafeInteger(n)&&(n as number)>0);
 export function validCatBond(v:unknown):v is CatBond{

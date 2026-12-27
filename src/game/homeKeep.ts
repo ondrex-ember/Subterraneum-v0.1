@@ -54,5 +54,5 @@ export function callCat(s:GameState):void{
 /** Written when the expedition ends, also badly. */
 export function rememberHome(s:GameState):void{
  const b=s.catBond;if(s.mode!=='gameover'||s.launch||!b||b.locked||b.trial)return;
- try{window.localStorage.setItem(HOME_KEY,JSON.stringify({cat:{bond:catBondNow(b),level:b.level,scrolls:b.scrolls,lore:b.lore},chest:chestKept(s)} satisfies HomeKeep));}catch{/* the game goes on without the memory */}
+ try{window.localStorage.setItem(HOME_KEY,JSON.stringify({cat:{bond:catBondNow(b),level:b.level,scrolls:b.scrolls,lore:b.lore,gifts:b.gifts??[]},chest:chestKept(s)} satisfies HomeKeep));}catch{/* the game goes on without the memory */}
 }

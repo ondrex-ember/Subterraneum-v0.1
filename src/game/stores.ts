@@ -1,5 +1,5 @@
 import {cloneState} from './engine';
-import {bondedCat,POCKET_PER_LEVEL} from './catBond';
+import {bondedCat,hasGift,pocketPlaces} from './catBond';
 import {bagCount,changeBag,fitsInBag} from './inventory';
 import {ITEM_IDS,itemDef,itemName,type ItemId} from './itemCatalog';
 import type {GameState} from './types';
@@ -17,7 +17,7 @@ const freeIds=Object.keys(FREE_SUPPLIES) as ItemId[];
 export const storePlaces=(id:ItemId,n:number)=>Math.ceil(n/(itemDef(id).stack||5));
 export const placesUsed=(items:Stock)=>(Object.keys(items) as ItemId[]).reduce((sum,id)=>sum+storePlaces(id,items[id]!),0);
 export const storeItems=(s:GameState,which:StoreId):Stock=>(which==='pocket'?s.catBond?.pocket:s.monastery.chest?.items)??{};
-export const storeSize=(s:GameState,which:StoreId):number=>which==='pocket'?(s.catBond&&!s.catBond.locked?s.catBond.level*POCKET_PER_LEVEL:0):s.monastery.chest?.places??0;
+export const storeSize=(s:GameState,which:StoreId):number=>which==='pocket'?(s.catBond&&!s.catBond.locked?pocketPlaces(s.catBond):0):s.monastery.chest?.places??0;
 /** Scriptorium has no place for these: what is left in the chest waits there, the rest is gone with the expedition. */
 export const staysBelow=(id:ItemId)=>id!=='flint_steel'&&(!!itemDef(id).localOnly||id in FREE_SUPPLIES);
 
@@ -51,7 +51,7 @@ export function moveStock(state:GameState,which:StoreId,id:ItemId,amount:number,
 /** What she carries home in her teeth when the party falls: the first places of the pocket, one per level, that are of use above. */
 export function pocketSaved(s:GameState):Stock{
  const out:Stock={},b=s.catBond;if(!b||b.locked)return out;
- let left:number=b.level;
+ let left:number=b.level+(hasGift(b,'save2')?2:0);
  for(const id of Object.keys(b.pocket) as ItemId[]){
   if(staysBelow(id))continue;
   const places=Math.min(left,storePlaces(id,b.pocket[id]!));

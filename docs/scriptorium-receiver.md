@@ -31,9 +31,10 @@ Zimní zahrada patří Scriptoriu (stavba Herbularius II, `GameState.garden` od 
 Stav drží Scriptorium (`GameState.cat.subterra`, `GameState.subterraneum.chest`). Dolů jde adresou, zpět ve výsledku výpravy. Samostatná hra má totéž v `localStorage` pod `subterraneum_home_v1`.
 
 - `catname=<jméno>&coat=<black|brownTabby|greyTabby|gingerTabby>`: kočka adoptovaná ve Scriptoriu. Jde s družinou od začátku.
-- `cat=<pouto 0-1000>,<úroveň 1-5>,<playful|hunting|offended|mystic>,<0|1 péče už dnes byla>&scrolls=<svitky>&lore=<přečtené nápisy>`: jen s výzkumem `tech_cura_felium`. Bez něj má kočka jméno a barvu, ale ne Pouto ani kapsu.
+- `cat=<pouto 0-1000>,<úroveň 1-5>,<playful|hunting|offended|mystic>,<0|1 péče už dnes byla>&scrolls=<svitky>&lore=<přečtené nápisy>&gifts=<dary>`: jen s výzkumem `tech_cura_felium`. Bez něj má kočka jméno a barvu, ale ne Pouto ani kapsu.
 - `chest=<místa 0|24|48>&stored=<předmět>.<počet>,…`: truhla ve Foculu. `0` = truhla je pryč, obsah lze jen vybrat. Bez parametru truhla není. O to, co v ní leží z přídělu (3 obvazy, 2 šišky, 2 paklíče), se příděl zmenší.
-- Výsledek nese `cat: { deed, whisper, care, lore, scrolls, level }`. Dungeon jen hlásí, co se stalo; body počítá Scriptorium (8 + 6 + 3 + 3, nejvýš 20 za výpravu). Úroveň zvedne, jen když sedí Pouto i svitek.
+- Dary: po každých 60 bodech Pouta mezi úrovněmi (160, 220, 340, 400, 460, 640, 700, 760) jeden ze dvou. Seznam je v `catBond.ts` (`CAT_GIFTS`) a stejný v `SubterraneumBridge.CAT_GIFTS`. Vybírá se dole, Scriptorium přijme z každé dvojice nejvýš jeden, a jen když na něj Pouto stačí.
+- Výsledek nese `cat: { deed, whisper, care, lore, scrolls, level, gifts }`. Dungeon jen hlásí, co se stalo; body počítá Scriptorium (8 + 6 + 3 + 3, nejvýš 20 za výpravu). Úroveň zvedne, jen když sedí Pouto i svitek.
 - Výsledek nese `chest: { <předmět>: <počet> }`, co zůstalo dole. Věci, které Scriptorium zná, jsou i z truhly v `items`.
 - Při prohře smí být v `items` přírůstek jen z truhly a z kočičí kapsy (jedno místo za úroveň).
 - Vše je nepovinné. Stará a nová verze obou her spolu fungují, jen bez kočky a truhly.

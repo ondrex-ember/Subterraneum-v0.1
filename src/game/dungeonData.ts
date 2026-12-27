@@ -1,3 +1,4 @@
+import { BREACH, CAVE_PICKAXE } from './world/caveData';
 import { ANTIMONY_LIMIT } from './expeditionResult';
 import {
   buildFloorFromBlueprint,
@@ -171,13 +172,46 @@ export function createInitialContainers(packOverride?: StaticFloorsPack | null):
 }
 
 const CLOSED: Partial<Record<TileKind, TileKind>> = { door_open: 'door_locked', secret_open: 'secret_wall' };
+/** Squares of the ways for the cat alone, by floor. In older saves they are plain rock. */
+const CAT_WAYS: Partial<Record<FloorId, readonly string[]>> = {
+  1: ['10,5', '11,5', '11,6', '12,5', '2,9', '2,10', '2,8'],
+  2: ['1,7', '2,7', '1,6'],
+};
+/** Cuts the ways for the cat into the static floors of an older save. A floor somebody has rebuilt is left alone. */
+export function installCatWays(state: Pick<GameState, 'floors' | 'seed'>): boolean {
+  let done = false;
+  const start = createInitialFloors(state.seed);
+  for (const id of [1, 2] as FloorId[]) {
+    const old = state.floors[id];
+    const fresh = start[id];
+    if (!old || old.width > fresh.width || old.height > fresh.height) continue;
+    const mine = new Set(CAT_WAYS[id]);
+    const at = (x: number, y: number): DungeonTile | undefined => old.tiles[y]?.[x];
+    const shape = (t: DungeonTile | undefined) => (t ? CLOSED[t.kind] ?? t.kind : 'wall');
+    // The breach and the pickaxe are put into the crypt at every start, on top of its map
+    const added = id === 2 ? [BREACH, CAVE_PICKAXE] : [];
+    const fits = fresh.tiles.every((row, y) =>
+      row.every((t, x) => added.some((p) => p.x === x && p.y === y) || (mine.has(x + ',' + y) ? shape(at(x, y)) === 'wall' && !at(x, y)?.catHole : shape(at(x, y)) === shape(t)))
+    );
+    if (!fits) continue;
+    state.floors[id] = {
+      ...old,
+      width: fresh.width,
+      height: fresh.height,
+      tiles: fresh.tiles.map((row, y) => row.map((t, x) => (mine.has(x + ',' + y) ? t : at(x, y) ?? t))),
+      explored: fresh.explored.map((row, y) => row.map((_, x) => old.explored[y]?.[x] ?? false)),
+    };
+    done = true;
+  }
+  return done;
+}
 /** Expeditions saved before the Bestiary carry the smaller cellar with them. The new hall is joined to it from the
  * south and east, so nothing the party has done or marked moves. A cellar of another shape is left alone. */
 export function installBestiary(state: Pick<GameState, 'floors' | 'enemies' | 'containers'>): boolean {
   const old = state.floors[1];
   const fresh = buildFloorFromBlueprint(STATIC_PACK.floors.find((f) => f.id === 1)!);
   if (old?.width !== 11 || old.height !== 10) return false;
-  const joined = (x: number, y: number) => y === 8 && x === 7;
+  const joined = (x: number, y: number) => (y === 8 && x === 7) || CAT_WAYS[1]!.includes(x + ',' + y);
   const same = old.tiles.every((row, y) =>
     row.every((t, x) => (CLOSED[t.kind] ?? t.kind) === (joined(x, y) || y === 9 ? 'wall' : fresh.tiles[y][x].kind))
   );

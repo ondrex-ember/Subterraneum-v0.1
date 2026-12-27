@@ -1,6 +1,7 @@
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
-import {answerWhisper,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
-import {catSees,endCatPower,resolveCatPower,resolveCatSwipe,scoutRings,type CatEvent,type CatOrder} from './game/catPowers';
+import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
+import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
+import {catSees,catTouches,scoutRings} from './game/catWays';
 import type {PadMove} from './game/freeLook';
 import {CatVigil} from './components/CatVigil';
 import {moveIn,rememberHome} from './game/homeKeep';
@@ -577,13 +578,21 @@ function Game() {
   const handleCatEvent=useCallback((e:CatEvent)=>{
     const prev=stateRef.current;
     if(e.kind==='warn'){audioRef.current?.emit(deriveAudioCues(prev,prev,{kind:'cat',sound:'warn',enemyId:e.enemyId}));return;}
+    if(e.kind==='gas'||e.kind==='dread'||e.kind==='find'){
+      const next=resolveCatGift(prev,e);
+      if(next!==prev)commit(prev,next,{kind:'cat',sound:e.kind==='find'?'thing':'warn'});
+      return;
+    }
     const from=scoutFromRef.current??prev;
     const next=e.kind==='swipe'?resolveCatSwipe(prev,e.enemyId):e.kind==='scout'?catSees(prev,scoutRings(prev,from.x,from.y,e.ring)[e.ring]??[]):endCatPower(prev,e.power,from);
     if(next===prev)return;
     if(e.kind==='swipe')playFx(prev,next);
     commit(prev,next,e.kind==='scout'?undefined:{kind:'cat',sound:e.kind==='swipe'?'swipe':'end',...(e.kind==='swipe'&&{enemyId:e.enemyId})});
   },[commit,playFx]);
-  const handleCatSees=useCallback((x:number,y:number)=>{const prev=stateRef.current;commit(prev,catSees(prev,[{x,y}]));},[commit]);
+  const handleCatSees=useCallback((x:number,y:number)=>{
+    const prev=stateRef.current,{state:next,did}=catTouches(prev,x,y);
+    commit(prev,next,did==='lever'||did==='thing'?{kind:'cat',sound:did,at:{x,y}}:undefined);
+  },[commit]);
   const handleCatReturn=useCallback((touched:boolean)=>{
     const prev=stateRef.current;if(prev.mode!=='playing')return;
     const next=cloneState(prev);
@@ -821,6 +830,7 @@ function Game() {
       if(now&&now!==level)showVigil(now);
     },
     onRecall: showVigil,
+    onGift: (id) => changeCat((s) => chooseGift(s, id)),
     onMove: moveItem,
   };
 
@@ -1039,7 +1049,7 @@ function Game() {
   const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
-  const canForceLockedDoor = frontTile?.kind === 'door_locked' && !frontTile.lockKey && !frontTile.doorUnlocked && bagCount(game, 'cellar_key') === 0;
+  const canForceLockedDoor = frontTile?.kind === 'door_locked' && !frontTile.lockKey && !frontTile.barred && !frontTile.doorUnlocked && bagCount(game, 'cellar_key') === 0;
 
   return (
     <div className="ap03-shell" data-hud-layout={controlSettings.hudLayout}>

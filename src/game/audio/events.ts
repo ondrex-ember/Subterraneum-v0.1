@@ -22,7 +22,7 @@ export type AudioAction=
   | {kind:'interact';result:'none'|'door'|'secret'|'stairs'|'loot'|'fail'}
   | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
   | {kind:'torch'}
-  | {kind:'cat';sound:'warn'|'swipe'|'end'|'read'|CatPowerId;enemyId?:string}
+  | {kind:'cat';sound:'warn'|'swipe'|'end'|'read'|'lever'|'thing'|CatPowerId;enemyId?:string;at?:{x:number;y:number}}
   | {kind:'smoke_oob'}
   | {kind:'chalk'}
   | {kind:'bandage_oob'}
@@ -299,7 +299,9 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   }else if(action.kind==='cat'){
     const foe=action.enemyId?after.enemies.find(e=>e.id===action.enemyId)??before.enemies.find(e=>e.id===action.enemyId):undefined;
     const there=foe?{position:{x:foe.x,y:foe.y,z:.4}}:near(.1,2);
-    if(action.sound==='warn')add('catHiss',{...near(.12,2),priority:2});
+    if(action.sound==='lever')add('gate',{position:action.at&&{...action.at,z:.4},gain:1.1});
+    else if(action.sound==='thing')add('cloth',{...near(.05,2)});
+    else if(action.sound==='warn')add('catHiss',{...near(.12,2),priority:2});
     else if(action.sound==='swipe')add('catSwipe',{...there,delay:.16,priority:1});
     else if(action.sound==='eyes'){add('catHiss',{...near(.1,2),gain:.8});add('catSwipe',{...there,delay:.24,priority:2});if(foe)add(enemySounds(foe).pain,{...there,delay:.36,gain:.9,priority:2});}
     else if(action.sound==='roar')add('catRoar',{...near(.05,3),priority:3});

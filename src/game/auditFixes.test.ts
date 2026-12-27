@@ -172,7 +172,7 @@ test('Audit 9: Failed lockpick and secret wall attempts cost torch fuel and Calm
   let doorPos: { x: number; y: number } | null = null;
   for (let y = 0; y < tiles.length; y++) {
     for (let x = 0; x < tiles[y].length; x++) {
-      if (tiles[y][x].kind === 'door_locked' && !tiles[y][x].lockKey) doorPos = { x, y };
+      if (tiles[y][x].kind === 'door_locked' && !tiles[y][x].lockKey && !tiles[y][x].barred) doorPos = { x, y };
     }
   }
   assert.ok(doorPos, 'Locked door should exist on floor 1');

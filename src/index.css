@@ -1465,6 +1465,16 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 .felis-powers b{font:600 14px/1.35 var(--font-display);color:var(--strong,#f3e5c5)}
 .felis-powers kbd,.felis-book kbd{padding:1px 5px;border:1px solid currentColor;font:10px/1.2 var(--font-mono,monospace);opacity:.8}
 .felis-power:not([data-done]){opacity:.62}
+.felis-gift{border-color:var(--fill)!important}
+.felis-gifts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.felis-gifts button{display:grid;gap:3px;align-content:start;min-height:74px;padding:9px;text-align:left;border:1px solid var(--fill);background:var(--card);color:var(--dim);cursor:pointer}
+.felis-gifts button:hover:not(:disabled),.felis-gifts button:focus-visible{background:var(--fill);color:#fff4d8}
+.felis-gifts button:hover:not(:disabled) b,.felis-gifts button:focus-visible b{color:#fff4d8}
+.felis-gifts button:disabled{opacity:.5;cursor:default}
+.felis-gifts b{font:600 14px/1.3 var(--font-display);color:var(--strong)}
+.felis-gifts span{font-size:12.5px;line-height:1.4}
+.felis-powers li:not([data-own]):has(kbd){color:var(--dim)}
+.felis-powers li[data-own] b::before{content:'✓ '}
 @media(max-width:640px){.vigil-text .vigil-lines{font-size:18px}.vigil-text .vigil-latin{font-size:17px}.vigil-text{min-height:230px}}
 @media(prefers-reduced-motion:reduce){.vigil *{animation:none!important;transition:none!important}}
 :has(.cat-soul)>.felis-access,:has(.cat-soul)>.ap03-context{display:none}

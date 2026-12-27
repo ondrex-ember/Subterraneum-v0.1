@@ -1,4 +1,4 @@
-import type { TileKind } from '../game/types';
+import type { DungeonTile, TileKind } from '../game/types';
 
 export type EditorTool = 'creature' | 'brush' | 'rect' | 'fill' | 'roomStamp' | 'roomZone' | 'select' | 'eyedropper' | 'camera';
 
@@ -199,6 +199,16 @@ export const TILE_PALETTE: TilePaletteItem[] = [
     glyph: 'K',
   },
 ];
+
+/** A stone wall with a hole by the floor, for the cat alone. Not a kind of its own: everybody else meets a wall. */
+export const CAT_HOLE = { brush: 'cat_hole' as const, label: 'Kočičí díra ve zdi · projde jen kočka, rovně skrz', short: 'Kočičí díra', fill: '#231c17', stroke: '#b98a3f', textColor: '#e7b45c', glyph: '∩' };
+export type TileBrush = TileKind | typeof CAT_HOLE.brush;
+export const brushTile = (brush: TileBrush): DungeonTile => (brush === CAT_HOLE.brush ? { kind: 'wall', catHole: true } : { kind: brush });
+/** The square already is what the brush would paint. */
+export const sameAsBrush = (tile: DungeonTile, brush: TileBrush): boolean => {
+  const to = brushTile(brush);
+  return tile.kind === to.kind && Boolean(tile.catHole) === Boolean(to.catHole);
+};
 
 export const TILE_STYLE_MAP: Record<string, TilePaletteItem> = Object.fromEntries(
   TILE_PALETTE.map((item) => [item.kind, item])

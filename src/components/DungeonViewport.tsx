@@ -45,7 +45,6 @@ import { RealtimeCombatHud } from './RealtimeCombatHud';
 import {
   askCat,
   CAT_POWERS,
-  catCanPass,
   CatEvent,
   CatOrder,
   catPose,
@@ -54,6 +53,7 @@ import {
   offerCat,
   stepCat,
 } from '../game/catPowers';
+import { catCanStep, threadHole } from '../game/catWays';
 import { CatHud, CatHudSnapshot } from './CatHud';
 
 /** Holding [8] this long asks for the great cat instead. */
@@ -417,10 +417,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const cfg = settingsRef.current;
       if (cfg.cameraMode !== 'free3d' && cfg.combatMode !== 'realtime3d') return false;
       if (!canControlFree3DNow()) return false;
+      const from = glideRef.current ?? freePoseRef.current;
       const glide = padGlide(freePoseRef.current, glideRef.current, move);
       const s = stateRef.current;
       const open = soulRef.current
-        ? catCanPass(s, Math.floor(glide.x), Math.floor(glide.y))
+        ? catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
         : isFreeTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current);
       if (!open) return Boolean(soulRef.current);
       glideRef.current = glide;
@@ -905,7 +906,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             }
 
             const soul = soulRef.current;
-            const walkHere = soul ? (tx: number, ty: number) => catCanPass(stateRef.current, tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty)) : isWalkable;
+            const walkHere = soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty)) : isWalkable;
             if (forward || strafe || turnYaw) glideRef.current = null;
             const glideFrom = { x: pose.x, y: pose.y };
             if (glideRef.current && !stepPadGlide(pose, glideRef.current, dt, walkHere)) glideRef.current = null;
@@ -927,6 +928,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             );
             pose.x = moved.x;
             pose.y = moved.y;
+            if (soul) threadHole(stateRef.current, pose, forward, dt);
             // What the enemies and the party's own blows know about is the body, wherever the eyes are
             const body = soul ?? pose;
             if (soul) {

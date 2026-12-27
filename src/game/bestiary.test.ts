@@ -140,6 +140,7 @@ test('Save: crates survive, an expedition from before gets the hall and keeps ev
  const f=old.floors[1];f.width=11;f.height=10;f.rooms=undefined;
  f.tiles=f.tiles.slice(0,10).map(r=>r.slice(0,11));f.explored=f.explored.slice(0,10).map(r=>r.slice(0,11));
  f.tiles[8][7]={kind:'wall'};f.tiles[9]=f.tiles[9].map(()=>({kind:'wall'}));f.tiles[5][0]={kind:'wall'};
+ f.tiles[5][10]={kind:'wall'};f.tiles[8][2]={kind:'wall'};
  f.tiles[3][4]={...f.tiles[3][4],kind:'door_open',doorUnlocked:true};f.tiles[7][4]={kind:'secret_open'};f.tiles[7][3].chalkMark=true;f.explored[7][3]=true;
  old.enemies.find(e=>e.id==='smuggler_vit')!.defeated=true;
  data.set(STORAGE_KEY,JSON.stringify(old));

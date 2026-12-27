@@ -1635,27 +1635,27 @@
       "isOutdoors": false,
       "wallKind": "wall",
       "rows": [
-        "############",
-        "#U..#..D..##",
-        "###.#.###.##",
-        "#K..L.....##",
-        "###.#.###.##",
-        "#...#...A.##",
-        "###.#.###.##",
-        "#I..S.....##",
-        "###.###L####",
-        "####.L...L.#",
-        "######...###",
-        "####.L...L.#",
-        "######...###",
-        "####.L...L.#",
-        "######...###",
-        "####.L...L.#",
-        "######...###",
-        "####.L...L.#",
-        "######LIL###",
-        "#####..#.###",
-        "############"
+        "##############",
+        "#U..#..D..####",
+        "###.#.###.####",
+        "#K..L.....####",
+        "###.#.###.####",
+        "#...#...A.L..#",
+        "###.#.###.#A##",
+        "#I..S.....####",
+        "###.###L######",
+        "##.#.L...L.###",
+        "##.###...#####",
+        "####.L...L.###",
+        "######...#####",
+        "####.L...L.###",
+        "######...#####",
+        "####.L...L.###",
+        "######...#####",
+        "####.L...L.###",
+        "######LIL#####",
+        "#####..#.#####",
+        "##############"
       ],
       "legend": {
         "U": "hatch_up",
@@ -1847,6 +1847,49 @@
         },
         "7,13": {
           "lamp": true
+        },
+        "10,5": {
+          "barred": true,
+          "note": {
+            "title": "Mříž bez zámku",
+            "body": "Zámek nemá a nikdy neměla. Zevnitř ji drží závora a k páce je to přes celou místnost. Pruty jsou pro člověka moc blízko u sebe."
+          }
+        },
+        "11,5": {
+          "lamp": true
+        },
+        "12,5": {
+          "catLever": "10,5"
+        },
+        "11,6": {
+          "loot": {
+            "id": "cellarer_store",
+            "label": "Zásoba sklepmistra",
+            "items": [
+              {
+                "item": "bread",
+                "amount": 2
+              },
+              {
+                "item": "torch_resin",
+                "amount": 2
+              },
+              {
+                "item": "grose",
+                "amount": 14
+              }
+            ]
+          }
+        },
+        "2,8": {
+          "catHole": true
+        },
+        "2,10": {
+          "lamp": true,
+          "note": {
+            "title": "Čárky u podlahy",
+            "body": "Dvanáct čárek nízko na zdi, v místě, kam člověk nevidí, dokud stojí. Třináctá je čerstvá."
+          }
         }
       },
       "entryFromAbove": {
@@ -1886,7 +1929,7 @@
         "#.###G.####",
         "#.F.#..####",
         "#####.#####",
-        "#####..X###",
+        "#..##..X###",
         "###########"
       ],
       "legend": {
@@ -1928,6 +1971,28 @@
             "title": "Zapečetěná brána do 3. patra · Žíla Carbunculi",
             "latin": "HIC FINIS EST PROTOTYPI · GRADUS III",
             "body": "Masivní železem pobitá brána s vyrytým znamením uhlíku. Zpoza spár sálá zvláštní teplo — tady bude navazovat 3. úroveň hlubin v plné verzi Scriptoria."
+          }
+        },
+        "1,6": {
+          "catHole": true
+        },
+        "1,7": {
+          "lamp": true
+        },
+        "2,7": {
+          "loot": {
+            "id": "courier_satchel",
+            "label": "Zapadlá mošna poslíčka",
+            "items": [
+              {
+                "item": "lockpick",
+                "amount": 2
+              },
+              {
+                "item": "grose",
+                "amount": 12
+              }
+            ]
           }
         }
       },
