@@ -559,90 +559,385 @@ function buildSanctuaryOptics(img: HTMLImageElement): SanctuaryOptics {
 }
 
 function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
-  const { dayPhase, weather, moonIllumination, candlesLit } = atmo;
-  const isWet = weather === 'rain' || weather === 'storm';
-  const isStorm = weather === 'storm';
-  const isFog = weather === 'fog';
-  const isSnow = weather === 'snow';
-  const isCloudy = weather === 'cloudy';
+  const { dayPhase, weather, moonIllumination } = atmo;
 
-  const candleLevel = candlesLit ? (dayPhase === 'night' || isStorm ? 0.94 : 0.74) : 0;
-  const mistLevel = isFog ? 0.92 : isWet ? 0.34 : dayPhase === 'dawn' ? 0.3 : 0;
-  const rainLevel = isStorm ? 1.0 : weather === 'rain' ? 0.78 : 0;
-  const snowLevel = isSnow ? 0.88 : 0;
+  // Full 4 dayPhase × 6 weather = 24 physically differentiated lighting states:
+  // Every combination has its own sky color temperature, window luminance, volumetric cone,
+  // floor bounce, silhouette rim, precipitation/mist layers, votive candles, and torch contrast.
 
-  // Full dynamic color spectrum by time of day & weather:
-  // - Clear sunny day: radiant warm cathedral alabaster-gold (#FFEBBE)
-  // - Dawn: soft rose-amber morning rays (#F8D0A8)
-  // - Dusk / Vespers: rich copper-amber sunset (#F4AC76)
-  // - Cloudy day: classic cool silver-blue (#AFC4E0)
-  // - Moonlit night: crisp cobalt-silver moonlight (#98C2F4)
+  // ── NIGHT (20:30 – 05:00) ─────────────────────────────────────────────────────────────────
   if (dayPhase === 'night') {
-    const moonFactor = weather === 'clear' ? 0.48 + moonIllumination * 0.52 : isCloudy || isSnow ? 0.24 : 0.06;
+    if (weather === 'clear') {
+      // Moon-phase responsive: subtle starlit sanctuary on new moon, crisp silver-cobalt shafts on full moon
+      const moonFactor = 0.16 + moonIllumination * 0.84;
+      return {
+        dayPlateAlpha: 0.02 + moonFactor * 0.2,
+        beamR: 146,
+        beamG: 188,
+        beamB: 242, // crisp cobalt-silver moonlight
+        winStrength: 0.18 + moonFactor * 0.68,
+        coneStrength: 0.12 + moonFactor * 0.84,
+        floorStrength: 0.1 + moonFactor * 0.68,
+        crossDarken: 0.68 + moonFactor * 0.26,
+        rimStrength: 0.24 + moonFactor * 0.8,
+        candleLevel: 0.94,
+        mistLevel: 0.12,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0.18 + moonFactor * 0.68,
+        torchBoost: 1.14,
+      };
+    }
+
+    if (weather === 'cloudy') {
+      // Heavy overcast night ("noc zataženo"): muted slate-indigo glass glow, almost zero shaft, warm candles & torches lead
+      return {
+        dayPlateAlpha: 0.04,
+        beamR: 92,
+        beamG: 108,
+        beamB: 136,
+        winStrength: 0.22,
+        coneStrength: 0.07,
+        floorStrength: 0.08,
+        crossDarken: 0.72,
+        rimStrength: 0.22,
+        candleLevel: 0.96,
+        mistLevel: 0.16,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0,
+        torchBoost: 1.16,
+      };
+    }
+
+    if (weather === 'fog') {
+      // Nocturnal sanctuary mist hugging the steps, pale diffused lancet glow, warm candles piercing haze
+      return {
+        dayPlateAlpha: 0.05,
+        beamR: 122,
+        beamG: 140,
+        beamB: 158,
+        winStrength: 0.28,
+        coneStrength: 0.16,
+        floorStrength: 0.12,
+        crossDarken: 0.7,
+        rimStrength: 0.26,
+        candleLevel: 0.96,
+        mistLevel: 0.92,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0,
+        torchBoost: 1.14,
+      };
+    }
+
+    if (weather === 'rain') {
+      // Wet dark night with rain streaks behind dim glass and cool damp sheen on stone steps
+      return {
+        dayPlateAlpha: 0.03,
+        beamR: 102,
+        beamG: 126,
+        beamB: 158,
+        winStrength: 0.18,
+        coneStrength: 0.06,
+        floorStrength: 0.1,
+        crossDarken: 0.76,
+        rimStrength: 0.22,
+        candleLevel: 0.96,
+        mistLevel: 0.34,
+        rainLevel: 0.82,
+        snowLevel: 0,
+        dustLevel: 0,
+        torchBoost: 1.16,
+      };
+    }
+
+    if (weather === 'snow') {
+      // Crisp winter night: falling snow in the lancet & bright cold bounce off outdoor snowpack
+      return {
+        dayPlateAlpha: 0.14,
+        beamR: 166,
+        beamG: 198,
+        beamB: 236,
+        winStrength: 0.42,
+        coneStrength: 0.28,
+        floorStrength: 0.32,
+        crossDarken: 0.74,
+        rimStrength: 0.48,
+        candleLevel: 0.92,
+        mistLevel: 0.2,
+        rainLevel: 0,
+        snowLevel: 0.92,
+        dustLevel: 0.16,
+        torchBoost: 1.12,
+      };
+    }
+
+    // Night + storm: pitch-dark tempest indigo so lightning bolts create maximum contrast
     return {
-      dayPlateAlpha: 0.03 + moonFactor * 0.18,
-      beamR: 146,
-      beamG: 188,
-      beamB: 242, // crisp silver-cobalt moonlight
-      winStrength: 0.12 + moonFactor * 0.72,
-      coneStrength: weather === 'clear' ? 0.32 + moonFactor * 0.68 : 0.08 + moonFactor * 0.24,
-      floorStrength: 0.14 + moonFactor * 0.64,
-      crossDarken: 0.7 + moonFactor * 0.24,
-      rimStrength: 0.26 + moonFactor * 0.78,
-      candleLevel,
-      mistLevel: Math.max(mistLevel, isFog ? 0.86 : 0.14),
-      rainLevel,
-      snowLevel,
-      dustLevel: weather === 'clear' ? 0.4 + moonFactor * 0.5 : 0,
+      dayPlateAlpha: 0.01,
+      beamR: 82,
+      beamG: 102,
+      beamB: 138,
+      winStrength: 0.1,
+      coneStrength: 0.04,
+      floorStrength: 0.05,
+      crossDarken: 0.84,
+      rimStrength: 0.18,
+      candleLevel: 0.98,
+      mistLevel: 0.4,
+      rainLevel: 1.0,
+      snowLevel: 0,
+      dustLevel: 0,
+      torchBoost: 1.18,
+    };
+  }
+
+  // ── DAWN (05:00 – 08:00) ──────────────────────────────────────────────────────────────────
+  if (dayPhase === 'dawn') {
+    if (weather === 'clear') {
+      return {
+        dayPlateAlpha: 0.82,
+        beamR: 248,
+        beamG: 208,
+        beamB: 168, // warm rose-apricot sunrise
+        winStrength: 1.08,
+        coneStrength: 1.1,
+        floorStrength: 0.98,
+        crossDarken: 0.8,
+        rimStrength: 1.08,
+        candleLevel: 0,
+        mistLevel: 0.22,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0.88,
+        torchBoost: 1.02,
+      };
+    }
+
+    if (weather === 'cloudy') {
+      return {
+        dayPlateAlpha: 0.64,
+        beamR: 186,
+        beamG: 192,
+        beamB: 212, // muted cool mauve-silver overcast dawn
+        winStrength: 0.78,
+        coneStrength: 0.68,
+        floorStrength: 0.66,
+        crossDarken: 0.78,
+        rimStrength: 0.76,
+        candleLevel: 0,
+        mistLevel: 0.26,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0.42,
+        torchBoost: 1.05,
+      };
+    }
+
+    if (weather === 'fog') {
+      return {
+        dayPlateAlpha: 0.62,
+        beamR: 224,
+        beamG: 206,
+        beamB: 192, // pearlescent rose-mist morning
+        winStrength: 0.82,
+        coneStrength: 0.66,
+        floorStrength: 0.56,
+        crossDarken: 0.76,
+        rimStrength: 0.78,
+        candleLevel: 0.74,
+        mistLevel: 0.92,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0.35,
+        torchBoost: 1.05,
+      };
+    }
+
+    if (weather === 'rain') {
+      return {
+        dayPlateAlpha: 0.42,
+        beamR: 160,
+        beamG: 182,
+        beamB: 208, // damp cool slate-blue rainy dawn
+        winStrength: 0.56,
+        coneStrength: 0.42,
+        floorStrength: 0.46,
+        crossDarken: 0.8,
+        rimStrength: 0.58,
+        candleLevel: 0.78,
+        mistLevel: 0.42,
+        rainLevel: 0.78,
+        snowLevel: 0,
+        dustLevel: 0,
+        torchBoost: 1.08,
+      };
+    }
+
+    if (weather === 'snow') {
+      return {
+        dayPlateAlpha: 0.68,
+        beamR: 208,
+        beamG: 216,
+        beamB: 238, // pale frost-rose winter dawn
+        winStrength: 0.86,
+        coneStrength: 0.74,
+        floorStrength: 0.72,
+        crossDarken: 0.78,
+        rimStrength: 0.86,
+        candleLevel: 0.66,
+        mistLevel: 0.28,
+        rainLevel: 0,
+        snowLevel: 0.9,
+        dustLevel: 0.3,
+        torchBoost: 1.06,
+      };
+    }
+
+    // Dawn + storm
+    return {
+      dayPlateAlpha: 0.16,
+      beamR: 126,
+      beamG: 150,
+      beamB: 188, // dark tempest daybreak
+      winStrength: 0.32,
+      coneStrength: 0.22,
+      floorStrength: 0.2,
+      crossDarken: 0.86,
+      rimStrength: 0.4,
+      candleLevel: 0.92,
+      mistLevel: 0.46,
+      rainLevel: 1.0,
+      snowLevel: 0,
+      dustLevel: 0,
       torchBoost: 1.14,
     };
   }
 
-  if (dayPhase === 'dawn') {
-    const clear = weather === 'clear' ? 1 : isCloudy ? 0.65 : 0.42;
-    const warm = isWet ? 0.25 : isFog ? 0.65 : 1.0;
-    return {
-      dayPlateAlpha: 0.54 + clear * 0.28,
-      beamR: Math.round(lerp(182, 248, warm)),
-      beamG: Math.round(lerp(198, 208, warm)),
-      beamB: Math.round(lerp(222, 168, warm)), // rose-apricot sunrise tint
-      winStrength: 0.66 + clear * 0.42,
-      coneStrength: isFog || isWet ? 0.54 : 0.84 + clear * 0.26,
-      floorStrength: 0.58 + clear * 0.4,
-      crossDarken: 0.78,
-      rimStrength: 0.78 + clear * 0.3,
-      candleLevel,
-      mistLevel,
-      rainLevel,
-      snowLevel,
-      dustLevel: isWet ? 0.14 : 0.82,
-      torchBoost: 1.04,
-    };
-  }
-
+  // ── DUSK / VESPERS (17:00 – 20:30) ────────────────────────────────────────────────────────
   if (dayPhase === 'dusk') {
-    const clear = weather === 'clear' ? 1 : isCloudy ? 0.58 : 0.34;
-    const warm = isWet ? 0.2 : isFog ? 0.5 : 1.0;
+    if (weather === 'clear') {
+      return {
+        dayPlateAlpha: 0.58,
+        beamR: 246,
+        beamG: 174,
+        beamB: 124, // deep copper-amber Vespers sunset
+        winStrength: 0.96,
+        coneStrength: 1.0,
+        floorStrength: 0.86,
+        crossDarken: 0.84,
+        rimStrength: 1.04,
+        candleLevel: 0.78,
+        mistLevel: 0.08,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0.72,
+        torchBoost: 1.08,
+      };
+    }
+
+    if (weather === 'cloudy') {
+      return {
+        dayPlateAlpha: 0.36,
+        beamR: 162,
+        beamG: 166,
+        beamB: 202, // moody twilight violet-slate overcast dusk
+        winStrength: 0.6,
+        coneStrength: 0.48,
+        floorStrength: 0.46,
+        crossDarken: 0.84,
+        rimStrength: 0.62,
+        candleLevel: 0.84,
+        mistLevel: 0.16,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0.24,
+        torchBoost: 1.1,
+      };
+    }
+
+    if (weather === 'fog') {
+      return {
+        dayPlateAlpha: 0.32,
+        beamR: 172,
+        beamG: 172,
+        beamB: 196, // dusky lavender-grey evening mist
+        winStrength: 0.54,
+        coneStrength: 0.38,
+        floorStrength: 0.34,
+        crossDarken: 0.82,
+        rimStrength: 0.54,
+        candleLevel: 0.88,
+        mistLevel: 0.92,
+        rainLevel: 0,
+        snowLevel: 0,
+        dustLevel: 0.14,
+        torchBoost: 1.1,
+      };
+    }
+
+    if (weather === 'rain') {
+      return {
+        dayPlateAlpha: 0.22,
+        beamR: 136,
+        beamG: 158,
+        beamB: 194, // dark evening rain slate
+        winStrength: 0.42,
+        coneStrength: 0.26,
+        floorStrength: 0.3,
+        crossDarken: 0.86,
+        rimStrength: 0.44,
+        candleLevel: 0.9,
+        mistLevel: 0.38,
+        rainLevel: 0.8,
+        snowLevel: 0,
+        dustLevel: 0,
+        torchBoost: 1.12,
+      };
+    }
+
+    if (weather === 'snow') {
+      return {
+        dayPlateAlpha: 0.4,
+        beamR: 174,
+        beamG: 196,
+        beamB: 232, // icy twilight blue winter dusk
+        winStrength: 0.66,
+        coneStrength: 0.52,
+        floorStrength: 0.52,
+        crossDarken: 0.82,
+        rimStrength: 0.68,
+        candleLevel: 0.86,
+        mistLevel: 0.24,
+        rainLevel: 0,
+        snowLevel: 0.9,
+        dustLevel: 0.2,
+        torchBoost: 1.1,
+      };
+    }
+
+    // Dusk + storm
     return {
-      dayPlateAlpha: 0.3 + clear * 0.28,
-      beamR: Math.round(lerp(164, 246, warm)),
-      beamG: Math.round(lerp(180, 174, warm)),
-      beamB: Math.round(lerp(214, 124, warm)), // deep amber-copper Vespers sunset
-      winStrength: 0.48 + clear * 0.48,
-      coneStrength: isWet || isFog ? 0.34 : 0.68 + clear * 0.32,
-      floorStrength: 0.44 + clear * 0.42,
-      crossDarken: 0.84,
-      rimStrength: 0.68 + clear * 0.36,
-      candleLevel,
-      mistLevel,
-      rainLevel,
-      snowLevel,
-      dustLevel: isWet ? 0.1 : 0.68,
-      torchBoost: 1.08,
+      dayPlateAlpha: 0.1,
+      beamR: 108,
+      beamG: 130,
+      beamB: 170, // menacing dark tempest dusk
+      winStrength: 0.24,
+      coneStrength: 0.14,
+      floorStrength: 0.14,
+      crossDarken: 0.88,
+      rimStrength: 0.32,
+      candleLevel: 0.96,
+      mistLevel: 0.44,
+      rainLevel: 1.0,
+      snowLevel: 0,
+      dustLevel: 0,
+      torchBoost: 1.16,
     };
   }
 
-  // Daytime (8:00 - 17:00)
+  // ── DAYTIME (08:00 – 17:00) ───────────────────────────────────────────────────────────────
   if (weather === 'clear') {
     return {
       dayPlateAlpha: 1.0,
@@ -663,7 +958,7 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
     };
   }
 
-  if (isStorm) {
+  if (weather === 'storm') {
     return {
       dayPlateAlpha: 0.2,
       beamR: 138,
@@ -683,7 +978,7 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
     };
   }
 
-  if (isFog) {
+  if (weather === 'fog') {
     return {
       dayPlateAlpha: 0.66,
       beamR: 184,
@@ -723,7 +1018,7 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
     };
   }
 
-  if (isSnow) {
+  if (weather === 'snow') {
     return {
       dayPlateAlpha: 0.78,
       beamR: 196,

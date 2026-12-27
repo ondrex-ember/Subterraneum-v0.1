@@ -64,12 +64,66 @@ test('candles light at night, dusk, and storm, and stay unlit during clear midda
   assert.equal(storm.rainIntensity, 1);
 });
 
-test('atmosphere preview cycle wraps through all presets back to live', () => {
+test('atmosphere preview cycle wraps through all presets back to live and resolves every preview preset', () => {
   let cur = ATMOSPHERE_PRESET_ORDER[0];
+  const seen = new Set<string>();
   for (let i = 0; i < ATMOSPHERE_PRESET_ORDER.length; i++) {
+    seen.add(cur);
+    if (cur !== 'live') {
+      const atmo = getPresetAtmosphere(cur);
+      assert.equal(atmo.presetId, cur);
+      assert.equal(atmo.source, 'preview');
+    }
     cur = nextAtmospherePreset(cur);
   }
   assert.equal(cur, 'live');
+  assert.equal(seen.size, ATMOSPHERE_PRESET_ORDER.length);
+  assert.ok(seen.has('cloudy_night'));
+  assert.ok(seen.has('cloudy_day'));
+  assert.ok(seen.has('snowy_day'));
+  assert.ok(seen.has('snowy_night'));
+  assert.ok(seen.has('foggy_night'));
+  assert.ok(seen.has('storm_day'));
+});
+
+test('cloudy_night preset represents overcast night with lit votive candles and zero precipitation', () => {
+  const cloudyNight = getPresetAtmosphere('cloudy_night');
+  assert.equal(cloudyNight.dayPhase, 'night');
+  assert.equal(cloudyNight.weather, 'cloudy');
+  assert.equal(cloudyNight.weatherLabel, 'Zataženo');
+  assert.equal(cloudyNight.candlesLit, true);
+  assert.equal(cloudyNight.rainIntensity, 0);
+  assert.equal(cloudyNight.stormIntensity, 0);
+});
+
+test('all 24 dayPhase x weather combinations build valid atmosphere states', () => {
+  const phaseHours = [
+    { phase: 'dawn', hour: 6.25 },
+    { phase: 'day', hour: 13.0 },
+    { phase: 'dusk', hour: 18.5 },
+    { phase: 'night', hour: 23.0 },
+  ] as const;
+  const weathers = ['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm'] as const;
+
+  for (const { phase, hour } of phaseHours) {
+    for (const weather of weathers) {
+      const atmo = buildAtmosphere({
+        presetId: 'live',
+        source: 'live',
+        hour,
+        weather,
+        temperatureC: weather === 'snow' ? -2 : 10,
+      });
+      assert.equal(atmo.dayPhase, phase);
+      assert.equal(atmo.weather, weather);
+      assert.ok(atmo.weatherLabel.length > 0);
+      assert.ok(atmo.everydayLabel.length > 0);
+      assert.ok(atmo.canonicalLabel.length > 0);
+      if (phase === 'night' || phase === 'dusk' || weather === 'storm') {
+        assert.equal(atmo.candlesLit, true);
+      }
+    }
+  }
 });
 
 test('Scriptorium query override parses weather, hour, and temperature', () => {

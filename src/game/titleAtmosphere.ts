@@ -9,13 +9,21 @@ export type TimeLabelMode = 'both' | 'canonical' | 'everyday';
 
 export type AtmospherePresetId =
   | 'live'
-  | 'sunny_day'
+  | 'dawn_clear'
   | 'dawn_mist'
-  | 'dusk_glow'
+  | 'sunny_day'
+  | 'cloudy_day'
   | 'rainy_day'
-  | 'storm_night'
+  | 'snowy_day'
+  | 'storm_day'
+  | 'dusk_glow'
+  | 'dusk_cloudy'
   | 'moonlit_night'
-  | 'dark_rain_night';
+  | 'cloudy_night'
+  | 'foggy_night'
+  | 'dark_rain_night'
+  | 'snowy_night'
+  | 'storm_night';
 
 export interface TitleAtmosphere {
   presetId: AtmospherePresetId;
@@ -62,24 +70,40 @@ export const WEATHER_LABELS: Record<WeatherKind, string> = {
 
 export const ATMOSPHERE_PRESET_ORDER: readonly AtmospherePresetId[] = [
   'live',
-  'sunny_day',
+  'dawn_clear',
   'dawn_mist',
-  'dusk_glow',
+  'sunny_day',
+  'cloudy_day',
   'rainy_day',
-  'storm_night',
+  'snowy_day',
+  'storm_day',
+  'dusk_glow',
+  'dusk_cloudy',
   'moonlit_night',
+  'cloudy_night',
+  'foggy_night',
   'dark_rain_night',
+  'snowy_night',
+  'storm_night',
 ];
 
 export const ATMOSPHERE_PRESET_NAMES: Record<AtmospherePresetId, string> = {
   live: 'Živě · Olomouc',
-  sunny_day: 'Náhled · Slunečný den',
+  dawn_clear: 'Náhled · Jasný úsvit',
   dawn_mist: 'Náhled · Ranní mlha',
-  dusk_glow: 'Náhled · Podvečer',
-  rainy_day: 'Náhled · Déšť',
-  storm_night: 'Náhled · Bouřka',
+  sunny_day: 'Náhled · Slunečný den',
+  cloudy_day: 'Náhled · Zatažený den',
+  rainy_day: 'Náhled · Deštivý den',
+  snowy_day: 'Náhled · Zimní den',
+  storm_day: 'Náhled · Denní bouřka',
+  dusk_glow: 'Náhled · Jasný podvečer',
+  dusk_cloudy: 'Náhled · Zatažený podvečer',
   moonlit_night: 'Náhled · Měsíční noc',
-  dark_rain_night: 'Náhled · Temná noc',
+  cloudy_night: 'Náhled · Zatažená noc',
+  foggy_night: 'Náhled · Noční mlha',
+  dark_rain_night: 'Náhled · Deštivá noc',
+  snowy_night: 'Náhled · Zasněžená noc',
+  storm_night: 'Náhled · Noční bouřka',
 };
 
 /** Maps WMO weather interpretation code (Open-Meteo) into our 6 visual/audio states. */
@@ -173,8 +197,7 @@ export function buildAtmosphere(params: {
     dayPhase === 'night' ||
     dayPhase === 'dusk' ||
     weather === 'storm' ||
-    (weather === 'fog' && dayPhase === 'dawn') ||
-    (weather === 'rain' && dayPhase === 'dawn');
+    (dayPhase === 'dawn' && (weather === 'fog' || weather === 'rain' || weather === 'snow'));
 
   const rainIntensity = weather === 'storm' ? 1.0 : weather === 'rain' ? 0.72 : 0;
   const stormIntensity = weather === 'storm' ? 1.0 : 0;
@@ -212,14 +235,14 @@ export function buildAtmosphere(params: {
 
 export function getPresetAtmosphere(presetId: Exclude<AtmospherePresetId, 'live'>): TitleAtmosphere {
   switch (presetId) {
-    case 'sunny_day':
+    case 'dawn_clear':
       return buildAtmosphere({
         presetId,
         source: 'preview',
-        hour: 13.0,
+        hour: 6.0,
         weather: 'clear',
-        temperatureC: 18,
-        windKmh: 7,
+        temperatureC: 8,
+        windKmh: 6,
       });
     case 'dawn_mist':
       return buildAtmosphere({
@@ -230,14 +253,23 @@ export function getPresetAtmosphere(presetId: Exclude<AtmospherePresetId, 'live'
         temperatureC: 7,
         windKmh: 5,
       });
-    case 'dusk_glow':
+    case 'sunny_day':
       return buildAtmosphere({
         presetId,
         source: 'preview',
-        hour: 18.5,
+        hour: 13.0,
         weather: 'clear',
-        temperatureC: 12,
-        windKmh: 9,
+        temperatureC: 18,
+        windKmh: 7,
+      });
+    case 'cloudy_day':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 11.5,
+        weather: 'cloudy',
+        temperatureC: 13,
+        windKmh: 11,
       });
     case 'rainy_day':
       return buildAtmosphere({
@@ -248,15 +280,41 @@ export function getPresetAtmosphere(presetId: Exclude<AtmospherePresetId, 'live'
         temperatureC: 9,
         windKmh: 18,
       });
-    case 'storm_night':
+    case 'snowy_day':
       return buildAtmosphere({
         presetId,
         source: 'preview',
-        hour: 22.5,
+        hour: 10.5,
+        weather: 'snow',
+        temperatureC: -2,
+        windKmh: 12,
+      });
+    case 'storm_day':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 16.0,
         weather: 'storm',
-        temperatureC: 6,
-        windKmh: 36,
-        moonIllumination: 0.12,
+        temperatureC: 14,
+        windKmh: 34,
+      });
+    case 'dusk_glow':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 18.5,
+        weather: 'clear',
+        temperatureC: 12,
+        windKmh: 9,
+      });
+    case 'dusk_cloudy':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 19.25,
+        weather: 'cloudy',
+        temperatureC: 9,
+        windKmh: 12,
       });
     case 'moonlit_night':
       return buildAtmosphere({
@@ -268,6 +326,26 @@ export function getPresetAtmosphere(presetId: Exclude<AtmospherePresetId, 'live'
         windKmh: 6,
         moonIllumination: 0.94,
       });
+    case 'cloudy_night':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 22.25,
+        weather: 'cloudy',
+        temperatureC: 6,
+        windKmh: 10,
+        moonIllumination: 0.45,
+      });
+    case 'foggy_night':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 0.5,
+        weather: 'fog',
+        temperatureC: 3,
+        windKmh: 4,
+        moonIllumination: 0.25,
+      });
     case 'dark_rain_night':
       return buildAtmosphere({
         presetId,
@@ -277,6 +355,26 @@ export function getPresetAtmosphere(presetId: Exclude<AtmospherePresetId, 'live'
         temperatureC: 5,
         windKmh: 21,
         moonIllumination: 0.05,
+      });
+    case 'snowy_night':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 23.75,
+        weather: 'snow',
+        temperatureC: -4,
+        windKmh: 11,
+        moonIllumination: 0.55,
+      });
+    case 'storm_night':
+      return buildAtmosphere({
+        presetId,
+        source: 'preview',
+        hour: 22.5,
+        weather: 'storm',
+        temperatureC: 6,
+        windKmh: 36,
+        moonIllumination: 0.12,
       });
   }
 }
