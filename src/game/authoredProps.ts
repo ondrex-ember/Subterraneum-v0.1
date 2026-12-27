@@ -90,6 +90,8 @@ export class AuthoredProps {
   readonly drawnFlame=new THREE.Vector3();
   drawnFlameHeight=0;
   /** 0 to 1, eased: torch at the edge, torch put away, hand lowered in a fight on a narrow screen. */
+  /** Left side of the held torch as a slope from the eye (x per unit of depth); the weapon keeps clear of it. */
+  torchLeft=Infinity;
   private edge=0;private gone=0;private lowered=0;private lastTime=0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, onReady: () => void) {
@@ -200,6 +202,7 @@ export class AuthoredProps {
     this.torchBody.material.color.setHex(0xffffff);
     this.torchBody.scale.set(size,size,1);
     this.torchBody.position.set(bx,by,-z);
+    this.torchLeft=this.torchBody.visible?(bx-size*.17)/z:Infinity;
     // In the authored torch cell the cage's ember bed is near pixel (145, 105).
     // Anchor the flame base there. The flame plane is painted behind the cage.
     const flameW=size*appearance.flameWidth*motion.width;

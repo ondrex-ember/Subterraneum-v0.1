@@ -5,6 +5,8 @@ import {isSpider} from './spiderNest';
 import {createSpiderWeb} from './spiderWeb';
 import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
+import {FirstPersonWeapons} from './firstPersonWeapons';
+import {mergeStatic} from './mergeStatic';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
@@ -54,7 +56,6 @@ import {
   createCatTally,
   createCatTunnel,
   createFirstPersonTorchGroup,
-  createFirstPersonWeaponRig,
   createGothicDiagonalRibGeometry,
   createGothicGateGroup,
   createGothicGroinVaultGeometry,
@@ -286,13 +287,8 @@ export class Dungeon3DRenderer {
   private readonly torchOuterFlame: THREE.Object3D | null;
   private readonly torchInnerFlame: THREE.Object3D | null;
   private readonly weaponContainer: THREE.Group;
-  private readonly weaponRig: {
-    flail: THREE.Group;
-    sword: THREE.Group;
-    dagger: THREE.Group;
-    staff: THREE.Group;
-    shield: THREE.Group;
-  };
+  private readonly weaponRig: FirstPersonWeapons;
+  private wasStruck = false;
 
   // Ambient floating ember particles
   private readonly emberPoints: THREE.Points;
@@ -624,14 +620,7 @@ export class Dungeon3DRenderer {
     // First-person 3D weapons rig attached to camera bottom-left
     this.weaponContainer = new THREE.Group();
     this.weaponContainer.position.set(-0.38, -0.34, -0.74);
-    this.weaponRig = createFirstPersonWeaponRig(this.propMats);
-    this.weaponContainer.add(
-      this.weaponRig.flail,
-      this.weaponRig.sword,
-      this.weaponRig.dagger,
-      this.weaponRig.staff,
-      this.weaponRig.shield
-    );
+    this.weaponRig = new FirstPersonWeapons(this.weaponContainer);
     this.camera.add(this.weaponContainer);
     this.authoredProps = new AuthoredProps(this.camera, () => {
       this.lastLevelSignature = ''; // rebuild decorative web/flames once local sprite textures load
@@ -1231,6 +1220,11 @@ export class Dungeon3DRenderer {
 
     // 6. Animate first-person 3D combat weapon swings (Havel flail/sword/dagger, Písař staff, abbey shield)
     this.updateFirstPersonWeapons(anim, state, timeSec);
+    // The ball of the flail follows the hand, once per hit it is stopped by what it struck
+    const struck = (anim.hitStop ?? 0) > 0;
+    this.weaponRig.setAmbient(bodyAmbient + (appearance.lit || !indoor ? 0.3 : 0));
+    this.weaponRig.swing(dt, struck && !this.wasStruck, this.camera.position, this.camera.rotation.y);
+    this.wasStruck = struck;
 
     // 7. Sync & animate grounded pixel-art enemy billboards + 3D Bestiary models + Deadbody Box props
     this.updateEnemies(state, timeSec, anim);
@@ -1279,11 +1273,7 @@ export class Dungeon3DRenderer {
   }
 
   private updateFirstPersonWeapons(anim: ViewportAnimState, state: GameState, timeSec: number): void {
-    this.weaponRig.flail.visible = false;
-    this.weaponRig.sword.visible = false;
-    this.weaponRig.dagger.visible = false;
-    this.weaponRig.staff.visible = false;
-    this.weaponRig.shield.visible = false;
+    this.weaponRig.hide();
 
     const rt = anim.realtimeView;
     if (rt?.soul) return;
@@ -1317,6 +1307,25 @@ export class Dungeon3DRenderer {
         let rx = -0.22;
         let ry = -0.18;
         let rz = 0.16;
+        if (activeKind === 'flail') {
+          // Held forward and across, so that the ball hangs free of the haft
+          wx += 0.02;
+          wy += 0.32;
+          rx -= 0.3;
+          rz += 0.34;
+        } else {
+          // Far enough up and away to see the guard and the grip, not just the blade
+          wy += activeKind === 'sword' ? 0.13 : 0.15;
+          wz -= activeKind === 'sword' ? 0.2 : 0.06;
+          rz += 0.12;
+        }
+
+        // The torch in full view needs its room, and so does a narrow screen; the weapon gives way, though never to the middle
+        const side = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5) * this.camera.aspect;
+        wx -= Math.max(0, Math.min(0.17, 0.4 - Math.min(this.authoredProps.torchLeft, side - 0.05) * 0.7));
+
+        // A low window is half covered by the panel below: hold it higher
+        wy += Math.max(0, Math.min(0.14, ((anim.coveredBelow ?? 0) - 0.18) * 0.9));
 
         // Subtle stance ready posture
         if (rt.style === 'bash') {
@@ -1399,7 +1408,7 @@ export class Dungeon3DRenderer {
         const parryJolt = rt.parryFlash * 0.08;
         sh.position.set(
           -0.02 + b * 0.28 - bobX * 0.7 + swayX * 0.6,
-          -0.24 + b * 0.28 + parryJolt + breath * 0.6 + bobY * 0.6 + swayY * 0.5,
+          -0.2 + b * 0.24 + parryJolt + breath * 0.6 + bobY * 0.6 + swayY * 0.5,
           0.08 - b * 0.16 - parryJolt
         );
         sh.rotation.set(0.1 - b * 0.08 + parryJolt * 1.4, 0.36 - b * 0.14, -0.14 + b * 0.12);
@@ -1989,7 +1998,10 @@ export class Dungeon3DRenderer {
 
   private silvaVisual: ReturnType<typeof buildSilvaForest> = null;
 
+  /** Every change of the game state brings a new map object, so the same object means the same map. */
+  private signed: { map: FloorMap; floorId: number; text: string } | null = null;
   private computeLevelSignature(floorId: number, map: FloorMap): string {
+    if (this.signed?.map === map && this.signed.floorId === floorId) return this.signed.text;
     let s = `${floorId}:${map.width}x${map.height}:`;
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -1997,6 +2009,7 @@ export class Dungeon3DRenderer {
         s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.looseBrick ? 'b' : '') + (t.lamp ? 'l' : '') + (t.catHole ? 'h' : '') + (t.barred ? 'i' : '') + (t.silva?JSON.stringify(t.silva):'');
       }
     }
+    this.signed = { map, floorId, text: s };
     return s;
   }
 
@@ -2063,6 +2076,7 @@ export class Dungeon3DRenderer {
       this.scene.background = new THREE.Color(fogHex);
       this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.097);
       this.buildIndoorGothicDungeon(group, floorId, map);
+      mergeStatic(group, CELL_SIZE * 4);
       if(floorId===2){
         const kind=map.tiles[BREACH.y]?.[BREACH.x]?.kind;
         if(kind==='breach'||kind==='breachable_wall'){
@@ -2231,6 +2245,7 @@ export class Dungeon3DRenderer {
       return t !== null && !isSolidRayWall(t);
     };
 
+    const pillar = createPilasterMeshGroup(this.propMats);
     const placedCorners = new Set<string>();
     const placedHoles = new Set<string>();
     const placedTransverse = new Set<string>();
@@ -2326,7 +2341,7 @@ export class Dungeon3DRenderer {
               !isOpen(tx + ox, ty) || !isOpen(tx, ty + oz) || !isOpen(tx + ox, ty + oz);
             if (touchesWall) {
               placedCorners.add(cKey);
-              const pil = createPilasterMeshGroup(this.propMats);
+              const pil = pillar.clone();
               pil.position.set(vx * CELL_SIZE, 0, vz * CELL_SIZE);
               root.add(pil);
             }
@@ -3113,7 +3128,7 @@ export class Dungeon3DRenderer {
       });
     };
     disposeOwnedChildren(this.torchRig);
-    disposeOwnedChildren(this.weaponContainer);
+    this.weaponRig.dispose();
     this.authoredProps.dispose();
 
     this.projectileCard.dispose();this.impactCards.dispose();this.trailCards.dispose();this.smokeCards.dispose();this.trailState=null;

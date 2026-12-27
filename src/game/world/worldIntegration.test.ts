@@ -4,7 +4,7 @@ import {createInitialGameState,interactDungeon,moveParty,finishExpeditionReturn,
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './caveData';
 import {address,CHUNK,chunkOf} from './coords';
 import {createWorld,clearChunkCache,chunkCacheSize,getChunk,getTile,patchTile,reveal,isExplored,syncWorldEnemies,markDefeated,getMapView} from './worldStore';
-import {migrateV5,saveExpeditionState,loadExpeditionState,serializeExpedition,STORAGE_KEY,PREVIOUS_KEY,BACKUP_KEY,RESULTS_KEY,getSaveIssue} from '../saveState';
+import {migrateV5,saveExpeditionState,loadExpeditionState,serializeExpedition,STORAGE_KEY,SET_ASIDE_KEY,PREVIOUS_KEY,BACKUP_KEY,RESULTS_KEY,getSaveIssue} from '../saveState';
 import {applyLinkedLaunch,buildExpeditionResult} from '../expeditionResult';
 import {CaveChunkRenderer} from './caveChunkRenderer';
 import type {GameState} from '../types';
@@ -73,7 +73,7 @@ test('migration preserves v5 data and backup, refuses corrupt saves without over
   const raw=JSON.stringify(old);store.set(PREVIOUS_KEY,raw);
   const next=loadExpeditionState()!;assert.equal(next.stateVersion,6);assert.equal(store.get(BACKUP_KEY),raw);assert.equal(store.get(PREVIOUS_KEY),raw);
   assert.deepEqual(next.party,old.party);assert.deepEqual(next.bag,old.bag);assert.deepEqual(next.floors[-1],old.floors[-1]);assert.deepEqual(next.floors[1],old.floors[1]);assert.equal(next.grose,40);
-  store.set(STORAGE_KEY,'{broken');assert.equal(loadExpeditionState(),null);assert.ok(getSaveIssue());assert.equal(saveExpeditionState(next),false);assert.equal(store.get(STORAGE_KEY),'{broken');
+  store.set(STORAGE_KEY,'{broken');assert.equal(loadExpeditionState(),null);assert.ok(getSaveIssue());assert.ok(saveExpeditionState(next));assert.equal(store.get(SET_ASIDE_KEY),'{broken');assert.ok(loadExpeditionState());
  });
 });
 test('guardian role works with arbitrary ID; completion only by physical living return, terminal receipt persists',()=>{

@@ -4,13 +4,34 @@ import {caveFireEnabled,fireRemaining} from '../game/caveFire';
 import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
 import {getMapView} from '../game/world/worldStore';
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, CornerUpRight, Map as MapIcon, Maximize2, Minimize2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  CornerUpLeft,
+  CornerUpRight,
+  Map as MapIcon,
+  Maximize2,
+  Minimize2,
+  PanelRightClose,
+  X,
+} from 'lucide-react';
 import { Automap } from './Automap';
 import { ItemIcon, ItemIconName } from './ItemIcon';
 import { getCalmModifiers } from '../game/dndRules';
 import { canRelight,canExtinguishTorch,canThrowExplorationSmoke } from '../game/engine';
 import {visibleEnemyIds,partyNoiseRadius} from '../game/enemyRoaming';
-import { TORCH_VIEW_LABELS, type HudLayoutMode, type TorchView } from '../game/freeLook';
+import {
+  DEFAULT_HUD_SECTIONS,
+  TORCH_VIEW_LABELS,
+  type HudLayoutMode,
+  type HudSectionId,
+  type HudSectionsState,
+  type TorchView,
+} from '../game/freeLook';
 import { getLocationInfo, getTile } from '../game/world/worldStore';
 import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
@@ -28,6 +49,9 @@ interface HudProps {
   combat: boolean;
   hudLayout?: HudLayoutMode;
   onToggleHudLayout?: () => void;
+  hudSections?: HudSectionsState;
+  onToggleHudSection?: (section: HudSectionId) => void;
+  onCollapseDock?: () => void;
   torchView?: TorchView;
   onTorchView?: () => void;
   onTurn: (delta: -1 | 1) => void;
@@ -118,7 +142,26 @@ function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:numbe
    <span className="superstes-need-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(value)}><i style={{width:value+'%'}}/></span>
  </button>;
 }
-export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayout, torchView = 'full', onTorchView, onTurn, onMove, onTorch, onExtinguish,onSmoke,onSling,onChalk, onBandage, onBook}: HudProps) {
+export function DungeonHud({
+  game,
+  combat,
+  hudLayout = 'classic',
+  onToggleHudLayout,
+  hudSections = DEFAULT_HUD_SECTIONS,
+  onToggleHudSection,
+  onCollapseDock,
+  torchView = 'full',
+  onTorchView,
+  onTurn,
+  onMove,
+  onTorch,
+  onExtinguish,
+  onSmoke,
+  onSling,
+  onChalk,
+  onBandage,
+  onBook,
+}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
@@ -138,6 +181,27 @@ export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayo
   const toggle = (id:Panel) => setPanel(p=>p===id?null:id);
   const detail = (id:Panel) => `ap03-detail ap03-detail-${id} ${panel===id?'ap03-detail-open':''}`;
   const close = (label:string) => <button className="ap03-panel-close" type="button" onClick={()=>setPanel(null)} aria-label={`Zavřít: ${label}`}><X size={18}/></button>;
+  const secOpen = (id: HudSectionId) => hudSections[id] !== false;
+  const renderSectionToggle = (id: HudSectionId, title: string, collapsedHint?: string) => {
+    const open = secOpen(id);
+    if (!onToggleHudSection) return <h2>{title}</h2>;
+    return (
+      <button
+        type="button"
+        className="ap03-sec-toggle"
+        data-testid={`hud-sec-toggle-${id}`}
+        aria-expanded={open}
+        title={open ? `Sbalit sekci: ${title}` : `Rozbalit sekci: ${title}`}
+        onClick={() => onToggleHudSection(id)}
+      >
+        <span className="ap03-sec-toggle-left">
+          {open ? <ChevronDown size={13} strokeWidth={2} /> : <ChevronRight size={13} strokeWidth={2} />}
+          <span>{title}</span>
+        </span>
+        {!open && collapsedHint && <small className="ap03-sec-hint">{collapsedHint}</small>}
+      </button>
+    );
+  };
   const moveButtons = [
     {label:'Otočit vlevo',key:'Q',Icon:CornerUpLeft,action:()=>onTurn(-1)},
     {label:'Krok vpřed',key:'W',Icon:ArrowUp,action:()=>onMove('forward')},
@@ -146,9 +210,27 @@ export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayo
     {label:'Krok vzad',key:'S',Icon:ArrowDown,action:()=>onMove('backward')},
     {label:'Úkrok vpravo',key:'',Icon:ArrowRight,action:()=>onMove('strafe_right')},
   ];
+  const latestLog = game.logs[0]?.text;
   return (
     <aside className="ap03-dock" data-combat={combat?'true':'false'} data-testid="dungeon-hud">
       <div className="ap03-dock-inner">
+        {onCollapseDock && (
+          <div className="ap03-dock-bar">
+            <span className="ap03-dock-bar-title">Deník výpravy</span>
+            <button
+              type="button"
+              className="ap03-dock-collapse-btn"
+              data-testid="collapse-desktop-hud"
+              title="Zasunout pravý panel (zůstanou jen portréty v 3D okně) [H]"
+              aria-label="Zasunout pravý HUD panel"
+              onClick={onCollapseDock}
+            >
+              <span>Zasunout</span>
+              <kbd>H</kbd>
+              <PanelRightClose size={14} strokeWidth={1.8} />
+            </button>
+          </div>
+        )}
         <div className="ap03-vitals">
           <Vital
             label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
@@ -173,44 +255,89 @@ export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayo
           <NeedGauge label={tired?'Únava '+tired:'Únava'} value={needs.fatigue} tier={fatigueLabel(needs.fatigue)} kind="fatigue" hint="Otevřít oheň a odpočinek" onOpen={()=>onBook('fire')}/>
         </div>}
         <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>
-        <section className="ap03-detail ap03-detail-party" aria-label="Družina a výbava">
-          <div className="ap03-panel-heading"><h2>Družina</h2></div>
-          <div className="ap03-party-full">{members.map(m=><MemberCard key={m.id} member={m} impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>
-          <div className="ap03-inventory" aria-label="Kořist">
-            {loot.map(item=><span className="ap05-loot-slot" key={item.name} data-empty={item.amount===0||item.amount==='Ne'?'true':undefined}><ItemIcon name={item.name}/><span>{item.label}</span><b>{item.amount}</b></span>)}
+        <section
+          className="ap03-detail ap03-detail-party"
+          data-sec-collapsed={!secOpen('party') ? 'true' : undefined}
+          aria-label="Družina a výbava"
+        >
+          <div className="ap03-panel-heading">
+            {renderSectionToggle('party', 'Družina', `${bagPlacesUsed(game)}/${BAG_PLACES} [I]`)}
           </div>
-          <div className="ap05-belt" aria-label="Zásoby">
-            <span title="Louče"><ItemIcon name="torch"/><b>{torchCount(game)}</b><span>Louče</span></span>
-            <span title="Dýmové šišky"><ItemIcon name="smoke"/><b>{bagCount(game,'smoke_pellet')}</b><span>Dým</span></span>
-            <span title="Obvazy"><ItemIcon name="bandage"/><b>{bagCount(game,'bandage')}</b><span>Obvazy</span></span>
-            <span title="Paklíče"><ItemIcon name="lockpick"/><b>{bagCount(game,'lockpick')}</b><span>Paklíče</span></span>
+          {!secOpen('party') && (
+            <div className="ap03-sec-mini-party">
+              {members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}
+            </div>
+          )}
+          <div className="ap03-sec-body">
+            <div className="ap03-party-full">{members.map(m=><MemberCard key={m.id} member={m} impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>
+            <div className="ap03-inventory" aria-label="Kořist">
+              {loot.map(item=><span className="ap05-loot-slot" key={item.name} data-empty={item.amount===0||item.amount==='Ne'?'true':undefined}><ItemIcon name={item.name}/><span>{item.label}</span><b>{item.amount}</b></span>)}
+            </div>
+            <div className="ap05-belt" aria-label="Zásoby">
+              <span title="Louče"><ItemIcon name="torch"/><b>{torchCount(game)}</b><span>Louče</span></span>
+              <span title="Dýmové šišky"><ItemIcon name="smoke"/><b>{bagCount(game,'smoke_pellet')}</b><span>Dým</span></span>
+              <span title="Obvazy"><ItemIcon name="bandage"/><b>{bagCount(game,'bandage')}</b><span>Obvazy</span></span>
+              <span title="Paklíče"><ItemIcon name="lockpick"/><b>{bagCount(game,'lockpick')}</b><span>Paklíče</span></span>
+            </div>
+            <button type="button" className="pb09-open" data-testid="open-bag" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh a výbava <small>{bagPlacesUsed(game)}/{BAG_PLACES} [I]</small></button>
           </div>
-          <button type="button" className="pb09-open" data-testid="open-bag" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh a výbava <small>{bagPlacesUsed(game)}/{BAG_PLACES} [I]</small></button>
         </section>
-        <div className="ap03-navigation">
-          <div className="ap03-moves" role="group" aria-label="Pohyb v podzemí">
-            {moveButtons.map(({label,key,Icon,action})=><button key={label} type="button" title={`${label}${key?' ['+key+']':''}`} aria-label={label} disabled={combat} onClick={action} data-primary={key==='W'?'true':undefined}><Icon strokeWidth={1.7} size={19}/>{key&&<small>{key}</small>}</button>)}
+        <div
+          className="ap03-nav-section"
+          data-sec-collapsed={!secOpen('controls') ? 'true' : undefined}
+        >
+          <div className="ap03-panel-heading ap03-desktop-only">
+            {renderSectionToggle('controls', 'Pohyb a nástroje', `Louč ${torchCount(game)} · Dým ${bagCount(game,'smoke_pellet')}`)}
           </div>
-          <div className="ap03-tools">
-            <button type="button" disabled={combat||!canRelight(game)} onClick={onTorch} title={combat?'V boji jen z opasku':torchBlocker(game)??'Rozsvítit louč [T]'}><ItemIcon name="torch"/> {torchReserve(game)>0?'Rozžehnout':`Louč (${torchCount(game)})`}</button>
-            <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
-            <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({bagCount(game,'bandage')})</button>
+          <div className="ap03-navigation ap03-sec-body">
+            <div className="ap03-moves" role="group" aria-label="Pohyb v podzemí">
+              {moveButtons.map(({label,key,Icon,action})=><button key={label} type="button" title={`${label}${key?' ['+key+']':''}`} aria-label={label} disabled={combat} onClick={action} data-primary={key==='W'?'true':undefined}><Icon strokeWidth={1.7} size={19}/>{key&&<small>{key}</small>}</button>)}
+            </div>
+            <div className="ap03-tools">
+              <button type="button" disabled={combat||!canRelight(game)} onClick={onTorch} title={combat?'V boji jen z opasku':torchBlocker(game)??'Rozsvítit louč [T]'}><ItemIcon name="torch"/> {torchReserve(game)>0?'Rozžehnout':`Louč (${torchCount(game)})`}</button>
+              <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
+              <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({bagCount(game,'bandage')})</button>
+            </div>
+            {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
+              <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
+              <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
+              {caveFireEnabled(game)&&<button type="button" data-testid="open-fire" onClick={()=>onBook('fire')}><ItemIcon name="torch"/> Oheň</button>}
+              {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}
+              <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
+            </div>}
           </div>
-          {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
-            <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
-            <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
-            {caveFireEnabled(game)&&<button type="button" data-testid="open-fire" onClick={()=>onBook('fire')}><ItemIcon name="torch"/> Oheň</button>}
-            {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}
-            <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
-          </div>}
         </div>
-        <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
+        <section
+          className={detail('map')}
+          id="ap03-map-panel"
+          data-sec-collapsed={!secOpen('map') ? 'true' : undefined}
+          aria-label="Mapa podzemí"
+        >
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} crates={game.crates} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>
+          <div className="ap03-panel-heading ap03-desktop-only">
+            {renderSectionToggle('map', 'Mapa podzemí', `Patro ${game.floor === -1 ? '0' : game.floor}`)}
+          </div>
+          <div className="ap03-sec-body">
+            <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} crates={game.crates} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>
+          </div>
         </section>
-        <section className={detail('chronicle')} id="ap03-chronicle-panel" aria-label="Kronika výpravy">
-          <div className="ap03-panel-heading"><h2>Kronika výpravy</h2>{close('Kronika')}</div>
-          <div className="ap03-chronicle">
+        <section
+          className={detail('chronicle')}
+          id="ap03-chronicle-panel"
+          data-sec-collapsed={!secOpen('chronicle') ? 'true' : undefined}
+          aria-label="Kronika výpravy"
+        >
+          <div className="ap03-panel-heading">
+            <span className="ap03-desktop-only ap03-sec-toggle-wrap">
+              {renderSectionToggle('chronicle', 'Kronika výpravy')}
+            </span>
+            <h2 className="ap03-mobile-only">Kronika výpravy</h2>
+            {close('Kronika')}
+          </div>
+          {!secOpen('chronicle') && latestLog && (
+            <div className="ap03-sec-chronicle-preview" title={latestLog}>{latestLog}</div>
+          )}
+          <div className="ap03-chronicle ap03-sec-body">
             {game.logs.slice(0,6).map(entry => <div key={entry.id} data-kind={entry.kind}><div>{entry.text}</div>{entry.rollBadge&&<small>{entry.rollBadge}</small>}</div>)}
           </div>
         </section>

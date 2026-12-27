@@ -12,7 +12,7 @@ import {VECTORS,caveChunk,chunkOf} from './world/coords';
 import {slingTarget} from './slingSystem';
 import {campThreats} from './enemyRoaming';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
-import {loadExpeditionState,saveExpeditionState,STORAGE_KEY,getSaveIssue} from './saveState';
+import {loadExpeditionState,saveExpeditionState,STORAGE_KEY,SET_ASIDE_KEY,getSaveIssue} from './saveState';
 import {applyLinkedLaunch,buildExpeditionResult} from './expeditionResult';
 import {foragePixels} from './forageArt';
 import {somaticStress} from './audio/acoustics';
@@ -155,7 +155,10 @@ test('Superstes: persisted quarter points and starvation counter; old Castra sav
   a.survival={hunger:100,fatigue:65.75,starvationTicks:6};assert.ok(saveExpeditionState(a));clearChunkCache();
   a=loadExpeditionState()!;assert.deepEqual(a.survival,{hunger:100,fatigue:65.75,starvationTicks:6});applySurvivalEffort(a,'step');assert.equal(a.survival!.starvationTicks,7);
   const bad={...a,survival:{hunger:101,fatigue:0,starvationTicks:0}},raw=JSON.stringify(bad); db.set(STORAGE_KEY,raw);
-  assert.equal(loadExpeditionState(),null);assert.ok(getSaveIssue());assert.equal(saveExpeditionState(s),false);assert.equal(db.get(STORAGE_KEY),raw);
+  assert.equal(loadExpeditionState(),null);assert.ok(getSaveIssue());assert.match(getSaveIssue()!,/hlad a únava/);
+  // A new expedition may start and be saved; the unreadable one is kept aside
+  assert.ok(saveExpeditionState(s));assert.ok(loadExpeditionState());assert.equal(db.get(SET_ASIDE_KEY),raw);
+  const before=db.get(STORAGE_KEY);assert.equal(saveExpeditionState({...s,torchFuel:400}),false);assert.equal(db.get(STORAGE_KEY),before,'a broken state never replaces a good save');
  }finally{delete (globalThis as any).window;}
 });
 test('Superstes: meal and needs stay local, existing Foculus rest refreshes them without changing other floors',()=>{

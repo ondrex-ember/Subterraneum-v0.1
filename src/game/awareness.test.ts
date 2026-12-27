@@ -139,7 +139,7 @@ test('generated wounds and awareness retain identity after eviction; malformed a
  s.floor=1;s.x=3;s.y=6;syncWorldEnemies(s);
  storageTest(mem=>{assert.ok(saveExpeditionState(s));assert.equal(loadExpeditionState()?.world.roaming?.[id]?.hp,hp);
  const raw=JSON.parse(serializeExpedition(s));raw.world.roaming[id].awareness.level='omniscient';const corrupt=JSON.stringify(raw);mem.set(STORAGE_KEY,corrupt);
- assert.equal(loadExpeditionState(),null);assert.equal(saveExpeditionState(s),false);assert.equal(mem.get(STORAGE_KEY),corrupt);});
+ const mended=loadExpeditionState()!;assert.equal(mended.world.roaming?.[id]?.awareness,undefined);assert.equal(mended.world.roaming?.[id]?.hp,hp);});
 });
 test('a mixed thirty-step simulation is deterministic, bounded, and does not overlap actors',()=>{
  const s=room();s.torchFuel=25;foe(s,'giant_rat',2,2);foe(s,'wolf',2,5);foe(s,'giant_snake',8,3);foe(s,'giant_toad',8,7);foe(s,'smuggler',5,10);

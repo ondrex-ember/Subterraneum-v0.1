@@ -11,6 +11,16 @@ import { Direction, GameState } from './types';
 export type CameraControlMode = 'grid' | 'free3d';
 export type CombatControlMode = 'realtime3d' | 'turn_based';
 export type HudLayoutMode = 'classic' | 'compact';
+export type HudSectionId = 'party' | 'controls' | 'map' | 'chronicle';
+export type HudSectionsState = Record<HudSectionId, boolean>;
+
+export const DEFAULT_HUD_SECTIONS: HudSectionsState = {
+  party: true,
+  controls: true,
+  map: true,
+  chronicle: true,
+};
+
 /** How much of the hand-held torch is drawn. Presentation only: its light, fuel and enemies stay the same. */
 export type TorchView = 'full' | 'edge' | 'hidden';
 export const TORCH_VIEWS: readonly TorchView[] = ['full', 'edge', 'hidden'];
@@ -26,6 +36,10 @@ export interface ControlSettings {
   cameraMode: CameraControlMode;
   combatMode: CombatControlMode;
   hudLayout: HudLayoutMode;
+  /** Desktop right HUD sidebar collapsed away so 3D viewport fills 100% width with floating portraits. */
+  hudDockCollapsed: boolean;
+  /** Per-section expanded/collapsed state for the desktop right HUD sidebar. */
+  hudSections: HudSectionsState;
   torchView: TorchView;
   mouseSensitivity: number;
   invertY: boolean;
@@ -35,6 +49,8 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   cameraMode: 'free3d',
   combatMode: 'realtime3d',
   hudLayout: 'classic',
+  hudDockCollapsed: false,
+  hudSections: { ...DEFAULT_HUD_SECTIONS },
   torchView: 'full',
   mouseSensitivity: 1.0,
   invertY: false,
@@ -263,24 +279,38 @@ export function stepFree3DPosition(
 
 export function readControlSettings(): ControlSettings {
   const autoLayout = defaultHudLayout();
-  if (typeof window === 'undefined') return { ...DEFAULT_CONTROL_SETTINGS, hudLayout: autoLayout };
+  const baseDefaults: ControlSettings = {
+    ...DEFAULT_CONTROL_SETTINGS,
+    hudLayout: autoLayout,
+    hudSections: { ...DEFAULT_HUD_SECTIONS },
+  };
+  if (typeof window === 'undefined') return baseDefaults;
   try {
     const raw = window.localStorage.getItem(CONTROL_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CONTROL_SETTINGS, hudLayout: autoLayout };
+    if (!raw) return baseDefaults;
     const parsed = JSON.parse(raw) as Partial<ControlSettings>;
     const cameraMode: CameraControlMode = parsed.cameraMode === 'grid' ? 'grid' : 'free3d';
     const combatMode: CombatControlMode = parsed.combatMode === 'turn_based' ? 'turn_based' : 'realtime3d';
     const hudLayout: HudLayoutMode =
       parsed.hudLayout === 'classic' || parsed.hudLayout === 'compact' ? parsed.hudLayout : autoLayout;
+    const hudDockCollapsed = Boolean(parsed.hudDockCollapsed);
+    const rawSec: Partial<HudSectionsState> =
+      parsed.hudSections && typeof parsed.hudSections === 'object' ? parsed.hudSections : {};
+    const hudSections: HudSectionsState = {
+      party: typeof rawSec.party === 'boolean' ? rawSec.party : DEFAULT_HUD_SECTIONS.party,
+      controls: typeof rawSec.controls === 'boolean' ? rawSec.controls : DEFAULT_HUD_SECTIONS.controls,
+      map: typeof rawSec.map === 'boolean' ? rawSec.map : DEFAULT_HUD_SECTIONS.map,
+      chronicle: typeof rawSec.chronicle === 'boolean' ? rawSec.chronicle : DEFAULT_HUD_SECTIONS.chronicle,
+    };
     const torchView: TorchView = TORCH_VIEWS.find((v) => v === parsed.torchView) ?? 'full';
     const mouseSensitivity =
       typeof parsed.mouseSensitivity === 'number' && Number.isFinite(parsed.mouseSensitivity)
         ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
-    return { cameraMode, combatMode, hudLayout, torchView, mouseSensitivity, invertY };
+    return { cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, mouseSensitivity, invertY };
   } catch {
-    return { ...DEFAULT_CONTROL_SETTINGS, hudLayout: autoLayout };
+    return baseDefaults;
   }
 }
 

@@ -100,7 +100,7 @@ test('generated roamer remembers displaced position through eviction/save/load; 
   const foe=loaded.enemies.find(a=>a.id===id)!;foe.defeated=true;markDefeated(loaded,foe);assert.ok(!loaded.world.roaming?.[id]);
   assert.ok(saveExpeditionState(loaded));assert.ok(!loadExpeditionState()!.enemies.some(a=>a.id===id&&!a.defeated));
   const corrupt=JSON.parse(mem.get(STORAGE_KEY)!);corrupt.world.roaming={[id]:{x:9999,y:9999}};
-  mem.set(STORAGE_KEY,JSON.stringify(corrupt));assert.equal(loadExpeditionState(),null);
+  const post=generatedEnemyOrigin(id)!;mem.set(STORAGE_KEY,JSON.stringify(corrupt));assert.deepEqual(loadExpeditionState()!.world.roaming?.[id],post);
  }finally{if(previous===undefined)delete (globalThis as any).window;else (globalThis as any).window=previous;}
 });
 test('static roaming anchor and investigation survive an ordinary v6 save',()=>{

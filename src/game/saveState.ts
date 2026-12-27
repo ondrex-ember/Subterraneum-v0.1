@@ -22,7 +22,14 @@ export const BACKUP_KEY='subterraneum_expedition_v5_backup';
 export const PRE_WORLD_BACKUP_KEY='subterraneum_expedition_v6_pre_world_backup';
 export const LEGACY_RESULT_KEY='subterraneum_result_v1';
 export const RESULTS_KEY='subterraneum_expedition_results_v1';
+/** A save the game cannot read is moved here, never deleted, once the player starts another expedition. */
+export const SET_ASIDE_KEY='subterraneum_expedition_odlozena';
 let issue:string|null=null;
+/** Which part of a save did not pass, for the message to the player. */
+let fault='';
+const bad=(part:string):false=>{fault||=part;return false;};
+/** The last string this tab wrote or read and found good: it need not be parsed again with every step. */
+let good:{raw:string;id:string|undefined}|null=null;
 export const getSaveIssue=()=>issue;
 const record=(x:unknown):x is Record<string,any>=>typeof x==='object'&&x!==null&&!Array.isArray(x);
 const int=(x:unknown):x is number=>Number.isSafeInteger(x);
@@ -77,40 +84,79 @@ function validWorld(w:unknown):w is WorldState{
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
 function validBase(s:unknown,version:number,preWorld=false):s is GameState{
- if(!record(s)||s.stateVersion!==version||!['playing','paused','gameover'].includes(s.mode)||!int(s.seed)||!int(s.rngState)||!int(s.x)||!int(s.y)||![0,1,2,3].includes(s.dir)||!int(s.floor)||!record(s.floors)||Object.hasOwn(s.floors,'3'))return false;
+ fault='';
+ if(!record(s)||s.stateVersion!==version||!['playing','paused','gameover'].includes(s.mode)||!int(s.seed)||!int(s.rngState)||!int(s.x)||!int(s.y)||![0,1,2,3].includes(s.dir)||!int(s.floor)||!record(s.floors)||Object.hasOwn(s.floors,'3'))return bad('základ');
  const isKnownFloor=s.floor===3?version===6:Object.hasOwn(s.floors,String(s.floor));
- if(!isKnownFloor)return false;
+ if(!isKnownFloor)return bad('patro');
  const requiredIds=[-1,0,1,2];
- for(const id of requiredIds){if(!Object.hasOwn(s.floors,String(id)))return false;}
+ for(const id of requiredIds){if(!Object.hasOwn(s.floors,String(id)))return bad('chybějící patro');}
  for(const key of Object.keys(s.floors)){
   const id=Number(key);
-  if(!int(id)||id===3)return false;
+  if(!int(id)||id===3)return bad('číslo patra');
   const m=s.floors[id];
-  if(!record(m)||!int(m.width)||!int(m.height)||m.width<1||m.height<1||!Array.isArray(m.tiles)||m.tiles.length!==m.height||!Array.isArray(m.explored)||m.explored.length!==m.height)return false;
-  if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return false;
+  if(!record(m)||!int(m.width)||!int(m.height)||m.width<1||m.height<1||!Array.isArray(m.tiles)||m.tiles.length!==m.height||!Array.isArray(m.explored)||m.explored.length!==m.height)return bad('rozměry patra');
+  if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return bad('pole mapy');
  }
- if(!Number.isFinite(s.torchFuel)||s.torchFuel<0||s.torchFuel>100)return false;
+ if(!Number.isFinite(s.torchFuel)||s.torchFuel<0||s.torchFuel>100)return bad('louč');
  if(s.survival!==undefined){
   const v=s.survival;
   const percent=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100&&Number.isInteger(n*4);
-  if(!record(v)||!percent(v.hunger)||!percent(v.fatigue)||!int(v.starvationTicks)||v.starvationTicks<0||v.starvationTicks>=STARVATION_INTERVAL||v.hunger<100&&v.starvationTicks!==0)return false;
+  if(!record(v)||!percent(v.hunger)||!percent(v.fatigue)||!int(v.starvationTicks)||v.starvationTicks<0||v.starvationTicks>=STARVATION_INTERVAL||v.hunger<100&&v.starvationTicks!==0)return bad('hlad a únava');
  }
- if(s.slingReady!==undefined&&s.slingReady!==true||s.rangedEnemyId!==undefined&&(typeof s.rangedEnemyId!=='string'||s.rangedEnemyId.length>200))return false;
- if(s.torchKind!==undefined&&!isTorch(s.torchKind))return false;
- if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return false;
- if(record(s.monastery)&&s.monastery.garden!==undefined&&!validWinterGarden(s.monastery.garden))return false;
- if(s.catBond!==undefined&&!validCatBond(s.catBond))return false;
- if(record(s.monastery)&&s.monastery.chest!==undefined&&(!record(s.monastery.chest)||!int(s.monastery.chest.places)||s.monastery.chest.places<0||!validStock(s.monastery.chest.items)))return false;
- if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return false;
- for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return false;
- if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return false;
- if(s.explorationSmoke!==undefined){const c=s.explorationSmoke;if(!record(c)||!int(c.x)||!int(c.y)||!int(c.floor)||!int(c.remaining)||c.remaining<1||c.remaining>3)return false;}
- if(!s.containers.every((c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items)))return false;
- if(s.crates!==undefined&&(!Array.isArray(s.crates)||!s.crates.every(validCrate)))return false;
- if(version===6&&!preWorld&&(!validWorld(s.world)||!int(s.breachAttempts)||s.breachAttempts<0||s.breachAttempts>3||typeof s.objectiveReached!=='boolean'||typeof s.expeditionStarted!=='boolean'))return false;
- if(s.floor!==3){const m=s.floors[s.floor];if(s.x<0||s.y<0||s.x>=m.width||s.y>=m.height)return false;}
- else if(preWorld||!s.world?.breached)return false;
+ if(s.slingReady!==undefined&&s.slingReady!==true||s.rangedEnemyId!==undefined&&(typeof s.rangedEnemyId!=='string'||s.rangedEnemyId.length>200))return bad('prak');
+ if(s.torchKind!==undefined&&!isTorch(s.torchKind))return bad('louč');
+ if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return bad('louč');
+ if(record(s.monastery)&&s.monastery.garden!==undefined&&!validWinterGarden(s.monastery.garden))return bad('zahrada');
+ if(s.catBond!==undefined&&!validCatBond(s.catBond))return bad('kočka');
+ if(record(s.monastery)&&s.monastery.chest!==undefined&&(!record(s.monastery.chest)||!int(s.monastery.chest.places)||s.monastery.chest.places<0||!validStock(s.monastery.chest.items)))return bad('truhla');
+ if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return bad('družina');
+ for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return bad('družina');
+ if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return bad('nepřátelé');
+ if(s.explorationSmoke!==undefined){const c=s.explorationSmoke;if(!record(c)||!int(c.x)||!int(c.y)||!int(c.floor)||!int(c.remaining)||c.remaining<1||c.remaining>3)return bad('dým');}
+ if(!s.containers.every((c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items)))return bad('schránky');
+ if(s.crates!==undefined&&(!Array.isArray(s.crates)||!s.crates.every(validCrate)))return bad('bedny');
+ if(version===6&&!preWorld&&(!validWorld(s.world)||!int(s.breachAttempts)||s.breachAttempts<0||s.breachAttempts>3||typeof s.objectiveReached!=='boolean'||typeof s.expeditionStarted!=='boolean'))return bad('jeskyně');
+ if(s.floor!==3){const m=s.floors[s.floor];if(s.x<0||s.y<0||s.x>=m.width||s.y>=m.height)return bad('poloha družiny');}
+ else if(preWorld||!s.world?.breached)return bad('průlom');
  return true;
+}
+/** A chase in real time leads a foe farther from its post than a save may hold. In the saved copy it is back at its post,
+ * with its wounds but without the memory of the chase. Older saves, written before this, are mended the same way. */
+export function settleRoaming<T>(input:T):T{
+ const s=input as Record<string,any>;
+ if(!record(s)||!Array.isArray(s.enemies))return input;
+ const wounds=(m:Record<string,any>)=>Object.fromEntries(['calledForAid','retreatWound','rangedWound','spiderAngry'].filter(k=>m[k]===true).map(k=>[k,true]));
+ const far=(a:{x:number;y:number},x:number,y:number)=>Math.abs(a.x-x)+Math.abs(a.y-y)>6;
+ let moved=false;
+ const taken=new Set<string>([s.floor+':'+s.x+','+s.y]);
+ for(const e of s.enemies)if(record(e)&&!e.defeated)taken.add(e.floor+':'+e.x+','+e.y);
+ const enemies=s.enemies.map((e:any)=>{
+  const m=record(e)?e.roam:undefined;
+  if(!record(m)||!int(m.homeX)||!int(m.homeY)||!int(e.x)||!int(e.y))return e;
+  const away=far(e as any,m.homeX,m.homeY);
+  if(!away&&validRoam(m))return e;
+  moved=true;
+  let x=e.x,y=e.y;
+  if(away){
+   const tiles=s.floors?.[e.floor]?.tiles;
+   const free=(tx:number,ty:number)=>!taken.has(e.floor+':'+tx+','+ty)&&(!Array.isArray(tiles)||['floor','water','door_open','secret_open'].includes(tiles[ty]?.[tx]?.kind));
+   [x,y]=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1],[2,0],[-2,0],[0,2],[0,-2]].map(([dx,dy])=>[m.homeX+dx,m.homeY+dy]).find(([tx,ty])=>free(tx,ty))??[m.homeX,m.homeY];
+   if(!e.defeated)taken.add(e.floor+':'+x+','+y);
+  }
+  return {...e,x,y,roam:{homeX:m.homeX,homeY:m.homeY,...wounds(m)}};
+ });
+ let world=s.world;
+ if(record(world)&&record(world.roaming)){
+  const roaming:Record<string,any>={};let changed=false;
+  for(const [id,m] of Object.entries(world.roaming)){
+   const origin=generatedEnemyOrigin(id);
+   if(!origin||!record(m)||!int(m.x)||!int(m.y)||!far(m as any,origin.x,origin.y)&&validMemory(m,origin)){roaming[id]=m;continue;}
+   changed=true;const at=far(m as any,origin.x,origin.y)?origin:{x:m.x,y:m.y};
+   roaming[id]={x:at.x,y:at.y,...wounds(m),...(m.hp!==undefined&&{hp:m.hp})};
+  }
+  if(changed){moved=true;world={...world,roaming};}
+ }
+ return moved?{...s,enemies,world} as T:input;
 }
 function upgradeWorld(parsed:unknown,version:5|6):GameState{
  if(!validBase(parsed,version,true))throw new Error('Neplatná uložená výprava před generovaným světem.');
@@ -130,7 +176,21 @@ export function serializeExpedition(state:GameState):string{
  // Generated tiles never enter the serialized graph. Pristine generated foes are reconstructible;
  // keep active combat or wounded foes in the current window; exploration positions are sparse world.roaming deltas.
  const enemies=state.enemies.filter(e=>e.floor!==3||!e.defeated&&(e.id===state.activeEnemyId||e.hp!==e.maxHp||e.intentIndex!==0||e.conditions.length>0||e.moraleState!=='steady'));
- return JSON.stringify({...state,enemies});
+ return JSON.stringify(settleRoaming({...state,enemies}));
+}
+/** Keeps an unreadable save under its own key, up to three of them. */
+function setAside(raw:string,storage:Storage):void{
+ const keys=[SET_ASIDE_KEY,SET_ASIDE_KEY+'_2',SET_ASIDE_KEY+'_3'];
+ if(keys.some(k=>storage.getItem(k)===raw))return;
+ storage.setItem(keys.find(k=>!storage.getItem(k))??keys[2],raw);
+}
+/** null for a save that cannot be read at all. */
+function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
+ let parsed:unknown;
+ try{parsed=JSON.parse(raw);}catch{bad('soubor');return null;}
+ if(isPreWorldV6(parsed))return {state:parsed as GameState,preWorld:true};
+ const mended=settleRoaming(parsed);
+ return validBase(mended,6)?{state:mended,preWorld:false}:null;
 }
 function saveResult(state:GameState,storage:Storage){
  const result=buildExpeditionResult(state);if(!result)return;
@@ -147,12 +207,22 @@ export function saveExpeditionState(state:GameState):boolean{
  if(typeof window==='undefined'||state.mode==='title')return true;
  try{
   const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY),legacy=storage.getItem(PREVIOUS_KEY);
-  if(raw&&!validBase(JSON.parse(raw),6)&&!isPreWorldV6(JSON.parse(raw))||!raw&&legacy&&!validBase(JSON.parse(legacy),5))throw new Error('Poškozený save nebude přepsán.');
+  // First make sure that what is about to be written can be read again; a good save is never replaced by a broken one
+  const next=serializeExpedition(state);
+  if(!validBase(settleRoaming(state),6))throw new Error('Tento stav nejde uložit ('+fault+'), poslední dobré uložení zůstává.');
   // Preserve v5 even if the player starts a new expedition before selecting Continue.
   if(legacy&&!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
-  if(raw){const parsed=JSON.parse(raw);const previous=isPreWorldV6(parsed)?upgradeWorld(parsed,6):parsed as GameState;if(isPreWorldV6(parsed)&&!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);if(previous.expeditionId!==state.expeditionId)saveResult(previous,storage);}
+  if(raw&&raw!==good?.raw){
+   const old=readSaved(raw);
+   if(!old)setAside(raw,storage);
+   else{
+    if(old.preWorld&&!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);
+    if(old.state.expeditionId!==state.expeditionId)saveResult(old.preWorld?upgradeWorld(old.state,6):old.state,storage);
+   }
+  }else if(raw&&good&&good.id!==state.expeditionId){const old=readSaved(raw);if(old&&!old.preWorld)saveResult(old.state,storage);}
   saveResult(state,storage);
-  storage.setItem(STORAGE_KEY,serializeExpedition(state));
+  if(next!==raw)storage.setItem(STORAGE_KEY,next);
+  good={raw:next,id:state.expeditionId};
   issue=null;return true;
  }catch(e){issue='Uložení se nezdařilo. Původní save nebyl smazán. '+(e instanceof Error?e.message:'');return false;}
 }
@@ -161,7 +231,12 @@ export function loadExpeditionState():GameState|null{
  try{
   const storage=window.localStorage,raw=storage.getItem(STORAGE_KEY);
   let s:GameState;
-  if(raw){const parsed=JSON.parse(raw);if(isPreWorldV6(parsed)){s=upgradeWorld(parsed,6);if(!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);storage.setItem(STORAGE_KEY,serializeExpedition(s));}else{if(!validBase(parsed,6))throw new Error('Neplatná nebo nepodporovaná verze uložené výpravy.');s=parsed;}}
+  if(raw){
+   const saved=readSaved(raw);
+   if(!saved)throw new Error('Nečitelná část: '+(fault||'neznámá')+'.');
+   if(saved.preWorld){s=upgradeWorld(saved.state,6);if(!storage.getItem(PRE_WORLD_BACKUP_KEY))storage.setItem(PRE_WORLD_BACKUP_KEY,raw);storage.setItem(STORAGE_KEY,serializeExpedition(s));}
+   else s=saved.state;
+  }
   else{
    const legacy=storage.getItem(PREVIOUS_KEY);if(!legacy){issue=null;return null;}
    s=migrateV5(JSON.parse(legacy));
@@ -173,7 +248,7 @@ export function loadExpeditionState():GameState|null{
   if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);if(s.floors[0]){appendSilva(s.floors[0]);upgradeSilvaTrails(s.floors[0]);extendSilvaArboretum(s.floors[0]);}}
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;delete s.catBond?.shining;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
- }catch(e){issue='Uloženou výpravu nelze bezpečně načíst. Původní data jsou zachována. '+(e instanceof Error?e.message:'');return null;}
+ }catch(e){issue='Uloženou výpravu nelze načíst. Novou můžeš začít hned, stará zůstane odložená v prohlížeči. '+(e instanceof Error?e.message:'');return null;}
 }
 /** Explicit request to clear valid active save only; archived or corrupt results are not removed. */
 export function clearExpeditionState():void{

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Shield, Swords, Flame, Pause, Play } from 'lucide-react';
+import { enemyPortrait } from '../game/authoredEnemies';
+import { speciesOfEnemy } from '../game/enemyCatalog';
 import { RealtimeScribeActionId, RealtimeStrikeStyle } from '../game/engine';
 import { bagCount } from '../game/inventory';
 import { getTacticalActionMeta } from '../game/dndRules';
@@ -53,6 +55,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   }, []);
   const focus = hud.focusedEnemy;
   const focusEnemyObj = focus ? state.enemies.find((e) => e.id === focus.id && !e.defeated) ?? null : null;
+  const focusPortrait = focusEnemyObj ? enemyPortrait(speciesOfEnemy(focusEnemyObj).id) : undefined;
   const tacticMeta = focusEnemyObj ? getTacticalActionMeta(focusEnemyObj, state) : null;
   const smokeCount = bagCount(state, 'smoke_pellet');
   const bandageCount = bagCount(state, 'bandage');
@@ -73,36 +76,51 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
       {focus && (
         <div
           data-testid="rt-enemy-focus"
-          className="pointer-events-none absolute top-3 left-1/2 z-20 w-[min(360px,62%)] -translate-x-1/2 border border-[#c5a059]/55 bg-[#120d0a]/92 px-3 py-2 text-[#f0e2c6] shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
+          className="pointer-events-none absolute top-3 left-1/2 z-20 w-[min(390px,64%)] -translate-x-1/2 border border-[#c5a059]/55 bg-[#120d0a]/92 px-3 py-2 text-[#f0e2c6] shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <strong className="font-display max-w-full truncate text-xs font-semibold tracking-wider text-[#f7e7c8]">
-              {focus.name}
-            </strong>
-            <span className="font-mono-num shrink-0 text-[10px] text-[#cbb691]">
-              AC {focus.ac} · INT {focus.int} · {focus.distanceMeters.toFixed(1)} m
-              {focus.inMeleeReach ? ' · V dosahu' : ''}
-            </span>
-          </div>
+          <div className="flex items-start gap-2.5">
+            {focusPortrait && (
+              <div className="h-10 w-10 shrink-0 overflow-hidden border border-[#c5a059]/55 bg-[#1d140e]">
+                <img
+                  src={focusPortrait}
+                  alt=""
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                  style={{ imageRendering: 'pixelated' }}
+                />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <strong className="font-display max-w-full truncate text-xs font-semibold tracking-wider text-[#f7e7c8]">
+                  {focus.name}
+                </strong>
+                <span className="font-mono-num shrink-0 text-[10px] text-[#cbb691]">
+                  AC {focus.ac} · INT {focus.int} · {focus.distanceMeters.toFixed(1)} m
+                  {focus.inMeleeReach ? ' · V dosahu' : ''}
+                </span>
+              </div>
 
-          {/* Enemy HP Track */}
-          <div className="mt-1.5 flex items-center gap-2">
-            <div
-              className="h-2 flex-1 overflow-hidden border border-[#c5a059]/30 bg-[#241812]"
-              role="progressbar"
-              aria-label="Zdraví nepřítele"
-              aria-valuenow={focus.hp}
-              aria-valuemin={0}
-              aria-valuemax={focus.maxHp}
-            >
-              <div
-                className="h-full bg-[#a83226]"
-                style={{ width: `${Math.max(0, Math.min(100, (focus.hp / Math.max(1, focus.maxHp)) * 100))}%` }}
-              />
+              {/* Enemy HP Track */}
+              <div className="mt-1.5 flex items-center gap-2">
+                <div
+                  className="h-2 flex-1 overflow-hidden border border-[#c5a059]/30 bg-[#241812]"
+                  role="progressbar"
+                  aria-label="Zdraví nepřítele"
+                  aria-valuenow={focus.hp}
+                  aria-valuemin={0}
+                  aria-valuemax={focus.maxHp}
+                >
+                  <div
+                    className="h-full bg-[#a83226]"
+                    style={{ width: `${Math.max(0, Math.min(100, (focus.hp / Math.max(1, focus.maxHp)) * 100))}%` }}
+                  />
+                </div>
+                <span className="font-mono-num text-[10px] font-semibold text-[#e5cfb0]">
+                  {focus.hp}/{focus.maxHp}
+                </span>
+              </div>
             </div>
-            <span className="font-mono-num text-[10px] font-semibold text-[#e5cfb0]">
-              {focus.hp}/{focus.maxHp}
-            </span>
           </div>
 
           {/* Active Enemy Conditions & Morale (Zero-pill clean metadata) */}
