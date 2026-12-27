@@ -10,7 +10,9 @@ import type {
 } from '../game/mapBlueprints';
 import { buildFloorFromBlueprint } from '../game/mapBlueprints';
 import type { Direction, DungeonEnemy, FloorMap, WorldContainer } from '../game/types';
-import { ENEMY_BRUSHES, type EditorTool, TILE_STYLE_MAP } from './palette';
+import { speciesOf, speciesOfEnemy } from '../game/enemyCatalog';
+import type { EnemyCrate } from '../game/enemyCrates';
+import { type EditorTool, TILE_STYLE_MAP } from './palette';
 
 export interface CameraMarker {
   x: number;
@@ -31,6 +33,8 @@ interface MapCanvas2DProps {
   floorBp: StaticFloorBlueprint | null;
   ghostFloor?: { floor: FloorMap; dx: number; dy: number; label: string } | null;
   enemies: DungeonEnemy[];
+  crates: EnemyCrate[];
+  onPlaceCreature: (x: number, y: number) => void;
   containers: WorldContainer[];
   caveRoom: CaveRoomBlueprint | null;
   tool: EditorTool;
@@ -61,6 +65,8 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
   floorBp,
   ghostFloor,
   enemies,
+  crates,
+  onPlaceCreature,
   containers,
   caveRoom,
   tool,
@@ -379,10 +385,10 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
           for (const e of enemies) {
             const sx = pan.x + (e.x + 0.5) * zoom;
             const sy = pan.y + (e.y + 0.5) * zoom;
-            const brush = ENEMY_BRUSHES.find((b) => b.sprite === e.sprite);
+            const brush = speciesOfEnemy(e);
             const r = Math.max(8, zoom * 0.30);
             ctx.save();
-            ctx.fillStyle = brush?.color ?? '#d45a48';
+            ctx.fillStyle = brush.color;
             ctx.strokeStyle = e.guardsObjective ? '#ffe184' : '#120c09';
             ctx.lineWidth = e.guardsObjective ? 2.5 : 1.8;
             ctx.beginPath();
@@ -394,7 +400,38 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
             ctx.font = `700 ${Math.max(10, Math.floor(r * 1.15))}px "JetBrains Mono", monospace`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(brush?.badge ?? 'E', sx, sy + 0.5);
+            ctx.fillText(brush.badge, sx, sy + 0.5);
+            if (e.caged) {
+              // Bars across the badge: this one waits behind its grate
+              ctx.strokeStyle = '#120d0a';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              for (const dx of [-0.62, 0.62]) {
+                const half = Math.sqrt(1 - dx * dx) * r;
+                ctx.moveTo(sx + dx * r, sy - half);
+                ctx.lineTo(sx + dx * r, sy + half);
+              }
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          for (const c of crates) {
+            const { badge, color } = speciesOf(c.species);
+            const w = zoom * 0.66;
+            const sx = pan.x + (c.x + 0.5) * zoom - w / 2;
+            const sy = pan.y + (c.y + 0.5) * zoom - w / 2;
+            ctx.save();
+            ctx.fillStyle = '#6d4826';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.fillRect(sx, sy, w, w);
+            ctx.strokeRect(sx, sy, w, w);
+            ctx.fillStyle = '#ffe7bd';
+            ctx.font = `700 ${Math.max(9, Math.floor(w * 0.5))}px "JetBrains Mono", monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(badge + (c.count > 1 ? c.count : ''), sx + w / 2, sy + w / 2 + 1);
             ctx.restore();
           }
         }
@@ -599,6 +636,7 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
     floorBp,
     ghostFloor,
     enemies,
+    crates,
     containers,
     caveRoom,
     tool,
@@ -677,6 +715,11 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
     if (tool === 'fill') {
       onStrokeStart();
       onFloodFill(cell.x, cell.y);
+      return;
+    }
+    if (tool === 'creature' && mode === 'floors') {
+      onPlaceCreature(cell.x, cell.y);
+      onSelectCell(cell.x, cell.y);
       return;
     }
     if (tool === 'roomStamp' && mode === 'floors' && onStampRoom) {

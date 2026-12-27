@@ -865,6 +865,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                 : Math.max(0, Math.min(1, 1 - p.swingTimer / Math.max(0.01, p.swingDuration)));
             anim.realtimeView = {
               active: true,
+              combat: rt.combatActive,
               style: p.style,
               charging: p.charging,
               chargeRatio: p.chargeRatio,
@@ -913,6 +914,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           };
         }
 
+        anim.torchView = curSettings.torchView;
+        // Below 640 px the real-time panel spans the whole view, see RealtimeCombatHud.
+        anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 132 / Math.max(1, container.clientHeight)) : 0;
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose);
         actorIdsRef.current = renderer.activeActorIds();
         const falls = renderer.drainActorContacts();

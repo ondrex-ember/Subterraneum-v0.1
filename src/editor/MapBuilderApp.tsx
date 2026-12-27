@@ -15,6 +15,7 @@ import {
   Plus,
   Redo2,
   Save,
+  Skull,
   Square,
   Tag,
   Undo2,
@@ -26,7 +27,6 @@ import { EDITOR_DRAFT_STORAGE_KEY } from '../game/dungeonData';
 import {
   buildFloorFromBlueprint,
   CORE_PROTECTED_FLOOR_IDS,
-  createEnemyPreset,
   createNewFloorBlueprint,
   findPortalGhostAlignment,
   linkPortalsBidirectional,
@@ -47,12 +47,15 @@ import type {
   Direction,
   DungeonEnemy,
   DungeonTile,
-  EnemySpriteId,
   FloorId,
   FloorRoomZone,
   TileKind,
   WorldContainer,
 } from '../game/types';
+import { createEnemyPreset, type SpeciesId } from '../game/enemyCatalog';
+import type { EnemyCrate } from '../game/enemyCrates';
+import { DEFAULT_CREATURE_BRUSH, placeCreature, type CreatureBrush } from './creatureBrush';
+import { CreaturePanel } from './CreaturePanel';
 import { InspectorPanel } from './InspectorPanel';
 import { Live3DPreview } from './Live3DPreview';
 import { type CameraMarker, type CanvasLayerVisibility, MapCanvas2D } from './MapCanvas2D';
@@ -93,6 +96,7 @@ export const MapBuilderApp: React.FC = () => {
 
   const [tool, setTool] = useState<EditorTool>('brush');
   const [activeTileBrush, setActiveTileBrush] = useState<TileKind>('floor');
+  const [creatureBrush, setCreatureBrush] = useState<CreatureBrush>(DEFAULT_CREATURE_BRUSH);
   const [silvaBrush,setSilvaBrush]=useState<SilvaBrush|null>(null);
   const [activeCaveBrush, setActiveCaveBrush] = useState<'#' | '.' | '~'>('.');
   const [activeRoomStampId, setActiveRoomStampId] = useState<string>(ROOM_STAMP_PRESETS[1].id);
@@ -215,6 +219,11 @@ export const MapBuilderApp: React.FC = () => {
     [staticPack.enemies, activeFloorBp]
   );
 
+  const floorCrates = useMemo(
+    () => (activeFloorBp ? (staticPack.crates ?? []).filter((c) => c.floor === activeFloorBp.id) : []),
+    [staticPack.crates, activeFloorBp]
+  );
+
   const floorContainers = useMemo(
     () => (activeFloorBp ? staticPack.containers.filter((c) => c.floor === activeFloorBp.id) : []),
     [staticPack.containers, activeFloorBp]
@@ -243,7 +252,7 @@ export const MapBuilderApp: React.FC = () => {
   // Live validation & balance metrics (including cross-floor portal checks)
   const validation = useMemo(() => {
     if (mode === 'floors' && activeFloorBp) {
-      const res = validateStaticFloor(activeFloorBp, staticPack.enemies, staticPack.containers, staticPack.floors);
+      const res = validateStaticFloor(activeFloorBp, staticPack.enemies, staticPack.containers, staticPack.floors, staticPack.crates);
       return { issues: res.issues, stats: res.stats, caveOpenCount: 0 };
     }
     if (mode === 'caveRooms' && activeCaveRoom) {
@@ -251,7 +260,7 @@ export const MapBuilderApp: React.FC = () => {
       return { issues: res.issues, stats: null, caveOpenCount: res.openCount };
     }
     return { issues: [], stats: null, caveOpenCount: 0 };
-  }, [mode, activeFloorBp, activeCaveRoom, staticPack.enemies, staticPack.containers, staticPack.floors]);
+  }, [mode, activeFloorBp, activeCaveRoom, staticPack.enemies, staticPack.containers, staticPack.crates, staticPack.floors]);
 
   const mutateActiveFloor = useCallback(
     (mutator: (floorBp: StaticFloorBlueprint) => StaticFloorBlueprint) => {
@@ -511,6 +520,7 @@ export const MapBuilderApp: React.FC = () => {
       else if (k === 'g') setTool('fill');
       else if (k === 'm' && mode === 'floors') setTool('roomStamp');
       else if (k === 'z' && mode === 'floors') setTool('roomZone');
+      else if (k === 'n' && mode === 'floors') setTool('creature');
       else if (k === 'v') setTool('select');
       else if (k === 'i') setTool('eyedropper');
       else if (k === 'c') setTool('camera');
@@ -561,10 +571,26 @@ export const MapBuilderApp: React.FC = () => {
       floors: prev.floors.filter((f) => f.id !== floorId),
       enemies: prev.enemies.filter((e) => e.floor !== floorId),
       containers: prev.containers.filter((c) => c.floor !== floorId),
+      ...(prev.crates && { crates: prev.crates.filter((c) => c.floor !== floorId) }),
     }));
     setActiveFloorId(1);
     setDirty(true);
     setStatusMessage(`Patro ${floorId} bylo odstraněno`);
+  };
+
+  const handlePlaceCreature = (x: number, y: number) => {
+    const placed = placeCreature(staticPack, activeFloorId, creatureBrush, x, y);
+    setStatusMessage(placed.message);
+    if (!placed.pack) return;
+    pushHistory();
+    setStaticPack(placed.pack);
+    setDirty(true);
+  };
+
+  const mutateCrates = (change: (crates: EnemyCrate[]) => EnemyCrate[]) => {
+    pushHistory();
+    setStaticPack((prev) => ({ ...prev, crates: change(prev.crates ?? []) }));
+    setDirty(true);
   };
 
   const handleStampRoom = (cx: number, cy: number) => {
@@ -713,6 +739,7 @@ export const MapBuilderApp: React.FC = () => {
       ? [
           { id: 'roomStamp' as EditorTool, label: 'Šablona', key: 'M', icon: <LayoutGrid size={14} /> },
           { id: 'roomZone' as EditorTool, label: 'Zóna', key: 'Z', icon: <Tag size={14} /> },
+          { id: 'creature' as EditorTool, label: 'Nepřátelé', key: 'N', icon: <Skull size={14} /> },
         ]
       : []),
     { id: 'select', label: 'Výběr', key: 'V', icon: <MousePointer2 size={14} /> },
@@ -940,6 +967,7 @@ export const MapBuilderApp: React.FC = () => {
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {mode === 'floors' ? (
               <div className="space-y-4">
+                {tool === 'creature' && <CreaturePanel brush={creatureBrush} onBrush={setCreatureBrush} />}
                 {/* Room Stamp Picker (visible when Šablona tool is active) */}
                 {tool === 'roomStamp' && (
                   <div className="border border-[#c5a059]/35 bg-[#1b1510] p-2.5">
@@ -1016,7 +1044,8 @@ export const MapBuilderApp: React.FC = () => {
                                 tool === 'eyedropper' ||
                                 tool === 'camera' ||
                                 tool === 'roomStamp' ||
-                                tool === 'roomZone'
+                                tool === 'roomZone' ||
+                                tool === 'creature'
                               ) {
                                 setTool('brush');
                               }
@@ -1131,6 +1160,8 @@ export const MapBuilderApp: React.FC = () => {
             floorBp={activeFloorBp}
             ghostFloor={ghostFloor}
             enemies={floorEnemies}
+            crates={floorCrates}
+            onPlaceCreature={handlePlaceCreature}
             containers={floorContainers}
             caveRoom={activeCaveRoom}
             tool={tool}
@@ -1157,6 +1188,7 @@ export const MapBuilderApp: React.FC = () => {
             floorBp={activeFloorBp}
             allFloorBps={staticPack.floors}
             enemies={staticPack.enemies}
+            crates={staticPack.crates ?? []}
             containers={staticPack.containers}
             caveRoom={activeCaveRoom}
             camera={camera}
@@ -1170,6 +1202,9 @@ export const MapBuilderApp: React.FC = () => {
             caveRoom={activeCaveRoom}
             selectedCell={selectedCell}
             enemyAtCell={enemyAtCell}
+            crateAtCell={floorCrates.find((c) => c.x === selectedCell?.x && c.y === selectedCell?.y) ?? null}
+            onUpdateCrate={(updated) => mutateCrates((all) => all.map((c) => (c.id === updated.id ? updated : c)))}
+            onDeleteCrate={(id) => mutateCrates((all) => all.filter((c) => c.id !== id))}
             containerAtCell={containerAtCell}
             issues={validation.issues}
             stats={validation.stats}
@@ -1217,11 +1252,11 @@ export const MapBuilderApp: React.FC = () => {
               }));
               setDirty(true);
             }}
-            onAddEnemyAtCell={(sprite: EnemySpriteId, x: number, y: number) => {
+            onAddEnemyAtCell={(species: SpeciesId, x: number, y: number) => {
               if (!activeFloorBp) return;
               pushHistory();
               const fresh = createEnemyPreset(
-                sprite,
+                species,
                 activeFloorBp.id,
                 x,
                 y,

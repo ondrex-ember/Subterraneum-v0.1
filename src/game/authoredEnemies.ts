@@ -3,15 +3,16 @@
  * Every character falls back independently to the original procedural sprite.
  */
 import * as THREE from 'three';
-import type { EnemySpriteId,DungeonEnemy } from './types';
+import type { EnemyLook,EnemySpriteId,DungeonEnemy } from './types';
 import { loadLocalTexture } from './localArtLoader';
 
 /** Renderer-only variants: the simulation still sees the original enemy sprite
  * and archetype, so damage, behavior in combat and rewards are unchanged. */
-export type EnemyArtId=EnemySpriteId|'miner'|'cave_dog'|'miner_wraith'|'fire_guardian_olda';
-export function enemyArtId(enemy:Pick<DungeonEnemy,'floor'|'sprite'>&Partial<Pick<DungeonEnemy,'id'>>):EnemyArtId{
+export type EnemyArtId=EnemySpriteId|EnemyLook;
+export function enemyArtId(enemy:Pick<DungeonEnemy,'floor'|'sprite'>&Partial<Pick<DungeonEnemy,'id'|'look'>>):EnemyArtId{
  // Named actors keep their authored identity even when a scenario places them in Subterra.
  if(enemy.id==='smuggler_vit'&&enemy.sprite==='smuggler'||enemy.id==='wolf_morava'&&enemy.sprite==='wolf'||enemy.id==='wraith_censer'&&enemy.sprite==='wraith')return enemy.sprite;
+ if(enemy.look)return enemy.look;
  if(enemy.floor!==3)return enemy.sprite;
  // Olda's design guards the first authored forge; deeper forges have the realistic variant.
  if(enemy.sprite==='fire_guardian'&&enemy.id?.startsWith('f:1,3:'))return 'fire_guardian_olda';
@@ -84,6 +85,8 @@ export interface EnemyFrameSet {
   authored?: boolean;
 }
 
+/** The painted figure for a page of the book; the spiders have only their models. */
+export const enemyPortrait=(id:EnemyArtId):string|undefined=>Object.hasOwn(sprites,id)?sprites[id as keyof typeof sprites].idle:undefined;
 export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as EnemyArtId[];
 export const AUTHORED_ENEMY_LABELS:Record<EnemyArtId,string>={
  smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
