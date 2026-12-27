@@ -51,7 +51,7 @@ test('loot plays physical rummage; reading inscription has no cue',()=>{
 test('floor transitions footsteps plus physical hatch only on surface',()=>{
   let s=fresh();s.x=1;s.y=1;
   let r=interactDungeon(s);
-  assert.equal(r.state.floor,0);
+  assert.equal(r.state.floor,-2);
   assert.deepEqual(ids(deriveAudioCues(s,r.state,{kind:'interact',result:r.sound})),['hatch','stepSoil','stepSoil']);
   s=fresh();s.x=7;s.y=1;r=interactDungeon(s);
   assert.equal(r.state.floor,2);

@@ -39,7 +39,8 @@ test('Felis travels all portals and follows a breach round-trip, without crossin
  s.x=HOME_POS.entry.x;s.y=HOME_POS.entry.y;s.dir=2;
  s=interactDungeon(s).state;assert.equal(s.floor,-2);catNear(s);s.dir=0;
  s=interactDungeon(s).state;assert.equal(s.floor,-1);catNear(s);
- s.x=6;s.y=3;s.dir=0;s=interactDungeon(s).state;assert.equal(s.floor,0);catNear(s);
+ s.x=6;s.y=3;s.dir=0;s=interactDungeon(s).state;assert.ok(s.floor===-1&&s.x>=45);catNear(s);
+ s.x=46;s.y=5;s.dir=3;s=interactDungeon(s).state;assert.equal(s.floor,-2);catNear(s);s.dir=1;
  s=interactDungeon(s).state;assert.equal(s.floor,-1);catNear(s);
  s.floor=2;s.x=BREACH.returnX;s.y=BREACH.returnY;s.dir=BREACH.approachDir;s.bag.worn_iron_pickaxe=1;
  s=reconcileFriendlyCat(s);s=interactDungeon(s).state;assert.equal(s.world.breached,true);

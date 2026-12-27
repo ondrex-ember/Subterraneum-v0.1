@@ -37,7 +37,7 @@ export const facingParty=(state:GameState,e:DungeonEnemy)=>{
 };
 function terrain(state:GameState,e:DungeonEnemy,p:Point):boolean{
  const t=tileAt(state,e.floor,p.x,p.y);
- return !!t&&!crateAt(state,e.floor,p.x,p.y)&&!t.loot&&!t.note&&!t.facility&&!t.wallFacility&&
+ return !!t&&!t.gate&&!crateAt(state,e.floor,p.x,p.y)&&!t.loot&&!t.note&&!t.facility&&!t.wallFacility&&
   (t.kind==='floor'||t.kind==='door_open'||t.kind==='secret_open'||t.kind==='water');
 }
 const acousticOpen=(state:GameState,p:Point)=>{

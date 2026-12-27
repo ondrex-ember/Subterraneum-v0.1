@@ -47,7 +47,7 @@ test('Refectory: a round through kitchen, hall and corridor; tables and pulpit s
 test('An expedition from before the refectory gets it, keeps chalk marks and forgets the closed door',()=>{
  const s=createMonasteryVisit(),f=s.floors[-1];f.width=13;f.tiles=f.tiles.map(r=>r.slice(0,13));f.explored=f.explored.map(r=>r.slice(0,13));f.tiles[3][12]={kind:'wall'};f.tiles[7][12]={kind:'wall'};
  f.tiles[4][3].chalkMark=true;s.activeInscription={title:'Dveře do refektáře',body:'',facility:'refectoryDoor'} as never;
- installWinterGarden(s);const now=s.floors[-1];assert.equal(now.width,18);assert.equal(now.tiles[7][12].kind,'floor');assert.equal(now.tiles[4][3].chalkMark,true);assert.equal(s.activeInscription,null);
+ installWinterGarden(s);const now=s.floors[-1];assert.equal(now.width,50);assert.equal(now.tiles[7][12].kind,'floor');assert.equal(now.tiles[4][3].chalkMark,true);assert.equal(s.activeInscription,null);
  delete now.tiles[4][3].chalkMark;assert.deepEqual(now,createMonasteryFloor());
 });
 test('Every herb has both drawings',()=>{

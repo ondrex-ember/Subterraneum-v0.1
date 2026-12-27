@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {SCRUB,onMap} from './precinctData';
 import * as THREE from 'three';
 import {createInitialGameState,interactDungeon,moveParty,getFrontCoords,isPassable,arrivalDirection} from './engine';
 import {BREACH,CAVE_ENTRY} from './world/caveData';
@@ -28,11 +29,10 @@ test('Porta: breach collapses on success only; return faces west into crypt and 
 });
 test('Porta: all authored portals face playable interior, including a serialized old cellar stair direction',()=>{
  const portalCases:[LocationId,number,number,Direction,LocationId][]=[
-  [0,HOME_POS.garden.x,HOME_POS.garden.y,1,-1],
-  [-1,HOME_POS.entry.x,HOME_POS.entry.y,2,-2],[-1,6,3,0,0],[-1,7,8,3,-2],[-2,23,12,0,-1],[-2,25,13,1,-1],[-2,19,0,0,0],[0,6,7,2,-2],
+  [-1,HOME_POS.entry.x,HOME_POS.entry.y,2,-2],[-1,6,3,0,-1],[-1,48,9,2,-1],[-1,46,5,3,-2],[-2,43,14,1,-1],[-1,7,8,3,-2],[-2,44,27,0,-1],[-2,46,28,1,-1],
   [-1,HOME_POS.hatch.x,HOME_POS.hatch.y,3,1],
   [1,HOME_POS.cellar.x,HOME_POS.cellar.y,2,-1],
-  [0,4,6,2,1],[1,1,1,3,0],[1,7,1,1,2],[2,1,1,3,1],
+  [-2,40,16,2,1],[1,1,1,3,-2],[1,7,1,1,2],[2,1,1,3,1],
  ];
  for(const [floor,x,y,dir,dest] of portalCases){
   const s=fresh(floor,x,y,dir);s.floors[1].entryFromBelow!.dir=2; // real legacy save
@@ -65,9 +65,8 @@ test('Porta: exterior door on actual east monastery portal; footprint excludes t
  const door=g.getObjectByName('Dubové dveře')!;const pos=new THREE.Vector3();door.getWorldPosition(pos);
  assert.equal(Math.round(pos.z*10)/10,MONASTERY_EXTERIOR.z);assert.ok(pos.x>21);
  assert.ok(g.getObjectByName('Klášterní věž'));assert.ok(g.getObjectByName('Střecha — západní sklon'));
- const s=fresh(0,HOME_POS.garden.x,HOME_POS.garden.y,1);assert.equal(getTile(s,HOME_POS.garden.x,HOME_POS.garden.y)?.kind,'monastery_up');
- const approach=moveParty(s,'forward');assert.equal(approach.moved,true);
- assert.equal(moveParty(approach.state,'forward').moved,false);
- assert.equal(interactDungeon(approach.state).state.floor,-1);
+ // On the big map the same front stands over the door of the north wing
+ const at=onMap(SCRUB.x+HOME_POS.garden.x,SCRUB.y+HOME_POS.garden.y),s=fresh(-2,at.x,at.y,1),approach=moveParty(s,'forward');assert.equal(approach.moved,true);
+ assert.equal(getTile(s,at.x+2,at.y)?.kind,'monastery_up');assert.equal(interactDungeon(approach.state).state.floor,-1);
  roof.map?.dispose();roof.dispose();m.dispose();
 });

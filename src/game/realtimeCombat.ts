@@ -684,6 +684,9 @@ export function stepRealtimeCombat(
   const isWalkableForFoe = guard
     ? (tx: number, ty: number) => isWalkable(tx, ty) && !(tx === Math.floor(guard.x) && ty === Math.floor(guard.y))
     : isWalkable;
+  // Beasts see and bite through an open gate of the abbey, but do not walk through it
+  const footing = state.floors[state.floor]?.tiles;
+  const walksHere = (tx: number, ty: number) => isWalkableForFoe(tx, ty) && !footing?.[ty]?.[tx]?.gate;
 
   for (const actor of actors) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
@@ -755,7 +758,7 @@ export function stepRealtimeCombat(
       actor.fleeTimer += dt;
       const moveX = -dirX * mob.moveSpeed * 1.15 * dt;
       const moveZ = -dirZ * mob.moveSpeed * 1.15 * dt;
-      const moved = moveActorWithCollision(actor, moveX, moveZ, playerX, playerY, actors, isWalkableForFoe);
+      const moved = moveActorWithCollision(actor, moveX, moveZ, playerX, playerY, actors, walksHere);
       actor.facingYaw = Math.atan2(-dirZ, -dirX);
       if (dist > 6.2 || actor.fleeTimer >= 3.2 || (!moved && actor.fleeTimer >= 1.5)) {
         callbacks.onEnemyFled(actor.id);
@@ -830,7 +833,7 @@ export function stepRealtimeCombat(
       const radialCorrection = dist > mob.meleeRange + 0.18 ? 0.45 : dist < mob.meleeRange - 0.16 ? -0.35 : 0;
       const mx = (tangentX * 0.65 + dirX * radialCorrection) * mob.moveSpeed * 0.75 * step;
       const mz = (tangentZ * 0.65 + dirZ * radialCorrection) * mob.moveSpeed * 0.75 * step;
-      moveActorWithCollision(actor, mx, mz, aimX, aimY, actors, isWalkableForFoe);
+      moveActorWithCollision(actor, mx, mz, aimX, aimY, actors, walksHere);
       if (dist > mob.strikeReach + 0.4) {
         actor.aiState = 'chase';
       } else if (actor.stateTimer <= 0) {

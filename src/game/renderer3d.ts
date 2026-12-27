@@ -9,7 +9,8 @@ import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
 import {mergeStatic} from './mergeStatic';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
-import {PRECINCT,SCRUB_GATE} from './precinctData';
+import {PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
+import {WING} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
@@ -97,7 +98,7 @@ import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './r
 import { FreeCameraPose } from './freeLook';
 import { ViewportAnimState } from './viewportAnimState';
 import { itemDef } from './itemCatalog';
-import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnimalEnemy, type EnemyIntentKind } from './types';
+import { DungeonEnemy, DungeonTile, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnimalEnemy, type EnemyIntentKind } from './types';
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
@@ -1003,7 +1004,8 @@ export class Dungeon3DRenderer {
     }
 
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,!!getTile(state,state.x,state.y)?.silva&&silvaWeather(state.steps)==='rain',!!getTile(state,state.x,state.y)?.silva);
-    {const here=getTile(state,state.x,state.y)?.silva;this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,!!here&&silvaWeather(state.steps)==='rain',!!here);}
+    {const here=getTile(state,state.x,state.y)?.silva;this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,!!here&&silvaWeather(state.steps)==='rain',!!here,floorMap as FloorMap);}
+    if(this.skyline){this.skyline.position.set(this.camera.position.x,0,this.camera.position.z);}
     if(state.floor===2)this.breachVisual?.update(anim.breach);
 
     // 2. Smooth 3D grid camera glide or Free 3D Look pose
@@ -1261,7 +1263,13 @@ export class Dungeon3DRenderer {
       this.waterFloorMat.map?.offset.set(o.x,o.y);
       this.waterFloorMat.normalMap?.offset.set(o.nx,o.ny);
     }
-    if(floorMap.isOutdoors && this.foliageBatches.length)faceFoliage(this.foliageBatches,this.camera.position.x,this.camera.position.z,timeSec);
+    if(floorMap.isOutdoors && this.foliageBatches.length){
+      const fx=this.camera.position.x-this.foliageAt.x,fz=this.camera.position.z-this.foliageAt.z;
+      // On the big map the scrub is one corner of many: far away it is neither turned nor drawn
+      const near=state.floor!==PRECINCT||Math.hypot(fx-12,fz-12)<100;
+      for(const b of this.foliageBatches)b.mesh.visible=near;
+      if(near)faceFoliage(this.foliageBatches,fx,fz,timeSec);
+    }
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
@@ -2035,9 +2043,13 @@ export class Dungeon3DRenderer {
   private silvaVisual: ReturnType<typeof buildSilvaForest> = null;
 
   /** Every change of the game state brings a new map object, so the same object means the same map. */
+  /** Moon and the far town over the abbey grounds: they travel with the viewer, like the sky. */
+  private skyline: THREE.Group | null = null;
+  private foliageAt = {x:0,z:0};
   private signed: { map: FloorMap; floorId: number; text: string } | null = null;
   private computeLevelSignature(floorId: number, map: FloorMap): string {
     if (this.signed?.map === map && this.signed.floorId === floorId) return this.signed.text;
+    if (floorId === PRECINCT) return `${PRECINCT}:${map.width}x${map.height}`; // what changes there, the visual shows by itself
     let s = `${floorId}:${map.width}x${map.height}:`;
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -2067,7 +2079,7 @@ export class Dungeon3DRenderer {
     this.worldLights = [];
     this.mistRibbons = [];
     this.animatedFlames = [];
-    this.foliageBatches=[];
+    this.foliageBatches=[];this.foliageAt={x:0,z:0};this.skyline=null;
 
     const group = new THREE.Group();
     this.scene.backgroundIntensity=1;
@@ -2081,6 +2093,7 @@ export class Dungeon3DRenderer {
       this.worldLights = this.monasteryVisual.lights;
       const viewArt={ground:this.groveGroundMat,path:this.forestFloorMats[0],stone:this.outdoorMossWallMat,coping:this.groveCopingMat,foliage:this.foliageArt,sky:this.skyArt,snow,bareTree:this.monasteryArt?.garden['bare-tree']};
       const groveView=createExteriorView(viewArt,'grove');groveView.position.set(7.5,0,3);group.add(groveView);
+      const wingView=createExteriorView(viewArt,'grove');wingView.position.set((WING.x0+4)*CELL_SIZE,0,16.5);wingView.rotation.y=-Math.PI/2;group.add(wingView);
       const gardenView=createExteriorView(viewArt,'garden');gardenView.position.set(16.5,0,18);gardenView.rotation.y=Math.PI;group.add(gardenView);
       const courtView=createExteriorView(viewArt,'court');courtView.position.set(51,0,15);courtView.rotation.y=-Math.PI/2;group.add(courtView);
       // Exact authored oak/iron hatch used in the original Moravian grove.
@@ -2106,18 +2119,21 @@ export class Dungeon3DRenderer {
       this.precinctVisual=buildPrecinct(group,map,{wall:lift(clean(this.cellarWallMats[0],0xe9ddd1),1.55),trim:lift(clean(this.cellarWallMats[1],0xf0e2cc),2.0),base:lift(clean(this.cellarWallMats[2]??this.cellarWallMats[0],0xe2d8cc),1.25),wood:lift(clean(this.propMats.oakWood,0xd8c3a6),1.45),herbs:Object.entries(this.monasteryArt?.garden??{}).filter(([n])=>/^(sage|mint|yarrow|plantain|chamomile)-growing$/.test(n)).map(([,a])=>a),iron:clean(this.propMats.forgedIron,0x5a5a60),roof:this.exteriorRoof,
         bareTree:winter?bareTree:undefined,leafy:oak?{map:oak.material.map,aspect:oak.aspect,bottomRatio:oak.bottomRatio}:null,flame:()=>this.authoredProps.createWorldFlame()},winter);
       this.worldLights=this.precinctVisual.lights;
+      // The scrub, the west front of the north wing and the skyline are the old scene, set down in its place
+      const at=onMap(SCRUB.x,SCRUB.y),dx=at.x*CELL_SIZE,dz=at.y*CELL_SIZE,first=this.worldLights.length,scrub=new THREE.Group();
+      scrub.position.set(dx,0,dz);group.add(scrub);
+      this.buildOutdoorChroniconScene(scrub,cutScrub(map),(x,y)=>map.tiles[y+at.y]?.[x+at.x]);
+      scrub.add(this.wingFront());
+      mergeStatic(scrub, CELL_SIZE * 8);
+      for(const l of this.worldLights.slice(first)){l.x+=dx;l.z+=dz;}
+      this.foliageAt={x:dx,z:dz};
     } else if (map.isOutdoors) {
       this.scene.background = this.skyArt??new THREE.Color(0x0f182c);
       this.scene.backgroundIntensity=1;
       this.scene.fog = new THREE.FogExp2(0x263344, this.groveArtReady?0.035:0.044);
       this.buildOutdoorChroniconScene(group, map);
       this.silvaVisual=buildSilvaForest(group,map);
-      const clean=(src:THREE.MeshStandardMaterial,tint:number)=>{
-        const m=src.clone();m.vertexColors=false;m.color.setHex(tint);m.normalScale.set(.22,.22);return makeMatte(m);
-      };
-      const exterior=createMonasteryExterior({wall:clean(this.cellarWallMats[0],0xe9ddd1),trim:clean(this.propMats.stoneCarved,0xe6d7c6),base:this.groveCopingMat,wood:clean(this.propMats.oakWood,0xd8c3a6),iron:this.propMats.forgedIron,roof:this.exteriorRoof});
-      group.add(exterior);
-      for(const s of [-1,1])this.worldLights.push({x:MONASTERY_EXTERIOR.x-.63,y:2.22,z:MONASTERY_EXTERIOR.z+s*1.45,color:0xffbd78,baseIntensity:3.6,distance:6,phase:s,kind:'shrine'});
+      group.add(this.wingFront());
     } else {
       const isCrypt = map.visualTheme === 'crypt' || (!map.visualTheme && floorId === 2);
       const fogHex = isCrypt ? 0x09141c : 0x080e18;
@@ -2748,8 +2764,23 @@ export class Dungeon3DRenderer {
     putClutter(upright,true);putClutter(decals,false,true);putClutter([...vaultWebs,...wallDetails],false);
   }
 
-  /** Art Pass 04 · textured full 3D clearing with six authored foliage billboard species. */
-  private buildOutdoorChroniconScene(root:THREE.Group,map:FloorMap):void{
+  /** The house front the scrub looks at, with a lantern on each side of its door. */
+  private wingFront():THREE.Group{
+    const clean=(src:THREE.MeshStandardMaterial,tint:number)=>{
+      const m=src.clone();m.vertexColors=false;m.color.setHex(tint);m.normalScale.set(.22,.22);return makeMatte(m);
+    };
+    for(const s of [-1,1])this.worldLights.push({x:MONASTERY_EXTERIOR.x-.63,y:2.22,z:MONASTERY_EXTERIOR.z+s*1.45,color:0xffbd78,baseIntensity:3.6,distance:6,phase:s,kind:'shrine'});
+    return createMonasteryExterior({wall:clean(this.cellarWallMats[0],0xe9ddd1),trim:clean(this.propMats.stoneCarved,0xe6d7c6),base:this.groveCopingMat,wood:clean(this.propMats.oakWood,0xd8c3a6),iron:this.propMats.forgedIron,roof:this.exteriorRoof});
+  }
+
+  /** `around` = the scrub is a corner of the big map: no ground, wood or horizon of its own, and what lies next to it
+   * is asked there.
+   * Art Pass 04 · textured full 3D clearing with six authored foliage billboard species. */
+  private buildOutdoorChroniconScene(root:THREE.Group,map:FloorMap,around?:(x:number,y:number)=>DungeonTile|undefined):void{
+    if(around&&(!this.foliageArt||!this.groveArtReady)){
+      map.tiles.forEach((row,y)=>row.forEach((t,x)=>{const o=t.kind==='hatch_down'?createOutdoorHatch(this.propMats):t.kind==='shrine'?createGroveShrine(this.propMats):null;if(o){o.position.set((x+.5)*CELL_SIZE,0,(y+.5)*CELL_SIZE);root.add(o);}}));
+      return;
+    }
     if(!this.foliageArt||!this.groveArtReady){
       this.scene.background=new THREE.Color(0x0f182c);
       this.buildOutdoorChroniconLegacy(root,map);
@@ -2763,8 +2794,9 @@ export class Dungeon3DRenderer {
     for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*30,uv.getY(i)*30);
     uv.needsUpdate=true;
     const forest=new THREE.Mesh(groundGeo,this.groveGroundMat);
-    forest.position.set(mx,-.025,mz);forest.receiveShadow=!this.isSoftwareGl;root.add(forest);
-    const isSolid=(x:number,y:number)=>!map.tiles[y]?.[x]?.silva&&(map.tiles[y]?.[x]?.kind==='bush_wall'||!map.tiles[y]?.[x]);
+    forest.position.set(mx,-.025,mz);forest.receiveShadow=!this.isSoftwareGl;if(!around)root.add(forest);
+    const inside=(x:number,y:number)=>x>=0&&y>=0&&x<map.width&&y<map.height;
+    const isSolid=(x:number,y:number)=>around&&!inside(x,y)?around(x,y)?.kind==='bush_wall':!map.tiles[y]?.[x]?.silva&&(map.tiles[y]?.[x]?.kind==='bush_wall'||!map.tiles[y]?.[x]);
     const plants:FoliagePlacement[]=[];
     const trees:FoliageKind[]=['oak','hornbeam','thorn'];
     const edges=[[0,-1], [1,0], [0,1], [-1,0]] as const;
@@ -2799,7 +2831,7 @@ export class Dungeon3DRenderer {
       floor.position.set(cx,0,cz);floor.receiveShadow=!this.isSoftwareGl;root.add(floor);
       for(let j=0;j<edges.length;j++){
         const [dx,dz]=edges[j];
-        if(!isSolid(tx+dx,ty+dz)||dx===1&&monasteryFootprint(cx+CELL_SIZE,cz)||tile.portal&&dz===1)continue;
+        if(!isSolid(tx+dx,ty+dz)||dx===1&&monasteryFootprint(cx+CELL_SIZE,cz))continue;
         const ry=dx!==0?Math.PI/2:0;
         const height=.84+hashTile(tx,ty,300+j*17)*.055;
         const wall=new THREE.Mesh(wallGeo,this.outdoorMossWallMat);
@@ -2811,14 +2843,6 @@ export class Dungeon3DRenderer {
           const tangential=(hashTile(tx,ty,82+j)-.5)*1.7;
           plants.push({kind:j%2===0?'fern':'meadow',x:cx+dx*1.26+dz*tangential,z:cz+dz*1.26+dx*tangential,height:.28+h*.30,seed:h*30+j});
         }
-      }
-      if(tile.portal&&tx===SCRUB_GATE.x&&ty===SCRUB_GATE.y){
-        // The north wall of the abbey closes the scrub from the south; a small gate stands open in it
-        const z=cz+1.75,part=(mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,zz=z,ry=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,zz);m.rotation.y=ry;const uv=m.geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*Math.max(w,d)/2.7,uv.getY(i)*h/2.7);root.add(m);};
-        for(const [x0,x1] of [[-6,cx-1.3],[cx+1.3,map.width*CELL_SIZE+6]])part(this.outdoorMossWallMat,x1-x0,3.3,.9,(x0+x1)/2,1.65),part(this.groveCopingMat,x1-x0,.2,1.25,(x0+x1)/2,3.38);
-        for(const k of [-1,1])part(this.groveCopingMat,.5,3.9,1.2,cx+k*1.3,1.95);
-        part(this.outdoorMossWallMat,3.1,.8,1,cx,3.55);part(this.groveCopingMat,3.5,.16,1.25,cx,4.03);
-        part(this.propMats.oakWood,.12,2.8,1.15,cx-1.0,1.4,z-.75);
       }
       if(tile.kind==='hatch_down'){
         const hatch=createOutdoorHatch(this.propMats);
@@ -2843,7 +2867,7 @@ export class Dungeon3DRenderer {
       }
     }
     // Far trees: layered parallax beyond the map boundary. A gap to the north keeps the skyline legible.
-    for(let i=0;i<40;i++){
+    if(!around)for(let i=0;i<40;i++){
       const a=i/40*Math.PI*2;
       if(Math.sin(a)<-.91&&Math.abs(Math.cos(a))<.32)continue;
       const r=18.5+(i%3)*3.2;
@@ -2867,7 +2891,9 @@ export class Dungeon3DRenderer {
     }
     // Small genuine crescent geometry in front of the authored twilight panorama.
     const moon=new THREE.Mesh(createCrescentGeometry(),new THREE.MeshBasicMaterial({color:0xe9ddbf,fog:false,toneMapped:false,side:THREE.DoubleSide}));
-    moon.position.set(mx-9,15.2,mz-43);moon.rotation.z=-.42;root.add(moon);
+    const sky=around?new THREE.Group():root;
+    if(around){this.skyline=sky as THREE.Group;this.levelGroup?.add(sky);}
+    moon.position.set(around?-15:mx-9,around?25:15.2,around?-72:mz-43);if(around)moon.scale.setScalar(1.65);moon.rotation.z=-.42;sky.add(moon);
 
     // Distant evocative medieval town silhouette, not a reconstruction of present-day Olomouc.
     const distant=new THREE.Group(), distantMat=new THREE.MeshBasicMaterial({color:0x263344,fog:false,toneMapped:false});
@@ -2888,7 +2914,7 @@ export class Dungeon3DRenderer {
       add(new THREE.BoxGeometry(2.2,h,2.3),x,h*.5,.3);
       add(new THREE.ConeGeometry(1.65,1.65,4),x,h+.70,.3,Math.PI/4);
     }
-    distant.position.set(mx+1,-.65,mz-52);root.add(distant);
+    distant.position.set(around?9:mx+1,-.65,around?-78:mz-52);if(around)distant.scale.setScalar(1.35);sky.add(distant);
   }
 
   /** Original outdoor scene fallback preserved when a complete art set cannot load. */

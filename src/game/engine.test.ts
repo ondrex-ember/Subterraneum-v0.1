@@ -59,15 +59,15 @@ test('secret brick discovery opens hidden passage and grants XP + secret counter
   assert.ok(res.state.party.player.xp > s.party.player.xp);
 });
 
-test('vertical transitions work both UP to Chronicon surface (Floor 0) and DOWN to Crypt (Floor 2)', () => {
+test('vertical transitions work both UP to Chronicon surface (the abbey grounds) and DOWN to Crypt (Floor 2)', () => {
   const s = createInitialGameState(1465, true);
-  // Stand on hatch_up (1, 1) on Floor 1 -> climb to Floor 0
+  // Stand on hatch_up (1, 1) on Floor 1 -> climb to the surface
   s.x = 1;
   s.y = 1;
   const up = interactDungeon(s);
   assert.equal(up.sound, 'stairs');
-  assert.equal(up.state.floor, 0);
-  assert.equal(up.state.floors[0].isOutdoors, true);
+  assert.equal(up.state.floor, -2);
+  assert.equal(up.state.floors[-2].isOutdoors, true);
 
   // Climb back DOWN to Floor 1
   const backDown = interactDungeon(up.state);

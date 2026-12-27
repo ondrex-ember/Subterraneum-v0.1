@@ -104,7 +104,7 @@ test('Audit 5: Klid / Bázeň (calm) applies real D&D bonuses and penalties', ()
 
 test('Audit 6 & 7: Damage roll never exceeds maxD, Wolf howl empowers next heavy, heavy is disrupted by smoke', () => {
   const s = createInitialGameState(1465, true);
-  s.floor = 0;
+  s.floor = -2;
   const wolfRef = s.enemies.find((e) => e.id === 'wolf_morava')!;
   s.x = wolfRef.x;
   s.y = wolfRef.y + 1;

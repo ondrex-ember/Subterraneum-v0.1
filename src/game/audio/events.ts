@@ -137,7 +137,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         break;
       case 'stairs':
         if(before.floor===-1||after.floor===-1)add('gate',{gain:.5});
-        else if(before.floor===0||after.floor===0)add('hatch',{gain:.82});
+        else if(before.floor===-2||after.floor===-2)add('hatch',{gain:.82});
         add(footstep(after),{delay:.12,pan:-.1,gain:.72});
         add(footstep(after),{delay:.36,pan:.1,gain:.67});
         break;

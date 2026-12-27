@@ -26,7 +26,7 @@ const REPEAT_PREF='scriptorium.subterraneum.musica.repeat';
 function readPref(key:string){try{return localStorage.getItem(key);}catch{return null;}}
 function writePref(key:string,value:string){try{localStorage.setItem(key,value);}catch{}}
 function readMusicEnabled(){try{return localStorage.getItem(MUSIC_PREF)!=='off';}catch{return true;}}
-const scoreScenes:Record<Scene['floor'],MusicScene>={[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt'};
+const scoreScenes:Record<Scene['floor'],MusicScene>={[-2]:'grove',[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt'};
 
 export class DungeonAudio {
   private ctx:AudioContext|null=null;

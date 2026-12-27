@@ -1,4 +1,4 @@
-import {foldPrecinct,installPrecinct,unfoldPrecinct} from './precinctData';
+import {foldPrecinct,installPrecinct,unfoldPrecinct,untouched} from './precinctData';
 import {validSilva} from './silvaData';
 import {installBestiary,installCatWays} from './dungeonData';
 import {validCrate} from './enemyCrates';
@@ -42,7 +42,7 @@ function validTile(t:unknown,partial=false):boolean{
  if(t.loot!==undefined){const l=t.loot;if(!record(l)||typeof l.id!=='string'||typeof l.label!=='string'||typeof l.collected!=='boolean'||!Array.isArray(l.items)||!l.items.every((i:unknown)=>record(i)&&knownItems.has(i.item)&&int(i.amount)&&i.amount>0))return false;}
  if(t.note!==undefined&&(!record(t.note)||typeof t.note.title!=='string'||typeof t.note.body!=='string'))return false;
  if(t.portal!==undefined){const p=t.portal;if(!record(p)||!int(p.targetFloor)||!int(p.targetX)||!int(p.targetY)||(p.targetDir!==undefined&&![0,1,2,3].includes(p.targetDir)))return false;}
- if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean')return false;
+ if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean'||t.gate!==undefined&&t.gate!==true)return false;
  if(t.doorUnlocked!==undefined&&t.doorUnlocked!==true)return false;
  if(t.lockKey!==undefined&&!knownItems.has(t.lockKey)||t.looseBrick!==undefined&&t.looseBrick!==true||t.lamp!==undefined&&t.lamp!==true)return false;
  if(t.catHole!==undefined&&t.catHole!==true||t.barred!==undefined&&t.barred!==true||t.catLever!==undefined&&(typeof t.catLever!=='string'||!coordKey.test(t.catLever)))return false;
@@ -95,7 +95,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
   if(!int(id)||id===3)return bad('číslo patra');
   const m=s.floors[id];
   if(!record(m)||!int(m.width)||!int(m.height)||m.width<1||m.height<1||!Array.isArray(m.tiles)||m.tiles.length!==m.height||!Array.isArray(m.explored)||m.explored.length!==m.height)return bad('rozměry patra');
-  if(!m.tiles.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return bad('pole mapy');
+  if(!m.tiles.every((r:unknown)=>untouched(r)||Array.isArray(r)&&r.length===m.width&&r.every(t=>validTile(t)))||!m.explored.every((r:unknown)=>Array.isArray(r)&&r.length===m.width&&r.every(t=>typeof t==='boolean')))return bad('pole mapy');
  }
  if(!Number.isFinite(s.torchFuel)||s.torchFuel<0||s.torchFuel>100)return bad('louč');
  if(s.survival!==undefined){

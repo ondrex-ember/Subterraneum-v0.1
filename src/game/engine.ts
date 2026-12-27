@@ -1,4 +1,4 @@
-import { HOME_DOORS, PRECINCT, homeDoor, outside } from './precinctData';
+import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN } from './precinctData';
 import {hasGift} from './catBond';
 import {holeWords} from './catWays';
 import {burstCrate,cagedBehind,crateAt,crateLabel,crateSensing,isCaged,type EnemyCrate} from './enemyCrates';
@@ -94,7 +94,7 @@ export function resolveRollFn(state: GameState, customRoll?: RollFn): RollFn {
 export const defaultRoll: RollFn = (sides) => Math.floor(Math.random() * sides) + 1;
 
 export function cloneState(state: GameState): GameState {
-  // The abbey grounds are two thousand squares that never change; copies share them, patchTile writes beside them
+  // The abbey grounds are thousands of squares that hardly ever change; copies share them, patchTile writes beside them
   const grounds = state.floors[PRECINCT];
   if (!grounds) return structuredClone(state);
   const { [PRECINCT]: _shared, ...floors } = state.floors;
@@ -299,9 +299,6 @@ export function isPassable(tile: DungeonTile | null): boolean {
 
 /** On arrival face into the destination, never a solid face or the portal just used.
  * This also corrects the former south-facing stairs stored in older expeditions. */
-function atGardenDoor(state:GameState):boolean{
- return state.floor===0&&state.x===HOME_POS.garden.x+1&&state.y===HOME_POS.garden.y&&state.dir===1;
-}
 export function arrivalDirection(state: GameState, preferred: Direction): Direction {
   const portals=new Set<DungeonTile['kind']>(['hatch_up','hatch_down','stairs_up','stairs_down','monastery_up','monastery_down','foculus_up','breach','breach_return']);
   for(const delta of [0,1,3,2]){
@@ -670,7 +667,6 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (state.floor === 1 && here?.kind === 'foculus_up') return 'Vystoupat žebříkem do Foculu';
   const way = homeDoor(state);
   if (way) return way.leaving ? way.door.leave : way.door.come;
-  if (state.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up'||atGardenDoor(state))) return HOME_DOORS[2].come;
   const facility = facingHomeFacility(state);
   const trough = facility === 'trough' ? state.monastery.garden?.troughs[troughIndex(state.x, state.y) ?? -1] : undefined;
   if (trough) return troughLabel(trough, gardenTime(state.monastery));
@@ -711,6 +707,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
       ? 'Odemknout mříž klíčem'
       : 'Otevřít kovanou mříž (paklíč OBR / vypáčit SIL)';
   }
+  if (front?.gate && front.site) return state.x > WALLS.west - PLAN.x0 ? 'Odsunout závoru a otevřít bránu' : 'Brána je zevnitř na závoru';
   if (front?.site) return `Prohlédnout: ${front.note?.title}`;
   if (front?.catHole) return 'Nahlédnout do díry u podlahy';
   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
@@ -1013,8 +1010,7 @@ function interactDungeonCore(
     appendLog(next, 'narrative', 'Vystoupal jsi žebříkem a zavřel za sebou moravský poklop ve Foculu.');
     return { state: next, sound: 'stairs' };
   }
-  const fromScrub = next.floor === 0 && (here?.kind === 'monastery_up' || front?.kind === 'monastery_up' || atGardenDoor(next));
-  const way = fromScrub ? { door: HOME_DOORS[2], leaving: false } : homeDoor(next);
+  const way = homeDoor(next);
   if (way) {
     const { door, leaving } = way;
     const dest = leaving ? outside(door) : door.enter;
@@ -1059,12 +1055,12 @@ function interactDungeonCore(
   }
 
   if (here?.kind === 'hatch_up' && next.floor === 1) {
-    const dest = next.floors[0].entryFromBelow!;
-    delete next.explorationSmoke;next.floor = 0;
+    const dest = { ...onMap(LADDER.x, LADDER.y), dir: LADDER.dir };
+    delete next.explorationSmoke;next.floor = PRECINCT;
     next.x = dest.x;
     next.y = dest.y;
     next.dir = arrivalDirection(next,dest.dir);
-    revealAround(next, 0, dest.x, dest.y);
+    revealAround(next, PRECINCT, dest.x, dest.y);
     appendLog(
       next,
       'narrative',
@@ -1073,7 +1069,7 @@ function interactDungeonCore(
     return { state: next, sound: 'stairs' };
   }
 
-  if (here?.kind === 'hatch_down' && next.floor === 0) {
+  if (here?.kind === 'hatch_down' && (next.floor === PRECINCT || next.floor === 0)) {
     const dest = next.floors[1].entryFromAbove!;
     delete next.explorationSmoke;next.floor = 1;
     next.expeditionStarted=true;
@@ -1129,6 +1125,15 @@ function interactDungeonCore(
   }
 
   // 3. Front tile interactions
+  if (front?.gate && front.site) {
+    if (next.x > WALLS.west - PLAN.x0) {
+      openMainGate(next.floors[PRECINCT]);
+      appendLog(next, 'narrative', 'Odsunul jsi dubovou závoru a křídla brány se rozevřela. Za ní běží cesta do vsi.');
+      return { state: next, sound: 'door' };
+    }
+    next.activeInscription = front.note!;
+    return { state: next, sound: 'none' };
+  }
   const crate = crateAt(next, next.floor, frontPos.x, frontPos.y);
   if (crate) {
     openCrate(next, crate, true);

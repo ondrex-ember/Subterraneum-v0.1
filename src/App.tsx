@@ -15,6 +15,7 @@ import {RangedPanel} from './components/RangedPanel';
 import {FIRE_INTERACT_LABEL} from './game/caveFire';
 import {performFireAction,type FireAction} from './game/caveFireActions';
 import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
+import {PRECINCT,fromScrub} from './game/precinctData';
 import {
   createInitialContainers, createInitialCrates,
   createInitialEnemies,
@@ -171,6 +172,8 @@ function Game() {
         s.containers = createInitialContainers(draftPack);
         s.crates = createInitialCrates(draftPack);
       }
+      // The editor knows the scrub as floor 0; in the game it is a part of the big outdoor map
+      if (playtest.floor === 0) Object.assign(playtest, fromScrub(playtest.x, playtest.y), { floor: PRECINCT });
       const targetFloor = s.floors[playtest.floor] ? playtest.floor : 1;
       const targetMap = s.floors[targetFloor];
       s.floor = targetFloor;
@@ -1067,7 +1070,6 @@ function Game() {
 
   const currentFloor = getLocationInfo(game);
   const inRoom = currentFloor.id !== 3 && 'rooms' in currentFloor && (currentFloor.id === 1 || currentFloor.id < 0) ? currentFloor.rooms?.find((r) => game.x >= r.x0 && game.x <= r.x1 && game.y >= r.y0 && game.y <= r.y1) : undefined;
-  const inSilva = game.floor === 0 && !!getTile(game, game.x, game.y)?.silva;
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
     : null;
@@ -1140,14 +1142,14 @@ function Game() {
           <div className="ap03-location pointer-events-none absolute top-3 left-4 right-24 flex flex-col">
             <div className="flex items-baseline gap-2.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
               <span className="font-display text-sm font-semibold tracking-wider text-[#f3e4c6] sm:text-base">
-                {inSilva ? 'Silva · Les za klášterem' : inRoom?.name ?? currentFloor.name}
+                {inRoom?.name ?? currentFloor.name}
               </span>
               <span className="font-mono-num text-xs text-[#c5a059]">
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
               </span>
             </div>
             <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-              {inSilva ? 'Kraj · Olomoucko 1465' : inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
+              {inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
             </div>
           </div>
 

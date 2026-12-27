@@ -3,11 +3,14 @@ import {createWinterGarden,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,type GardenActio
 import type { Direction, DungeonTile, FloorMap, FloorRoomZone, GameState, TileNote } from './types';
 
 export const MONASTERY_FLOOR=-1 as const;
-export type FacilityId='hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest';
+export type FacilityId='vestiary'|'woodpile'|'wingStairs'|'hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest';
 export type FuelId='stick'|'log'|'charcoal'|'wood';
 export const FUEL_SECONDS:Record<FuelId,number>={stick:3600,log:14400,charcoal:28800,wood:7200};
 export const FUEL_LABEL:Record<FuelId,string>={stick:'Větev',log:'Kulatina',charcoal:'Uhel',wood:'Dřevo'};
 export const HOME_FUEL_MAX=86400;
+/** The north wing stands on the common plan at x 3-7, y -11 to -1. Floor -1 has no room above its first row, so the wing
+ * is kept far to the right, beyond the scenery behind the windows, and moved by this much; the map draws it in its true place. */
+export const WING={dx:42,dy:11,x0:45} as const;
 /** First column of the refectory. */
 export const REFECTORY_X=13;
 export const HOME_POS={entry:{x:3,y:6,dir:0 as Direction},preview:{x:3,y:5,dir:0 as Direction},garden:{x:6,y:4,dir:3 as Direction},hatch:{x:1,y:3,dir:1 as Direction},cellar:{x:3,y:8,dir:0 as Direction}};
@@ -30,8 +33,11 @@ export const FACILITIES:Record<FacilityId,{label:string;latin:string;description
   trough:{label:'Truhlík s bylinami',latin:'HIBERNACULUM',description:'Dubový truhlík pod oknem na jih. Bratři sem kdysi na podzim odstavili pár nádob a zjistili, že bylinám se tu daří i v zimě.'},
   herbShelf:{label:'Police bylináře',latin:'ARMARIUM HERBARUM',description:'Džbány, svazky sušených bylin a čisté hadry. Před cestou dolů si tu můžeš připravit jeden obvaz navíc.'},
   chest:{label:'Truhla',latin:'ARCA',description:'Dubová truhla s železným kováním. Co do ní uložíš, počká tu i na příští výpravu a neztratí se, ani když dole padnete.'},
-  abbotTable:{label:'Opatův stůl',latin:'MENSA ABBATIS',description:'Stůl na stupni pod křížem. Sedává tu opat Bernard a hosté, které k sobě pozve. Lněný ubrus je čistý, i když dnes nikdo nepřijde.'},
+  abbotTable:{label:'Opatův stůl',latin:'MENSA ABBATIS',description:'Stůl na stupni pod křížem. Sedává tu opat a hosté, které k sobě pozve. Lněný ubrus je čistý, i když dnes nikdo nepřijde.'},
   refectoryTable:{label:'Stůl bratří',latin:'MENSA FRATRUM',description:'Dlouhý dubový stůl a lavice jen u zdi. Bratři sedí bok po boku a hledí do síně. Při jídle se mlčí, o chléb se žádá znamením ruky.'},
+  vestiary:{label:'Věšák a boty',latin:'VESTIARIUM',description:'Vlněné pláště s kapucí, slaměné klobouky a řada zablácených bot. Kdo jde ven, vezme si, co mu padne.'},
+  woodpile:{label:'Zásoba dřeva',latin:'LIGNARIUM',description:'Naštípaný buk vyrovnaný až po parapet. Odtud se nosí ke krbu do Foculu.'},
+  wingStairs:{label:'Schody do patra',latin:'SCALA',description:'Úzké schody podél zdi. Dveře nahoře jsou zamčené a pod nimi je proužek světla.'},
   pulpit:{label:'Pult předčitatele',latin:'LECTOR MENSAE',description:'Zatímco ostatní mlčky jedí, jeden z bratří tu čte nahlas. Po týdnu ho vystřídá další, tak to chce Řehole svatého Benedikta v kapitole 38. Na pultu leží otevřená kniha.'},
 };
 export type LocalJobId='tea'|'coffee'|'porridge'|'smoked'|'cured'|'almond';
@@ -54,23 +60,25 @@ export function facilityNote(id:FacilityId):TileNote {
 }
 /** Foculus and kitchen, the refectory behind the kitchen's east wall and the Winter Garden below the kitchen. */
 const rows=[
-  '##################',
-  '#DWHES#O.K.U#.AA.#',
-  '#.....n.....#....#',
-  '#X....+.....+...J#',
-  '#B...I#C...P#M...#',
-  '#G....#...R.#M..M#',
-  '###V####.####M..M#',
-  '#######.....+...M#',
-  '######n.....#....#',
-  '##################'
+  '##################################################',
+  '#DWHES#O.K.U#.AA.#############################Q.T#',
+  '#.....n.....#....#############################...#',
+  '#X....+.....+...J#############################...#',
+  '#B...I#C...P#M...#############################...#',
+  '#G....#...R.#M..M############################n...#',
+  '###V####.####M..M#############################...#',
+  '#######.....+...M#############################...#',
+  '######n.....#....#############################Z..#',
+  '##############################################...#',
+  '################################################n#',
 ];
-const ids:Record<string,FacilityId>={D:'drying',W:'window',H:'hearth',E:'tea',S:'shelves',B:'bench',I:'incense',G:'gossip',O:'blackKitchen',K:'cookfire',U:'smokehouse',C:'cheese',P:'pantry',R:'lordKitchen',A:'abbotTable',M:'refectoryTable',J:'pulpit'};
+const ids:Record<string,FacilityId>={D:'drying',W:'window',H:'hearth',E:'tea',S:'shelves',B:'bench',I:'incense',G:'gossip',O:'blackKitchen',K:'cookfire',U:'smokehouse',C:'cheese',P:'pantry',R:'lordKitchen',A:'abbotTable',M:'refectoryTable',J:'pulpit',Q:'vestiary',Z:'woodpile',T:'wingStairs'};
 const MONASTERY_ROOMS:FloorRoomZone[]=[
  {id:'foculus',name:'Foculus',color:'#b06a4a',x0:1,y0:1,x1:6,y1:6},
  {id:'coquina',name:'Kuchyně · Coquina',color:'#a87b47',x0:7,y0:1,x1:11,y1:6},
  {id:'refectorium',name:'Refektář',color:'#9a8a68',x0:12,y0:1,x1:16,y1:8},
  {id:'hibernaculum',name:'Zimní zahrada',color:'#7f9a68',x0:7,y0:7,x1:11,y1:8},
+ {id:'ala',name:'Severní křídlo',color:'#8b8577',x0:WING.x0,y0:0,x1:WING.x0+4,y1:10},
 ];
 export function createMonasteryFloor():FloorMap {
  const tiles:DungeonTile[][]=rows.map(row=>[...row].map(c=>{
@@ -87,12 +95,12 @@ export function createMonasteryFloor():FloorMap {
  for(let i=0;i<TROUGH_COUNT;i++)tiles[TROUGH_Y][TROUGH_FIRST_X+i].wallFacility={face:2,facility:'trough'};
  tiles[7][7].wallFacility={face:3,facility:'herbShelf'};
  tiles[2][1].wallFacility={face:3,facility:'chest'};
- return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář a zimní zahrada',era:'L. P. 1465 · Večer',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
+ return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465 · Večer',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
 }
-export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'foculus'|'coquina'|'hibernaculum'|'refectorium'|null{
-  return state.floor!==MONASTERY_FLOOR?null:state.x>=REFECTORY_X-1?'refectorium':state.y>=7?'hibernaculum':state.x<6?'foculus':'coquina';
+export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'foculus'|'coquina'|'hibernaculum'|'refectorium'|'ala'|null{
+  return state.floor!==MONASTERY_FLOOR?null:state.x>=WING.x0?'ala':state.x>=REFECTORY_X-1?'refectorium':state.y>=7?'hibernaculum':state.x<6?'foculus':'coquina';
 }
-/** Expeditions saved with an older, smaller floor get the corridor with its troughs and the refectory; chalk marks stay. */
+/** Expeditions saved with an older, smaller floor get the corridor with its troughs, the refectory and the north wing; chalk marks stay. */
 export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&Partial<Pick<GameState,'activeInscription'>>){
   const old=state.floors[MONASTERY_FLOOR],fresh=createMonasteryFloor();
   if(old.height<fresh.height||old.width<fresh.width||old.tiles[8]?.[6]?.kind!=='monastery_down'||!old.tiles[7][7].wallFacility||!old.tiles[2][1].wallFacility){

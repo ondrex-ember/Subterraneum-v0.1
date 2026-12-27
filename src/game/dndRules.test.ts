@@ -63,9 +63,9 @@ test('INT 0 enemies never break morale, while INT 2 Wolf breaks morale and flees
   assert.equal(wolfCheck.nextState, 'fleeing');
 
   // Engage Wolf on Floor 0 and verify it flees on its turn once morale is fleeing
-  s.floor = 0;
-  s.x = 4;
-  s.y = 3;
+  s.floor = -2;
+  s.x = 40;
+  s.y = 13;
   s.dir = 0;
   const engaged = moveParty(s, 'forward', () => 10).state;
   engaged.party.player.hp -= 1;
@@ -88,7 +88,7 @@ test('INT 0 enemies never break morale, while INT 2 Wolf breaks morale and flees
 
 test('Moravian Wolf reacts to torchlight ecology and can be driven off via [6] Zahnat ohněm', () => {
   const s = createInitialGameState(1465, true);
-  s.floor = 0;
+  s.floor = -2;
   const wolf = s.enemies.find((e) => e.id === 'wolf_morava')!;
 
   // Bright firelight -> Disadvantage for Wolf; dark outdoors -> Advantage for Wolf

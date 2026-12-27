@@ -1,0 +1,869 @@
+{
+ "schema": "subterra-core-map/1",
+ "frozen": "2026-12-27",
+ "tile": "3 × 3 m",
+ "axes": "x roste na východ, y na jih, Foculus začíná na 1,1",
+ "floor": -2,
+ "bounds": {
+  "x0": -41,
+  "y0": -20,
+  "x1": 41,
+  "y1": 60
+ },
+ "walls": {
+  "west": -34,
+  "east": 41,
+  "south": 60,
+  "northWest": -2,
+  "northEast": -12,
+  "step": 3
+ },
+ "reserve": {
+  "x": 28,
+  "y": 46,
+  "w": 12,
+  "h": 5
+ },
+ "anchors": {
+  "ladder": {
+   "x": -1,
+   "y": -4
+  },
+  "postern": {
+   "x": 1,
+   "y": -2
+  },
+  "mainGate": {
+   "x": -34,
+   "ys": [
+    29,
+    30
+   ]
+  },
+  "scrub": {
+   "x": -5,
+   "y": -10,
+   "w": 8,
+   "h": 8
+  },
+  "foculusHatch": {
+   "x": 1,
+   "y": 3
+  }
+ },
+ "underground": {
+  "patro1": {
+   "dx": -2,
+   "dy": -5
+  },
+  "patro2": {
+   "dx": 4,
+   "dy": -5
+  },
+  "poznamka": "souřadnice patra + posun = souřadnice plánu"
+ },
+ "rooms": {
+  "patro": -1,
+  "poznamka": "místnosti mají stejné souřadnice jako plán, severní křídlo je v datech posunuté",
+  "severniKridlo": {
+   "dx": -42,
+   "dy": -11
+  }
+ },
+ "doors": [
+  {
+   "inside": {
+    "x": 3,
+    "y": 6
+   },
+   "floor": -2,
+   "door": {
+    "x": 3,
+    "y": 6
+   },
+   "label": "Vyjít do klášterní zahrady"
+  },
+  {
+   "inside": {
+    "x": 6,
+    "y": 8
+   },
+   "floor": -2,
+   "door": {
+    "x": 6,
+    "y": 8
+   },
+   "label": "Vyjít do arboreta"
+  },
+  {
+   "inside": {
+    "x": 6,
+    "y": 2
+   },
+   "floor": -1,
+   "door": {
+    "x": 48,
+    "y": 10
+   },
+   "label": "Vystoupat do severního křídla"
+  },
+  {
+   "inside": {
+    "x": 45,
+    "y": 5
+   },
+   "floor": -2,
+   "door": {
+    "x": 3,
+    "y": -6
+   },
+   "label": "Vyjít do křovin za zdí"
+  }
+ ],
+ "places": [
+  {
+   "id": "foculus",
+   "name": "Foculus a kuchyně",
+   "latin": "FOCULUS · COQUINA",
+   "x": 0,
+   "y": 0,
+   "w": 13,
+   "h": 7,
+   "style": "built",
+   "text": "Za zdí je teplo. Dovnitř se jde jižními dveřmi ze zahrady.",
+   "scriptorium": [
+    "kitchen"
+   ]
+  },
+  {
+   "id": "hibernaculum",
+   "name": "Zimní zahrada",
+   "latin": "HIBERNACULUM",
+   "x": 6,
+   "y": 7,
+   "w": 7,
+   "h": 3,
+   "style": "built",
+   "text": "Za vysokými okny je vidět zelené truhlíky. Dveře má na západ, do arboreta.",
+   "scriptorium": [
+    "storage.herbularius_ii"
+   ]
+  },
+  {
+   "id": "refectorium",
+   "name": "Refektář",
+   "latin": "REFECTORIUM",
+   "x": 13,
+   "y": 0,
+   "w": 5,
+   "h": 10,
+   "style": "built",
+   "text": "Jídelna bratří. Chodí se do ní z kuchyně nebo ze zimní zahrady.",
+   "scriptorium": [
+    "refectory"
+   ]
+  },
+  {
+   "id": "dvur",
+   "name": "Hospodářský dvůr",
+   "latin": "CURIA RUSTICA",
+   "x": -33,
+   "y": 0,
+   "w": 16,
+   "h": 16,
+   "style": "yard",
+   "text": "Dřevěná ohrada hospodářského dvora. Zvířata mají přístřešky, zděné chlévy a sýpka teprve přijdou.",
+   "scriptorium": []
+  },
+  {
+   "id": "studna",
+   "name": "Studna",
+   "latin": "PUTEUS",
+   "x": -22,
+   "y": 18,
+   "w": 3,
+   "h": 3,
+   "style": "well",
+   "text": "Voda je hluboko a studená. Rumpál vrže tak, že je ho slyšet až u brány.",
+   "scriptorium": [
+    "well"
+   ]
+  },
+  {
+   "id": "konvrsi",
+   "name": "Dům konvršů",
+   "latin": "DOMUS CONVERSORUM",
+   "x": -14,
+   "y": 5,
+   "w": 7,
+   "h": 14,
+   "style": "found",
+   "text": "Základy domu pro bratry laiky. Zdi budou stát hned u zahrady, aby to měli blízko k práci.",
+   "scriptorium": [
+    "storage.domus_conversorum_i",
+    "storage.domus_conversorum_ii",
+    "storage.domus_conversorum_iii"
+   ]
+  },
+  {
+   "id": "kolar",
+   "name": "Kolárenský dvůr",
+   "latin": "CURIA CARPENTARII",
+   "x": -33,
+   "y": 19,
+   "w": 7,
+   "h": 7,
+   "style": "found",
+   "text": "Kolář už má kůlnu, dům mu teprve vyměřili.",
+   "scriptorium": [
+    "landParcels.kolarensky_dvur",
+    "kolarna"
+   ]
+  },
+  {
+   "id": "brana",
+   "name": "Brána",
+   "latin": "PORTA",
+   "x": -33,
+   "y": 27,
+   "w": 2,
+   "h": 2,
+   "more": [
+    [
+     -33,
+     31,
+     2,
+     2
+    ]
+   ],
+   "style": "gate",
+   "text": "Hlavní brána na cestu do vsi. Drží ji dubová závora, kterou lze odsunout jen zevnitř. Fortnýř na klepání neslyší.",
+   "scriptorium": [
+    "porta"
+   ]
+  },
+  {
+   "id": "hospoda",
+   "name": "Hospoda",
+   "latin": "TABERNA",
+   "x": -33,
+   "y": 34,
+   "w": 7,
+   "h": 6,
+   "style": "found",
+   "text": "Sklep je vykopaný, šenk zatím jen slíbený.",
+   "scriptorium": [
+    "tavern"
+   ]
+  },
+  {
+   "id": "obchod",
+   "name": "Obchod",
+   "latin": "MERCATORIUM",
+   "x": -33,
+   "y": 43,
+   "w": 7,
+   "h": 6,
+   "style": "found",
+   "text": "Tady se bude prodávat, co klášter sám nespotřebuje.",
+   "scriptorium": [
+    "shop"
+   ]
+  },
+  {
+   "id": "opat",
+   "name": "Dům opata",
+   "latin": "DOMUS ABBATIS",
+   "x": -22,
+   "y": 22,
+   "w": 7,
+   "h": 7,
+   "style": "found",
+   "text": "Dům pro opata, když se vrátí z Olomouce. Základy jsou opracované pečlivěji než jinde.",
+   "scriptorium": []
+  },
+  {
+   "id": "bednar",
+   "name": "Bednářská dílna",
+   "latin": "DOLIARIA",
+   "x": -22,
+   "y": 32,
+   "w": 7,
+   "h": 6,
+   "style": "found",
+   "text": "Hromady dubových dužin čekají na střechu.",
+   "scriptorium": [
+    "storage.bedna_dilna"
+   ]
+  },
+  {
+   "id": "ubytovna",
+   "name": "Ubytovna",
+   "latin": "HOSPITIUM",
+   "x": -22,
+   "y": 41,
+   "w": 7,
+   "h": 7,
+   "style": "found",
+   "text": "Dům pro hosty. Zatím by přespali jen pod lešením.",
+   "scriptorium": [
+    "storage.ubytovna_ii",
+    "storage.ubytovna_iii",
+    "storage.ubytovna_iv"
+   ]
+  },
+  {
+   "id": "cellarium",
+   "name": "Cellarium",
+   "latin": "CELLARIUM",
+   "x": -9,
+   "y": 22,
+   "w": 8,
+   "h": 15,
+   "style": "found",
+   "text": "Sklady a vinný sklep. Dolů už vedou schody, nahoře chybí strop.",
+   "scriptorium": [
+    "storage.almarium",
+    "storage.cella",
+    "storage.cellarium_vini",
+    "storage.foudres"
+   ]
+  },
+  {
+   "id": "ambit",
+   "name": "Ambit",
+   "latin": "AMBITUS",
+   "x": 1,
+   "y": 22,
+   "w": 15,
+   "h": 15,
+   "style": "cloister",
+   "text": "Křížová chodba kolem rajského dvora. Nad její severní částí bude knihovna, studovna a scriptorium.",
+   "scriptorium": [
+    "garth",
+    "library",
+    "studovna",
+    "scriptorium"
+   ]
+  },
+  {
+   "id": "hovorna",
+   "name": "Hovorna",
+   "latin": "LOCUTORIUM",
+   "x": 17,
+   "y": 22,
+   "w": 7,
+   "h": 3,
+   "style": "found",
+   "text": "Jediné místo v klauzuře, kde se bude smět mluvit nahlas.",
+   "scriptorium": []
+  },
+  {
+   "id": "kapitula",
+   "name": "Kapitulní síň",
+   "latin": "CAPITULUM",
+   "x": 17,
+   "y": 25,
+   "w": 7,
+   "h": 5,
+   "style": "found",
+   "text": "Tady se bude každý den číst kapitola řehole a soudit spory. Nad celým východním křídlem má být dormitář bratří.",
+   "scriptorium": [
+    "kapitula",
+    "dormitorium"
+   ]
+  },
+  {
+   "id": "scrinium",
+   "name": "Scrinium Abbatis",
+   "latin": "SCRINIUM ABBATIS",
+   "x": 17,
+   "y": 30,
+   "w": 7,
+   "h": 3,
+   "style": "found",
+   "text": "Malá pevná místnost pro listiny. Zdi budou silnější než u sousedů.",
+   "scriptorium": [
+    "scrinium"
+   ]
+  },
+  {
+   "id": "sakristie",
+   "name": "Sakristie",
+   "latin": "SACRISTIA",
+   "x": 17,
+   "y": 33,
+   "w": 7,
+   "h": 5,
+   "style": "found",
+   "text": "Přiléhá ke kostelu. Budou v ní roucha a nádoby.",
+   "scriptorium": []
+  },
+  {
+   "id": "kostel",
+   "name": "Kostel",
+   "latin": "ECCLESIA",
+   "x": -9,
+   "y": 40,
+   "w": 24,
+   "h": 11,
+   "more": [
+    [
+     15,
+     41,
+     6,
+     9
+    ]
+   ],
+   "style": "church",
+   "text": "Dvě řady sloupů už mají patky. Jeřáb stojí, zdi rostou o pár loktů za léto.",
+   "scriptorium": [
+    "templum"
+   ]
+  },
+  {
+   "id": "hrbitov",
+   "name": "Hřbitov vsi",
+   "latin": "COEMETERIUM",
+   "x": -9,
+   "y": 53,
+   "w": 23,
+   "h": 6,
+   "style": "graves",
+   "text": "Dřevěné kříže, jména na nich déšť už skoro smyl.",
+   "scriptorium": [
+    "cemetery"
+   ]
+  },
+  {
+   "id": "kridlo",
+   "name": "Severní křídlo",
+   "latin": "ALA SEPTENTRIONALIS",
+   "x": 3,
+   "y": -11,
+   "w": 5,
+   "h": 11,
+   "style": "built",
+   "text": "Za tlustou zdí vedou schody dolů do Foculu a kuchyně. Dveře má na západ, do křovin.",
+   "scriptorium": []
+  },
+  {
+   "id": "staryKostel",
+   "name": "Starý kostel",
+   "latin": "ECCLESIA GODEFRIDI",
+   "x": 9,
+   "y": -9,
+   "w": 9,
+   "h": 8,
+   "style": "ruin",
+   "text": "Zbytky prvního kamenného kostela, který dal postavit opat Godefrid. Kámen z něj mizí do nových staveb.",
+   "scriptorium": []
+  },
+  {
+   "id": "pekar",
+   "name": "Pekařský dvůr",
+   "latin": "PISTRINUM",
+   "x": 19,
+   "y": -9,
+   "w": 6,
+   "h": 7,
+   "style": "found",
+   "text": "Pec se staví jako první, bez ní by dům neměl smysl.",
+   "scriptorium": [
+    "landParcels.dvur_pekarsky",
+    "storage.furnus"
+   ]
+  },
+  {
+   "id": "kovarna",
+   "name": "Dvůr u zdi · kovárna",
+   "latin": "FABRICA",
+   "x": 27,
+   "y": -11,
+   "w": 6,
+   "h": 7,
+   "style": "found",
+   "text": "Kovárna patří ke zdi, daleko od slámy a od opisovačů. Vedle ní zbývá místo na huť.",
+   "scriptorium": [
+    "landParcels.u_hradby",
+    "storage.kovarna",
+    "storage.fabrica",
+    "storage.fornax_ferraria"
+   ]
+  },
+  {
+   "id": "zvonar",
+   "name": "Zvonařský dvůr",
+   "latin": "CAMPANARIA",
+   "x": 34,
+   "y": -11,
+   "w": 6,
+   "h": 7,
+   "style": "found",
+   "text": "Přístavek ke kovárně. Jáma na formu je vykopaná, na zvon se teprve sbírá.",
+   "scriptorium": [
+    "landParcels.zvonarsky_dvur"
+   ]
+  },
+  {
+   "id": "osetrovna",
+   "name": "Ošetřovna a lázeň",
+   "latin": "INFIRMARIUM",
+   "x": 28,
+   "y": -2,
+   "w": 12,
+   "h": 8,
+   "style": "found",
+   "text": "Stojí stranou, aby nemocní měli klid a zdraví nenastydli.",
+   "scriptorium": [
+    "infirmarium"
+   ]
+  },
+  {
+   "id": "zahradaOsetrovny",
+   "name": "Zahrádka ošetřovny",
+   "latin": "HERBULARIUS",
+   "x": 28,
+   "y": 7,
+   "w": 12,
+   "h": 6,
+   "style": "beds",
+   "text": "Záhony léčivých bylin, oplocené proutím.",
+   "scriptorium": [
+    "storage.herbularius"
+   ]
+  },
+  {
+   "id": "zelna",
+   "name": "Zelná zahrada",
+   "latin": "HORTUS",
+   "x": 28,
+   "y": 14,
+   "w": 12,
+   "h": 9,
+   "style": "beds",
+   "text": "Zelí, pór a řepa. Kuchyně sem posílá dvakrát denně.",
+   "scriptorium": [
+    "garden"
+   ]
+  },
+  {
+   "id": "sad",
+   "name": "Sad a včelín",
+   "latin": "POMARIUM",
+   "x": 28,
+   "y": 24,
+   "w": 12,
+   "h": 21,
+   "style": "orchard",
+   "text": "Jabloně a hrušně v řadách, na jihu u plotu včelí úly.",
+   "scriptorium": [
+    "orchard",
+    "apiary"
+   ]
+  },
+  {
+   "id": "bovile",
+   "name": "Kravín",
+   "latin": "ARMENTUM",
+   "x": -32,
+   "y": 1,
+   "w": 5,
+   "h": 3,
+   "style": "pen",
+   "text": "Zatím přístřešek na kůlech. Kravín má být z kamene, aby zimu přestály i dojnice.",
+   "scriptorium": [
+    "cowbyre"
+   ]
+  },
+  {
+   "id": "stabulum",
+   "name": "Stáj",
+   "latin": "STABULUM",
+   "x": -26,
+   "y": 1,
+   "w": 4,
+   "h": 3,
+   "style": "pen",
+   "text": "Místo pro koně, který doveze zboží na vzdálené trhy a opata do Olomouce.",
+   "scriptorium": [
+    "stable"
+   ]
+  },
+  {
+   "id": "asinarium",
+   "name": "Oslí stání",
+   "latin": "STABULUM ASINORUM",
+   "x": -21,
+   "y": 1,
+   "w": 3,
+   "h": 3,
+   "style": "pen",
+   "text": "Osel tu stojí nerad a dává to najevo.",
+   "scriptorium": [
+    "donkeyStall"
+   ]
+  },
+  {
+   "id": "ovile",
+   "name": "Ovčín",
+   "latin": "OVILE",
+   "x": -32,
+   "y": 5,
+   "w": 4,
+   "h": 3,
+   "style": "pen",
+   "text": "Vlna, mléko a kůže na pergamen. Po setmění se zavírá, kvůli vlkovi.",
+   "scriptorium": [
+    "sheepfold"
+   ]
+  },
+  {
+   "id": "caprile",
+   "name": "Kozí chlívek",
+   "latin": "CAPRILE",
+   "x": -32,
+   "y": 9,
+   "w": 4,
+   "h": 2,
+   "style": "pen",
+   "text": "Kozy už jednou spásly sousedovi zelí. Plot je od té doby o dvě příčky vyšší.",
+   "scriptorium": [
+    "goatpen"
+   ]
+  },
+  {
+   "id": "suile",
+   "name": "Prasečí chlév",
+   "latin": "SUILE",
+   "x": -32,
+   "y": 12,
+   "w": 4,
+   "h": 3,
+   "style": "pen",
+   "text": "Sele tu doroste za dva měsíce.",
+   "scriptorium": [
+    "pigsty"
+   ]
+  },
+  {
+   "id": "gallinarium",
+   "name": "Kurník",
+   "latin": "GALLINARIUM",
+   "x": -21,
+   "y": 5,
+   "w": 3,
+   "h": 2,
+   "style": "pen",
+   "text": "Slepice o zimě mlčí a šetří vejci.",
+   "scriptorium": [
+    "henhouse"
+   ]
+  },
+  {
+   "id": "cuniculi",
+   "name": "Králíkárna",
+   "latin": "CUNICULI",
+   "x": -21,
+   "y": 8,
+   "w": 3,
+   "h": 2,
+   "style": "pen",
+   "text": "Dva králíci stačí, o zbytek se postarají sami.",
+   "scriptorium": [
+    "rabbitry"
+   ]
+  },
+  {
+   "id": "columbarium",
+   "name": "Holubník",
+   "latin": "COLUMBARIUM",
+   "x": -21,
+   "y": 11,
+   "w": 2,
+   "h": 2,
+   "style": "pen",
+   "text": "Poštovní holubi odtud létají k opatovi do Olomouce a zpátky.",
+   "scriptorium": [
+    "columbarium"
+   ]
+  },
+  {
+   "id": "horreum",
+   "name": "Sýpka",
+   "latin": "HORREUM",
+   "x": -27,
+   "y": 9,
+   "w": 5,
+   "h": 4,
+   "style": "barn",
+   "text": "Má stát v suchu, chráněná před myšmi i vlhkem. Plná sýpka je prý modlitba nejjistější.",
+   "scriptorium": [
+    "storage.horreum"
+   ]
+  },
+  {
+   "id": "susarna",
+   "name": "Sušárna dřeva",
+   "latin": "SICCATORIUM",
+   "x": -33,
+   "y": 51,
+   "w": 7,
+   "h": 5,
+   "style": "found",
+   "text": "Kamenná stavba se železnými rošty nad tlejícím ohništěm. Stojí stranou, kvůli ohni.",
+   "scriptorium": [
+    "storage.susarna"
+   ]
+  },
+  {
+   "id": "vinohrad",
+   "name": "Vinohrad u jižní zdi",
+   "latin": "VINEA",
+   "x": 24,
+   "y": 53,
+   "w": 16,
+   "h": 6,
+   "style": "vines",
+   "text": "Zeď drží teplo ještě večer. Víno odtud pil opat na svatého Martina a povolil bratřím pohár navíc.",
+   "scriptorium": [
+    "storage.vinea"
+   ]
+  },
+  {
+   "id": "lis",
+   "name": "Lis a kvasírna",
+   "latin": "PRELUM",
+   "x": 15,
+   "y": 54,
+   "w": 5,
+   "h": 4,
+   "style": "found",
+   "text": "Dřevěný rám lisu už leží na trámech, nádoby na mošt teprve přijdou.",
+   "scriptorium": [
+    "storage.prelum",
+    "storage.cella_fermentaria",
+    "storage.uvarium",
+    "storage.prelum_olei"
+   ]
+  },
+  {
+   "id": "piscinaIII",
+   "name": "Rybník na kapry",
+   "latin": "PISCINA CORPORUM",
+   "x": -33,
+   "y": -11,
+   "w": 10,
+   "h": 6,
+   "style": "pond",
+   "text": "Největší ze tří rybníků. V zimě se tu seká led, na jaře loví.",
+   "scriptorium": [
+    "piscina.3"
+   ]
+  },
+  {
+   "id": "piscinaII",
+   "name": "Rybník na násadu",
+   "latin": "PISCINA EDUCATORIA",
+   "x": -21,
+   "y": -10,
+   "w": 7,
+   "h": 5,
+   "style": "pond",
+   "text": "Tady dorůstá mladé hejno.",
+   "scriptorium": [
+    "piscina.2"
+   ]
+  },
+  {
+   "id": "piscinaI",
+   "name": "Rybník na plůdek",
+   "latin": "PISCINA FECUNDATIONIS",
+   "x": -13,
+   "y": -9,
+   "w": 4,
+   "h": 4,
+   "style": "pond",
+   "text": "Nejmenší rybník, mělký a teplý. První rybníky tu dal vyhloubit opat Ctibor.",
+   "scriptorium": [
+    "piscina.1"
+   ]
+  },
+  {
+   "id": "ledovna",
+   "name": "Jáma na led",
+   "latin": "FOVEA GLACIALIS",
+   "x": -14,
+   "y": -13,
+   "w": 3,
+   "h": 2,
+   "style": "pit",
+   "text": "Zahloubená jáma vystlaná slámou. Led z rybníka v ní prý vydrží do léta.",
+   "scriptorium": [
+    "storage.ice_pit"
+   ]
+  },
+  {
+   "id": "athanor",
+   "name": "Pec za zdí",
+   "latin": "ATHANOR",
+   "x": -8,
+   "y": -8,
+   "w": 2,
+   "h": 2,
+   "style": "athanor",
+   "text": "Nízká cihlová pec v trní. Široko daleko nikdo není, a přece jsou cihly teplé. „Jest místo za zdí, kde oheň nespí.“",
+   "scriptorium": [
+    "athanor"
+   ]
+  }
+ ],
+ "points": [
+  {
+   "id": "studnaZahradni",
+   "name": "Zahradní studna",
+   "x": 0,
+   "y": 12
+  },
+  {
+   "id": "lavabo",
+   "name": "Kašna",
+   "x": 12,
+   "y": 25
+  },
+  {
+   "id": "brod",
+   "name": "Brod pod klášterem",
+   "x": -2,
+   "y": -20,
+   "w": 3,
+   "h": 3
+  },
+  {
+   "id": "muka",
+   "name": "Boží muka",
+   "x": -1,
+   "y": -9
+  },
+  {
+   "id": "vlk",
+   "name": "Doupě vlka",
+   "x": -1,
+   "y": -8
+  },
+  {
+   "id": "cesta",
+   "name": "Cesta do vsi",
+   "x": -41,
+   "y": 29,
+   "w": 1,
+   "h": 2
+  },
+  {
+   "id": "mlyn",
+   "name": "Cesta k mlýnu",
+   "x": 41,
+   "y": -15
+  }
+ ]
+}

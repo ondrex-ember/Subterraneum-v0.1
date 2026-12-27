@@ -3,7 +3,9 @@ import type {MapView} from '../game/world/worldStore';
 import { CaveFire, Direction, DungeonEnemy, WorldContainer } from '../game/types';
 import {awarenessOf} from '../game/enemyRoaming';
 import type {EnemyCrate} from '../game/enemyCrates';
-import {FACILITIES} from '../game/monasteryData';
+import {FACILITIES,WING} from '../game/monasteryData';
+import {PRECINCT,SITES,onMap} from '../game/precinctData';
+import type {DungeonTile} from '../game/types';
 
 interface AutomapProps {
   floor: MapView;
@@ -25,6 +27,55 @@ const DIR_ROTATION: Record<Direction, number> = {
   3: 270,
 };
 
+const CELL = 18, PAD = 8;
+/** Squares of the big outdoor map shown at once, and how far one walks before the window moves on. */
+const SPAN = 37, STEP = 6;
+const HOUSES = new Set(['foculus', 'hibernaculum', 'refectorium', 'kridlo']);
+function groundFill(t: DungeonTile): string {
+  if (t.gate) return t.site ? '#6e4a2c' : '#efe3c4';
+  if (t.site) return HOUSES.has(t.site) ? '#8a4a38' : t.site === 'morava' || t.site.startsWith('piscina') ? '#9ab9bd' : t.site === 'brod' ? '#c3cfc4' : t.site === 'vinohrad' || t.site === 'sad' || t.site === 'zelna' || t.site === 'zahradaOsetrovny' ? '#aebb86' : '#c9b48a';
+  if (t.kind === 'wall') return '#4a3b2c';
+  if (t.kind === 'monastery_up') return '#d9a441';
+  switch (t.yard) {
+    case 'path': case 'trail': return '#efe3c4';
+    case 'walk': return '#ddd0b2';
+    case 'bank': return '#ddd2b0';
+    case 'bed': return '#9caa74';
+    case 'hedge': return '#6f8a55';
+    case 'tree': return '#7d8a62';
+    case 'scrub': return t.kind === 'bush_wall' ? '#55634b' : '#d2d4be';
+    case 'wild': return '#ccd0ae';
+  }
+  if (t.silva) return t.kind === 'bush_wall' ? '#55634b' : '#c7cfa9';
+  return '#c3cba6';
+}
+/** The ground of the big map in long strips instead of thousands of squares; drawn again only when the window moves. */
+const Grounds = React.memo(function Grounds({ tiles, x0, y0 }: { tiles: DungeonTile[][]; x0: number; y0: number }) {
+  const strips: React.ReactElement[] = [], marks: React.ReactElement[] = [];
+  for (let y = y0; y < y0 + SPAN; y++) {
+    const row = tiles[y];
+    for (let x = x0; row && x < x0 + SPAN && x < row.length; ) {
+      const fill = groundFill(row[x]);
+      let n = 1;
+      while (x + n < x0 + SPAN && x + n < row.length && groundFill(row[x + n]) === fill) n++;
+      strips.push(<rect key={x + ',' + y} x={PAD + x * CELL} y={PAD + y * CELL} width={n * CELL + 0.6} height={CELL + 0.6} fill={fill} />);
+      x += n;
+    }
+    for (let x = x0; row && x < x0 + SPAN && x < row.length; x++) {
+      const t = row[x], sign = t.kind === 'hatch_down' ? '▼' : t.kind === 'monastery_up' ? '▲' : t.kind === 'shrine' ? '†' : t.chalkMark ? '×' : '';
+      if (sign) marks.push(<text key={x + ',' + y} x={PAD + (x + 0.5) * CELL} y={PAD + (y + 0.85) * CELL} textAnchor="middle" fontSize="18" fontWeight="700" fill={sign === '▲' ? '#1f5c3a' : sign === '▼' ? '#7c2d1f' : '#3b2918'}>{sign}</text>);
+    }
+  }
+  const names = SITES.filter((s) => s.id !== 'dvur' && s.id !== 'ambit').flatMap((s) => {
+    const at = onMap(s.x + s.w / 2, s.y + s.h / 2), long = s.w * CELL, size = Math.min(17, long / (s.name.length * 0.56));
+    return at.x < x0 || at.x > x0 + SPAN || at.y < y0 || at.y > y0 + SPAN || size < 8 ? [] : [
+      <text key={s.id} x={PAD + at.x * CELL} y={PAD + at.y * CELL + 5} textAnchor="middle" fontSize={size} fontWeight="700" fill={HOUSES.has(s.id) ? '#f7ebd2' : '#3b2918'}>{s.name}</text>,
+    ];
+  });
+  return <g>{strips}{marks}{names}</g>;
+});
+const windowStart = (at: number, size: number) => Math.max(0, Math.min(size - SPAN, Math.round((at - SPAN / 2) / STEP) * STEP));
+
 export const Automap: React.FC<AutomapProps> = ({
   floor,
   playerX,
@@ -38,8 +89,13 @@ export const Automap: React.FC<AutomapProps> = ({
   seed,
 }) => {
   const ox=floor.originX??0,oy=floor.originY??0;
-  const cell = 18;
-  const pad = 8;
+  const cell = CELL;
+  const pad = PAD;
+  const big = floor.id === PRECINCT;
+  const wx0 = big ? windowStart(playerX, floor.width) : 0, wy0 = big ? windowStart(playerY, floor.height) : 0;
+  // The north wing is kept beside the refectory, on the map it stands where it belongs: north of the Foculus
+  const away = (x: number) => floor.id === -1 && x >= WING.x0;
+  const mapX = (x: number) => (away(x) ? x - WING.dx : x), mapY = (x: number, y: number) => (away(x) ? y - WING.dy : y);
   const svgW = floor.width * cell + pad * 2;
   // An authored floor grows on the parchment as it is discovered; its unknown rest is neither drawn nor hinted at.
   const lastSeen = floor.explored.reduce((last, row, y) => (row.some(Boolean) ? y : last), 0);
@@ -58,34 +114,35 @@ export const Automap: React.FC<AutomapProps> = ({
           </div>
         </div>
         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
-          {floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : `Patro ${floor.id}`}
+          {floor.id === PRECINCT ? 'Povrch' : floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : `Patro ${floor.id}`}
         </span>
       </div>
 
       <div className="flex justify-center">
         <svg
-          viewBox={`0 0 ${svgW} ${svgH}`}
+          viewBox={big ? `${PAD + wx0 * cell} ${PAD + wy0 * cell} ${SPAN * cell} ${SPAN * cell}` : floor.id === -1 ? `0 ${-WING.dy * cell} ${18 * cell + pad * 2} ${(10 + WING.dy) * cell + pad * 2}` : `0 0 ${svgW} ${svgH}`}
           className={'h-auto w-full ' + (floor.id < 0 ? 'max-w-[310px]' : floor.id===3?'max-w-[310px]':'max-w-[230px]')}
           role="img"
           aria-label={`Pergamenová mapa: ${floor.name}`}
         >
           {/* Subtle parchment framing rule */}
+          {big && <Grounds tiles={floor.tiles} x0={wx0} y0={wy0} />}
           <rect
             x="2"
-            y="2"
-            width={svgW - 4}
-            height={svgH - 4}
+            y={floor.id === -1 ? 2 - WING.dy * cell : 2}
+            width={(floor.id === -1 ? 18 * cell + pad * 2 : svgW) - 4}
+            height={(floor.id === -1 ? (10 + WING.dy) * cell + pad * 2 : svgH) - 4}
             fill="none"
             stroke="#8a6c45"
             strokeWidth="0.75"
             strokeOpacity="0.45"
           />
 
-          {floor.tiles.map((row, y) =>
+          {!big && floor.tiles.map((row, y) =>
             row.map((tile, x) => {
-              if (!floor.explored[y][x]) return null;
-              const px = pad + x * cell;
-              const py = pad + y * cell;
+              if (!floor.explored[y][x] || floor.id === -1 && x < WING.x0 && (x > 17 || y > 9)) return null;
+              const px = pad + mapX(x) * cell;
+              const py = pad + mapY(x, y) * cell;
 
               const isWall =
                 tile.kind === 'wall' ||
@@ -94,11 +151,7 @@ export const Automap: React.FC<AutomapProps> = ({
                 tile.kind === 'fixture';
 
               let fill = floor.isOutdoors ? '#d2d4be' : '#f1e5cc';
-              if (tile.site) fill = tile.site && ['foculus', 'hibernaculum', 'refectorium'].includes(tile.site) ? '#8a4a38' : '#c9b48a';
-              else if (tile.yard === 'path') fill = '#efe3c4';
-              else if (tile.yard === 'grass') fill = '#c3cba6';
-              else if (tile.yard === 'bed') fill = '#9caa74';
-              else if (tile.kind === 'fixture') fill = '#a87b47';
+              if (tile.kind === 'fixture') fill = '#a87b47';
               else if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
               else if (tile.kind === 'water') fill = '#9ab9bd';
               else if (tile.kind === 'gas') fill = '#a7c6ab';
@@ -213,6 +266,7 @@ export const Automap: React.FC<AutomapProps> = ({
               <text x={pad + 3.5 * cell} y={pad + 4.3 * cell}>FOCULUS</text>
               <text x={pad + 9.5 * cell} y={pad + 4.3 * cell}>COQUINA</text>
               <text x={pad + 9.5 * cell} y={pad + 8.2 * cell} fontSize="8">HIBERNACULUM</text>
+              <text x={pad + 5.5 * cell} y={pad - 6.2 * cell} fontSize="8">ALA</text>
             </g>
           )}
 
@@ -273,7 +327,7 @@ export const Automap: React.FC<AutomapProps> = ({
 
           {/* Directional Player Arrow */}
           <g
-            transform={`translate(${pad + (playerX-ox) * cell + cell / 2 - 0.5}, ${pad + (playerY-oy) * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]})`}
+            transform={`translate(${pad + (mapX(playerX)-ox) * cell + cell / 2 - 0.5}, ${pad + (mapY(playerX, playerY)-oy) * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]}) scale(${big ? 2 : 1})`}
           >
             <polygon points="0,-6 4.8,5 0,2.5 -4.8,5" fill="#1e150e" stroke="#f7ebd2" strokeWidth="0.9" />
           </g>

@@ -255,7 +255,9 @@ export interface DungeonTile {
   facility?: FacilityId;
   wallFacility?: {face:Direction;facility:FacilityId};
   /** Abbey grounds: what lies on this square, for the eye only. */
-  yard?: 'path'|'grass'|'bed'|'hedge';
+  yard?: 'path'|'grass'|'bed'|'hedge'|'walk'|'scrub'|'wild'|'tree'|'trail'|'bank';
+  /** A gate in the abbey wall. People pass it when it is open, beasts never do. */
+  gate?: true;
   /** Abbey grounds: the building that stands or is being built here, see precinctData. */
   site?: string;
   note?: TileNote;

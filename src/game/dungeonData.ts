@@ -1,4 +1,4 @@
-import { installPrecinct } from './precinctData';
+import { installPrecinct, outOfScrub } from './precinctData';
 import { BREACH, CAVE_PICKAXE } from './world/caveData';
 import { ANTIMONY_LIMIT } from './expeditionResult';
 import {
@@ -160,17 +160,17 @@ export function createInitialFloors(seed: number, packOverride?: StaticFloorsPac
 /** Strength measured on 1000 runs of three fights in a row without rest: attack only = 80 % won,
  * trip and strike = 85 %, sensible tactics = 97 %. Gear from the crypt raises the first two to 87 and 93 %. */
 export function createInitialEnemies(packOverride?: StaticFloorsPack | null): DungeonEnemy[] {
-  return cloneEnemies((packOverride ?? STATIC_PACK).enemies);
+  return outOfScrub(cloneEnemies((packOverride ?? STATIC_PACK).enemies));
 }
 
 /** Boxed enemies of the pack; the shipped floors have none, they are placed in the map editor. */
 export function createInitialCrates(packOverride?: StaticFloorsPack | null): EnemyCrate[] {
-  return structuredClone((packOverride ?? STATIC_PACK).crates ?? []);
+  return outOfScrub(structuredClone((packOverride ?? STATIC_PACK).crates ?? []));
 }
 
 /** Bodies that lie in the dungeon from the start. This is where new gear comes from. */
 export function createInitialContainers(packOverride?: StaticFloorsPack | null): WorldContainer[] {
-  return cloneContainers((packOverride ?? STATIC_PACK).containers);
+  return outOfScrub(cloneContainers((packOverride ?? STATIC_PACK).containers));
 }
 
 const CLOSED: Partial<Record<TileKind, TileKind>> = { door_open: 'door_locked', secret_open: 'secret_wall' };
