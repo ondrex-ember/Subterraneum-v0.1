@@ -4,18 +4,12 @@
  */
 
 import { getTileAt, isPassable } from './engine';
-import { crateAt } from './enemyCrates';
 import { DIR_TO_RAD } from './raycasterMath';
 import { Direction, GameState } from './types';
 
 export type CameraControlMode = 'grid' | 'free3d';
 export type CombatControlMode = 'realtime3d' | 'turn_based';
 export type HudLayoutMode = 'classic' | 'compact';
-/** How much of the hand-held torch is drawn. Presentation only: its light, fuel and enemies stay the same. */
-export type TorchView = 'full' | 'edge' | 'hidden';
-export const TORCH_VIEWS: readonly TorchView[] = ['full', 'edge', 'hidden'];
-export const TORCH_VIEW_LABELS: Record<TorchView, string> = { full: 'celá', edge: 'na okraji', hidden: 'zatažená' };
-export const nextTorchView = (v: TorchView): TorchView => TORCH_VIEWS[(TORCH_VIEWS.indexOf(v) + 1) % TORCH_VIEWS.length];
 
 export function defaultHudLayout(): HudLayoutMode {
   if (typeof window === 'undefined') return 'classic';
@@ -26,7 +20,6 @@ export interface ControlSettings {
   cameraMode: CameraControlMode;
   combatMode: CombatControlMode;
   hudLayout: HudLayoutMode;
-  torchView: TorchView;
   mouseSensitivity: number;
   invertY: boolean;
 }
@@ -35,7 +28,6 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   cameraMode: 'free3d',
   combatMode: 'realtime3d',
   hudLayout: 'classic',
-  torchView: 'full',
   mouseSensitivity: 1.0,
   invertY: false,
 };
@@ -156,7 +148,7 @@ export function isFreeTileWalkable(
 ): boolean {
   if (state.floor === 3 && chunkReady && !chunkReady(tx, ty)) return false;
   const tile = getTileAt(state, state.floor, tx, ty);
-  return isPassable(tile) && !crateAt(state, state.floor, tx, ty);
+  return isPassable(tile);
 }
 
 /** Checks circle-vs-grid collision against any non-walkable neighboring tile */
@@ -272,13 +264,12 @@ export function readControlSettings(): ControlSettings {
     const combatMode: CombatControlMode = parsed.combatMode === 'turn_based' ? 'turn_based' : 'realtime3d';
     const hudLayout: HudLayoutMode =
       parsed.hudLayout === 'classic' || parsed.hudLayout === 'compact' ? parsed.hudLayout : autoLayout;
-    const torchView: TorchView = TORCH_VIEWS.find((v) => v === parsed.torchView) ?? 'full';
     const mouseSensitivity =
       typeof parsed.mouseSensitivity === 'number' && Number.isFinite(parsed.mouseSensitivity)
         ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
-    return { cameraMode, combatMode, hudLayout, torchView, mouseSensitivity, invertY };
+    return { cameraMode, combatMode, hudLayout, mouseSensitivity, invertY };
   } catch {
     return { ...DEFAULT_CONTROL_SETTINGS, hudLayout: autoLayout };
   }

@@ -2,7 +2,6 @@ import React from 'react';
 import type {MapView} from '../game/world/worldStore';
 import { CaveFire, Direction, DungeonEnemy, WorldContainer } from '../game/types';
 import {awarenessOf} from '../game/enemyRoaming';
-import type {EnemyCrate} from '../game/enemyCrates';
 import {FACILITIES} from '../game/monasteryData';
 
 interface AutomapProps {
@@ -13,7 +12,6 @@ interface AutomapProps {
   enemies: DungeonEnemy[];
   visibleEnemies?:ReadonlySet<string>;
   containers?: WorldContainer[];
-  crates?: EnemyCrate[];
   fires?: (CaveFire&{lit:boolean})[];
   seed: number;
 }
@@ -33,7 +31,6 @@ export const Automap: React.FC<AutomapProps> = ({
   enemies,
   visibleEnemies,
   containers = [],
-  crates = [],
   fires = [],
   seed,
 }) => {
@@ -41,10 +38,7 @@ export const Automap: React.FC<AutomapProps> = ({
   const cell = 18;
   const pad = 8;
   const svgW = floor.width * cell + pad * 2;
-  // An authored floor grows on the parchment as it is discovered; its unknown rest is neither drawn nor hinted at.
-  const lastSeen = floor.explored.reduce((last, row, y) => (row.some(Boolean) ? y : last), 0);
-  const rowsShown = floor.id === 3 || floor.id === -1 ? floor.height : Math.min(floor.height, Math.max(10, lastSeen + 1));
-  const svgH = rowsShown * cell + pad * 2;
+  const svgH = floor.height * cell + pad * 2;
 
   return (
     <div className="ap03-map-card border border-[#c5a059]/30 bg-[#e6d7b9] p-3 text-[#2b2016] shadow-[inset_0_0_24px_rgba(92,66,34,0.28)]">
@@ -241,18 +235,6 @@ export const Automap: React.FC<AutomapProps> = ({
               {f.stage==='camp'&&<path d="M -7 0 L -4 -6 L -1 0 Z" fill="#b69862" stroke="#544a3b" strokeWidth=".8"/>}
             </g>;
           })}
-          {crates
-            .filter((c) => !c.opened && c.floor === floor.id && floor.explored[c.y - oy]?.[c.x - ox])
-            .map((c) => {
-              const x = pad + (c.x - ox) * cell + 3, y = pad + (c.y - oy) * cell + 3, w = cell - 7;
-              return (
-                <g key={c.id}>
-                  <title>Zatlučená bedna</title>
-                  <rect x={x} y={y} width={w} height={w} fill="#8a5a2c" stroke="#3b2415" strokeWidth="1.1" />
-                  <path d={`M${x} ${y} L${x + w} ${y + w} M${x + w} ${y} L${x} ${y + w}`} stroke="#3b2415" strokeWidth="1" />
-                </g>
-              );
-            })}
           {/* Awareness marks are only shown for genuinely visible actors. */}
           {enemies
             .filter(e=>!e.defeated&&e.hp>0&&e.floor===floor.id&&(visibleEnemies?visibleEnemies.has(e.id):floor.explored[e.y-oy]?.[e.x-ox])&&e.x>=ox&&e.x<ox+floor.width&&e.y>=oy&&e.y<oy+floor.height)

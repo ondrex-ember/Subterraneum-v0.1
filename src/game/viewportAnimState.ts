@@ -1,7 +1,6 @@
 import type { ImpactVisual, DiceVisual } from './combatPresentation';
 import type { RealtimeStrikeStyle } from './engine';
 import type { EnemyAiState } from './realtimeCombat';
-import type { TorchView } from './freeLook';
 
 export interface RealtimeEnemyRenderSnapshot {
   wx: number;
@@ -14,8 +13,6 @@ export interface RealtimeEnemyRenderSnapshot {
 
 export interface RealtimeViewportVisual {
   active: boolean;
-  /** Somebody is after the party, as `activeEnemyId` is in the turn-based mode. */
-  combat: boolean;
   style: RealtimeStrikeStyle;
   charging: boolean;
   chargeRatio: number;
@@ -45,7 +42,4 @@ export interface ViewportAnimState {
   projectile?: { floor: number; fromX: number; fromY: number; toX: number; toY: number; life: number } | null;
   floatingText: { text: string; tone: 'hit' | 'crit' | 'combo' | 'miss' | 'heal' | 'fear'; life: number } | null;
   realtimeView?: RealtimeViewportVisual | null;
-  torchView?: TorchView;
-  /** Share of the view covered from below by a full-width panel; the torch at the edge stays above it. */
-  coveredBelow?: number;
 }

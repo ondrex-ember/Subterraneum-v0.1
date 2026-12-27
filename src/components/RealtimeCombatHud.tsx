@@ -60,10 +60,10 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
       {focus && (
         <div
           data-testid="rt-enemy-focus"
-          className="pointer-events-none absolute top-3 left-1/2 z-20 w-[min(360px,62%)] -translate-x-1/2 border border-[#c5a059]/55 bg-[#120d0a]/92 px-3 py-2 text-[#f0e2c6] shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
+          className="pointer-events-none absolute top-3 left-1/2 z-20 w-[min(360px,62vw)] -translate-x-1/2 border border-[#c5a059]/55 bg-[#120d0a]/92 px-3 py-2 text-[#f0e2c6] shadow-[0_6px_22px_rgba(0,0,0,0.85)]"
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <strong className="font-display max-w-full truncate text-xs font-semibold tracking-wider text-[#f7e7c8]">
+          <div className="flex items-baseline justify-between gap-2">
+            <strong className="font-display truncate text-xs font-semibold tracking-wider text-[#f7e7c8]">
               {focus.name}
             </strong>
             <span className="font-mono-num shrink-0 text-[10px] text-[#cbb691]">
@@ -152,7 +152,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
       {/* ── BOTTOM COMPACT ULTIMA UNDERWORLD II COMBAT DOCK ──────────────────── */}
       <div
         data-testid="rt-combat-dock"
-        className="pointer-events-auto absolute bottom-2 left-1/2 z-20 w-[min(780px,96%)] -translate-x-1/2 border border-[#c5a059]/45 bg-[#120d0a]/92 px-2.5 py-2 text-[#e8d9be] shadow-[0_8px_24px_rgba(0,0,0,0.88)]"
+        className="pointer-events-auto absolute bottom-2 left-1/2 z-20 w-[min(780px,96vw)] -translate-x-1/2 border border-[#c5a059]/45 bg-[#120d0a]/92 px-2.5 py-2 text-[#e8d9be] shadow-[0_8px_24px_rgba(0,0,0,0.88)]"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
@@ -274,7 +274,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
           </div>
 
           {/* Písař Tactical Real-Time Cooldowns */}
-          <div className="grid w-full grid-cols-4 gap-1 sm:flex sm:w-auto sm:items-center" role="group" aria-label="Taktika Písaře">
+          <div className="flex items-center gap-1" role="group" aria-label="Taktika Písaře">
             <ScribeSkillBtn
               hotkey="4"
               label="Podrazit"
@@ -350,14 +350,14 @@ function ScribeSkillBtn({
       disabled={disabled || cooling}
       title={title}
       onClick={onClick}
-      className={`flex h-7 min-w-0 cursor-pointer items-center gap-1 border px-1 text-[11px] whitespace-nowrap transition-colors sm:shrink-0 sm:px-2 disabled:cursor-not-allowed disabled:opacity-45 ${
+      className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[11px] whitespace-nowrap shrink-0 transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
         highlight && !cooling
           ? 'border-[#e8ba62] bg-[#452e16] font-semibold text-[#fff0cf]'
           : 'border-[#c5a059]/30 bg-[#18120e] text-[#d5c5aa] hover:border-[#c5a059]/70'
       }`}
     >
       <span className="h-3.5 w-3.5 shrink-0 flex items-center justify-center">{icon}</span>
-      <span className="min-w-0 max-w-[104px] truncate">{cooling ? `${cooldown.toFixed(1)}s` : label}</span>
+      <span className="max-w-[104px] truncate">{cooling ? `${cooldown.toFixed(1)}s` : label}</span>
       <kbd className="font-mono-num text-[10px] text-[#c5a059]">{hotkey}</kbd>
     </button>
   );

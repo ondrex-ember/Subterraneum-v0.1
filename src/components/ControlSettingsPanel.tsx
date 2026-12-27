@@ -1,4 +1,4 @@
-import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout, TORCH_VIEW_LABELS, TORCH_VIEWS } from '../game/freeLook';
+import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout } from '../game/freeLook';
 
 export function ControlSettingsPanel({
   settings,
@@ -137,26 +137,6 @@ export function ControlSettingsPanel({
             <div>Klasický</div>
             <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Plná spodní lišta a hlavička</div>
           </button>
-        </div>
-
-        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Louč v ruce [L] · svítí ve všech polohách stejně</div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {TORCH_VIEWS.map((view) => (
-            <button
-              key={view}
-              type="button"
-              data-testid={`torch-view-${view}`}
-              aria-pressed={settings.torchView === view}
-              onClick={() => onChange({ ...settings, torchView: view })}
-              className={`cursor-pointer border px-2 py-2 text-center text-[11px] transition-colors first-letter:uppercase ${
-                settings.torchView === view
-                  ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
-                  : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
-              }`}
-            >
-              {TORCH_VIEW_LABELS[view]}
-            </button>
-          ))}
         </div>
 
         <div className="ap07-audio-actions">

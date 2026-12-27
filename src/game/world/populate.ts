@@ -2,7 +2,7 @@ import {nestEnemies} from '../spiderNest';
 import type { DungeonTile,DungeonEnemy,AnimalEnemySpriteId } from '../types';
 import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
 import {worldLayout,isRoom,roomSpiderNest} from './worldLayout';
-import {speciesStrength} from '../enemyCatalog';
+import {generatedAnimalLoot} from '../survivalRecipes';
 const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
 /** Fixed reward pool: generated rooms cannot contain antimony or unique equipment. */
 export const WORLD_LOOT_CAP=8;
@@ -73,20 +73,28 @@ function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTi
   const i=candidates.splice(Math.floor(rng()*candidates.length),1)[0];
   const beast=layout==='fissure'||layout==='cistern'||(layout==='labyrinth'&&rng()<.32);
   const undead=!beast&&(layout==='ossuary'||depth>=3&&layout!=='camp'&&layout!=='forge'&&rng()<.49);
-  const p=speciesStrength(beast?'cave_dog':undead?'miner_wraith':'miner',depth);
+  const archetype=beast?'beast':undead?'undead':'humanoid',hp=12+Math.min(18,depth*2);
   const name=beast?'Zdivočelý podzemní pes':undead?(layout==='ossuary'?'Strážce kostnice':'Přízrak horníka'):(layout==='camp'?'Strážce tábora':layout==='forge'?'Zbloudilý tovaryš':'Zbloudilý kopáč');
   results.push({
    id:`w:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name,
-   subtitle:p.subtitle,
-   sprite:beast?'wolf':undead?'wraith':'smuggler',hp:p.hp,maxHp:p.hp,ac:p.ac,atkBonus:p.atkBonus,
-   xpReward:p.xpReward,loot:p.loot,moraleState:'steady',dnd:p.dnd,
-   conditions:[],intentIndex:0,intents:p.intents,defeated:false,
+   subtitle:beast?'Šelma z temných puklin':undead?'Neklidný obyvatel hlubin':'Obyvatel podzemí',
+   sprite:beast?'wolf':undead?'wraith':'smuggler',hp,maxHp:hp,ac:10+Math.min(4,depth),atkBonus:1+Math.min(3,depth),
+   xpReward:10,loot:generatedAnimalLoot(beast?'wolf':undead?'wraith':'smuggler'),moraleState:'steady',dnd:{archetype,abilities:{sil:12,obr:12,odo:12,int:beast?3:9,mou:10,cha:8},moraleDc:11,fleeHpRatio:.25,resistances:undead?['steel']:[],vulnerabilities:undead?['sacred']:[]},
+   conditions:[],intentIndex:0,intents:[
+    {kind:'quick',label:beast?'Kousnutí':'Výpad',damageRange:[2,4],detail:'Rychlý útok'},
+    {kind:undead?'drain_light':'heavy',label:undead?'Pohlcení světla':beast?'Skok šelmy':'Těžký úder',damageRange:[3,5],detail:'Kryj družinu'}
+   ],defeated:false,
   });
  }
  return results;
 }
 
 /** Independent spawn stream: previous v2 guards, tiles and their identities remain unchanged. */
+const ANIMAL_PROFILES:Record<AnimalEnemySpriteId,{name:string;subtitle:string;hp:number;ac:number;atk:number;sil:number;obr:number;odo:number;morale:number;quick:string;heavy:string}> = {
+ giant_rat:{name:'Velká krysa',subtitle:'Obrovský podzemní hlodavec',hp:11,ac:12,atk:3,sil:10,obr:15,odo:10,morale:10,quick:'Kousnutí',heavy:'Prudký výpad'},
+ giant_snake:{name:'Velký had',subtitle:'Had z temných puklin',hp:16,ac:13,atk:3,sil:13,obr:15,odo:12,morale:11,quick:'Bleskové kousnutí',heavy:'Útok ze svinutí'},
+ giant_toad:{name:'Velká ropucha',subtitle:'Obyvatel mokrých dutin',hp:21,ac:10,atk:2,sil:15,obr:8,odo:15,morale:12,quick:'Výpad tlamou',heavy:'Mohutný skok'},
+};
 function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[]):DungeonEnemy[]{
  const layout=worldLayout(seed,cx,cy);
  if(caveChunk(cx,cy)||layout==='chapel'||layout==='camp'||layout==='forge')return [];
@@ -94,7 +102,7 @@ function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile
  const chance=layout==='cistern'||layout==='fissure'?.7:layout==='mine'||layout==='ossuary'?.46:.34;
  if(rng()>=chance)return [];
  const type:AnimalEnemySpriteId=layout==='cistern'?'giant_toad':layout==='fissure'?(rng()<.58?'giant_snake':'giant_toad'):layout==='mine'||layout==='ossuary'?'giant_rat':rng()<.55?'giant_rat':'giant_snake';
- const p=speciesStrength(type,distance(cx,cy));
+ const p=ANIMAL_PROFILES[type],depth=distance(cx,cy);
  const candidates=tiles.flatMap((t,i)=>{
   const x=i%CHUNK,y=i/CHUNK|0;
   if(t.kind!=='floor'||t.loot||t.note||x<3||x>12||y<3||y>12)return [];
@@ -105,10 +113,14 @@ function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile
   return [{i,rank:rng()+(type==='giant_toad'&&nearWater?1:0)}];
  }).sort((a,b)=>b.rank-a.rank);
  if(!candidates.length)return [];
- const i=candidates[0].i;
+ const i=candidates[0].i,hp=p.hp+Math.min(8,depth);
  return [{id:'a:'+cx+','+cy+':'+i,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),name:p.name,subtitle:p.subtitle,sprite:type,
-  hp:p.hp,maxHp:p.hp,ac:p.ac,atkBonus:p.atkBonus,xpReward:p.xpReward,loot:p.loot,moraleState:'steady',dnd:p.dnd,
-  conditions:[],intentIndex:0,intents:p.intents,defeated:false}];
+  hp,maxHp:hp,ac:p.ac,atkBonus:p.atk,xpReward:0,loot:generatedAnimalLoot(type),moraleState:'steady',
+  dnd:{archetype:'beast',abilities:{sil:p.sil,obr:p.obr,odo:p.odo,int:2,mou:10,cha:5},moraleDc:p.morale,fleeHpRatio:.25,resistances:[],vulnerabilities:[]},
+  conditions:[],intentIndex:0,intents:[
+   {kind:'quick',label:p.quick,damageRange:[2,4],detail:'Rychlý útok zblízka'},
+   {kind:'heavy',label:p.heavy,damageRange:[3,5],detail:'Kryj družinu'},
+  ],defeated:false}];
 }
 
 /** Ignis: independently seeded guardian in the abandoned forges. Existing spawns,
@@ -124,9 +136,13 @@ function chunkFireGuardian(seed:number,cx:number,cy:number,tiles:readonly Dungeo
   return [i];
  });
  if(!candidates.length)return [];
- const i=candidates[Math.floor(rng()*candidates.length)],p=speciesStrength('fire_guardian',distance(cx,cy));
+ const i=candidates[Math.floor(rng()*candidates.length)],hp=24+Math.min(8,distance(cx,cy));
  return [{id:`f:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),
-  name:p.name,subtitle:p.subtitle,sprite:'fire_guardian',hp:p.hp,maxHp:p.hp,ac:p.ac,atkBonus:p.atkBonus,
-  xpReward:p.xpReward,loot:p.loot,moraleState:'steady',dnd:p.dnd,
-  conditions:[],intentIndex:0,intents:p.intents,defeated:false}];
+  name:'Ohnivý strážce',subtitle:'Prokleté brnění opuštěné kovárny',sprite:'fire_guardian',hp,maxHp:hp,ac:13,atkBonus:3,
+  xpReward:10,loot:[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}],moraleState:'steady',
+  dnd:{archetype:'undead',abilities:{sil:15,obr:10,odo:14,int:13,mou:12,cha:8},moraleDc:11,fleeHpRatio:0,resistances:['fire'],vulnerabilities:[]},
+  conditions:[],intentIndex:0,intents:[
+   {kind:'quick',label:'Úder rozpáleným kladivem',damageRange:[3,5],detail:'Krátký výpad těžkým kladivem'},
+   {kind:'heavy',label:'Žhavý úder',damageRange:[4,7],detail:'Nápřah nad hlavou — kryj družinu nebo ho přeruš',disruptable:true},
+  ],defeated:false}];
 }

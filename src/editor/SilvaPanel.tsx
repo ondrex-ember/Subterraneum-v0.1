@@ -7,14 +7,12 @@ const input='w-full border border-[#c5a059]/30 bg-[#100c09] px-2 py-1.5 text-xs 
 const button='border border-[#8fa56b]/40 bg-[#262b1d] px-2 py-1.5 text-[11px] text-[#e1e4ce] hover:border-[#adbb7a]';
 export const DENSITY_LABELS:Record<SilvaDensity,string>={clearing:'Mýtina / stezka',sparse:'Řídký porost',dense:'Hustý porost'};
 function AssetOptions(){return <><option value="">Bez modelu</option>{SILVA_ASSETS.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</>;}
-export function SilvaBrushPanel({brush,onBrush,onGo,onAppend,hasForest,canAppendArboretum=false,onArboretum}:{brush:SilvaBrush|null;onBrush:(b:SilvaBrush)=>void;onGo:()=>void;onAppend:()=>void;hasForest:boolean;canAppendArboretum?:boolean;onArboretum?:()=>void}){
+export function SilvaBrushPanel({brush,onBrush,onGo,onAppend,hasForest}:{brush:SilvaBrush|null;onBrush:(b:SilvaBrush)=>void;onGo:()=>void;onAppend:()=>void;hasForest:boolean}){
  const [width,setWidth]=React.useState(SILVA_PATH_WIDTH),[curve,setCurve]=React.useState(SILVA_PATH_CURVE),[bank,setBank]=React.useState(.85);
  const [density,setDensity]=React.useState<SilvaDensity>('sparse'),[asset,setAsset]=React.useState('birch_tall'),[blocking,setBlocking]=React.useState(true);
  return <section className="space-y-2 border border-[#8fa56b]/40 bg-[#1a2017] p-2" data-testid="silva-palette">
    <div className="font-display font-semibold text-[#d9e3b4]">SILVA · lesní stavebnice</div>
-   <button className={button+' w-full'} onClick={hasForest?onGo:onAppend}>{hasForest?'Kamera k lesní stezce':'Připojit ukázkový les a arboretum'}</button>
-   {canAppendArboretum&&<button className={button+' w-full'} onClick={onAppend}>Připojit arboretum</button>}
-   {onArboretum&&<button className={button+' w-full'} onClick={onArboretum}>Kamera k arboretu</button>}
+   <button className={button+' w-full'} onClick={hasForest?onGo:onAppend}>{hasForest?'Kamera k lesní stezce':'Připojit ukázkový les 8 × 8'}</button>
    <label className="block text-[11px] text-[#aeb69a]">Hustota porostu<select value={density} className={input} onChange={e=>{const d=e.target.value as SilvaDensity;setDensity(d);if(brush?.type==='ground')onBrush({...brush,density:d});}}>{SILVA_DENSITIES.map(d=><option key={d} value={d}>{DENSITY_LABELS[d]}</option>)}</select></label>
    <div className="grid grid-cols-2 gap-1">{SILVA_GROUNDS.map(g=><button key={g.id} type="button" className={button+(brush?.type==='ground'&&brush.ground===g.id?' ring-1 ring-[#e0d39a]':'')} onClick={()=>onBrush({type:'ground',ground:g.id,density,...(g.id==='path'?{pathWidth:width,pathCurve:curve}: {})})}><span className="inline-block mr-1 h-3 w-3 border border-black/40" style={{background:g.color}}/>{g.label}</button>)}</div>
    <div className="space-y-1 border-t border-[#8fa56b]/30 pt-2">

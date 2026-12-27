@@ -1,6 +1,5 @@
 import {isSpider,sameBrood,inSpiderNest} from './spiderNest';
 import {effectiveLight} from './caveFire';
-import {crateAt,isCaged} from './enemyCrates';
 /** Deterministic map AI. No attack, damage, loot or RNG calls here.
  * Only real exploration turns and the explicitly queued aid tick move actors. */
 import type {AwarenessLevel,Direction,DungeonEnemy,EnemyAwareness,EnemyRoam,GameState} from './types';
@@ -37,7 +36,7 @@ export const facingParty=(state:GameState,e:DungeonEnemy)=>{
 };
 function terrain(state:GameState,e:DungeonEnemy,p:Point):boolean{
  const t=tileAt(state,e.floor,p.x,p.y);
- return !!t&&!crateAt(state,e.floor,p.x,p.y)&&!t.loot&&!t.note&&!t.facility&&!t.wallFacility&&
+ return !!t&&!t.loot&&!t.note&&!t.facility&&!t.wallFacility&&
   (t.kind==='floor'||t.kind==='door_open'||t.kind==='secret_open'||t.kind==='water');
 }
 const acousticOpen=(state:GameState,p:Point)=>{
@@ -159,7 +158,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
  const party={x:state.x,y:state.y},indoors=!getLocationInfo(state).isOutdoors;
  const bright=indoors&&effectiveLight(state)>=ENEMY_ROAM.brightFuel,dark=indoors&&effectiveLight(state)===0;
  const obscured=smokeHidesParty(state),active=localEnemies(state),occupied=new Set(active.map(key)),containers=containerKeys(state);
- const candidates=active.filter(e=>!isCaged(state,e)&&(dist(e,party)<=ENEMY_ROAM.localRadius||e.roam?.awareness?.level==='alerted'||e.roam?.aid||e.roam?.retreat))
+ const candidates=active.filter(e=>dist(e,party)<=ENEMY_ROAM.localRadius||e.roam?.awareness?.level==='alerted'||e.roam?.aid||e.roam?.retreat)
   .sort((a,b)=>dist(a,party)-dist(b,party)||(a.id<b.id?-1:a.id>b.id?1:0));
  // A breach calls the nearest reachable human, not every nearby actor in the world.
  const breachTarget=trigger==='breach_noise'?candidates.filter(e=>kindOf(e)==='humanoid'&&heardDistance(state,e,party,ENEMY_ROAM.breachNoise)<=ENEMY_ROAM.breachNoise)
@@ -282,7 +281,7 @@ export function callForAid(state:GameState,e:DungeonEnemy):boolean{
  if(e.roam?.calledForAid||e.conditions.includes('blinded')||e.conditions.includes('unbalanced')||!alive(e))return false;
  const family=(o:DungeonEnemy)=>e.dnd.archetype==='humanoid'?o.dnd.archetype==='humanoid':o.sprite===e.sprite;
  if(e.sprite!=='wolf'&&e.sprite!=='giant_rat'&&e.dnd.archetype!=='humanoid')return false;
- const ally=localEnemies(state).filter(o=>o.id!==e.id&&!isCaged(state,o)&&family(o)&&!o.roam?.aid&&!o.roam?.retreat&&heardDistance(state,o,e,ENEMY_ROAM.aidRange)<=ENEMY_ROAM.aidRange)
+ const ally=localEnemies(state).filter(o=>o.id!==e.id&&family(o)&&!o.roam?.aid&&!o.roam?.retreat&&heardDistance(state,o,e,ENEMY_ROAM.aidRange)<=ENEMY_ROAM.aidRange)
  .sort((a,b)=>heardDistance(state,a,e,6)-heardDistance(state,b,e,6)||a.id.localeCompare(b.id))[0];
  if(!ally)return false;
  const caller=memory(e,state);caller.calledForAid=true;persist(state,e,caller);

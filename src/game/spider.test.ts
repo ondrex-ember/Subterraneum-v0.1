@@ -12,8 +12,7 @@ import {actorContactCues,deriveAudioCues} from './audio/events';
 import {saveExpeditionState,loadExpeditionState} from './saveState';
 import {SpiderModel,SpiderLocomotion,spiderStanding} from './spiderModel';
 import {createSpiderWeb} from './spiderWeb';
-import {createEnemyPreset} from './enemyCatalog';
-import {validateCaveRoom,type CaveRoomBlueprint} from './mapBlueprints';
+import {createEnemyPreset,validateCaveRoom,type CaveRoomBlueprint} from './mapBlueprints';
 import type {DungeonEnemy,DungeonTile,GameState,SpiderBrood} from './types';
 const dry=Array.from({length:256},(_,i):DungeonTile=>({kind:i%16===0||i%16===15||i<16||i>=240?'wall':'floor'}));
 test('Aranea: first dome has 2–6 young, deterministic IDs, dry cells, no collisions, no alteration of v1',()=>{

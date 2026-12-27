@@ -45,7 +45,7 @@ test('wraith glides and pivots, exactly three movement pulses and no false boot 
 });
 test('named actors, including real Vít in depth 3, keep identity; procedural enemies are unchanged',()=>{
  const s=createInitialGameState(1465,true);
- for(const e of s.enemies.filter(e=>!e.caged)){
+ for(const e of s.enemies){
   const k=namedModel(e);assert.ok(k);
   assert.equal(namedModel(e,false),undefined);
   assert.equal(enemyArtId({...e,floor:3}),e.sprite);assert.equal(enemySoundId({...e,floor:3}),enemySoundId(e));

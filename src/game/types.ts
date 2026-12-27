@@ -1,5 +1,4 @@
 import type { SilvaTile } from './silvaData';
-import type { EnemyCrate } from './enemyCrates';
 import type {FriendlyCat} from './friendlyCat';
 import type {CatBond} from './catBond';
 import type {TorchItemId} from './torchSystem';
@@ -58,8 +57,6 @@ export type TileKind =
 export type AnimalEnemySpriteId = 'giant_rat' | 'giant_snake' | 'giant_toad';
 export type SpiderSpriteId = 'spider_mother'|'spiderling';
 export interface SpiderBrood { id:string; homeX:number; homeY:number; x0:number; y0:number; }
-/** Looks that share the rules of another species. In the cave they come by themselves. */
-export type EnemyLook = 'miner'|'cave_dog'|'miner_wraith'|'fire_guardian_olda';
 export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | AnimalEnemySpriteId;
 export const isAnimalEnemy = (sprite: EnemySpriteId): sprite is AnimalEnemySpriteId => sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad';
 
@@ -140,7 +137,6 @@ export interface DungeonEnemy {
   name: string;
   subtitle: string;
   sprite: EnemySpriteId;
-  look?: EnemyLook;
   floor: LocationId;
   x: number;
   y: number;
@@ -167,10 +163,6 @@ export interface DungeonEnemy {
   overrideIntent?: EnemyIntent | null;
   /** Optional for existing saves. Home is captured before the first exploration move. */
   roam?: EnemyRoam;
-  /** Held behind a grate until it opens, see isCaged(). */
-  caged?: true;
-  /** Gives no experience and leaves nothing behind. */
-  training?: true;
   spiderBrood?: SpiderBrood;
 }
 
@@ -215,8 +207,6 @@ export interface TileNote {
   title: string;
   body: string;
   latin?: string;
-  /** Opens the book of creatures instead of a plaque. */
-  book?: 'bestiary';
   facility?: FacilityId;
 }
 
@@ -258,12 +248,6 @@ export interface DungeonTile {
   loot?: TileLoot;
   portal?: TilePortal;
   lockDc?: number;
-  /** Opens with this key only, not by force and not with a picklock. Without it any grate takes the cellar key. */
-  lockKey?: ItemId;
-  /** A loose brick in this wall. What lies behind it is `loot`; nothing but its look gives it away. */
-  looseBrick?: true;
-  /** A lantern hangs here and never goes out. */
-  lamp?: true;
   /** Opened once, then closed without locking. Uses existing grate geometry. */
   doorUnlocked?:true;
   secretDc?: number;
@@ -395,7 +379,6 @@ export interface GameState {
   floors: Record<FloorId, FloorMap>;
   enemies: DungeonEnemy[];
   containers: WorldContainer[];
-  crates?: EnemyCrate[];
   activeContainerId: string | null;
   activeEnemyId: string | null;
   /** Optional exploration-only ranged tool and currently visible opponent. */

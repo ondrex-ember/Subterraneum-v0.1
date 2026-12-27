@@ -5,10 +5,9 @@ import {
   cloneEnemies,
   type StaticFloorsPack,
 } from './mapBlueprints';
-import type { EnemyCrate } from './enemyCrates';
 import { createMonasteryFloor } from './monasteryData';
 import staticFloorsData from '../maps/static-floors.json';
-import { GameState, DungeonEnemy, DungeonTile, FloorId, FloorMap, TileKind, WorldContainer } from './types';
+import { DungeonEnemy, DungeonTile, FloorId, FloorMap, TileKind, WorldContainer } from './types';
 
 const STATIC_PACK = staticFloorsData as unknown as StaticFloorsPack;
 
@@ -160,42 +159,7 @@ export function createInitialEnemies(packOverride?: StaticFloorsPack | null): Du
   return cloneEnemies((packOverride ?? STATIC_PACK).enemies);
 }
 
-/** Boxed enemies of the pack; the shipped floors have none, they are placed in the map editor. */
-export function createInitialCrates(packOverride?: StaticFloorsPack | null): EnemyCrate[] {
-  return structuredClone((packOverride ?? STATIC_PACK).crates ?? []);
-}
-
 /** Bodies that lie in the dungeon from the start. This is where new gear comes from. */
 export function createInitialContainers(packOverride?: StaticFloorsPack | null): WorldContainer[] {
   return cloneContainers((packOverride ?? STATIC_PACK).containers);
-}
-
-const CLOSED: Partial<Record<TileKind, TileKind>> = { door_open: 'door_locked', secret_open: 'secret_wall' };
-/** Expeditions saved before the Bestiary carry the smaller cellar with them. The new hall is joined to it from the
- * south and east, so nothing the party has done or marked moves. A cellar of another shape is left alone. */
-export function installBestiary(state: Pick<GameState, 'floors' | 'enemies' | 'containers'>): boolean {
-  const old = state.floors[1];
-  const fresh = buildFloorFromBlueprint(STATIC_PACK.floors.find((f) => f.id === 1)!);
-  if (old?.width !== 11 || old.height !== 10) return false;
-  const joined = (x: number, y: number) => y === 8 && x === 7;
-  const same = old.tiles.every((row, y) =>
-    row.every((t, x) => (CLOSED[t.kind] ?? t.kind) === (joined(x, y) || y === 9 ? 'wall' : fresh.tiles[y][x].kind))
-  );
-  if (!same) return false;
-  const kept = (x: number, y: number) => (y < 9 && x < 11 && !joined(x, y) ? old.tiles[y][x] : undefined);
-  const { looseBrick, loot } = fresh.tiles[5][0];
-  state.floors[1] = {
-    ...old,
-    width: fresh.width,
-    height: fresh.height,
-    tiles: fresh.tiles.map((row, y) => row.map((t, x) => kept(x, y) ?? t)),
-    explored: fresh.explored.map((row, y) => row.map((_, x) => old.explored[y]?.[x] ?? false)),
-    rooms: [...(old.rooms ?? []), ...(fresh.rooms ?? [])],
-  };
-  Object.assign(state.floors[1].tiles[5][0], { looseBrick, loot });
-  state.enemies.push(...createInitialEnemies().filter((e) => e.caged && !state.enemies.some((o) => o.id === e.id)));
-  const body = state.containers.find((c) => c.id === 'body_pilgrim');
-  const now = createInitialContainers().find((c) => c.id === 'body_pilgrim');
-  if (body && now) body.subtitle = now.subtitle;
-  return true;
 }

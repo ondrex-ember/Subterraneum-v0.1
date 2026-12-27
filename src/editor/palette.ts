@@ -1,6 +1,6 @@
-import type { TileKind } from '../game/types';
+import type { EnemySpriteId, TileKind } from '../game/types';
 
-export type EditorTool = 'creature' | 'brush' | 'rect' | 'fill' | 'roomStamp' | 'roomZone' | 'select' | 'eyedropper' | 'camera';
+export type EditorTool = 'brush' | 'rect' | 'fill' | 'roomStamp' | 'roomZone' | 'select' | 'eyedropper' | 'camera';
 
 export interface TilePaletteItem {
   kind: TileKind;
@@ -203,6 +203,18 @@ export const TILE_PALETTE: TilePaletteItem[] = [
 export const TILE_STYLE_MAP: Record<string, TilePaletteItem> = Object.fromEntries(
   TILE_PALETTE.map((item) => [item.kind, item])
 );
+
+export const ENEMY_BRUSHES: { sprite: EnemySpriteId; label: string; badge: string; color: string }[] = [
+  { sprite: 'smuggler', label: 'Pašerák', badge: 'P', color: '#d47948' },
+  { sprite: 'wolf', label: 'Vlk', badge: 'V', color: '#9aa8b8' },
+  { sprite: 'wraith', label: 'Přízrak', badge: 'W', color: '#9c7ce3' },
+  { sprite: 'fire_guardian', label: 'Ohnivý strážce', badge: 'O', color: '#e8663a' },
+  { sprite: 'giant_rat', label: 'Obří krysa', badge: 'K', color: '#b08e6b' },
+  { sprite: 'giant_snake', label: 'Jeskynní zmije', badge: 'Z', color: '#70a868' },
+  { sprite: 'spider_mother', label: 'Pavoučí matka', badge: 'M', color: '#b5a28c' },
+  { sprite: 'spiderling', label: 'Mladý pavouk', badge: 'A', color: '#c34b35' },
+  { sprite: 'giant_toad', label: 'Podzemní ropucha', badge: 'R', color: '#6b9e8a' },
+];
 
 export const CAVE_CELL_BRUSHES: { char: '#' | '.' | '~'; label: string; fill: string; stroke: string; glyph: string }[] = [
   { char: '#', label: 'Skalní masiv', fill: '#1c1816', stroke: '#352d28', glyph: '#' },

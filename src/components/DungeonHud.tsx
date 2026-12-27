@@ -10,8 +10,7 @@ import { ItemIcon, ItemIconName } from './ItemIcon';
 import { getCalmModifiers } from '../game/dndRules';
 import { canRelight,canExtinguishTorch,canThrowExplorationSmoke } from '../game/engine';
 import {visibleEnemyIds,partyNoiseRadius} from '../game/enemyRoaming';
-import { TORCH_VIEW_LABELS, type HudLayoutMode, type TorchView } from '../game/freeLook';
-import { getLocationInfo, getTile } from '../game/world/worldStore';
+import type { HudLayoutMode } from '../game/freeLook';
 import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import type { BookTab } from './PartyBook';
@@ -28,8 +27,6 @@ interface HudProps {
   combat: boolean;
   hudLayout?: HudLayoutMode;
   onToggleHudLayout?: () => void;
-  torchView?: TorchView;
-  onTorchView?: () => void;
   onTurn: (delta: -1 | 1) => void;
   onMove: (move: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => void;
   onTorch: () => void;
@@ -85,9 +82,6 @@ function Vital({
   subLabel,
   subTier,
   banked,
-  flame,
-  onClick,
-  hint,
 }: {
   label: string;
   value: number;
@@ -95,18 +89,13 @@ function Vital({
   subLabel?: string;
   subTier?: string;
   banked?:boolean;
-  /** The torch reports its own state, so it can be read also when the hand is out of the view. */
-  flame?:'lit'|'gas'|'out';
-  onClick?:()=>void;
-  hint?:string;
 }) {
-  const Box=onClick?'button':'div';
   return (
-    <Box {...(onClick&&{type:'button' as const,onClick,title:hint,'aria-label':`${label} ${Math.round(value)} %. ${hint}`,'data-testid':'torch-view'})} className={`ap03-vital ap03-vital-${variant}`} data-low={value<=20 ? "true":undefined} data-banked={banked?'true':undefined} data-flame={flame}>
-      <div><span className="font-display">{flame&&<ItemIcon name="torch" className="ap03-flame"/>}{label}</span><b>{Math.round(value)}%</b></div>
+    <div className={`ap03-vital ap03-vital-${variant}`} data-low={value<=20 ? "true":undefined} data-banked={banked?'true':undefined}>
+      <div><span className="font-display">{label}</span><b>{Math.round(value)}%</b></div>
       <div className="ap03-vital-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}><i style={{width:`${Math.max(0,Math.min(100,value))}%`}} /></div>
       {subLabel && <div className="ap03-vital-sub" data-tier={subTier}>{subLabel}</div>}
-    </Box>
+    </div>
   );
 }
 
@@ -118,14 +107,12 @@ function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:numbe
    <span className="superstes-need-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(value)}><i style={{width:value+'%'}}/></span>
  </button>;
 }
-export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayout, torchView = 'full', onTorchView, onTurn, onMove, onTorch, onExtinguish,onSmoke,onSling,onChalk, onBandage, onBook}: HudProps) {
+export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayout, onTurn, onMove, onTorch, onExtinguish,onSmoke,onSling,onChalk, onBandage, onBook}: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
   const members = [game.party.player,game.party.havel];
   const needs=survivalStatus(game),tired=fatiguePenalty(game);
   const floor = getMapView(game);
-  const inGas = getTile(game,game.x,game.y)?.kind==='gas';
-  const hasHand = game.floor!==-1&&!getLocationInfo(game).isOutdoors;
   const calmMod = getCalmModifiers(game.calm);
   const canBandageOob =
     !combat &&
@@ -153,12 +140,9 @@ export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayo
           <Vital
             label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
             value={game.floor === -1 ? game.monastery.fuel / 864 : torchRemaining(game)}
-            subLabel={game.floor===-1?undefined:inGas&&game.torchFuel>0?'Plamen zmodral · zátuch':torchRemaining(game)>0?`${TORCH_PROFILES[torchKind(game)].label} · ${torchReserve(game)>0?'zhasnutá · ':''}~${estimatedTorchSteps(game)} kroků`:'Vyhořelá'}
+            subLabel={game.floor===-1?undefined:torchRemaining(game)>0?`${TORCH_PROFILES[torchKind(game)].label} · ${torchReserve(game)>0?'zhasnutá · ':''}~${estimatedTorchSteps(game)} kroků`:'Vyhořelá'}
             banked={game.floor!==-1&&torchReserve(game)>0}
             variant="torch"
-            flame={game.floor===-1?undefined:game.torchFuel<=0?'out':inGas?'gas':'lit'}
-            onClick={hasHand?onTorchView:undefined}
-            hint={`Louč v ruce: ${TORCH_VIEW_LABELS[torchView]}. Přepnout [L]`}
           />
           <Vital
             label="Klid / Bázeň"
@@ -206,7 +190,7 @@ export function DungeonHud({game, combat, hudLayout = 'classic', onToggleHudLayo
         </div>
         <section className={detail('map')} id="ap03-map-panel" aria-label="Mapa podzemí">
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
-          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} crates={game.crates} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>
+          <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>
         </section>
         <section className={detail('chronicle')} id="ap03-chronicle-panel" aria-label="Kronika výpravy">
           <div className="ap03-panel-heading"><h2>Kronika výpravy</h2>{close('Kronika')}</div>

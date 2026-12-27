@@ -11,7 +11,7 @@ import {FIRE_INTERACT_LABEL} from './game/caveFire';
 import {performFireAction,type FireAction} from './game/caveFireActions';
 import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
 import {
-  createInitialContainers, createInitialCrates,
+  createInitialContainers,
   createInitialEnemies,
   createInitialFloors,
   readEditorDraftStaticPack,
@@ -20,7 +20,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
 import { DungeonViewport } from './components/DungeonViewport';
-import { BestiaryBook } from './components/BestiaryBook';
 import { ViewportHudDrawers } from './components/ViewportHudDrawers';
 import { TitleScreen } from './components/TitleScreen';
 import {MusicPlayer} from './components/MusicPlayer';
@@ -77,7 +76,6 @@ import {
 import {
   ControlSettings,
   deltaToMoveKind,
-  nextTorchView,
   readControlSettings,
   saveControlSettings,
 } from './game/freeLook';
@@ -158,7 +156,6 @@ function Game() {
         s.floors = createInitialFloors(1465, draftPack);
         s.enemies = createInitialEnemies(draftPack);
         s.containers = createInitialContainers(draftPack);
-        s.crates = createInitialCrates(draftPack);
       }
       const targetFloor = s.floors[playtest.floor] ? playtest.floor : 1;
       const targetMap = s.floors[targetFloor];
@@ -324,10 +321,6 @@ function Game() {
       ...cur,
       hudLayout: cur.hudLayout === 'compact' ? 'classic' : 'compact',
     });
-  }, [changeControlSettings]);
-  const cycleTorchView = useCallback(() => {
-    const cur = controlSettingsRef.current;
-    changeControlSettings({ ...cur, torchView: nextTorchView(cur.torchView) });
   }, [changeControlSettings]);
   const handleTitleAtmosphere = useCallback((rain: number, wind: number) => {
     audioRef.current?.setTitleWeather(rain, wind);
@@ -618,7 +611,7 @@ function Game() {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
     if(getContextualInteractLabel(prev)===FIRE_INTERACT_LABEL){setBook({tab:'fire',member:'havel'});return;}
-    const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode === 'realtime3d');
+    const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current);
     if(prev.floor===2&&res.state.breachAttempts>prev.breachAttempts&&!prev.world.breached){
       const collapsed=res.state.world.breached;
       animRef.current.breach={kind:collapsed?'collapse':'impact',life:collapsed?BREACH_COLLAPSE_SECONDS:BREACH_HIT_SECONDS};
@@ -659,14 +652,14 @@ function Game() {
   },[commit]);
   const handleRangedWait=useCallback(()=>{
     void audioRef.current?.unlock();
-    const before=stateRef.current,after=waitRanged(before,undefined,controlSettingsRef.current.combatMode === 'realtime3d');
+    const before=stateRef.current,after=waitRanged(before);
     if(after.activeEnemyId)playFx(before,after);
     commit(before,after,{kind:'ranged_wait'});
   },[commit,playFx]);
 
   const handleSling = useCallback(()=>{
     void audioRef.current?.unlock();
-    const before=stateRef.current,res=fireSling(before,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode === 'realtime3d');
+    const before=stateRef.current,res=fireSling(before,undefined,chunkReadyRef.current);
     if(res.state===before||!res.target||res.outcome==='blocked'){if(canPrepareSling(before))handlePrepareSling(true);return;}
     const target=res.target,after=res.state,animation=animRef.current;
     animation.weaponSwing={kind:'sling',life:1};
@@ -696,7 +689,7 @@ function Game() {
   },[commit]);
   const handleSmokeOob = useCallback(()=>{
     void audioRef.current?.unlock();
-    const prev=stateRef.current,next=throwExplorationSmoke(prev,undefined,controlSettingsRef.current.combatMode === 'realtime3d');
+    const prev=stateRef.current,next=throwExplorationSmoke(prev);
     if(next.activeEnemyId)playFx(prev,next);
     commit(prev,next,{kind:'smoke_oob'});
   },[commit,playFx]);
@@ -862,11 +855,6 @@ function Game() {
 
       if (cur.mode !== 'playing') return;
 
-      if (e.key.toLowerCase() === 'l') {
-        cycleTorchView();
-        return;
-      }
-
       if (cur.activeContainerId) {
         if (e.key.toLowerCase() === 'e') {
           e.preventDefault();
@@ -930,7 +918,6 @@ function Game() {
     startGame,
     togglePause,
     toggleMute,
-    cycleTorchView,
     handleMove,
     handleTurn,
     handleInteract,
@@ -974,7 +961,6 @@ function Game() {
   }
 
   const currentFloor = getLocationInfo(game);
-  const inRoom = currentFloor.id === 1 ? currentFloor.rooms?.find((r) => game.x >= r.x0 && game.x <= r.x1 && game.y >= r.y0 && game.y <= r.y1) : undefined;
   const inSilva = game.floor === 0 && !!getTile(game, game.x, game.y)?.silva;
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
@@ -990,7 +976,7 @@ function Game() {
   const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
-  const canForceLockedDoor = frontTile?.kind === 'door_locked' && !frontTile.lockKey && !frontTile.doorUnlocked && bagCount(game, 'cellar_key') === 0;
+  const canForceLockedDoor = frontTile?.kind === 'door_locked' && bagCount(game, 'cellar_key') === 0;
 
   return (
     <div className="ap03-shell" data-hud-layout={controlSettings.hudLayout}>
@@ -1038,14 +1024,14 @@ function Game() {
           <div className="ap03-location pointer-events-none absolute top-3 left-4 right-24 flex flex-col">
             <div className="flex items-baseline gap-2.5 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
               <span className="font-display text-sm font-semibold tracking-wider text-[#f3e4c6] sm:text-base">
-                {inSilva ? 'Silva · Les za klášterem' : inRoom?.name ?? currentFloor.name}
+                {inSilva ? 'Silva · Les za klášterem' : currentFloor.name}
               </span>
               <span className="font-mono-num text-xs text-[#c5a059]">
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
               </span>
             </div>
             <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-              {inSilva ? 'Kraj · Olomoucko 1465' : inRoom ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
+              {inSilva ? 'Kraj · Olomoucko 1465' : currentFloor.subtitle}
             </div>
           </div>
 
@@ -1163,10 +1149,7 @@ function Game() {
           )}
 
           {/* Reading Plaque / Shrine / Gate Overlay */}
-          {game.activeInscription?.book === 'bestiary' && (
-            <BestiaryBook state={game} onClose={() => setGame((p) => ({ ...p, activeInscription: null }))} />
-          )}
-          {game.activeInscription && !game.activeInscription.facility && !game.activeInscription.book && (
+          {game.activeInscription && !game.activeInscription.facility && (
             <div className="ap05-inscription absolute inset-x-4 bottom-16 mx-auto max-w-lg border border-[#c5a059] bg-[#efe2c6] p-4 text-[#2a1f15] shadow-[0_12px_36px_rgba(0,0,0,0.85)]" role="dialog" aria-label={game.activeInscription.title}>
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -1240,8 +1223,6 @@ function Game() {
         combat={Boolean(activeEnemy)}
         hudLayout={controlSettings.hudLayout}
         onToggleHudLayout={toggleHudLayout}
-        torchView={controlSettings.torchView}
-        onTorchView={cycleTorchView}
         onTurn={handleTurn}
         onMove={handleMove}
         onTorch={handleRelightTorch}

@@ -1,5 +1,5 @@
 /** Rendering-only motion paths; explicit tile changes, not AI decisions. */
-import {isAnimalEnemy,type DungeonEnemy,type GameState} from './types';
+import type {DungeonEnemy,GameState} from './types';
 import {awarenessOf} from './enemyRoaming';
 import {CreatureLocomotion} from './creatureLocomotion';
 import {vitApproachDelay} from './vitLocomotion';
@@ -34,7 +34,7 @@ export function modelApproachDelay(before:GameState,after:GameState,id:string,id
  if(!a||!b||b.defeated)return 0;const dx=b.x-a.x,dz=b.y-a.y,d=Math.abs(dx)+Math.abs(dz);
  if(d>1)return 0;
  const spider=b.sprite==='spider_mother'||b.sprite==='spiderling';
- const generic=(b.floor===3||!!b.look||isAnimalEnemy(b.sprite)||b.sprite==='fire_guardian')&&id!==NAMED_WOLF&&id!==NAMED_WRAITH&&!spider;
+ const generic=b.floor===3&&id!==NAMED_WOLF&&id!==NAMED_WRAITH&&!spider;
  const from=Math.PI-awarenessOf(a,before).facing*Math.PI/2,to=Math.atan2(after.x-b.x,after.y-b.y);
  const heading=d===1?Math.atan2(dx,dz):to,turn=spider?(x:number,y:number)=>Math.abs(delta(x,y))<.022?0:Math.max(2,Math.ceil(Math.abs(delta(x,y))/.6)+1)*.12:id===NAMED_WOLF?wolfTurnSeconds:generic?(x:number,y:number)=>Math.abs(delta(x,y))/7:glidingTurn;
  const walk=d===1?(spider?(b.sprite==='spider_mother'?1.188:1.275):id===NAMED_WOLF?wolfWalkSeconds(3):generic?(b.sprite==='wraith'?3/2.15:3/2.9):WRAITH_TRAVEL):0;

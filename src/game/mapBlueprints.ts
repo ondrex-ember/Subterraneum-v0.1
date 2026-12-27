@@ -1,7 +1,5 @@
-import {validSilva, silvaSampleTile, SILVA_ORIGINAL_ROWS, SILVA_EXTENSION_ROWS, SILVA_ARBORETUM_ROWS, silvaArboretumTile, type SilvaTile} from './silvaData';
-import {crateLabel,type EnemyCrate} from './enemyCrates';
-import {itemName,type ItemId} from './itemCatalog';
-import {isSpider,planSpiderNest,linkStaticSpiders,type SpiderNestDraft} from './spiderNest';
+import {validSilva, silvaSampleTile, SILVA_ORIGINAL_ROWS, SILVA_EXTENSION_ROWS, type SilvaTile} from './silvaData';
+import {isSpider,spiderEnemy,planSpiderNest,linkStaticSpiders,type SpiderNestDraft} from './spiderNest';
 /**
  * Single Source of Truth for static floor blueprints (Floors 0, 1, 2)
  * and authored 16x16 cave room templates (Floor 3).
@@ -13,6 +11,7 @@ import type {
   Direction,
   DungeonEnemy,
   DungeonTile,
+  EnemySpriteId,
   FloorId,
   FloorMap,
   FloorRoomZone,
@@ -37,9 +36,6 @@ export interface TileBlueprintProps {
   loot?: TileLootBlueprint;
   portal?: TilePortal;
   lockDc?: number;
-  lockKey?: ItemId;
-  looseBrick?: true;
-  lamp?: true;
   secretDc?: number;
 }
 
@@ -72,8 +68,6 @@ export interface StaticFloorsPack {
   floors: StaticFloorBlueprint[];
   enemies: DungeonEnemy[];
   containers: WorldContainer[];
-  /** Boxed enemies; missing in packs made before them. */
-  crates?: EnemyCrate[];
 }
 
 export interface CaveRoomBlueprint {
@@ -207,9 +201,6 @@ export function buildFloorFromBlueprint(bp: StaticFloorBlueprint): FloorMap {
         tile.portal = { ...props.portal };
       }
       if (typeof props?.lockDc === 'number') tile.lockDc = props.lockDc;
-      if (props?.lockKey) tile.lockKey = props.lockKey;
-      if (props?.looseBrick) tile.looseBrick = true;
-      if (props?.lamp) tile.lamp = true;
       if (typeof props?.secretDc === 'number') tile.secretDc = props.secretDc;
       return tile;
     })
@@ -273,7 +264,6 @@ export function serializeFloorToBlueprint(
             title: tile.note.title,
             ...(tile.note.latin ? { latin: tile.note.latin } : {}),
             body: tile.note.body,
-            ...(tile.note.book ? { book: tile.note.book } : {}),
           };
         }
         if (tile.loot) {
@@ -294,9 +284,6 @@ export function serializeFloorToBlueprint(
           };
         }
         if (typeof tile.lockDc === 'number') props.lockDc = tile.lockDc;
-        if (tile.lockKey) props.lockKey = tile.lockKey;
-        if (tile.looseBrick) props.looseBrick = true;
-        if (tile.lamp) props.lamp = true;
         if (typeof tile.secretDc === 'number') props.secretDc = tile.secretDc;
 
         if (Object.keys(props).length > 0) {
@@ -406,8 +393,7 @@ export function validateStaticFloor(
   bp: StaticFloorBlueprint,
   allEnemies: DungeonEnemy[],
   allContainers: WorldContainer[],
-  allFloors?: StaticFloorBlueprint[],
-  allCrates: EnemyCrate[] = []
+  allFloors?: StaticFloorBlueprint[]
 ): { issues: ValidationIssue[]; stats: FloorStatsSummary } {
   const floor = buildFloorFromBlueprint(bp);
   const issues: ValidationIssue[] = [];
@@ -572,16 +558,6 @@ export function validateStaticFloor(
         }
       }
 
-      for (const c of allCrates.filter((c) => c.floor === bp.id)) {
-        const at = { floorId: bp.id, x: c.x, y: c.y }, name = `Bedna „${crateLabel(c)}“ (${c.x}, ${c.y})`;
-        const kind = floor.tiles[c.y]?.[c.x]?.kind;
-        if (kind !== 'floor') issues.push({ severity: 'error', ...at, message: `${name} musí stát na obyčejné podlaze.` });
-        else if (!visited.has(tileCoordKey(c.x, c.y))) issues.push({ severity: 'warning', ...at, message: `${name} není dosažitelná.` });
-        if (c.x === start.x && c.y === start.y) issues.push({ severity: 'error', ...at, message: `${name} stojí přímo na vstupní dlaždici.` });
-        if (floorEnemies.some((e) => e.x === c.x && e.y === c.y) || floorContainers.some((o) => o.x === c.x && o.y === c.y))
-          issues.push({ severity: 'error', ...at, message: `${name} stojí na obsazeném poli.` });
-      }
-
       for (const c of floorContainers) {
         const ct = floor.tiles[c.y]?.[c.x];
         if (!ct || !isTileEditorWalkable(ct.kind, false)) {
@@ -620,17 +596,6 @@ export function validateStaticFloor(
         break;
       }
     }
-  }
-
-  // A grate with its own lock needs its key somewhere in the pack
-  if (allFloors) {
-    const lies = new Set<string>([
-      ...allFloors.flatMap((f) => Object.values(f.tileProps ?? {}).flatMap((p) => p.loot?.items.map((i) => i.item) ?? [])),
-      ...allContainers.flatMap((c) => c.items.map((i) => i.item)),
-      ...allEnemies.flatMap((e) => e.loot.map((i) => i.item)),
-    ]);
-    const lost = new Set(floor.tiles.flat().flatMap((t) => (t.lockKey && !lies.has(t.lockKey) ? [t.lockKey] : [])));
-    for (const key of lost) issues.push({ severity: 'error', floorId: bp.id, message: `Klíč „${itemName(key)}“ k mříži na tomto patře nikde neleží.` });
   }
 
   // Custom portal target integrity checks
@@ -771,6 +736,253 @@ export function validateCaveRoom(room: CaveRoomBlueprint): {
   }
 
   return { issues, openCount };
+}
+
+/** Enemy preset factory for adding new static enemies inside the Map Builder */
+export function createEnemyPreset(
+  sprite: EnemySpriteId,
+  floor: FloorId,
+  x: number,
+  y: number,
+  suffix: string
+): DungeonEnemy {
+  const id = `${sprite}_${floor}_${x}_${y}_${suffix}`;
+  if(isSpider(sprite))return spiderEnemy(sprite,id,floor,x,y);
+  if (sprite === 'wolf') {
+    return {
+      id,
+      name: 'Vlk z moravské nivy',
+      subtitle: 'Hladový samotář',
+      sprite: 'wolf',
+      floor,
+      x,
+      y,
+      hp: 44,
+      maxHp: 44,
+      ac: 13,
+      atkBonus: 7,
+      xpReward: 70,
+      loot: [{ item: 'grose', amount: 6 }, { item: 'bandage', amount: 1 }],
+      conditions: [],
+      conditionDurations: {},
+      intentIndex: 0,
+      intents: [
+        {
+          kind: 'howl',
+          label: 'Tiché zavrčení · chystá skok',
+          damageRange: [5, 8],
+          detail: '−8 Klidu · posílí další útok',
+          calmLoss: 8,
+          saveDc: 11,
+          empowersNextAttack: true,
+        },
+        {
+          kind: 'heavy',
+          label: 'Skok po hrdle',
+          damageRange: [11, 17],
+          detail: 'Prudký výpad',
+          disruptable: true,
+        },
+      ],
+      defeated: false,
+      moraleState: 'steady',
+      dnd: {
+        archetype: 'beast',
+        abilities: { sil: 14, obr: 15, odo: 12, int: 2, mou: 10, cha: 6 },
+        moraleDc: 12,
+        fleeHpRatio: 0.35,
+        resistances: [],
+        vulnerabilities: ['fire'],
+        traitLabel: 'Bojí se ohně · Při zranění prchá',
+      },
+    };
+  }
+  if (sprite === 'wraith') {
+    return {
+      id,
+      name: 'Přízrak krypty',
+      subtitle: 'Bloudící stín',
+      sprite: 'wraith',
+      floor,
+      x,
+      y,
+      hp: 62,
+      maxHp: 62,
+      ac: 13,
+      atkBonus: 7,
+      xpReward: 95,
+      loot: [{ item: 'grose', amount: 12 }],
+      conditions: [],
+      conditionDurations: {},
+      intentIndex: 0,
+      intents: [
+        {
+          kind: 'curse',
+          label: 'Šeptající chlad krypty',
+          damageRange: [6, 11],
+          detail: 'míří na Písaře · −12 Klidu',
+          calmLoss: 12,
+          saveDc: 13,
+          targetsWeakest: true,
+        },
+        {
+          kind: 'heavy',
+          label: 'Úder žhnoucím řetězem',
+          damageRange: [12, 18],
+          detail: 'Silná rána',
+          disruptable: true,
+        },
+      ],
+      defeated: false,
+      moraleState: 'steady',
+      dnd: {
+        archetype: 'undead',
+        abilities: { sil: 12, obr: 13, odo: 14, int: 13, mou: 12, cha: 14 },
+        moraleDc: 11,
+        fleeHpRatio: 0.25,
+        resistances: ['steel'],
+        vulnerabilities: ['sacred'],
+        traitLabel: 'Odolnost: Ocel · Slabina: Modlitba',
+      },
+    };
+  }
+  if (sprite === 'fire_guardian') {
+    return {
+      id,
+      name: 'Ohnivý strážce',
+      subtitle: 'Plamenný duch hlubin',
+      sprite: 'fire_guardian',
+      floor,
+      x,
+      y,
+      hp: 76,
+      maxHp: 76,
+      ac: 14,
+      atkBonus: 7,
+      xpReward: 120,
+      loot: [{ item: 'ember_coal', amount: 2 }, { item: 'torch_ember', amount: 1 }],
+      conditions: [],
+      conditionDurations: {},
+      intentIndex: 0,
+      intents: [
+        {
+          kind: 'heavy',
+          label: 'Žhnoucí šlehnutí',
+          damageRange: [11, 17],
+          detail: 'Těžký ohnivý úder',
+          disruptable: true,
+        },
+        {
+          kind: 'quick',
+          label: 'Jiskřivý výpad',
+          damageRange: [7, 11],
+          detail: 'Rychlý útok',
+        },
+      ],
+      defeated: false,
+      moraleState: 'steady',
+      dnd: {
+        archetype: 'undead',
+        abilities: { sil: 14, obr: 12, odo: 15, int: 11, mou: 12, cha: 13 },
+        moraleDc: 15,
+        fleeHpRatio: 0.1,
+        resistances: ['fire', 'steel'],
+        vulnerabilities: ['sacred'],
+        traitLabel: 'Odolnost: Oheň, Ocel',
+      },
+    };
+  }
+  if (sprite === 'giant_rat' || sprite === 'giant_snake' || sprite === 'giant_toad') {
+    const names: Record<'giant_rat' | 'giant_snake' | 'giant_toad', [string, string]> = {
+      giant_rat: ['Obří sklepní krysa', 'Nenažraný hlodavec'],
+      giant_snake: ['Jeskynní zmije', 'Tichý plaz ze tmy'],
+      giant_toad: ['Podzemní ropucha', 'Vlhkomilný obojživelník'],
+    };
+    const [name, subtitle] = names[sprite];
+    return {
+      id,
+      name,
+      subtitle,
+      sprite,
+      floor,
+      x,
+      y,
+      hp: 26,
+      maxHp: 26,
+      ac: 11,
+      atkBonus: 4,
+      xpReward: 0,
+      loot: [{ item: 'raw_meat', amount: 1 }, { item: 'animal_fat', amount: 1 }],
+      conditions: [],
+      conditionDurations: {},
+      intentIndex: 0,
+      intents: [
+        {
+          kind: 'quick',
+          label: 'Rychlé kousnutí',
+          damageRange: [4, 7],
+          detail: 'Rychlý výpad zblízka',
+        },
+      ],
+      defeated: false,
+      moraleState: 'steady',
+      dnd: {
+        archetype: 'beast',
+        abilities: { sil: 10, obr: 14, odo: 10, int: 2, mou: 9, cha: 4 },
+        moraleDc: 10,
+        fleeHpRatio: 0.4,
+        resistances: [],
+        vulnerabilities: ['fire'],
+        traitLabel: 'Zvěř · Prchá při zranění',
+      },
+    };
+  }
+  // Default: smuggler
+  return {
+    id,
+    name: 'Sklepní pašerák',
+    subtitle: 'Ozbrojený narušitel',
+    sprite: 'smuggler',
+    floor,
+    x,
+    y,
+    hp: 50,
+    maxHp: 50,
+    ac: 12,
+    atkBonus: 6,
+    xpReward: 65,
+    loot: [{ item: 'grose', amount: 12 }, { item: 'bread', amount: 1 }],
+    conditions: [],
+    conditionDurations: {},
+    intentIndex: 0,
+    intents: [
+      {
+        kind: 'heavy',
+        label: 'Napřahuje okovaný cep',
+        damageRange: [9, 15],
+        detail: 'Těžký úder',
+        disruptable: true,
+      },
+      {
+        kind: 'quick',
+        label: 'Rychlý výpad dýkou',
+        damageRange: [6, 11],
+        detail: 'Míří na slabšího člena',
+        targetsWeakest: true,
+      },
+    ],
+    defeated: false,
+    moraleState: 'steady',
+    dnd: {
+      archetype: 'humanoid',
+      abilities: { sil: 13, obr: 14, odo: 12, int: 10, mou: 9, cha: 11 },
+      moraleDc: 12,
+      fleeHpRatio: 0.4,
+      resistances: [],
+      vulnerabilities: [],
+      traitLabel: 'Vyjednávání · Míří na slabšího',
+    },
+  };
 }
 
 /** Floor IDs reserved by core Subterraneum lore/systems (3 = procedural infinite cave, -1 = Foculus) */
@@ -1225,34 +1437,7 @@ export function upgradeSilvaTrails(floor:FloorMap):boolean {
  for(let y=7;y<16;y++)for(let x=0;x<9;x++)floor.tiles[y][x].silva=silvaSampleTile(x,y,floor.tiles[y][x].kind==='bush_wall');
  return true;
 }
-/**
- * Open exactly the former southern boundary and append the arboretum. Only
- * an untouched SILVA sample is eligible (including legacy saves that were
- * previously upgraded). Do not remove any authored props, notes or marks.
- */
-export function extendSilvaArboretum(floor:FloorMap):boolean{
- if(floor.id!==0||!floor.isOutdoors||floor.width!==9||floor.height!==16)return false;
- for(let y=7;y<16;y++)for(let x=0;x<9;x++){
-  const t=floor.tiles[y][x],blocked=SILVA_EXTENSION_ROWS[y-7][x]==='#',expected=silvaSampleTile(x,y,blocked);
-  if(t.kind!==(blocked?'bush_wall':'floor')||!t.silva||Object.keys(t.silva).length!==Object.keys(expected).length||
-     Object.keys(expected).some(k=>t.silva![k as keyof SilvaTile]!==expected[k as keyof SilvaTile]))return false;
- }
- for(let x=3;x<=5;x++){
-  const t=floor.tiles[15][x];
-  if(t.note||t.portal||t.loot||t.facility||t.wallFacility||Object.keys(t).some(k=>!['kind','silva','chalkMark'].includes(k)))return false;
- }
- for(let x=3;x<=5;x++)floor.tiles[15][x]={...floor.tiles[15][x],kind:'floor',silva:silvaArboretumTile(x,15,false)};
- for(let i=1;i<SILVA_ARBORETUM_ROWS.length;i++){
-  const y=15+i;
-  floor.tiles.push([...SILVA_ARBORETUM_ROWS[i]].map((ch,x)=>({kind:ch==='#'?'bush_wall':'floor',silva:silvaArboretumTile(x,y,ch==='#')})));
-  floor.explored.push(Array(9).fill(false));
- }
- floor.height=floor.tiles.length;
- floor.rooms=[...(floor.rooms??[]),{id:'silva_arboretum',name:'Klášterní arboretum',color:'#9a9d77',x0:1,y0:16,x1:7,y1:22}];
- return true;
-}
 export function appendSilvaBlueprint(bp:StaticFloorBlueprint):StaticFloorBlueprint {
  const floor=buildFloorFromBlueprint(bp);
- const added=appendSilva(floor);const updated=upgradeSilvaTrails(floor);const expanded=extendSilvaArboretum(floor);
- return added||updated||expanded?serializeFloorToBlueprint(floor,bp.wallKind,bp.proceduralZone):bp;
+ return appendSilva(floor)?serializeFloorToBlueprint(floor,bp.wallKind,bp.proceduralZone):bp;
 }

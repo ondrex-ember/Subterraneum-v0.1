@@ -12,7 +12,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { ITEM_CATALOG, ITEM_IDS, itemName, type ItemId } from '../game/itemCatalog';
+import { ITEM_CATALOG, ITEM_IDS, type ItemId } from '../game/itemCatalog';
 import {
   buildFloorFromBlueprint,
   CORE_PROTECTED_FLOOR_IDS,
@@ -27,16 +27,14 @@ import type {
   Direction,
   DungeonEnemy,
   DungeonTile,
+  EnemySpriteId,
   FloorId,
   FloorRoomZone,
   FloorVisualTheme,
   TileKind,
   WorldContainer,
 } from '../game/types';
-import type { SpeciesId } from '../game/enemyCatalog';
-import { asTraining, type EnemyCrate } from '../game/enemyCrates';
-import { CrateInspector, SpeciesOptions } from './CreaturePanel';
-import { TILE_PALETTE } from './palette';
+import { ENEMY_BRUSHES, TILE_PALETTE } from './palette';
 
 interface InspectorPanelProps {
   mode: 'floors' | 'caveRooms';
@@ -45,9 +43,6 @@ interface InspectorPanelProps {
   caveRoom: CaveRoomBlueprint | null;
   selectedCell: { x: number; y: number } | null;
   enemyAtCell: DungeonEnemy | null;
-  crateAtCell: EnemyCrate | null;
-  onUpdateCrate: (crate: EnemyCrate) => void;
-  onDeleteCrate: (id: string) => void;
   containerAtCell: WorldContainer | null;
   issues: ValidationIssue[];
   stats: FloorStatsSummary | null;
@@ -71,7 +66,7 @@ interface InspectorPanelProps {
   onDeleteFloor: (floorId: FloorId) => void;
   onUpdateEnemy: (enemy: DungeonEnemy) => void;
   onDeleteEnemy: (id: string) => void;
-  onAddEnemyAtCell: (species: SpeciesId, x: number, y: number) => void;
+  onAddEnemyAtCell: (sprite: EnemySpriteId, x: number, y: number) => void;
   onUpdateContainer: (container: WorldContainer) => void;
   onDeleteContainer: (id: string) => void;
   onAddContainerAtCell: (x: number, y: number) => void;
@@ -91,9 +86,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   caveRoom,
   selectedCell,
   enemyAtCell,
-  crateAtCell,
-  onUpdateCrate,
-  onDeleteCrate,
   containerAtCell,
   issues,
   stats,
@@ -118,7 +110,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 }) => {
   const [tab, setTab] = useState<'inspector' | 'validation' | 'meta'>('inspector');
   const [newLootItem, setNewLootItem] = useState<ItemId | 'grose'>('grose');
-  const [newSpecies, setNewSpecies] = useState<SpeciesId>('smuggler');
+  const [newEnemySprite, setNewEnemySprite] = useState<EnemySpriteId>('smuggler');
   const [resizeW, setResizeW] = useState<number>(floorBp?.rows[0]?.length ?? 11);
   const [resizeH, setResizeH] = useState<number>(floorBp?.rows.length ?? 10);
 
@@ -233,47 +225,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       }
                       className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2.5 py-1 font-mono tabular-nums text-[#f0e2c8]"
                     />
-                  </label>
-                )}
-
-                {(selectedTile.kind === 'door_locked' || selectedTile.kind === 'door_open') && (
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-[#b5a389]">Čím se otevře</span>
-                    <select
-                      value={selectedTile.lockKey ?? ''}
-                      onChange={(e) => {
-                        const key = e.target.value as ItemId | '';
-                        onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({ ...t, lockKey: key || undefined }));
-                      }}
-                      className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2.5 py-1 text-[#f0e2c8]"
-                    >
-                      <option value="">Sklepní klíč, paklíč nebo síla</option>
-                      <option value="bestiary_key">Jen {itemName('bestiary_key')}</option>
-                    </select>
-                  </label>
-                )}
-
-                {selectedTile.kind === 'wall' && selectedTile.loot && (
-                  <label className="flex items-center gap-2 text-[11px] text-[#d5c5a8]">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(selectedTile.looseBrick)}
-                      onChange={(e) =>
-                        onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({ ...t, looseBrick: e.target.checked ? true : undefined }))
-                      }
-                    />
-                    <span>Kořist je za viklavou cihlou</span>
-                  </label>
-                )}
-
-                {selectedTile.kind === 'floor' && !floorBp?.isOutdoors && (
-                  <label className="flex items-center gap-2 text-[11px] text-[#d5c5a8]">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(selectedTile.lamp)}
-                      onChange={(e) => onUpdateTile(selectedCell.x, selectedCell.y, (t) => ({ ...t, lamp: e.target.checked ? true : undefined }))}
-                    />
-                    <span>Visí tu lucerna</span>
                   </label>
                 )}
 
@@ -696,7 +647,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   )}
                 </div>
 
-                {crateAtCell && <CrateInspector crate={crateAtCell} onChange={onUpdateCrate} onDelete={() => onDeleteCrate(crateAtCell.id)} />}
                 {/* Enemy on Selected Cell */}
                 <div className="space-y-2 border-t border-[#c5a059]/20 pt-3">
                   <div className="flex items-center justify-between">
@@ -789,37 +739,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         />
                         <span>Strážce hlavního cíle (Carbunculus)</span>
                       </label>
-                      <label className="flex items-center gap-2 text-[11px] text-[#d5c5a8]">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(enemyAtCell.caged)}
-                          onChange={(e) => onUpdateEnemy({ ...enemyAtCell, caged: e.target.checked ? true : undefined })}
-                        />
-                        <span>V kleci, dokud je mříž zavřená</span>
-                      </label>
-                      <label className="flex items-center gap-2 text-[11px] text-[#d5c5a8]">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(enemyAtCell.training)}
-                          onChange={(e) =>
-                            onUpdateEnemy(e.target.checked ? asTraining(structuredClone(enemyAtCell)) : { ...enemyAtCell, training: undefined })
-                          }
-                        />
-                        <span>Zkouška: bez zkušeností a kořisti</span>
-                      </label>
                     </div>
                   ) : (
                     <div className="flex gap-1.5">
                       <select
-                        value={newSpecies}
-                        onChange={(e) => setNewSpecies(e.target.value as SpeciesId)}
+                        value={newEnemySprite}
+                        onChange={(e) => setNewEnemySprite(e.target.value as EnemySpriteId)}
                         className="min-w-0 flex-1 border border-[#c5a059]/25 bg-[#100c09] px-2 py-1 text-[11px]"
                       >
-                        <SpeciesOptions />
+                        {ENEMY_BRUSHES.map((b) => (
+                          <option key={b.sprite} value={b.sprite}>
+                            {b.label}
+                          </option>
+                        ))}
                       </select>
                       <button
                         type="button"
-                        onClick={() => onAddEnemyAtCell(newSpecies, selectedCell.x, selectedCell.y)}
+                        onClick={() => onAddEnemyAtCell(newEnemySprite, selectedCell.x, selectedCell.y)}
                         className="flex cursor-pointer items-center gap-1 border border-[#c5a059]/40 bg-[#251d16] px-2.5 py-1 text-[11px] text-[#f0e2c8] hover:border-[#c5a059]"
                       >
                         <Plus size={12} /> Umístit

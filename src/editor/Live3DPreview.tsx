@@ -4,7 +4,6 @@ import { Play } from 'lucide-react';
 import { createInitialGameState } from '../game/engine';
 import { buildFloorFromBlueprint, type CaveRoomBlueprint, type StaticFloorBlueprint } from '../game/mapBlueprints';
 import { Dungeon3DRenderer } from '../game/renderer3d';
-import type { EnemyCrate } from '../game/enemyCrates';
 import type { Direction, DungeonEnemy, FloorMap, GameState, WorldContainer } from '../game/types';
 import type { ViewportAnimState } from '../game/viewportAnimState';
 import type { CameraMarker } from './MapCanvas2D';
@@ -14,7 +13,6 @@ interface Live3DPreviewProps {
   floorBp: StaticFloorBlueprint | null;
   allFloorBps: StaticFloorBlueprint[];
   enemies: DungeonEnemy[];
-  crates: EnemyCrate[];
   containers: WorldContainer[];
   caveRoom: CaveRoomBlueprint | null;
   camera: CameraMarker;
@@ -43,8 +41,7 @@ function buildPreviewGameState(
   enemies: DungeonEnemy[],
   containers: WorldContainer[],
   caveRoom: CaveRoomBlueprint | null,
-  camera: CameraMarker,
-  crates: EnemyCrate[]
+  camera: CameraMarker
 ): GameState {
   const base = createInitialGameState(1465, true);
   base.torchFuel = 92;
@@ -63,7 +60,6 @@ function buildPreviewGameState(
     base.dir = camera.dir;
     base.enemies = linkStaticSpiders(structuredClone(enemies));
     base.containers = structuredClone(containers);
-    base.crates = structuredClone(crates);
     // Mark entire floor explored so fog/visibility behaves predictably in editor preview
     f.explored = f.tiles.map((r) => r.map(() => true));
     return base;
@@ -94,7 +90,6 @@ function buildPreviewGameState(
     base.dir = camera.dir;
     base.enemies = caveRoom.spiderNest?nestEnemies(1465,0,0,tiles.flat(),[{x:caveRoom.anchor[0],y:caveRoom.anchor[1]}],caveRoom.spiderNest,2):[];
     base.containers = [];
-    base.crates = [];
     return base;
   }
 
@@ -106,7 +101,6 @@ export const Live3DPreview: React.FC<Live3DPreviewProps> = ({
   floorBp,
   allFloorBps,
   enemies,
-  crates,
   containers,
   caveRoom,
   camera,
@@ -116,7 +110,7 @@ export const Live3DPreview: React.FC<Live3DPreviewProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<GameState>(
-    buildPreviewGameState(mode, floorBp, allFloorBps, enemies, containers, caveRoom, camera, crates)
+    buildPreviewGameState(mode, floorBp, allFloorBps, enemies, containers, caveRoom, camera)
   );
   const animRef = useRef<ViewportAnimState>({
     stepPulse: 0,
@@ -128,7 +122,7 @@ export const Live3DPreview: React.FC<Live3DPreviewProps> = ({
   });
 
   // Update preview GameState immediately on every edit
-  stateRef.current = buildPreviewGameState(mode, floorBp, allFloorBps, enemies, containers, caveRoom, camera, crates);
+  stateRef.current = buildPreviewGameState(mode, floorBp, allFloorBps, enemies, containers, caveRoom, camera);
 
   useEffect(() => {
     const container = containerRef.current;

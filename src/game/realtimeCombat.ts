@@ -11,7 +11,6 @@ import {
   RealtimeStrikeStyle,
 } from './engine';
 import { collidesAt, FREE_PLAYER_RADIUS, normalizeAngle } from './freeLook';
-import { isCaged } from './enemyCrates';
 import { itemDef } from './itemCatalog';
 import { DungeonEnemy, EnemyCondition, GameState } from './types';
 
@@ -443,7 +442,7 @@ export function findMeleeTargets(
 
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
-    if (!enemy || isCaged(state, enemy)) continue;
+    if (!enemy) continue;
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
@@ -485,7 +484,7 @@ export function selectFocusedEnemy(
 
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
-    if (!enemy || isCaged(state, enemy)) continue;
+    if (!enemy) continue;
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
@@ -706,16 +705,6 @@ export function stepRealtimeCombat(
     const angleToPlayer = Math.atan2(dz, dx);
     const canSee = dist <= (torchLit ? mob.detectRange : mob.detectRange * 0.65) && hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkable);
     const blinded = enemy.conditions.includes('blinded');
-
-    // Behind its grate a creature only watches; no chase, no fight, whatever the distance
-    if (isCaged(state, enemy)) {
-      actor.aiState = 'idle';
-      actor.windupProgress = 0;
-      actor.vx = 0;
-      actor.vz = 0;
-      if (dist < 4.5) actor.facingYaw = angleToPlayer;
-      continue;
-    }
 
     // Surrendering enemy holds ground passively
     if (actor.aiState === 'surrendering' || enemy.moraleState === 'surrendering') {

@@ -43,9 +43,6 @@ import {
   createBoziMukaShrineGroup,
   createContactShadowTexture,
   createDecorativeBarrelGroup,
-  createEnemyCrateGroup,
-  createHangingLanternGroup,
-  createLooseBrickGroup,
   createFirstPersonTorchGroup,
   createFirstPersonWeaponRig,
   createGothicDiagonalRibGeometry,
@@ -300,7 +297,6 @@ export class Dungeon3DRenderer {
   private readonly guardianLight=new THREE.PointLight(0xff8a36,0,6.5,2);
   private containerGroup: THREE.Group;
   private containerNodes = new Map<string, { group: THREE.Group; looted: boolean; glint: THREE.Object3D | null }>();
-  private readonly crateNodes = new Map<string, THREE.Group>();
   private worldLights: WorldLightAnchor[] = [];
   private mistRibbons: MistRibbon[] = [];
   private animatedFlames: AnimatedFlameNode[] = [];
@@ -1077,7 +1073,7 @@ export class Dungeon3DRenderer {
         nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
     }
     const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):.52;
-    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
+    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
     if (state.floor === -1) {
       this.torchRig.visible = false;
       this.torchLight.visible=false;this.torchLight.intensity = 0;
@@ -1113,7 +1109,7 @@ export class Dungeon3DRenderer {
       this.emberPoints.visible = false;
     } else {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
-      this.torchRig.visible = !this.authoredProps.ready && anim.torchView!=='hidden';
+      this.torchRig.visible = !this.authoredProps.ready;
       const theme = 'visualTheme' in floorMap ? floorMap.visualTheme : undefined;
       const isCrypt = theme === 'crypt' || (!theme && (state.floor === 2 || state.floor === 3));
       const fire=torchFlicker(appearance,timeSec);
@@ -1129,12 +1125,11 @@ export class Dungeon3DRenderer {
       this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.56 : 0.30;
       this.moonDirLight.intensity = 0;
       
-      this.emberPoints.visible = appearance.sparks>0 && anim.torchView!=='hidden';
+      this.emberPoints.visible = appearance.sparks>0;
 
       // Animate the original right-hand 3D torch when used as a fallback.
       const torchX = Math.min(0.45, this.camera.aspect * 0.37);
-      const aside=anim.torchView==='edge'?.24:0; // the fallback rig simply moves into the corner
-      this.torchRig.position.set(torchX + aside + tBobX, -0.42 - aside*1.3 - tBobY, -0.78);
+      this.torchRig.position.set(torchX + tBobX, -0.42 - tBobY, -0.78);
       const drawn=this.authoredProps.ready?this.authoredProps.flameAnchor:null;
       const flameHeight=drawn?this.authoredProps.flameHeight:.18*appearance.flameHeight/.595;
       const fx=drawn?drawn.x:torchX+tBobX,fy=drawn?drawn.y:-.20-tBobY,fz=drawn?drawn.z:-.78;
@@ -1157,13 +1152,12 @@ export class Dungeon3DRenderer {
       const arr=this.emberPosAttr.array as Float32Array;
       const colors=this.emberPoints.geometry.getAttribute('color') as THREE.BufferAttribute;
       const count=appearance.sparks;
-      const ex=drawn?this.authoredProps.drawnFlame.x:fx,ey=drawn?this.authoredProps.drawnFlame.y:fy,eh=drawn?this.authoredProps.drawnFlameHeight:flameHeight;
       this.emberPoints.geometry.setDrawRange(0,count);
       for(let i=0;i<count;i++){
         const sx=this.emberSeeds[i*3],sy=this.emberSeeds[i*3+1],sz=this.emberSeeds[i*3+2];
         const age=(sy+timeSec*(.60+(i%4)*.11))%1;
-        arr[i*3]=ex+sx*(.014+age*.042)+Math.sin(timeSec*3.1+i)*age*.012;
-        arr[i*3+1]=ey+eh*.18+age*(eh*.94+.06);
+        arr[i*3]=fx+sx*(.014+age*.042)+Math.sin(timeSec*3.1+i)*age*.012;
+        arr[i*3+1]=fy+flameHeight*.18+age*(flameHeight*.94+.06);
         arr[i*3+2]=fz+sz*.012;
         colors.setXYZ(i,1-age*.66,.63-age*.48,.18-age*.14);
       }
@@ -1224,7 +1218,6 @@ export class Dungeon3DRenderer {
     this.updateSlingProjectile(state,anim);
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
-    this.updateCrates(state, timeSec);
     this.camera.getWorldDirection(_vLook);const flat=Math.hypot(_vLook.x,_vLook.z)||1;
     this.catModel.update(state,timeSec,dt,{x:worldX,z:worldZ,fx:_vLook.x/flat,fz:_vLook.z/flat,moving:this._isCameraMoving});dressCat(this.catModel.root,state.catBond?.coat??'black');
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
@@ -1955,7 +1948,7 @@ export class Dungeon3DRenderer {
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const t = map.tiles[y][x];
-        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.looseBrick ? 'b' : '') + (t.lamp ? 'l' : '') + (t.silva?JSON.stringify(t.silva):'');
+        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.silva?JSON.stringify(t.silva):'');
       }
     }
     return s;
@@ -2065,33 +2058,6 @@ export class Dungeon3DRenderer {
           node.glint.scale.setScalar(pulse);
         }
       }
-    }
-  }
-
-  private updateCrates(state: GameState, timeSec: number): void {
-    const here = (state.crates ?? []).filter((c) => c.floor === state.floor);
-    const keys = new Set(here.map((c) => `${c.id}:${c.opened}:${c.x},${c.y}`));
-    for (const [key, group] of this.crateNodes) {
-      if (keys.has(key)) continue;
-      this.disposeContainerNode(group);
-      this.containerGroup.remove(group);
-      this.crateNodes.delete(key);
-    }
-    for (const c of here) {
-      const key = `${c.id}:${c.opened}:${c.x},${c.y}`;
-      let node = this.crateNodes.get(key);
-      if (!node) {
-        node = createEnemyCrateGroup(c.opened, this.propMats);
-        node.position.set((c.x + 0.5) * CELL_SIZE, 0, (c.y + 0.5) * CELL_SIZE);
-        node.rotation.y = hashTile(c.x, c.y, 71) * 0.5 - 0.25;
-        matteTree(node);
-        this.containerGroup.add(node);
-        this.crateNodes.set(key, node);
-      }
-      // Every few seconds whatever is inside throws itself against the boards
-      const body = node.getObjectByName('crate_body');
-      const beat = (timeSec + c.x * 1.7 + c.y * 2.3) % 4.2;
-      if (body) body.rotation.z = beat < 0.5 ? Math.sin(beat * 50) * 0.028 * (1 - beat / 0.5) : 0;
     }
   }
 
@@ -2325,12 +2291,6 @@ export class Dungeon3DRenderer {
             wallMesh.receiveShadow = !this.isSoftwareGl;
             root.add(wallMesh);
           }
-          if (nTile?.looseBrick) {
-            const brick = createLooseBrickGroup(Boolean(nTile.loot?.collected), wMat, 1.2);
-            brick.position.set(side.px, 1.2, side.pz);
-            brick.rotation.y = side.rotY;
-            root.add(brick);
-          }
           // Airtight masonry lunette spandrel sealing wall cornice up to the Gothic vault arch!
           const spandrel = new THREE.Mesh(this.spandrelPlaneGeo, spandrelMat);
           spandrel.position.set(side.px, WALL_HEIGHT + VAULT_RISE * 0.5 + 0.05, side.pz);
@@ -2368,7 +2328,7 @@ export class Dungeon3DRenderer {
 
           // One low-key painted detail per selected ordinary wall. Deliberately
           // exclude actual secret/quest/interactive walls so art never lies about gameplay.
-          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.facility&&!tile.wallFacility&&nTile?.kind==='wall'&&!nTile.wallFacility&&!nTile.note&&!nTile.looseBrick){
+          if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.facility&&!tile.wallFacility&&nTile?.kind==='wall'&&!nTile.wallFacility&&!nTile.note){
             const r=hashTile(tx,ty,5603+si*53),o=(hashTile(tx,ty,6407+si*23)-.5)*1.5;
             if(r>.64){
               const kind:DungeonSprite=r>.95?'cloth_remnant':r>.90?'iron_eye':r>.85?'inscription':r>.80?'nailed_plank':r>.73?'crack':'damp_stain';
@@ -2478,16 +2438,6 @@ export class Dungeon3DRenderer {
               kind: 'sconce',
             });
           }
-        }
-
-        if (tile.lamp) {
-          // In a cage it hangs right behind the grate, so the light falls on the side turned to the visitor
-          const gate = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const).find(([dx, dz]) => ['door_locked', 'door_open'].includes(getTile(tx + dx, ty + dz)?.kind ?? ''));
-          const lx = cx + (gate?.[0] ?? 0) * 1.05, lz = cz + (gate?.[1] ?? 0) * 1.05;
-          const lantern = createHangingLanternGroup(this.propMats);
-          lantern.position.set(lx, 0, lz);
-          root.add(lantern);
-          this.worldLights.push({ x: lx, y: 1.9, z: lz, color: 0xffb468, baseIntensity: 15, distance: 7.5, phase: tx * 1.9 + ty, kind: 'sconce' });
         }
 
         // 6. Grounded 3D Composite Medieval Props

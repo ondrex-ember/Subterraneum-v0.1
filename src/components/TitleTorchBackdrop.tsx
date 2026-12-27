@@ -3,12 +3,10 @@ import titleBg from '../assets/subterraneum/interface/title-key-art.jpg';
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
 
 interface CleanPatch {
-  /** Normalized image box [x0..x1, y0..y1] strictly above the iron basket rim to erase static flames & sparks */
   x0: number;
   x1: number;
   y0: number;
   y1: number;
-  /** Width (normalized) of clean masonry margin available to sample on left & right */
   leftSampleW: number;
   rightSampleW: number;
 }
@@ -28,11 +26,10 @@ interface TorchSpec {
 }
 
 interface CandleSpec {
-  /** Base coordinates of wax body on the sanctuary stone steps flanking the cross */
-  x: number;
-  y: number;
+  /** Virtual pixel-art coordinates on the 418x235 native grid (flanking cross steps) */
+  gx: number;
+  gy: number;
   waxH: number;
-  waxW: number;
   phase: number;
 }
 
@@ -49,8 +46,8 @@ interface Ember {
 }
 
 interface DustMote {
-  x: number;
-  y: number;
+  gx: number;
+  gy: number;
   vx: number;
   vy: number;
   phase: number;
@@ -58,55 +55,69 @@ interface DustMote {
 }
 
 interface WindowDrop {
-  x: number;
-  y: number;
+  gx: number;
+  gy: number;
   speed: number;
   len: number;
   alpha: number;
   drift: number;
 }
 
-interface MistPuff {
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  vx: number;
-  phase: number;
-  alpha: number;
-}
-
 interface LightPreset {
   /** 0 = deep night dark plate, 1 = full daylight plate */
   dayPlateAlpha: number;
-  /** Window glow RGBA */
-  winR: number;
-  winG: number;
-  winB: number;
-  winAlpha: number;
-  /** Volumetric light shaft RGBA */
-  shaftR: number;
-  shaftG: number;
-  shaftB: number;
-  shaftAlpha: number;
-  /** Sanctuary steps pool RGBA */
-  poolR: number;
-  poolG: number;
-  poolB: number;
-  poolAlpha: number;
-  /** Votive candle intensity 0..1 */
+  /** Cool silver-blue window & volumetric cone tint (anchored near #AFC4E0) */
+  beamR: number;
+  beamG: number;
+  beamB: number;
+  /** Window glass & tight aperture luminance (0..1) */
+  winStrength: number;
+  /** Volumetric cone intensity (0..1 -> maps to ~15-30% peak screen/add) */
+  coneStrength: number;
+  /** Floor & steps light footprint intensity (0..1) */
+  floorStrength: number;
+  /** Cross front-face darkening strength (0..1) */
+  crossDarken: number;
+  /** Rim-light intensity on top/side edges of the cross (0..1) */
+  rimStrength: number;
+  /** Votive candles around the cross steps (0..1) */
   candleLevel: number;
-  /** Mist density 0..1 */
+  /** Pixel mist density in sanctuary (0..1) */
   mistLevel: number;
-  /** Raindrop streak density 0..1 */
+  /** Rain streaks inside lancet glass (0..1) */
   rainLevel: number;
-  /** Snowflake density 0..1 */
+  /** Snowflakes inside lancet glass (0..1) */
   snowLevel: number;
-  /** Dust mote visibility 0..1 */
+  /** Dust mote brightness inside lit rays (0..1) */
   dustLevel: number;
-  /** Subtle warm torch boost at night */
+  /** Warm wall-torch prominence boost at night */
   torchBoost: number;
 }
+
+/** Native pixel-art virtual grid of title-key-art.jpg (1672x941 / 4 ≈ 418x235). */
+const VIRT_W = 418;
+const VIRT_H = 235;
+
+/** Sanctuary optical sub-region in virtual pixels (strictly inside corridor; right pillar begins at x=396). */
+const OPT_X0 = 266;
+const OPT_Y0 = 106;
+const OPT_W = 132; // x: 266..397
+const OPT_H = 126; // y: 106..231
+
+/** Exact gothic lancet window opening in virtual pixels (measured from title-key-art.jpg). */
+const WIN_CX = 384.5;
+const WIN_X0 = 380;
+const WIN_X1 = 389;
+const WIN_Y0 = 109;
+const WIN_Y1 = 140;
+
+/** 4x4 Bayer ordered dithering matrix (normalized 0..1) for authentic pixel-art gradients. */
+const BAYER4 = [
+  0 / 16, 8 / 16, 2 / 16, 10 / 16,
+  12 / 16, 4 / 16, 14 / 16, 6 / 16,
+  3 / 16, 11 / 16, 1 / 16, 9 / 16,
+  15 / 16, 7 / 16, 13 / 16, 5 / 16,
+];
 
 /** Exact coordinates measured from src/assets/subterraneum/interface/title-key-art.jpg (1672x941). */
 const TORCHES: readonly TorchSpec[] = [
@@ -151,11 +162,11 @@ const TORCHES: readonly TorchSpec[] = [
   },
 ];
 
-/** Votive wax candles placed on the stone steps flanking the stone cross pedestal. */
+/** Votive wax candles sitting on the sanctuary stone steps flanking the cross pedestal. */
 const CROSS_CANDLES: readonly CandleSpec[] = [
-  { x: 0.922, y: 0.637, waxH: 0.018, waxW: 0.0038, phase: 0.7 },
-  { x: 0.931, y: 0.651, waxH: 0.013, waxW: 0.0036, phase: 2.9 },
-  { x: 0.961, y: 0.642, waxH: 0.016, waxW: 0.0038, phase: 4.6 },
+  { gx: 376, gy: 148, waxH: 4, phase: 0.7 },
+  { gx: 380, gy: 152, waxH: 3, phase: 2.9 },
+  { gx: 391, gy: 149, waxH: 4, phase: 4.6 },
 ];
 
 /** Warm secondary bounce points (iron chest rim & wet stone corridor reflections). */
@@ -164,6 +175,29 @@ const BOUNCE_LIGHTS = [
   { nx: 0.768, ny: 0.845, r: 0.11, alpha: 0.11, torchIndex: 0 },
   { nx: 0.818, ny: 0.735, r: 0.068, alpha: 0.065, torchIndex: 1 },
 ] as const;
+
+interface SanctuaryOptics {
+  /** 1 where stone cross + stepped pedestal occlude window light */
+  crossMask: Uint8Array;
+  /** 0..1 rim-light strength on top & upper-side cross edges */
+  rimMask: Float32Array;
+  /** 0..1 tight cool halo immediately hugging cross silhouette */
+  haloMask: Float32Array;
+  /** 0..1 ray-cast volumetric cone intensity with true cross air-shadow carved out */
+  volumetricLit: Float32Array;
+  /** 0..1 volumetric shadow darkness wedge inside the cone behind the cross */
+  volumetricShadow: Float32Array;
+  /** 0..1 floor & steps light footprint (already excludes projected cross floor shadow) */
+  floorLit: Float32Array;
+  /** 0..1 elongated cross shadow projected onto sanctuary steps & corridor flagstones */
+  floorShadow: Float32Array;
+  /** 0..1 window-facing bevel glint mask on stone step & flagstone edges */
+  bevelGlint: Float32Array;
+  /** 0..1 gothic lancet window glass aperture glow */
+  windowGlow: Float32Array;
+  /** 0..1 ambient corridor mist distribution */
+  mistMask: Float32Array;
+}
 
 function coverFocal(): { fx: number; fy: number } {
   if (typeof window !== 'undefined' && window.innerWidth <= 680 && window.innerHeight > window.innerWidth) {
@@ -177,8 +211,351 @@ function smoothstep(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+/** Quantizes a 0..1 intensity using 4x4 Bayer ordered dithering into crisp pixel-art brightness bands. */
+function bayerQuantize(val: number, gx: number, gy: number, levels: number): number {
+  if (val <= 0.028) return 0;
+  const clamped = clamp01(val);
+  const bayer = BAYER4[((gy & 3) << 2) | (gx & 3)];
+  const scaled = clamped * levels + (bayer - 0.5) * 0.72;
+  const q = Math.max(0, Math.min(levels, Math.floor(scaled + 0.5)));
+  return q / levels;
+}
+
+/**
+ * Exact gothic trefoil cross & stepped pedestal silhouette on the 418x235 native pixel grid
+ * (verified directly against title-key-art.jpg).
+ */
+function isCrossPixel(gx: number, gy: number): boolean {
+  // Top trefoil finial (y: 124..128, centered at x=384)
+  if (gy === 124 && gx === 384) return true;
+  if (gy === 125 && gx >= 383 && gx <= 385) return true;
+  if (gy === 126 && gx >= 382 && gx <= 386) return true;
+  if (gy === 127 && gx >= 383 && gx <= 385) return true;
+  if (gy === 128 && gx >= 383 && gx <= 385) return true;
+
+  // Horizontal arms with subtle trefoil tips (y: 129..132, x: 379..389)
+  if (gy === 129 && (gx === 380 || gx === 388 || (gx >= 382 && gx <= 386))) return true;
+  if (gy === 130 && gx >= 379 && gx <= 389) return true;
+  if (gy === 131 && gx >= 379 && gx <= 389) return true;
+  if (gy === 132 && (gx === 380 || gx === 388 || (gx >= 382 && gx <= 386))) return true;
+
+  // Vertical shaft (y: 133..139, x: 383..385)
+  if (gy >= 133 && gy <= 139 && gx >= 383 && gx <= 385) return true;
+
+  // Stepped stone pedestal / altar plinth (y: 140..144)
+  if (gy === 140 && gx >= 380 && gx <= 388) return true;
+  if (gy === 141 && gx >= 379 && gx <= 389) return true;
+  if (gy >= 142 && gy <= 144 && gx >= 377 && gx <= 390) return true;
+
+  return false;
+}
+
+/** Exact gothic pointed lancet window glass silhouette on the 418x235 grid. */
+function isWindowGlassPixel(gx: number, gy: number): boolean {
+  if (gy < WIN_Y0 || gy > WIN_Y1) return false;
+  // Pointed gothic arch narrows from y=117 up to apex at (384.5, 109)
+  const archProgress = gy < 117 ? clamp01((gy - WIN_Y0) / (117 - WIN_Y0)) : 1;
+  const halfW = 0.6 + Math.pow(archProgress, 0.72) * 3.9;
+  return Math.abs(gx - WIN_CX) <= halfW;
+}
+
+/**
+ * Precomputes all physically grounded pixel-art optical fields for the sanctuary once on load:
+ * - Backlit cross occluder + 1-2px top/side rim light + subtle silhouette glow
+ * - Ray-cast volumetric light cone strictly emerging from the lancet window opening,
+ *   with a true widening & softening shadow wedge cast downward/forward by the cross
+ * - Perspective floor/steps light footprint with projected cross shadow & stone bevel glints
+ */
+function buildSanctuaryOptics(img: HTMLImageElement): SanctuaryOptics {
+  const n = OPT_W * OPT_H;
+  const crossMask = new Uint8Array(n);
+  const rimMask = new Float32Array(n);
+  const haloMask = new Float32Array(n);
+  const volumetricLit = new Float32Array(n);
+  const volumetricShadow = new Float32Array(n);
+  const floorLit = new Float32Array(n);
+  const floorShadow = new Float32Array(n);
+  const bevelGlint = new Float32Array(n);
+  const windowGlow = new Float32Array(n);
+  const mistMask = new Float32Array(n);
+
+  // Sample downscaled 418x235 luminance directly from artwork to locate real step & flagstone bevels
+  const sampleCanvas = document.createElement('canvas');
+  sampleCanvas.width = VIRT_W;
+  sampleCanvas.height = VIRT_H;
+  const sctx = sampleCanvas.getContext('2d');
+  let lumGrid: Float32Array | null = null;
+  if (sctx) {
+    sctx.drawImage(img, 0, 0, VIRT_W, VIRT_H);
+    const d = sctx.getImageData(0, 0, VIRT_W, VIRT_H).data;
+    lumGrid = new Float32Array(VIRT_W * VIRT_H);
+    for (let i = 0; i < VIRT_W * VIRT_H; i++) {
+      lumGrid[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255;
+    }
+  }
+
+  const idxOf = (lx: number, ly: number) => ly * OPT_W + lx;
+
+  // 1) Cross occluder & lancet window aperture masks
+  for (let ly = 0; ly < OPT_H; ly++) {
+    const gy = OPT_Y0 + ly;
+    for (let lx = 0; lx < OPT_W; lx++) {
+      const gx = OPT_X0 + lx;
+      const i = idxOf(lx, ly);
+      if (isCrossPixel(gx, gy)) crossMask[i] = 1;
+
+      if (isWindowGlassPixel(gx, gy) && !crossMask[i]) {
+        const dy = (gy - 118) / 22;
+        const dx = (gx - WIN_CX) / 4.8;
+        const core = clamp01(1 - (dx * dx * 0.5 + dy * dy * 0.35));
+        windowGlow[i] = 0.58 + core * 0.42;
+      }
+    }
+  }
+
+  // 2) Rim light (1-2px on top & upper-side edges of cross/pedestal) + tight silhouette wrap glow
+  const hasCross = (lx: number, ly: number) =>
+    lx >= 0 && lx < OPT_W && ly >= 0 && ly < OPT_H && crossMask[idxOf(lx, ly)] === 1;
+
+  for (let ly = 0; ly < OPT_H; ly++) {
+    const gy = OPT_Y0 + ly;
+    for (let lx = 0; lx < OPT_W; lx++) {
+      const i = idxOf(lx, ly);
+      if (crossMask[i]) {
+        const openTop = !hasCross(lx, ly - 1);
+        const openLeft = !hasCross(lx - 1, ly);
+        const openRight = !hasCross(lx + 1, ly);
+        const openTopDiag = !hasCross(lx - 1, ly - 1) || !hasCross(lx + 1, ly - 1);
+
+        // Strongest rim on top crown, upper edges of horizontal arms, and top ledge of pedestal
+        let rim = 0;
+        if (openTop) rim = gy <= 132 ? 1.0 : gy <= 141 ? 0.78 : 0.45;
+        else if (openLeft || openRight) rim = gy <= 132 ? 0.72 : gy <= 139 ? 0.48 : 0.25;
+        else if (openTopDiag && gy <= 132) rim = 0.42;
+        // 2nd inner bevel pixel on upper cross arms & finial
+        if (rim === 0 && gy <= 131 && !hasCross(lx, ly - 2)) rim = 0.28;
+        rimMask[i] = rim;
+      } else {
+        // Subtle tight 1-2px atmospheric glow hugging the outside of the backlit cross silhouette
+        const d1 =
+          hasCross(lx - 1, ly) ||
+          hasCross(lx + 1, ly) ||
+          hasCross(lx, ly - 1) ||
+          hasCross(lx, ly + 1);
+        const d2 =
+          hasCross(lx - 2, ly) ||
+          hasCross(lx + 2, ly) ||
+          hasCross(lx, ly - 2) ||
+          hasCross(lx - 1, ly - 1) ||
+          hasCross(lx + 1, ly - 1);
+        if (gy >= 122 && gy <= 144) {
+          if (d1) haloMask[i] = 0.55;
+          else if (d2) haloMask[i] = 0.22;
+        }
+      }
+    }
+  }
+
+  // 3) Ray-cast volumetric light cone emerging strictly from the lancet window width,
+  //    expanding slightly left & down toward the viewer, with true 2D cross occlusion!
+  //    Light direction projects slightly left as it travels forward/down: center drifts left by ~0.36 px per dy.
+  const CONE_DRIFT = -0.36;
+  const RAY_SAMPLES = 7;
+
+  // Helper: check if line segment from (x0, y0) to (x1, y1) hits the cross occluder
+  const rayBlockedByCross = (x0: number, y0: number, x1: number, y1: number): boolean => {
+    // Only rays crossing the cross vertical span [124..144] can be blocked
+    if (y0 < 124 || y1 > 144) return false;
+    const steps = 16;
+    for (let s = 1; s < steps; s++) {
+      const u = s / steps;
+      const sx = x0 + (x1 - x0) * u;
+      const sy = y0 + (y1 - y0) * u;
+      if (sy < 123.5 || sy > 144.5) continue;
+      if (isCrossPixel(Math.round(sx), Math.round(sy))) return true;
+    }
+    return false;
+  };
+
+  for (let ly = 0; ly < OPT_H; ly++) {
+    const gy = OPT_Y0 + ly;
+    for (let lx = 0; lx < OPT_W; lx++) {
+      const gx = OPT_X0 + lx;
+      const i = idxOf(lx, ly);
+
+      // Strictly stay inside the receding right corridor wall (foreground stone pillar starts at gx = 395)
+      const rightWallX = gy < 118 ? 389 + (gy - 109) * 0.6 : gy < 156 ? 394.5 : 395.5 - (gy - 156) * 0.08;
+      const rightEdgeFade = smoothstep((rightWallX - gx) / 3.5);
+      if (rightEdgeFade <= 0.005) continue;
+
+      // Left corridor colonnade arch boundary (recedes cleanly toward the sanctuary)
+      const leftWallX =
+        gy < 125
+          ? 375 - (gy - 109) * 0.45
+          : gy < 160
+            ? 368 - (gy - 125) * 0.85
+            : 338 - (gy - 160) * 0.92;
+      const leftWallFade = smoothstep((gx - leftWallX) / 6.0);
+      if (leftWallFade <= 0.005) continue;
+
+      const corridorMask = rightEdgeFade * leftWallFade;
+
+      // Cone geometry: starts precisely in the lancet window width [380..389] at y=109..132,
+      // then widens gradually as it comes forward & slightly left toward the viewer
+      if (gy >= WIN_Y0 && gy <= 224) {
+        const distY = Math.max(0, gy - 118);
+        const coneCenter = WIN_CX + distY * CONE_DRIFT;
+        // Exact window half-width (4.5px) at the window, expanding softly toward the floor
+        const coneHalfW = 4.6 + distY * 0.44;
+        const normX = Math.abs(gx - coneCenter) / coneHalfW;
+
+        if (normX < 1.08) {
+          // Soft bell-shaped lateral edge (zero hard polygon line!)
+          const radial = Math.pow(clamp01(1 - normX / 1.08), 1.45);
+          // Top aperture fade right at gothic apex
+          const topFade = smoothstep((gy - WIN_Y0) / 5.0);
+          // Natural inverse-distance attenuation toward floor
+          const depthFalloff = 1 / (1 + distY * 0.0155);
+          const bottomFade = smoothstep((224 - gy) / 26);
+
+          let baseCone = radial * topFade * depthFalloff * bottomFade * corridorMask;
+
+          // Above the cross apex (y < 124), strictly confine light to the window glass & tight opening
+          if (gy < 125) {
+            const winHalf = isWindowGlassPixel(gx, gy) ? 1.0 : smoothstep((5.8 - Math.abs(gx - WIN_CX)) / 2.6);
+            baseCone *= winHalf;
+          }
+
+          if (baseCone > 0.008 && !crossMask[i]) {
+            // Area-light ray marching across the lancet window width to compute realistic shadow wedge + penumbra!
+            let unblocked = 0;
+            if (gy <= 125) {
+              unblocked = 1;
+            } else {
+              // Spread increases gently with distance from cross -> softer penumbra farther down the corridor
+              const spread = 3.2 + Math.max(0, gy - 140) * 0.045;
+              const winTargetY = Math.max(WIN_Y0 + 2, Math.min(131, gy - 14 - distY * 0.25));
+              for (let s = 0; s < RAY_SAMPLES; s++) {
+                const frac = s / (RAY_SAMPLES - 1) - 0.5; // -0.5..+0.5
+                const targetX = WIN_CX + frac * spread * 2;
+                const targetY = winTargetY + Math.abs(frac) * 5;
+                if (!rayBlockedByCross(gx, gy, targetX, targetY)) {
+                  unblocked++;
+                }
+              }
+              unblocked /= RAY_SAMPLES;
+            }
+
+            // Boost rays streaming through the gaps right under the arms & past the cross sides
+            const underArmBoost =
+              gy >= 133 && gy <= 168 && unblocked > 0.55 && Math.abs(gx - (WIN_CX + (gy - 134) * CONE_DRIFT)) < 14
+                ? 1.18
+                : 1.0;
+
+            volumetricLit[i] = clamp01(baseCone * (0.08 + 0.92 * unblocked) * underArmBoost);
+            // Air shadow wedge inside the cone directly cast by the cross
+            if (gy >= 131) {
+              const shadowWeight = (1 - unblocked) * radial * depthFalloff * bottomFade * corridorMask;
+              volumetricShadow[i] = clamp01(shadowWeight * smoothstep((gy - 130) / 5));
+            }
+          }
+        }
+      }
+
+      // 4) Sanctuary steps & corridor floor light footprint + projected cross shadow + bevel glints
+      if (gy >= 144 && gy <= 228) {
+        const floorDist = gy - 144; // 0 at cross pedestal base -> 84 near foreground flagstones
+        // Elongated perspective light footprint stretching down-left from altar toward viewer
+        const footCenter = 383.5 + floorDist * -0.44;
+        const footHalfW = 13.5 + floorDist * 0.42;
+        const fNormX = Math.abs(gx - footCenter) / footHalfW;
+
+        if (fNormX < 1.0) {
+          const lateral = Math.pow(1 - fNormX * fNormX, 1.35);
+          const nearFade = smoothstep(floorDist / 3.5);
+          const farFade = 1 / (1 + floorDist * 0.019) * smoothstep((228 - gy) / 22);
+          const rawFoot = lateral * nearFade * farFade * corridorMask;
+
+          if (rawFoot > 0.01) {
+            // Projected elongated shadow of the cross onto steps & floor!
+            // Sharp near pedestal (floorDist 0..14), widening & softening further down the corridor
+            const penumbra = 0.65 + floorDist * 0.085;
+            const shCenter = 383.5 + floorDist * -0.45;
+            const dxSh = Math.abs(gx - shCenter);
+
+            // Pedestal base shadow (floorDist 0..8)
+            const baseW = 6.2 - floorDist * 0.32;
+            const inBase = floorDist < 9 ? smoothstep((baseW + penumbra - dxSh) / (penumbra * 1.4)) * smoothstep((9 - floorDist) / 3) : 0;
+
+            // Vertical stem shadow stretching down the steps & flagstones (floorDist 4..62)
+            const stemW = 2.0 + floorDist * 0.045;
+            const inStem =
+              floorDist >= 3 && floorDist <= 68
+                ? smoothstep((stemW + penumbra - dxSh) / (penumbra * 1.6)) *
+                  smoothstep((floorDist - 2) / 3) *
+                  smoothstep((68 - floorDist) / 14)
+                : 0;
+
+            // Projected horizontal crossbars shadow across mid-corridor flagstones (floorDist 26..40)
+            const barCenterY = 32;
+            const barHalfH = 3.2 + penumbra * 0.65;
+            const barHalfW = 11.5 + floorDist * 0.14;
+            const inBarY = smoothstep((barHalfH - Math.abs(floorDist - barCenterY)) / (penumbra * 1.3));
+            const inBarX = smoothstep((barHalfW + penumbra - dxSh) / (penumbra * 1.6));
+            const inArms = inBarX * inBarY;
+
+            // Distance attenuation of floor shadow sharpness
+            const shDecay = 1 / (1 + floorDist * 0.015);
+            const projShadow = clamp01(Math.max(inBase, inStem, inArms) * shDecay);
+
+            floorShadow[i] = clamp01(projShadow * rawFoot * 1.25);
+            floorLit[i] = clamp01(rawFoot * (1 - projShadow * 0.86));
+
+            // Window-facing stone step & flagstone bevel highlights (outside projected shadow!)
+            if (lumGrid && projShadow < 0.45 && gy >= 145 && gy < VIRT_H - 1) {
+              const curLum = lumGrid[gy * VIRT_W + gx];
+              const aboveLum = lumGrid[(gy - 1) * VIRT_W + gx];
+              const edgeDelta = curLum - aboveLum;
+              // Crisp horizontal step risers / lit flagstone tops facing the window
+              const isStepBand = gy === 145 || gy === 148 || gy === 151 || gy === 154;
+              if (edgeDelta > 0.032 || (isStepBand && edgeDelta > 0.012)) {
+                const glint = clamp01((edgeDelta - 0.012) * 9.5) * floorLit[i];
+                bevelGlint[i] = clamp01(glint * (isStepBand ? 1.35 : 1.0));
+              }
+            }
+          }
+        }
+      }
+
+      // 5) Low sanctuary mist mask along steps & deep corridor floor
+      if (gy >= 142 && gy <= 212) {
+        const my = (gy - 166) / 32;
+        const mx = (gx - 365) / 48;
+        mistMask[i] = clamp01((1 - mx * mx * 0.65 - my * my * 0.85) * corridorMask);
+      }
+    }
+  }
+
+  return {
+    crossMask,
+    rimMask,
+    haloMask,
+    volumetricLit,
+    volumetricShadow,
+    floorLit,
+    floorShadow,
+    bevelGlint,
+    windowGlow,
+    mistMask,
+  };
 }
 
 function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
@@ -189,84 +566,79 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
   const isSnow = weather === 'snow';
   const isCloudy = weather === 'cloudy';
 
-  const candleLevel = candlesLit ? (dayPhase === 'night' || isStorm ? 1.0 : 0.78) : 0;
-  const mistLevel = isFog ? 0.95 : isWet ? 0.34 : dayPhase === 'dawn' ? 0.28 : 0;
-  const rainLevel = isStorm ? 1.0 : weather === 'rain' ? 0.75 : 0;
-  const snowLevel = isSnow ? 0.85 : 0;
+  const candleLevel = candlesLit ? (dayPhase === 'night' || isStorm ? 0.94 : 0.74) : 0;
+  const mistLevel = isFog ? 0.92 : isWet ? 0.34 : dayPhase === 'dawn' ? 0.3 : 0;
+  const rainLevel = isStorm ? 1.0 : weather === 'rain' ? 0.78 : 0;
+  const snowLevel = isSnow ? 0.88 : 0;
 
+  // Full dynamic color spectrum by time of day & weather:
+  // - Clear sunny day: radiant warm cathedral alabaster-gold (#FFEBBE)
+  // - Dawn: soft rose-amber morning rays (#F8D0A8)
+  // - Dusk / Vespers: rich copper-amber sunset (#F4AC76)
+  // - Cloudy day: classic cool silver-blue (#AFC4E0)
+  // - Moonlit night: crisp cobalt-silver moonlight (#98C2F4)
   if (dayPhase === 'night') {
-    // Clear night -> silver moonlight based on real moon phase; overcast/rain/storm -> deep dark window
-    const moonFactor = weather === 'clear' ? 0.35 + moonIllumination * 0.65 : isCloudy || isSnow ? 0.22 : 0.05;
+    const moonFactor = weather === 'clear' ? 0.48 + moonIllumination * 0.52 : isCloudy || isSnow ? 0.24 : 0.06;
     return {
-      dayPlateAlpha: 0.04 + moonFactor * 0.18,
-      winR: 138,
-      winG: 176,
-      winB: 230,
-      winAlpha: 0.04 + moonFactor * 0.26,
-      shaftR: 132,
-      shaftG: 174,
-      shaftB: 232,
-      shaftAlpha: weather === 'clear' ? 0.04 + moonFactor * 0.14 : 0.015,
-      poolR: 112,
-      poolG: 152,
-      poolB: 210,
-      poolAlpha: 0.02 + moonFactor * 0.12,
+      dayPlateAlpha: 0.03 + moonFactor * 0.18,
+      beamR: 146,
+      beamG: 188,
+      beamB: 242, // crisp silver-cobalt moonlight
+      winStrength: 0.12 + moonFactor * 0.72,
+      coneStrength: weather === 'clear' ? 0.32 + moonFactor * 0.68 : 0.08 + moonFactor * 0.24,
+      floorStrength: 0.14 + moonFactor * 0.64,
+      crossDarken: 0.7 + moonFactor * 0.24,
+      rimStrength: 0.26 + moonFactor * 0.78,
       candleLevel,
-      mistLevel: Math.max(mistLevel, weather === 'fog' ? 0.85 : 0.12),
+      mistLevel: Math.max(mistLevel, isFog ? 0.86 : 0.14),
       rainLevel,
       snowLevel,
-      dustLevel: weather === 'clear' ? 0.32 * moonFactor : 0,
+      dustLevel: weather === 'clear' ? 0.4 + moonFactor * 0.5 : 0,
       torchBoost: 1.14,
     };
   }
 
   if (dayPhase === 'dawn') {
-    const sunClear = weather === 'clear' ? 1 : isCloudy ? 0.58 : 0.32;
+    const clear = weather === 'clear' ? 1 : isCloudy ? 0.65 : 0.42;
+    const warm = isWet ? 0.25 : isFog ? 0.65 : 1.0;
     return {
-      dayPlateAlpha: 0.55 + sunClear * 0.24,
-      winR: isFog || isWet ? 196 : 255,
-      winG: isFog || isWet ? 204 : 206,
-      winB: isFog || isWet ? 216 : 158,
-      winAlpha: 0.18 + sunClear * 0.2,
-      shaftR: isFog || isWet ? 186 : 255,
-      shaftG: isFog || isWet ? 198 : 200,
-      shaftB: isFog || isWet ? 214 : 148,
-      shaftAlpha: isFog || isWet ? 0.05 : 0.15 + sunClear * 0.08,
-      poolR: isFog || isWet ? 168 : 244,
-      poolG: isFog || isWet ? 182 : 192,
-      poolB: isFog || isWet ? 200 : 144,
-      poolAlpha: 0.09 + sunClear * 0.11,
+      dayPlateAlpha: 0.54 + clear * 0.28,
+      beamR: Math.round(lerp(182, 248, warm)),
+      beamG: Math.round(lerp(198, 208, warm)),
+      beamB: Math.round(lerp(222, 168, warm)), // rose-apricot sunrise tint
+      winStrength: 0.66 + clear * 0.42,
+      coneStrength: isFog || isWet ? 0.54 : 0.84 + clear * 0.26,
+      floorStrength: 0.58 + clear * 0.4,
+      crossDarken: 0.78,
+      rimStrength: 0.78 + clear * 0.3,
       candleLevel,
       mistLevel,
       rainLevel,
       snowLevel,
-      dustLevel: isWet || isFog ? 0.18 : 0.78,
-      torchBoost: 1.05,
+      dustLevel: isWet ? 0.14 : 0.82,
+      torchBoost: 1.04,
     };
   }
 
   if (dayPhase === 'dusk') {
-    const sunClear = weather === 'clear' ? 1 : isCloudy ? 0.5 : 0.25;
+    const clear = weather === 'clear' ? 1 : isCloudy ? 0.58 : 0.34;
+    const warm = isWet ? 0.2 : isFog ? 0.5 : 1.0;
     return {
-      dayPlateAlpha: 0.32 + sunClear * 0.26,
-      winR: isWet || isFog ? 148 : 248,
-      winG: isWet || isFog ? 164 : 158,
-      winB: isWet || isFog ? 186 : 102,
-      winAlpha: 0.12 + sunClear * 0.24,
-      shaftR: isWet || isFog ? 142 : 246,
-      shaftG: isWet || isFog ? 162 : 150,
-      shaftB: isWet || isFog ? 188 : 96,
-      shaftAlpha: isWet || isFog ? 0.04 : 0.12 + sunClear * 0.1,
-      poolR: isWet || isFog ? 132 : 235,
-      poolG: isWet || isFog ? 152 : 148,
-      poolB: isWet || isFog ? 176 : 98,
-      poolAlpha: 0.06 + sunClear * 0.12,
+      dayPlateAlpha: 0.3 + clear * 0.28,
+      beamR: Math.round(lerp(164, 246, warm)),
+      beamG: Math.round(lerp(180, 174, warm)),
+      beamB: Math.round(lerp(214, 124, warm)), // deep amber-copper Vespers sunset
+      winStrength: 0.48 + clear * 0.48,
+      coneStrength: isWet || isFog ? 0.34 : 0.68 + clear * 0.32,
+      floorStrength: 0.44 + clear * 0.42,
+      crossDarken: 0.84,
+      rimStrength: 0.68 + clear * 0.36,
       candleLevel,
       mistLevel,
       rainLevel,
       snowLevel,
-      dustLevel: isWet || isFog ? 0.12 : 0.65,
-      torchBoost: 1.09,
+      dustLevel: isWet ? 0.1 : 0.68,
+      torchBoost: 1.08,
     };
   }
 
@@ -274,18 +646,14 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
   if (weather === 'clear') {
     return {
       dayPlateAlpha: 1.0,
-      winR: 255,
-      winG: 244,
-      winB: 214,
-      winAlpha: 0.44,
-      shaftR: 255,
-      shaftG: 240,
-      shaftB: 204,
-      shaftAlpha: 0.24,
-      poolR: 244,
-      poolG: 226,
-      poolB: 186,
-      poolAlpha: 0.26,
+      beamR: 255,
+      beamG: 234,
+      beamB: 192, // radiant sunlit alabaster-gold shafts
+      winStrength: 1.24,
+      coneStrength: 1.26,
+      floorStrength: 1.16,
+      crossDarken: 0.88,
+      rimStrength: 1.22,
       candleLevel: 0,
       mistLevel: 0,
       rainLevel: 0,
@@ -297,21 +665,17 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
 
   if (isStorm) {
     return {
-      dayPlateAlpha: 0.22,
-      winR: 120,
-      winG: 146,
-      winB: 178,
-      winAlpha: 0.14,
-      shaftR: 118,
-      shaftG: 142,
-      shaftB: 172,
-      shaftAlpha: 0.04,
-      poolR: 102,
-      poolG: 128,
-      poolB: 158,
-      poolAlpha: 0.07,
-      candleLevel: 0.92,
-      mistLevel: 0.4,
+      dayPlateAlpha: 0.2,
+      beamR: 138,
+      beamG: 168,
+      beamB: 208, // dark tempest slate-indigo
+      winStrength: 0.38,
+      coneStrength: 0.32,
+      floorStrength: 0.28,
+      crossDarken: 0.86,
+      rimStrength: 0.48,
+      candleLevel: 0.9,
+      mistLevel: 0.42,
       rainLevel: 1.0,
       snowLevel: 0,
       dustLevel: 0,
@@ -321,24 +685,20 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
 
   if (isFog) {
     return {
-      dayPlateAlpha: 0.68,
-      winR: 196,
-      winG: 210,
-      winB: 220,
-      winAlpha: 0.26,
-      shaftR: 184,
-      shaftG: 198,
-      shaftB: 210,
-      shaftAlpha: 0.06,
-      poolR: 170,
-      poolG: 186,
-      poolB: 198,
-      poolAlpha: 0.12,
+      dayPlateAlpha: 0.66,
+      beamR: 184,
+      beamG: 202,
+      beamB: 218, // pale misty silver
+      winStrength: 0.78,
+      coneStrength: 0.72,
+      floorStrength: 0.58,
+      crossDarken: 0.74,
+      rimStrength: 0.74,
       candleLevel: 0.35,
-      mistLevel: 0.95,
+      mistLevel: 0.94,
       rainLevel: 0,
       snowLevel: 0,
-      dustLevel: 0.12,
+      dustLevel: 0.24,
       torchBoost: 1.02,
     };
   }
@@ -346,21 +706,17 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
   if (weather === 'rain') {
     return {
       dayPlateAlpha: 0.48,
-      winR: 156,
-      winG: 182,
-      winB: 208,
-      winAlpha: 0.22,
-      shaftR: 146,
-      shaftG: 174,
-      shaftB: 202,
-      shaftAlpha: 0.07,
-      poolR: 138,
-      poolG: 168,
-      poolB: 198,
-      poolAlpha: 0.13,
+      beamR: 154,
+      beamG: 184,
+      beamB: 218, // cool rainy steel-blue
+      winStrength: 0.66,
+      coneStrength: 0.58,
+      floorStrength: 0.62,
+      crossDarken: 0.8,
+      rimStrength: 0.72,
       candleLevel: 0.45,
-      mistLevel: 0.32,
-      rainLevel: 0.78,
+      mistLevel: 0.34,
+      rainLevel: 0.8,
       snowLevel: 0,
       dustLevel: 0,
       torchBoost: 1.06,
@@ -369,58 +725,48 @@ function targetLightForAtmosphere(atmo: TitleAtmosphere): LightPreset {
 
   if (isSnow) {
     return {
-      dayPlateAlpha: 0.74,
-      winR: 214,
-      winG: 232,
-      winB: 252,
-      winAlpha: 0.3,
-      shaftR: 196,
-      shaftG: 220,
-      shaftB: 248,
-      shaftAlpha: 0.12,
-      poolR: 182,
-      poolG: 208,
-      poolB: 238,
-      poolAlpha: 0.16,
+      dayPlateAlpha: 0.78,
+      beamR: 196,
+      beamG: 222,
+      beamB: 248, // crisp winter glacial-blue
+      winStrength: 0.94,
+      coneStrength: 0.86,
+      floorStrength: 0.82,
+      crossDarken: 0.8,
+      rimStrength: 0.94,
       candleLevel: 0.35,
       mistLevel: 0.24,
       rainLevel: 0,
-      snowLevel: 0.9,
-      dustLevel: 0.25,
-      torchBoost: 1.04,
+      snowLevel: 0.92,
+      dustLevel: 0.34,
+      torchBoost: 1.03,
     };
   }
 
-  // Cloudy day (default calm stone atmosphere)
+  // Cloudy day — classic cool silver-blue (#AFC4E0) contrasting warm torches
   return {
-    dayPlateAlpha: 0.84,
-    winR: 212,
-    winG: 228,
-    winB: 246,
-    winAlpha: 0.3,
-    shaftR: 196,
-    shaftG: 218,
-    shaftB: 242,
-    shaftAlpha: 0.14,
-    poolR: 168,
-    poolG: 198,
-    poolB: 228,
-    poolAlpha: 0.16,
+    dayPlateAlpha: 0.82,
+    beamR: 175,
+    beamG: 196,
+    beamB: 224, // #AFC4E0
+    winStrength: 0.94,
+    coneStrength: 0.94,
+    floorStrength: 0.88,
+    crossDarken: 0.82,
+    rimStrength: 0.96,
     candleLevel: 0,
-    mistLevel: 0.08,
+    mistLevel: 0.1,
     rainLevel: 0,
     snowLevel: 0,
-    dustLevel: 0.55,
+    dustLevel: 0.72,
     torchBoost: 1.0,
   };
 }
 
 /**
  * Builds two offscreen clean-plate copies of title-key-art.jpg once on load:
- * - dayPlate: sharpened wall with baked flames removed and cool lancet daylight intact
- * - darkPlate: identical stone wall, except cool baked daylight in the rear lancet window
- *   and sanctuary steps is suppressed to deep nocturnal shadow so night, moonlight, storm,
- *   and candlelight around the cross read with genuine darkness.
+ * - dayPlate: wall flames erased, baked corridor haze calmed so dynamic ray-cast shafts & shadows own the lighting
+ * - darkPlate: nocturnal sanctuary with baked cool daylight suppressed for moonlit/stormy/dark nights
  */
 function buildCleanPlates(img: HTMLImageElement): { dayPlate: HTMLCanvasElement; darkPlate: HTMLCanvasElement } {
   const w = img.naturalWidth;
@@ -514,14 +860,15 @@ function buildCleanPlates(img: HTMLImageElement): { dayPlate: HTMLCanvasElement;
   const dayOut = new Uint8ClampedArray(cleaned.length);
   const darkOut = new Uint8ClampedArray(cleaned.length);
   const sharpen = 0.54;
-  const lancetXStart = Math.floor(0.875 * w);
-  const lancetYStart = Math.floor(0.43 * h);
-  const lancetYEnd = Math.floor(0.76 * h);
+  const lancetXStart = Math.floor(0.904 * w);
+  const lancetXEnd = Math.floor(0.942 * w);
+  const lancetYStart = Math.floor(0.458 * h);
+  const lancetYEnd = Math.floor(0.605 * h);
 
-  // Wider sanctuary zone where cool daylight spills over the arch, cross, steps & corridor floor
-  const sancX0 = Math.floor(0.76 * w);
-  const sancY0 = Math.floor(0.36 * h);
-  const sancY1 = Math.floor(0.9 * h);
+  const sancX0 = Math.floor(0.72 * w);
+  const sancX1 = Math.floor(0.946 * w);
+  const sancY0 = Math.floor(0.42 * h);
+  const sancY1 = Math.floor(0.94 * h);
 
   for (let y = 0; y < h; y++) {
     const ym = y > 0 ? y - 1 : 0;
@@ -554,11 +901,19 @@ function buildCleanPlates(img: HTMLImageElement): { dayPlate: HTMLCanvasElement;
       let dG = toneLut[sG];
       let dB = toneLut[sB];
 
-      if (inLancetY && x >= lancetXStart && sB > sR + 4 && sB > 72) {
-        const boost = Math.min(1, (sB - 72) / 95);
-        dR = Math.min(255, Math.round(dR * (1 - boost * 0.45) + sR * (boost * 0.56)));
-        dG = Math.min(255, Math.round(dG * (1 - boost * 0.52) + sG * (boost * 0.65)));
-        dB = Math.min(255, Math.round(dB * (1 - boost * 0.58) + sB * (boost * 0.74)));
+      // Keep crisp diamond leaded glass bright in dayPlate, while slightly calming pre-baked corridor haze
+      // so our ray-cast cross shadow & volumetric cone read with clean contrast
+      if (inLancetY && x >= lancetXStart && x <= lancetXEnd && sB > sR + 6 && sB > 86) {
+        const boost = Math.min(1, (sB - 86) / 90);
+        dR = Math.min(255, Math.round(dR * (1 - boost * 0.35) + sR * (boost * 0.45)));
+        dG = Math.min(255, Math.round(dG * (1 - boost * 0.42) + sG * (boost * 0.54)));
+        dB = Math.min(255, Math.round(dB * (1 - boost * 0.5) + sB * (boost * 0.64)));
+      } else if (inSancY && x >= sancX0 && x <= sancX1 && y > lancetYEnd && sB > sR + 4) {
+        // Gently subdue baked cool shaft streaks below the window so our masked cross-shadow shafts take over
+        const calm = Math.min(0.42, ((sB - sR - 4) / 34) * 0.42);
+        dR = Math.round(dR * (1 - calm * 0.72));
+        dG = Math.round(dG * (1 - calm * 0.78));
+        dB = Math.round(dB * (1 - calm * 0.85));
       }
 
       dayOut[idx] = dR;
@@ -566,16 +921,18 @@ function buildCleanPlates(img: HTMLImageElement): { dayPlate: HTMLCanvasElement;
       dayOut[idx + 2] = dB;
       dayOut[idx + 3] = 255;
 
-      // Nocturnal plate: suppress baked cool daylight in sanctuary arch & steps into deep night indigo/shadow
-      if (inSancY && x >= sancX0) {
+      // Nocturnal plate: suppress baked cool daylight in window & sanctuary into deep night indigo
+      if (inSancY && x >= sancX0 && x <= sancX1) {
         const coolness = sB - sR;
         const lum = (sR + sG + sB) / 3;
-        const xFade = smoothstep((x - sancX0) / (w * 0.08));
-        const coolMask = coolness > 2 ? Math.min(1, (coolness - 2) / 26) : 0;
-        const brightGlass = x >= lancetXStart && y >= lancetYStart && y <= Math.floor(0.64 * h) && lum > 95
-          ? Math.min(1, (lum - 95) / 85)
-          : 0;
-        const suppress = Math.max(coolMask * 0.88, brightGlass * 0.94) * xFade;
+        const xFadeL = smoothstep((x - sancX0) / (w * 0.08));
+        const xFadeR = smoothstep((sancX1 - x) / (w * 0.012));
+        const coolMask = coolness > 2 ? Math.min(1, (coolness - 2) / 24) : 0;
+        const brightGlass =
+          x >= lancetXStart && x <= lancetXEnd && y >= lancetYStart && y <= Math.floor(0.62 * h) && lum > 88
+            ? Math.min(1, (lum - 88) / 80)
+            : 0;
+        const suppress = Math.max(coolMask * 0.9, brightGlass * 0.95) * xFadeL * xFadeR;
 
         if (suppress > 0.01) {
           const nightR = Math.round(dR * 0.14 + 5);
@@ -684,35 +1041,42 @@ export const TitleTorchBackdrop: React.FC<{
     reduceMotionQuery.addEventListener?.('change', onMotionChange);
 
     const embers: Ember[] = Array.from({ length: 26 }, () => spawnEmber(pickTorchIndex(), true));
-    const dust: DustMote[] = Array.from({ length: 14 }, () => ({
-      x: 0.885 + Math.random() * 0.068,
-      y: 0.455 + Math.random() * 0.21,
-      vx: -0.0018 - Math.random() * 0.0022,
-      vy: 0.002 + Math.random() * 0.0032,
+    const dust: DustMote[] = Array.from({ length: 18 }, () => ({
+      gx: 342 + Math.random() * 48,
+      gy: 118 + Math.random() * 88,
+      vx: -0.95 - Math.random() * 1.1,
+      vy: 1.45 + Math.random() * 1.5,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.14 + Math.random() * 0.24,
+      alpha: 0.35 + Math.random() * 0.55,
     }));
-    const drops: WindowDrop[] = Array.from({ length: 34 }, () => ({
-      x: 0.905 + Math.random() * 0.062,
-      y: 0.44 + Math.random() * 0.17,
-      speed: 0.28 + Math.random() * 0.26,
-      len: 0.014 + Math.random() * 0.018,
-      alpha: 0.26 + Math.random() * 0.44,
-      drift: -0.045 - Math.random() * 0.03,
+    const drops: WindowDrop[] = Array.from({ length: 24 }, () => ({
+      gx: WIN_X0 + Math.random() * (WIN_X1 - WIN_X0),
+      gy: WIN_Y0 + Math.random() * (WIN_Y1 - WIN_Y0),
+      speed: 44 + Math.random() * 38,
+      len: 2.5 + Math.random() * 3.0,
+      alpha: 0.3 + Math.random() * 0.5,
+      drift: -9 - Math.random() * 6,
     }));
-    const mistPuffs: MistPuff[] = Array.from({ length: 9 }, (_, i) => ({
-      x: 0.78 + (i / 9) * 0.22,
-      y: 0.62 + (i % 3) * 0.055,
-      rx: 0.065 + (i % 4) * 0.024,
-      ry: 0.028 + (i % 3) * 0.012,
-      vx: -0.006 - (i % 3) * 0.0025,
-      phase: i * 1.1,
-      alpha: 0.16 + (i % 3) * 0.06,
-    }));
+
+    // Dedicated pixel-art offscreen layers (exact 418x235 native pixel block grid!)
+    const shadeCanvas = document.createElement('canvas');
+    shadeCanvas.width = OPT_W;
+    shadeCanvas.height = OPT_H;
+    const shadeCtx = shadeCanvas.getContext('2d');
+    const shadeImg = shadeCtx ? shadeCtx.createImageData(OPT_W, OPT_H) : null;
+
+    const lightCanvas = document.createElement('canvas');
+    lightCanvas.width = OPT_W;
+    lightCanvas.height = OPT_H;
+    const lightCtx = lightCanvas.getContext('2d');
+    const lightImg = lightCtx ? lightCtx.createImageData(OPT_W, OPT_H) : null;
 
     let curLight: LightPreset = { ...targetLightForAtmosphere(atmoRef.current) };
     let dayPlate: HTMLCanvasElement | null = null;
     let darkPlate: HTMLCanvasElement | null = null;
+    let optics: SanctuaryOptics | null = null;
+    let lastOptKey = '';
+
     let width = 0;
     let height = 0;
     let dpr = 1;
@@ -721,7 +1085,6 @@ export const TitleTorchBackdrop: React.FC<{
     let elapsed = 0;
     let loaded = false;
 
-    // Storm lightning scheduler
     let nextLightningIn = 3.2;
     let lightningTimer = -1;
 
@@ -733,6 +1096,165 @@ export const TitleTorchBackdrop: React.FC<{
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       if (loaded) drawFrame(elapsed, 0);
+    };
+
+    /**
+     * Renders the ordered pixel-art Sanctuary Optical Layers onto the 132x126 virtual pixel buffers:
+     *   shadeCanvas (normal alpha darken):
+     *     - Layer 2: Backlit front-face darkening of the cross & pedestal
+     *     - Layer 3a: Projected elongated cross shadow on steps & floor
+     *     - Layer 4a: Subtle volumetric shadow wedge inside the air cone
+     *   lightCanvas (screen/add pixel-art luminance with 4x4 Bayer dithering):
+     *     - Layer 3b: Floor & steps cool light footprint + window-facing stone bevel glints
+     *     - Layer 4b: Volumetric light cone emerging strictly from window width with cross shadow masked out
+     *     - Layer 5: 1-2px crisp silver-blue rim light on upper/side cross edges + tight silhouette wrap
+     */
+    const updateSanctuaryBuffers = (
+      L: LightPreset,
+      flash: number,
+      breath: number,
+      mistPhase: number
+    ) => {
+      if (!optics || !shadeCtx || !shadeImg || !lightCtx || !lightImg) return;
+
+      const br = Math.round(lerp(L.beamR, 226, flash));
+      const bg = Math.round(lerp(L.beamG, 240, flash));
+      const bb = Math.round(lerp(L.beamB, 255, flash));
+
+      const winS = Math.min(1.55, L.winStrength * breath + flash * 0.95);
+      const coneS = Math.min(1.55, L.coneStrength * breath + flash * 0.78);
+      const floorS = Math.min(1.5, L.floorStrength * breath + flash * 0.7);
+      const darkS = Math.min(1.0, L.crossDarken + flash * 0.25);
+      const rimS = Math.min(1.55, L.rimStrength * breath + flash * 0.9);
+      const mistS = L.mistLevel;
+
+      // Throttle pixel buffer rebuild to ~15 Hz when only breathing/mist shifts (instant on flash/preset change)
+      const optKey = `${br},${bg},${bb}|${Math.round(winS * 40)},${Math.round(coneS * 40)},${Math.round(floorS * 40)},${Math.round(darkS * 25)},${Math.round(rimS * 40)},${Math.round(mistS * 20)},${Math.floor(mistPhase * 6)}`;
+      if (optKey === lastOptKey) return;
+      lastOptKey = optKey;
+
+      const sData = shadeImg.data;
+      const lData = lightImg.data;
+      const {
+        crossMask,
+        rimMask,
+        haloMask,
+        volumetricLit,
+        volumetricShadow,
+        floorLit,
+        floorShadow,
+        bevelGlint,
+        windowGlow,
+        mistMask,
+      } = optics;
+
+      // Highlight rim color derived dynamically from the active atmospheric beam spectrum
+      const rimR = Math.min(255, Math.round(br * 1.15 + 24));
+      const rimG = Math.min(255, Math.round(bg * 1.14 + 22));
+      const rimB = Math.min(255, Math.round(bb * 1.1 + 18));
+
+      for (let ly = 0; ly < OPT_H; ly++) {
+        const gy = OPT_Y0 + ly;
+        for (let lx = 0; lx < OPT_W; lx++) {
+          const gx = OPT_X0 + lx;
+          const i = ly * OPT_W + lx;
+          const p = i * 4;
+
+          // ── 1) DARKENING / SHADOW BUFFER (Layer 2: Cross Silhouette + Floor Shadow + Air Shadow Wedge) ──
+          let shade = 0;
+          if (crossMask[i]) {
+            // Backlit cross & pedestal face darkened for crisp silhouette contrast (preserve top rim pixels)
+            const faceFactor = rimMask[i] > 0.6 ? 0.14 : 1.0;
+            shade = Math.max(shade, 0.58 * darkS * faceFactor);
+          } else {
+            // Projected elongated cross shadow on steps & floor (sharp at pedestal, softer farther out)
+            if (floorShadow[i] > 0.02 && floorS > 0.05) {
+              const fSh = bayerQuantize(floorShadow[i] * Math.min(1.15, floorS * 1.02), gx, gy, 6);
+              shade = Math.max(shade, fSh * 0.56);
+            }
+            // Volumetric shadow wedge inside the air cone directly behind the cross
+            if (volumetricShadow[i] > 0.02 && coneS > 0.08) {
+              const vSh = bayerQuantize(volumetricShadow[i] * Math.min(1.1, coneS * 0.92), gx, gy, 6);
+              shade = Math.max(shade, vSh * 0.32);
+            }
+          }
+
+          if (shade > 0.01) {
+            sData[p] = 7;
+            sData[p + 1] = 10;
+            sData[p + 2] = 18;
+            sData[p + 3] = Math.round(clamp01(shade) * 255);
+          } else {
+            sData[p + 3] = 0;
+          }
+
+          // ── 2) ADDITIVE / SCREEN PIXEL-ART LIGHT BUFFER (Floor + Volumetric Cone + Window + Rim + Mist) ──
+          // Quantized with 4x4 Bayer ordered dithering so every transition stays true pixel-art!
+          let lightVal = 0;
+          let isRim = false;
+
+          // Layer 3b: Elongated corridor floor & steps light footprint (already excludes projected cross shadow)
+          if (floorLit[i] > 0.02 && floorS > 0.02) {
+            const qFloor = bayerQuantize(floorLit[i] * floorS, gx, gy, 6);
+            lightVal = Math.max(lightVal, qFloor * 0.36);
+          }
+
+          // Layer 3c: Crisp highlights on window-facing edges of steps & flagstones
+          if (bevelGlint[i] > 0.04 && floorS > 0.08) {
+            const qGlint = bayerQuantize(bevelGlint[i] * floorS, gx, gy, 4);
+            lightVal = Math.max(lightVal, qGlint * 0.54);
+          }
+
+          // Layer 4b: Volumetric cone emerging strictly from window width with cross shadow carved out
+          if (volumetricLit[i] > 0.02 && coneS > 0.02) {
+            const qCone = bayerQuantize(volumetricLit[i] * coneS, gx, gy, 7);
+            lightVal = Math.max(lightVal, qCone * 0.38);
+          }
+
+          // Window glass aperture luminance (radiant on clear sunny days, silvery on cloudy/moonlit nights)
+          if (windowGlow[i] > 0.02 && winS > 0.02) {
+            const qWin = bayerQuantize(windowGlow[i] * winS, gx, gy, 6);
+            lightVal = Math.max(lightVal, qWin * 0.62);
+          }
+
+          // Tight atmospheric glow hugging the outside of the backlit cross silhouette
+          if (haloMask[i] > 0.02 && rimS > 0.05) {
+            const qHalo = bayerQuantize(haloMask[i] * rimS, gx, gy, 4);
+            lightVal = Math.max(lightVal, qHalo * 0.42);
+          }
+
+          // Low creeping pixel-art mist along steps & floor in fog / dawn / rain
+          if (mistS > 0.05 && mistMask[i] > 0.04) {
+            const wave =
+              0.5 +
+              0.32 * Math.sin(gx * 0.11 + mistPhase * 1.6 + gy * 0.05) +
+              0.18 * Math.cos(gx * 0.19 - mistPhase * 1.1);
+            const qMist = bayerQuantize(mistMask[i] * mistS * wave, gx, gy, 5);
+            lightVal = Math.max(lightVal, qMist * 0.26);
+          }
+
+          // Layer 5: Crisp 1-2px Rim Light on top crown & upper sides of the cross
+          if (rimMask[i] > 0.01 && rimS > 0.05) {
+            const qRim = bayerQuantize(rimMask[i] * rimS, gx, gy, 4);
+            if (qRim * 0.86 > lightVal) {
+              lightVal = qRim * 0.86;
+              isRim = true;
+            }
+          }
+
+          if (lightVal > 0.008) {
+            lData[p] = isRim ? rimR : br;
+            lData[p + 1] = isRim ? rimG : bg;
+            lData[p + 2] = isRim ? rimB : bb;
+            lData[p + 3] = Math.round(clamp01(lightVal) * 255);
+          } else {
+            lData[p + 3] = 0;
+          }
+        }
+      }
+
+      shadeCtx.putImageData(shadeImg, 0, 0);
+      lightCtx.putImageData(lightImg, 0, 0);
     };
 
     const drawPixelFlame = (
@@ -799,7 +1321,7 @@ export const TitleTorchBackdrop: React.FC<{
       ctx.fillRect(snapX - cell * 2, snapBaseY + cell, cell * 4, cell);
     };
 
-    /** Pixel-art votive candles flanking the stone cross base during night, dusk, and storms. */
+    /** Restrained pixel-art votive candles on the steps flanking the cross (tight warm glow so cross silhouette stays crisp). */
     const drawCrossCandles = (
       drawX: number,
       drawY: number,
@@ -809,70 +1331,54 @@ export const TitleTorchBackdrop: React.FC<{
       level: number
     ) => {
       if (level <= 0.02) return;
-      const px = Math.max(2, Math.round(drawW / 540));
+      const cellW = drawW / VIRT_W;
+      const cellH = drawH / VIRT_H;
 
-      // Warm sanctuary candle glow across the stone cross pedestal & steps
+      // Tight, warm amber glow localized right around each candle (never washes out the dark cross silhouette)
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      const fAvg =
-        (flickerValue(t, CROSS_CANDLES[0].phase) +
-          flickerValue(t, CROSS_CANDLES[1].phase) +
-          flickerValue(t, CROSS_CANDLES[2].phase)) /
-        3;
-      const haloX = drawX + 0.94 * drawW;
-      const haloY = drawY + 0.625 * drawH;
-      const haloR = drawW * (0.068 + fAvg * 0.012);
-      const haloA = level * (0.24 + fAvg * 0.14);
-      const halo = ctx.createRadialGradient(haloX, haloY, haloR * 0.05, haloX, haloY, haloR);
-      halo.addColorStop(0, `rgba(255, 210, 122, ${(haloA * 0.95).toFixed(3)})`);
-      halo.addColorStop(0.38, `rgba(235, 134, 48, ${(haloA * 0.52).toFixed(3)})`);
-      halo.addColorStop(0.75, `rgba(165, 68, 22, ${(haloA * 0.18).toFixed(3)})`);
-      halo.addColorStop(1, 'rgba(110, 38, 12, 0)');
-      ctx.fillStyle = halo;
-      ctx.fillRect(haloX - haloR, haloY - haloR, haloR * 2, haloR * 2);
-
-      // Individual tight candle flame halos
       for (const c of CROSS_CANDLES) {
         const f = flickerValue(t * 1.15, c.phase);
-        const cx = drawX + c.x * drawW;
-        const cy = drawY + (c.y - c.waxH) * drawH;
-        const r = drawW * (0.024 + f * 0.005);
-        const a = level * (0.32 + f * 0.2);
+        const cx = drawX + (c.gx + 0.5) * cellW;
+        const cy = drawY + (c.gy - c.waxH) * cellH;
+        const r = drawW * (0.017 + f * 0.003);
+        const a = level * (0.21 + f * 0.12);
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-        g.addColorStop(0, `rgba(255, 232, 160, ${a.toFixed(3)})`);
-        g.addColorStop(0.45, `rgba(244, 152, 58, ${(a * 0.45).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(160, 64, 18, 0)');
+        g.addColorStop(0, `rgba(255, 224, 148, ${a.toFixed(3)})`);
+        g.addColorStop(0.45, `rgba(236, 138, 46, ${(a * 0.42).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(155, 58, 16, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
       }
       ctx.restore();
 
-      // Crisp pixel wax bodies & tiny flickering candle flames
+      // Exact native-pixel-size wax stubs & tiny living flames
       ctx.imageSmoothingEnabled = false;
       for (const c of CROSS_CANDLES) {
         const f = flickerValue(t * 1.15, c.phase);
         const s = swayValue(t * 0.85, c.phase);
-        const bx = Math.round((drawX + c.x * drawW) / px) * px;
-        const by = Math.round((drawY + c.y * drawH) / px) * px;
-        const wPx = Math.max(px * 2, Math.round((c.waxW * drawW) / px) * px);
-        const hPx = Math.max(px * 3, Math.round((c.waxH * drawH) / px) * px);
+        const x = drawX + c.gx * cellW;
+        const yBase = drawY + c.gy * cellH;
+        const topY = yBase - c.waxH * cellH;
 
-        // Wax body (warm ivory-ochre illuminated at top)
-        ctx.fillStyle = `rgba(178, 154, 118, ${(0.82 * level).toFixed(3)})`;
-        ctx.fillRect(bx - Math.floor(wPx / 2), by - hPx, wPx, hPx);
-        ctx.fillStyle = `rgba(232, 206, 156, ${(0.9 * level).toFixed(3)})`;
-        ctx.fillRect(bx - Math.floor(wPx / 2), by - hPx, Math.max(px, wPx - px), Math.max(px, Math.floor(hPx * 0.45)));
+        // Wax body (1.5 virtual pixels wide)
+        ctx.fillStyle = `rgba(168, 142, 108, ${(0.86 * level).toFixed(3)})`;
+        ctx.fillRect(Math.round(x), Math.round(topY), Math.max(2, Math.round(cellW * 1.4)), Math.max(3, Math.round(c.waxH * cellH)));
+        ctx.fillStyle = `rgba(230, 202, 152, ${(0.92 * level).toFixed(3)})`;
+        ctx.fillRect(Math.round(x), Math.round(topY), Math.max(2, Math.round(cellW * 1.1)), Math.max(2, Math.round(cellH * 1.5)));
 
-        // Flickering pixel teardrop flame
-        const tipShift = Math.round(s * px * 0.65);
-        const flameY = by - hPx - px;
-        ctx.fillStyle = `rgba(238, 132, 38, ${(0.92 * level).toFixed(3)})`;
-        ctx.fillRect(bx - px, flameY - px, px * 2, px * 2);
-        ctx.fillStyle = `rgba(255, 244, 188, ${Math.min(1, (0.85 + f * 0.25) * level).toFixed(3)})`;
-        ctx.fillRect(bx - Math.floor(px / 2), flameY - px, px, px * 2);
-        if (f > 0.42) {
-          ctx.fillStyle = `rgba(255, 198, 92, ${(0.86 * level).toFixed(3)})`;
-          ctx.fillRect(bx + tipShift - Math.floor(px / 2), flameY - px * 2, px, px);
+        // Crisp 1-2 virtual pixel teardrop flame
+        const fx = Math.round(x + cellW * 0.25);
+        const fy = Math.round(topY - cellH * 1.4);
+        const pw = Math.max(2, Math.round(cellW));
+        const ph = Math.max(2, Math.round(cellH));
+        ctx.fillStyle = `rgba(236, 128, 36, ${(0.92 * level).toFixed(3)})`;
+        ctx.fillRect(fx - Math.round(pw * 0.3), fy, Math.round(pw * 1.5), Math.round(ph * 1.5));
+        ctx.fillStyle = `rgba(255, 244, 188, ${Math.min(1, (0.88 + f * 0.22) * level).toFixed(3)})`;
+        ctx.fillRect(fx, fy + Math.round(ph * 0.2), pw, ph);
+        if (f > 0.44) {
+          ctx.fillStyle = `rgba(255, 194, 86, ${(0.85 * level).toFixed(3)})`;
+          ctx.fillRect(fx + Math.round(s * pw * 0.5), fy - ph, pw, ph);
         }
       }
     };
@@ -880,14 +1386,13 @@ export const TitleTorchBackdrop: React.FC<{
     const drawFrame = (t: number, dt: number) => {
       if (!loaded || width <= 0 || height <= 0) return;
 
-      // Smoothly lerp active lighting preset toward current atmosphere
       const target = targetLightForAtmosphere(atmoRef.current);
       const blend = dt > 0 ? Math.min(1, dt * 3.4) : 1;
       (Object.keys(curLight) as (keyof LightPreset)[]).forEach((k) => {
         curLight[k] = lerp(curLight[k], target[k], blend);
       });
 
-      // Storm lightning trigger & double-flicker envelope
+      // Storm lightning scheduler with double-flicker envelope
       let flashIntensity = 0;
       if (atmoRef.current.stormIntensity > 0.5 && dt > 0) {
         if (lightningTimer >= 0) {
@@ -928,9 +1433,11 @@ export const TitleTorchBackdrop: React.FC<{
       }
       const drawX = (width - drawW) * fx;
       const drawY = (height - drawH) * fy;
+      const cellW = drawW / VIRT_W;
+      const cellH = drawH / VIRT_H;
 
-      // 0) Blend nocturnal darkPlate & daylight dayPlate cleanly on GPU (zero per-pixel cost!)
-      const effectiveDayAlpha = Math.max(0, Math.min(1, curLight.dayPlateAlpha + flashIntensity * 0.9));
+      // ── LAYER 1: Original scene without artificial shafts (blended nocturnal/daytime clean plates) ──
+      const effectiveDayAlpha = clamp01(curLight.dayPlateAlpha + flashIntensity * 0.88);
       if (darkPlate && dayPlate) {
         if (effectiveDayAlpha <= 0.01) {
           ctx.drawImage(darkPlate, drawX, drawY, drawW, drawH);
@@ -947,13 +1454,12 @@ export const TitleTorchBackdrop: React.FC<{
         ctx.drawImage(img, drawX, drawY, drawW, drawH);
       }
 
+      // Warm wall torch bounce on masonry & chest (strictly warm, separate from cool window cone)
       const flickers = TORCHES.map((torch) => flickerValue(t, torch.phase));
       const sways = TORCHES.map((torch) => swayValue(t, torch.phase));
 
-      // 1) Firelight on masonry + dynamic window glow, volumetric shafts & floor pool
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-
       TORCHES.forEach((torch, i) => {
         const f = flickers[i];
         const cx = drawX + (torch.bx + sways[i] * torch.halfW * 0.2) * drawW;
@@ -995,176 +1501,76 @@ export const TitleTorchBackdrop: React.FC<{
         ctx.fillStyle = grad;
         ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
       });
-
-      // Dynamic sky/moonlight/lightning streaming through the rear lancet window behind the cross
-      const breath = 0.92 + 0.08 * Math.sin(t * 0.55);
-      const winX = drawX + 0.935 * drawW;
-      const winY = drawY + 0.515 * drawH;
-      const winR = 0.105 * drawW;
-
-      const wr = Math.round(lerp(curLight.winR, 215, flashIntensity));
-      const wg = Math.round(lerp(curLight.winG, 234, flashIntensity));
-      const wb = Math.round(lerp(curLight.winB, 255, flashIntensity));
-      const wa = Math.min(0.95, curLight.winAlpha * breath + flashIntensity * 0.72);
-
-      if (wa > 0.01) {
-        const winGrad = ctx.createRadialGradient(winX, winY, winR * 0.06, winX, winY, winR);
-        winGrad.addColorStop(0, `rgba(${wr}, ${wg}, ${wb}, ${wa.toFixed(3)})`);
-        winGrad.addColorStop(0.38, `rgba(${Math.round(wr * 0.84)}, ${Math.round(wg * 0.88)}, ${wb}, ${(wa * 0.62).toFixed(3)})`);
-        winGrad.addColorStop(0.75, `rgba(${Math.round(wr * 0.6)}, ${Math.round(wg * 0.68)}, ${Math.round(wb * 0.84)}, ${(wa * 0.24).toFixed(3)})`);
-        winGrad.addColorStop(1, `rgba(${Math.round(wr * 0.5)}, ${Math.round(wg * 0.58)}, ${Math.round(wb * 0.75)}, 0)`);
-        ctx.fillStyle = winGrad;
-        ctx.fillRect(winX - winR, winY - winR, winR * 2, winR * 2);
-      }
-
-      // Volumetric shafts descending past the stone cross onto the sanctuary steps
-      const sr = Math.round(lerp(curLight.shaftR, 210, flashIntensity));
-      const sg = Math.round(lerp(curLight.shaftG, 232, flashIntensity));
-      const sb = Math.round(lerp(curLight.shaftB, 255, flashIntensity));
-      const sa = Math.min(0.5, curLight.shaftAlpha * breath + flashIntensity * 0.28);
-
-      if (sa > 0.01) {
-        const drawShaft = (
-          topL: [number, number],
-          topR: [number, number],
-          botR: [number, number],
-          botL: [number, number],
-          weight: number
-        ) => {
-          const sx0 = drawX + ((topL[0] + topR[0]) * 0.5) * drawW;
-          const sy0 = drawY + ((topL[1] + topR[1]) * 0.5) * drawH;
-          const sx1 = drawX + ((botL[0] + botR[0]) * 0.5) * drawW;
-          const sy1 = drawY + ((botL[1] + botR[1]) * 0.5) * drawH;
-          const strength = sa * weight;
-          const shaftGrad = ctx.createLinearGradient(sx0, sy0, sx1, sy1);
-          shaftGrad.addColorStop(0, `rgba(${sr}, ${sg}, ${sb}, 0)`);
-          shaftGrad.addColorStop(0.14, `rgba(${sr}, ${sg}, ${sb}, ${strength.toFixed(3)})`);
-          shaftGrad.addColorStop(0.48, `rgba(${Math.round(sr * 0.85)}, ${Math.round(sg * 0.88)}, ${sb}, ${(strength * 0.58).toFixed(3)})`);
-          shaftGrad.addColorStop(0.84, `rgba(${Math.round(sr * 0.68)}, ${Math.round(sg * 0.74)}, ${Math.round(sb * 0.88)}, ${(strength * 0.18).toFixed(3)})`);
-          shaftGrad.addColorStop(1, `rgba(${Math.round(sr * 0.5)}, ${Math.round(sg * 0.58)}, ${Math.round(sb * 0.78)}, 0)`);
-          ctx.fillStyle = shaftGrad;
-          ctx.beginPath();
-          ctx.moveTo(drawX + topL[0] * drawW, drawY + topL[1] * drawH);
-          ctx.lineTo(drawX + topR[0] * drawW, drawY + topR[1] * drawH);
-          ctx.lineTo(drawX + botR[0] * drawW, drawY + botR[1] * drawH);
-          ctx.lineTo(drawX + botL[0] * drawW, drawY + botL[1] * drawH);
-          ctx.closePath();
-          ctx.fill();
-        };
-
-        drawShaft([0.908, 0.452], [0.946, 0.462], [0.928, 0.79], [0.844, 0.76], 1.0);
-        drawShaft([0.916, 0.462], [0.938, 0.47], [0.908, 0.78], [0.86, 0.755], 0.75);
-        drawShaft([0.904, 0.486], [0.928, 0.496], [0.878, 0.77], [0.822, 0.742], 0.62);
-      }
-
-      // Light pool across the sanctuary steps
-      const pr = Math.round(lerp(curLight.poolR, 198, flashIntensity));
-      const pg = Math.round(lerp(curLight.poolG, 224, flashIntensity));
-      const pb = Math.round(lerp(curLight.poolB, 252, flashIntensity));
-      const pa = Math.min(0.45, curLight.poolAlpha * breath + flashIntensity * 0.25);
-
-      if (pa > 0.01) {
-        const poolX = drawX + 0.898 * drawW;
-        const poolY = drawY + 0.705 * drawH;
-        const poolR = 0.092 * drawW;
-        const poolGrad = ctx.createRadialGradient(poolX, poolY, 0, poolX, poolY, poolR);
-        poolGrad.addColorStop(0, `rgba(${pr}, ${pg}, ${pb}, ${pa.toFixed(3)})`);
-        poolGrad.addColorStop(0.55, `rgba(${Math.round(pr * 0.74)}, ${Math.round(pg * 0.8)}, ${pb}, ${(pa * 0.45).toFixed(3)})`);
-        poolGrad.addColorStop(1, `rgba(${Math.round(pr * 0.55)}, ${Math.round(pg * 0.62)}, ${Math.round(pb * 0.8)}, 0)`);
-        ctx.fillStyle = poolGrad;
-        ctx.fillRect(poolX - poolR, poolY - poolR, poolR * 2, poolR * 2);
-      }
-
       ctx.restore();
 
-      // 1b) Clipped rain streaks or snowflakes visible through the lancet window opening
+      // ── LAYERS 2–5: Pixel-art Cross Darkening, Floor Footprint + Shadow, Volumetric Ray-Cast Cone + Rim Light ──
+      const breath = 0.94 + 0.06 * Math.sin(t * 0.55);
+      updateSanctuaryBuffers(curLight, flashIntensity, breath, t * 0.32);
+
+      const optDstX = drawX + OPT_X0 * cellW;
+      const optDstY = drawY + OPT_Y0 * cellH;
+      const optDstW = OPT_W * cellW;
+      const optDstH = OPT_H * cellH;
+
+      // Rain / snow pixels visible strictly inside the lancet window glass (behind the cross silhouette!)
       if (curLight.rainLevel > 0.04 || curLight.snowLevel > 0.04) {
         ctx.save();
-        ctx.beginPath();
-        // Gothic lancet arch clip path around the rear leaded window
-        const wx0 = drawX + 0.908 * drawW;
-        const wx1 = drawX + 0.968 * drawW;
-        const wyTop = drawY + 0.442 * drawH;
-        const wyBot = drawY + 0.605 * drawH;
-        const wMid = (wx0 + wx1) * 0.5;
-        ctx.moveTo(wx0, wyBot);
-        ctx.lineTo(wx0, wyTop + (wyBot - wyTop) * 0.28);
-        ctx.quadraticCurveTo(wMid, wyTop - (wyBot - wyTop) * 0.08, wx1, wyTop + (wyBot - wyTop) * 0.28);
-        ctx.lineTo(wx1, wyBot);
-        ctx.closePath();
-        ctx.clip();
-
         ctx.imageSmoothingEnabled = false;
         const isSnow = curLight.snowLevel > curLight.rainLevel;
         const activeCount = Math.round(drops.length * Math.max(curLight.rainLevel, curLight.snowLevel));
         for (let i = 0; i < activeCount; i++) {
           const d = drops[i];
           if (isSnow) {
-            d.y += d.speed * 0.16 * dt;
-            d.x += Math.sin(t * 1.4 + i) * 0.008 * dt;
+            d.gy += d.speed * 0.14 * dt;
+            d.gx += Math.sin(t * 1.4 + i) * 1.4 * dt;
           } else {
-            d.y += d.speed * (0.9 + curLight.rainLevel * 0.55) * dt;
-            d.x += d.drift * dt;
+            d.gy += d.speed * (0.85 + curLight.rainLevel * 0.55) * dt;
+            d.gx += d.drift * dt;
           }
-          if (d.y > 0.615 || d.x < 0.895) {
-            d.y = 0.435 + Math.random() * 0.025;
-            d.x = 0.91 + Math.random() * 0.068;
+          if (d.gy > WIN_Y1 || d.gx < WIN_X0 - 1) {
+            d.gy = WIN_Y0 + Math.random() * 4;
+            d.gx = WIN_X0 + Math.random() * (WIN_X1 - WIN_X0 + 1);
           }
+          const igx = Math.round(d.gx);
+          const igy = Math.round(d.gy);
+          if (!isWindowGlassPixel(igx, igy) || isCrossPixel(igx, igy)) continue;
 
-          const px = drawX + d.x * drawW;
-          const py = drawY + d.y * drawH;
+          const px = Math.round(drawX + igx * cellW);
+          const py = Math.round(drawY + igy * cellH);
+          const pw = Math.max(2, Math.round(cellW));
+          const ph = Math.max(2, Math.round(cellH));
           if (isSnow) {
-            ctx.fillStyle = `rgba(222, 238, 255, ${(d.alpha * curLight.snowLevel * 0.9).toFixed(3)})`;
-            ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
+            ctx.fillStyle = `rgba(218, 236, 255, ${(d.alpha * curLight.snowLevel * 0.92).toFixed(3)})`;
+            ctx.fillRect(px, py, pw, ph);
           } else {
-            const bright = Math.min(1, 0.35 + effectiveDayAlpha * 0.55 + flashIntensity * 0.8);
-            ctx.strokeStyle = `rgba(186, 214, 242, ${(d.alpha * curLight.rainLevel * bright).toFixed(3)})`;
-            ctx.lineWidth = Math.max(1, drawW / 1200);
-            ctx.beginPath();
-            ctx.moveTo(px, py);
-            ctx.lineTo(px + d.drift * drawW * 0.055, py + d.len * drawH);
-            ctx.stroke();
+            const bright = clamp01(0.36 + effectiveDayAlpha * 0.52 + flashIntensity * 0.8);
+            ctx.fillStyle = `rgba(175, 196, 224, ${(d.alpha * curLight.rainLevel * bright).toFixed(3)})`;
+            ctx.fillRect(px, py, Math.max(1, Math.round(pw * 0.65)), Math.round(ph * 2.2));
           }
         }
         ctx.restore();
       }
 
-      // 1c) Creeping sanctuary mist drifting over the stone steps in fog / dawn / rain
-      if (curLight.mistLevel > 0.04) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        for (const m of mistPuffs) {
-          m.x += m.vx * dt;
-          if (m.x < 0.72) m.x = 1.02;
-          const cx = drawX + m.x * drawW;
-          const cy = drawY + (m.y + Math.sin(t * 0.45 + m.phase) * 0.008) * drawH;
-          const rx = m.rx * drawW;
-          const ry = m.ry * drawH;
-          const a = m.alpha * curLight.mistLevel * (0.45 + effectiveDayAlpha * 0.55);
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.scale(1, ry / rx);
-          const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
-          g.addColorStop(0, `rgba(182, 198, 212, ${a.toFixed(3)})`);
-          g.addColorStop(0.6, `rgba(140, 160, 178, ${(a * 0.42).toFixed(3)})`);
-          g.addColorStop(1, 'rgba(110, 130, 148, 0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
-          ctx.restore();
-        }
-        ctx.restore();
-      }
+      // Blit Layer 2 + 3a + 4a (Cross face darkening + projected floor shadow + air shadow wedge) with crisp pixel blocks
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(shadeCanvas, optDstX, optDstY, optDstW, optDstH);
 
-      // 1d) Votive wax candles flanking the stone cross (dusk, night, storm)
+      // Blit Layer 3b + 4b + 5 (Floor light + step/tile bevel glints + ray-cast volumetric cone + 1-2px cross rim light)
+      ctx.globalCompositeOperation = 'screen';
+      ctx.drawImage(lightCanvas, optDstX, optDstY, optDstW, optDstH);
+      ctx.restore();
+
+      // Votive wax candles on steps flanking the cross (restrained warm glow, never overwhelms silhouette)
       drawCrossCandles(drawX, drawY, drawW, drawH, t, curLight.candleLevel);
 
-      // 2) Crisp pixel-art flickering wall torch flames
+      // Crisp pixel-art flickering wall torch flames
       ctx.imageSmoothingEnabled = false;
       TORCHES.forEach((torch, i) => {
         drawPixelFlame(drawX, drawY, drawW, drawH, torch, t, flickers[i], sways[i]);
       });
 
-      // Delicate foreground heat-bloom halo around the hero torch core
+      // Delicate foreground heat-bloom halo around hero wall torch core
       const hero = TORCHES[0];
       const hf = flickers[0];
       const hcx = drawX + (hero.bx + sways[0] * hero.halfW * 0.2) * drawW;
@@ -1180,7 +1586,7 @@ export const TitleTorchBackdrop: React.FC<{
       ctx.fillRect(hcx - hCoreR, hcy - hCoreR, hCoreR * 2, hCoreR * 2);
       ctx.restore();
 
-      // 3) Rising pixel-art embers from wall torches
+      // Rising pixel-art embers from wall torches
       ctx.imageSmoothingEnabled = false;
       const basePixel = Math.max(2, Math.round(drawW / 480));
       for (let i = 0; i < embers.length; i++) {
@@ -1210,23 +1616,33 @@ export const TitleTorchBackdrop: React.FC<{
         ctx.fillRect(px, py, sz, sz);
       }
 
-      // 4) Sunlit / moonlit dust motes drifting through the lancet shafts
-      if (curLight.dustLevel > 0.04) {
-        const dr = Math.round(curLight.shaftR);
-        const dg = Math.round(curLight.shaftG);
-        const db = Math.round(curLight.shaftB);
+      // ── LAYER 6: Pixel-art dust motes strictly illuminated inside the unshadowed parts of the light cone ──
+      if (curLight.dustLevel > 0.04 && optics) {
+        const dr = Math.min(255, Math.round(curLight.beamR + 28));
+        const dg = Math.min(255, Math.round(curLight.beamG + 24));
+        const db = Math.min(255, Math.round(curLight.beamB + 18));
+        const pw = Math.max(2, Math.round(cellW * 0.72));
+        const ph = Math.max(2, Math.round(cellH * 0.72));
+
         for (const m of dust) {
-          m.x += m.vx * dt;
-          m.y += m.vy * dt;
-          if (m.x < 0.845 || m.y > 0.74) {
-            m.x = 0.905 + Math.random() * 0.032;
-            m.y = 0.468 + Math.random() * 0.11;
+          m.gx += m.vx * dt;
+          m.gy += m.vy * dt;
+          if (m.gx < 312 || m.gy > 214) {
+            m.gx = 376 + Math.random() * 14;
+            m.gy = 114 + Math.random() * 34;
           }
-          const twinkle = 0.55 + 0.45 * Math.sin(t * 1.9 + m.phase);
-          const px = Math.round(drawX + m.x * drawW);
-          const py = Math.round(drawY + m.y * drawH);
-          ctx.fillStyle = `rgba(${dr}, ${dg}, ${db}, ${(m.alpha * 1.35 * twinkle * curLight.dustLevel).toFixed(3)})`;
-          ctx.fillRect(px, py, 2, 2);
+          const lx = Math.round(m.gx) - OPT_X0;
+          const ly = Math.round(m.gy) - OPT_Y0;
+          if (lx < 0 || lx >= OPT_W || ly < 0 || ly >= OPT_H) continue;
+          // Dust catches light ONLY when drifting through unshadowed volumetric rays!
+          const rayLit = optics.volumetricLit[ly * OPT_W + lx];
+          if (rayLit < 0.14) continue;
+
+          const twinkle = 0.55 + 0.45 * Math.sin(t * 2.0 + m.phase);
+          const a = clamp01(m.alpha * rayLit * 1.45 * twinkle * curLight.dustLevel);
+          if (a <= 0.06) continue;
+          ctx.fillStyle = `rgba(${dr}, ${dg}, ${db}, ${a.toFixed(3)})`;
+          ctx.fillRect(Math.round(drawX + Math.round(m.gx) * cellW), Math.round(drawY + Math.round(m.gy) * cellH), pw, ph);
         }
       }
     };
@@ -1268,6 +1684,8 @@ export const TitleTorchBackdrop: React.FC<{
       const plates = buildCleanPlates(img);
       dayPlate = plates.dayPlate;
       darkPlate = plates.darkPlate;
+      optics = buildSanctuaryOptics(img);
+      lastOptKey = '';
       resize();
       if (reducedMotion) drawFrame(0, 0);
       else startLoop();
