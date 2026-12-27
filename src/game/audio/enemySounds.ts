@@ -1,6 +1,6 @@
 import type {DungeonEnemy,EnemyIntentKind} from '../types';
 import type {SoundId} from './catalog';
-type EnemyIdentity=Pick<DungeonEnemy,'sprite'|'floor'>&Partial<Pick<DungeonEnemy,'id'>>;
+type EnemyIdentity=Pick<DungeonEnemy,'sprite'|'floor'>&Partial<Pick<DungeonEnemy,'id'|'look'>>;
 export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith'|'fireguardian'|'spider'|'spidermother';
 interface EnemySoundProfile {
   alert:SoundId;attack:SoundId;pain:SoundId;death:SoundId;fall:SoundId;
@@ -32,9 +32,9 @@ export function enemySoundId(e:EnemyIdentity):EnemySoundProfileId{
     case 'spider_mother':return 'spidermother';
     case 'spiderling':return 'spider';
     case 'fire_guardian':return 'fireguardian';
-    case 'smuggler':return e.floor===3?'miner':'vit';
-    case 'wolf':return e.floor===3?'dog':'wolf';
-    case 'wraith':return e.floor===3?'minerwraith':'wraith';
+    case 'smuggler':return e.floor===3||e.look==='miner'?'miner':'vit';
+    case 'wolf':return e.floor===3||e.look==='cave_dog'?'dog':'wolf';
+    case 'wraith':return e.floor===3||e.look==='miner_wraith'?'minerwraith':'wraith';
     case 'giant_rat':return 'rat';
     case 'giant_snake':return 'snake';
     case 'giant_toad':return 'toad';

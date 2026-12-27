@@ -2,7 +2,7 @@
  * Only rendering. The original 3D models remain available as a failed-load fallback.
  */
 import * as THREE from 'three';
-import { torchFlicker,type TorchAppearance } from './torchAppearance';
+import { torchFlicker,torchHold,type TorchAppearance } from './torchAppearance';
 import type { ViewportAnimState } from './viewportAnimState';
 import { loadMaterialPixels } from './authoredMaterials';
 import { loadLocalTexture } from './localArtLoader';
@@ -86,6 +86,11 @@ export class AuthoredProps {
   /** Camera-local origin of the drawn ember bed, shared with the light and sparks. */
   readonly flameAnchor=new THREE.Vector3();
   flameHeight=0;
+  /** Where the flame is really drawn, for the sparks; the light keeps to flameAnchor in every view of the torch. */
+  readonly drawnFlame=new THREE.Vector3();
+  drawnFlameHeight=0;
+  /** 0 to 1, eased: torch at the edge, torch put away, hand lowered in a fight on a narrow screen. */
+  private edge=0;private gone=0;private lowered=0;private lastTime=0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera, onReady: () => void) {
     this.group.name = 'authored-viewmodels';
@@ -170,7 +175,7 @@ export class AuthoredProps {
   /** Layout in the current camera frustum rather than hard-coded world X.
    * Sleeve artwork deliberately crosses the lower corners instead of floating.
    */
-  public update(outdoors:boolean, appearance:TorchAppearance, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, guarding=false, ambient=.22, slingReady=false):void {
+  public update(outdoors:boolean, appearance:TorchAppearance, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, fighting=engaged, guarding=false, ambient=.22, slingReady=false):void {
     if (!this.ready || !this.torchBody || !this.fire || !this.weapon || !this.sprites) return;
     const {fuel,gas}=appearance, motion=torchFlicker(appearance,timeSec);
     const z=0.90;
@@ -179,11 +184,15 @@ export class AuthoredProps {
     const width=halfW*2, height=halfH*2;
     const tight=this.camera.aspect<1;
     // On a narrow combat screen keep the torch below/right of the opponent’s face.
-    const size=Math.min(height*0.76,width*(tight?(engaged?0.60:0.79):0.66));
-    const bx=halfW-size*0.415+bobX*0.55;
-    const by=-halfH+size*0.405-bobY*0.58;
-    this.torchBody.visible=!outdoors;
-    this.fire.visible=!outdoors&&fuel>0;
+    const view=anim.torchView??'full',dt=Math.max(0,Math.min(.1,timeSec-this.lastTime));this.lastTime=timeSec;
+    const ease=(v:number,to:number)=>Math.abs(to-v)<.004?to:v+(to-v)*(1-Math.exp(-11*dt));
+    this.edge=ease(this.edge,view==='edge'?1:0);this.gone=ease(this.gone,view==='hidden'?1:0);this.lowered=ease(this.lowered,fighting?1:0);
+    const full=Math.min(height*0.76,width*(tight?0.79-0.19*this.lowered:0.66));
+    const hold=torchHold(halfW,halfH,full,this.edge,this.gone,anim.coveredBelow),size=hold.size;
+    const bx=hold.x+bobX*0.55;
+    const by=hold.y-bobY*0.58;
+    this.torchBody.visible=!outdoors&&this.gone<1;
+    this.fire.visible=!outdoors&&fuel>0&&this.gone<1;
     this.gasTint.value=gas?1:0;
     this.fuelTint.value=fuel;this.handHeat.value=appearance.heat*motion.intensity;
     this.handAmbient.value=ambient;this.handColor.value.setHex(appearance.color);
@@ -194,10 +203,13 @@ export class AuthoredProps {
     // Anchor the flame base there. The flame plane is painted behind the cage.
     const flameW=size*appearance.flameWidth*motion.width;
     const flameH=size*appearance.flameHeight*motion.height;
-    this.flameAnchor.set(bx-size*.115,by+size*.245,-z);
-    this.flameHeight=flameH;
+    this.drawnFlame.set(bx-size*.115,by+size*.245,-z);
+    this.drawnFlameHeight=flameH;
+    // Lit as if the hand were still in its full place: putting the torch away must not change the room.
+    this.flameAnchor.set(halfW-full*.53+bobX*.55,-halfH+full*.65-bobY*.58,-z);
+    this.flameHeight=full*appearance.flameHeight*motion.height;
     this.fire.scale.set(Math.max(.001,flameW),Math.max(.001,flameH),1);
-    this.fire.position.set(this.flameAnchor.x+motion.x*flameH*.5,this.flameAnchor.y+flameH*.355,-z);
+    this.fire.position.set(this.drawnFlame.x+motion.x*flameH*.5,this.drawnFlame.y+flameH*.355,-z);
     this.fire.rotation.z=motion.x*2.6;
     const idx=Math.floor(timeSec*(8+3*fuel))%this.flameFrames.length;
     this.fire.material.map=this.flameFrames[idx];

@@ -37,6 +37,7 @@ const BOTH: MemberId[] = ['player', 'havel'];
 export const ITEM_CATALOG = {
   // Quest and material: no place in the bag
   cellar_key: { category: 'quest', icon: 'key', stack: 0, name: { en: 'Grate Key', cs: 'Klíč od mříže' }, desc: { en: 'Opens the forged cellar grate.', cs: 'Odemkne kovanou sklepní mříž.' } },
+  bestiary_key: { category: 'quest', icon: 'key', stack: 0, localOnly: true, name: { en: 'Bestiary Key', cs: 'Klíč od Bestiáře' }, desc: { en: 'Opens the Bestiary under the Foculus and all its cages.', cs: 'Odemkne Bestiář pod Foculem i všechny jeho klece.' } },
   forbidden_folio: { category: 'quest', icon: 'folio', stack: 0, name: { en: 'Forbidden Folio', cs: 'Zakázané folium' }, desc: { en: 'A leaf for the Scrinium Abbatis.', cs: 'List pro Scrinium Abbatis.' } },
   antimony: { category: 'quest', icon: 'antimony', stack: 0, scriptorium: true, name: { en: 'Antimony', cs: 'Antimonit' }, desc: { en: 'A heavy, lustrous grey-black ore.', cs: 'Těžká, lesklá šedočerná ruda.' } },
 
