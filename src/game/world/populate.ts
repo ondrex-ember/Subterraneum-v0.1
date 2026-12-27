@@ -1,6 +1,7 @@
+import {nestEnemies} from '../spiderNest';
 import type { DungeonTile,DungeonEnemy,AnimalEnemySpriteId } from '../types';
 import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
-import {worldLayout} from './worldLayout';
+import {worldLayout,isRoom,roomSpiderNest} from './worldLayout';
 import {generatedAnimalLoot} from '../survivalRecipes';
 const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
 /** Fixed reward pool: generated rooms cannot contain antimony or unique equipment. */
@@ -19,7 +20,18 @@ export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tile
  if(caveChunk(cx,cy))return [];
  if(version===2){
   const existing=chunkEnemiesV2(seed,cx,cy,tiles);
-  return [...existing,...chunkAnimals(seed,cx,cy,tiles,existing),...chunkFireGuardian(seed,cx,cy,tiles,existing)];
+  const all=[...existing,...chunkAnimals(seed,cx,cy,tiles,existing),...chunkFireGuardian(seed,cx,cy,tiles,existing)];
+  const layout=worldLayout(seed,cx,cy),draft=isRoom(layout)?roomSpiderNest(layout):undefined;
+  const nestSeed=hash32(seed,2,cx,cy,0x6172616e);
+  const first=cx===0&&cy===-1;
+  if(draft){
+   // An explicitly authored nest has priority over generic random guards on
+   // these exact cells, never over the room's inscription or water.
+   const nest=nestEnemies(nestSeed,cx,cy,tiles,[],draft);
+   return [...all.filter(e=>!nest.some(n=>n.x===e.x&&n.y===e.y)),...nest];
+  }
+  if(first||!isRoom(layout)&&nestSeed%7===0)all.push(...nestEnemies(nestSeed,cx,cy,tiles,all));
+  return all;
  }
  const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
  if(rng()<.24)return [];

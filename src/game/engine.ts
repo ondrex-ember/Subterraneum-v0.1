@@ -1,3 +1,4 @@
+import {isSpider,sameBrood} from './spiderNest';
 import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabel,type WinterGarden} from './winterGarden';
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
@@ -43,8 +44,8 @@ import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
 import {forageInReach,forageDuration} from './world/caveForage';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
-import {advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
-import {recordEnemyAttackSound,recordEnemyDefenseSound} from './audio/combatTrace';
+import {provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
+import {recordEnemyAttackSound,recordEnemyDefenseSound,recordSpiderSupport} from './audio/combatTrace';
 import {
   ContainerIconKind,
   ContainerItem,
@@ -554,6 +555,7 @@ export function fireSling(state:GameState,customRoll?:RollFn,chunkReady?:(x:numb
  if(chunkReady&&!chunkReady(aimed.enemy.x,aimed.enemy.y))return {state,outcome:'blocked'};
  const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===aimed.enemy.id)!;
  const target={id:enemy.id,x:enemy.x,y:enemy.y,distance:aimed.distance};
+ if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
  const calm=getCalmModifiers(next.calm),disadv=effectiveLight(next)<=25||calm.disadvantage||next.visionCloudedTurns>0;
  const mode=resolveRollMode(false,disadv),d20=rollD20Mode(roll,mode).value;
  const bonus=next.party.havel.stats.obr+2+calm.attackBonus+fatiguePenalty(next)-(aimed.distance===4?2:0),total=d20+bonus;
@@ -1452,10 +1454,11 @@ function grantEnemyResolutionRewards(
   // Use the current loot policy even when resuming an old in-progress battle.
   const animal=enemy.floor===3&&state.world.generatorVersion===2&&resolution==='killed'?generatedAnimalLoot(enemy.sprite):[];
   const animalLoot=animal.length>0;
-  if ((enemy.floor!==3||fireLoot||animalLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
+  if (!isSpider(enemy.sprite)&&(enemy.floor!==3||fireLoot||animalLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
     state.containers.push(buildEnemyContainer(enemy,resolution,animalLoot?animal:enemy.loot,animalLoot));
   }
 
+  if(isSpider(enemy.sprite)){appendLog(state,'narrative',enemy.name+' padl. Bez odměny a kořisti.');return;}
   // Animals still give no XP or money, even when they leave a crafting ingredient.
   if (enemy.floor===3 && enemy.id.startsWith('a:')) {
     appendLog(state, 'narrative', resolution==='killed' ?
@@ -1543,7 +1546,7 @@ function checkMoraleAfterPlayerAttack(
   damageDealt: number,
   roll: RollFn
 ): void {
-  if (enemy.hp <= 0 || enemy.defeated || enemy.sprite==='fire_guardian') return;
+  if (enemy.hp <= 0 || enemy.defeated || enemy.sprite==='fire_guardian'||isSpider(enemy.sprite)) return;
 
   if (enemy.moraleState === 'surrendering') {
     enemy.moraleState = 'fleeing';
@@ -1651,6 +1654,7 @@ export function performCombatAction(
   }
 
   if (combatActionBlocker(state, action)) return { state, sound: 'miss' };
+  if(['havel_strike','scribe_trip','player_torch','player_tactic'].includes(action)&&provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
   const tired= fatiguePenalty(state);
   survivalEffort(next,'fight');
 
@@ -2075,10 +2079,11 @@ export function performCombatAction(
   // Check if enemy died
   if (enemy.hp <= 0) {
     grantEnemyResolutionRewards(next, enemy, 'killed');
+    if(isSpider(enemy.sprite)&&next.mode==='playing'){const ally=next.enemies.find(e=>!e.defeated&&sameBrood(e,enemy)&&Math.abs(e.x-next.x)+Math.abs(e.y-next.y)===1);if(ally)engageEnemy(next,ally,roll,'Další pavouk z hnízda se vrhá do boje!',false);}
     return { state: next, sound };
   }
 
-  if(enemy.roam?.retreatWound)rememberEnemyRoam(next,enemy,{x:enemy.roam.homeX,y:enemy.roam.homeY},enemy.roam.investigation);
+  if(enemy.roam?.retreatWound||isSpider(enemy.sprite)&&enemy.roam)rememberEnemyRoam(next,enemy,{x:enemy.roam.homeX,y:enemy.roam.homeY},enemy.roam.investigation);
 
   // If both party members acted, resolve enemy turn!
   if (partyRoundDone(next)) {
@@ -2232,6 +2237,19 @@ function resolveEnemyTurn(
   }
 
   if (!isOpportunityAttack) {
+    if(isSpider(enemy.sprite)&&state.party.player.hp>0){
+      const supporters=spiderRound(state,enemy);
+      for(const ally of supporters){
+        if(state.party.player.hp<=0)break;
+        const victim=state.party.havel.hp>0&&state.party.havel.hp>state.party.player.hp?state.party.havel:state.party.player;
+        const ac=victim.ac+(victim.guarding?3:0)+getCalmModifiers(state.calm).acPenalty;
+        const d20=roll(20),hit=d20+ally.atkBonus>=ac;
+        const damage=hit?Math.max(1,Math.floor((ally.sprite==='spider_mother'?3:1+roll(2))/(victim.guarding?2:1))):0;
+        recordSpiderSupport(state,{enemy:{id:ally.id,sprite:ally.sprite,floor:ally.floor,x:ally.x,y:ally.y},intent:'quick',target:victim.id,hit,guarded:!!victim.guarding,opportunity:false});
+        if(hit){victim.hp=Math.max(0,victim.hp-damage);pushFx(state,{id:state.nextLogId,target:victim.id,text:`-${damage} HP`,tone:'hit',shake:4,hitFlash:true});}
+        appendLog(state,hit?'warning':'roll',`Útok skupiny: ${ally.name} ${hit?'kouše ('+damage+' HP)':'mine družinu'}.`,`d20: ${d20}+${ally.atkBonus} vs AC ${ac}`);
+      }
+    }
     if(state.party.player.hp>0)advanceCombatAid(state,enemy);
     if(state.party.player.hp>0&&(enemy.sprite==='wolf'&&intent.kind==='howl'||enemy.sprite==='giant_rat')&&callForAid(state,enemy))
       appendLog(state,'warning',`${enemy.name} volá dalšího tvora. Pokud je poblíž, začne se přibližovat za dvě kola.`);

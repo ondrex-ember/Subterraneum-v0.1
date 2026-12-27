@@ -1,3 +1,4 @@
+import {nestEnemies,linkStaticSpiders} from '../game/spiderNest';
 import React, { useEffect, useRef } from 'react';
 import { Play } from 'lucide-react';
 import { createInitialGameState } from '../game/engine';
@@ -57,7 +58,7 @@ function buildPreviewGameState(
     base.x = Math.max(0, Math.min(f.width - 1, camera.x));
     base.y = Math.max(0, Math.min(f.height - 1, camera.y));
     base.dir = camera.dir;
-    base.enemies = structuredClone(enemies);
+    base.enemies = linkStaticSpiders(structuredClone(enemies));
     base.containers = structuredClone(containers);
     // Mark entire floor explored so fog/visibility behaves predictably in editor preview
     f.explored = f.tiles.map((r) => r.map(() => true));
@@ -87,7 +88,7 @@ function buildPreviewGameState(
     base.x = Math.max(0, Math.min(15, camera.x));
     base.y = Math.max(0, Math.min(15, camera.y));
     base.dir = camera.dir;
-    base.enemies = [];
+    base.enemies = caveRoom.spiderNest?nestEnemies(1465,0,0,tiles.flat(),[{x:caveRoom.anchor[0],y:caveRoom.anchor[1]}],caveRoom.spiderNest,2):[];
     base.containers = [];
     return base;
   }

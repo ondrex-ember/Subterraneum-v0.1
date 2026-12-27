@@ -87,6 +87,7 @@ export interface EnemyFrameSet {
 export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as EnemyArtId[];
 export const AUTHORED_ENEMY_LABELS:Record<EnemyArtId,string>={
  smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
+ spider_mother:'pavoučí matka',spiderling:'mladý pavouk',
  fire_guardian:'Ohnivý strážce',fire_guardian_olda:'Ohnivý strážce (Olda)',
  miner:'kopáč',cave_dog:'podzemní pes',miner_wraith:'přízrak horníka',
 };

@@ -1,3 +1,4 @@
+import {sameBrood,isSpider} from '../game/spiderNest';
 import {isTorch,torchReserve} from '../game/torchSystem';
 import React from 'react';
 import { ArrowDownLeft, AlertTriangle } from 'lucide-react';
@@ -103,6 +104,7 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
               {state.initiative ? ` · Kolo ${state.initiative.round}` : ''}
             </span>
           </div>
+          {isSpider(enemy.sprite)&&<div className="ap05-conditions"><span>{enemy.sprite==='spider_mother'?'Matka · chrání kokon':'Hnízdo · '+state.enemies.filter(e=>!e.defeated&&sameBrood(e,enemy)&&e.sprite==='spiderling').length+' dalších mláďat'}</span><span>{state.enemies.filter(e=>!e.defeated&&e.id!==enemy.id&&sameBrood(e,enemy)&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)===1).length} v dosahu</span></div>}
           <div className="ap05-enemy-hp">
             <div
               className="ap05-enemy-track"

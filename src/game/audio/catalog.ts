@@ -27,6 +27,13 @@ export function saveAudioSettings(settings:AudioSettings):void {
 }
 type SoundSpec={bus:AudioBus; files:readonly string[]; gain:number; rate:readonly [number,number]};
 export const SOUND_CATALOG={
+  spiderTarsus:{bus:'creatures',files:['spider-tarsus-1','spider-tarsus-2','spider-tarsus-3'],gain:.58,rate:[.90,1.10]},
+  spiderHiss:{bus:'creatures',files:['spider-hiss-small'],gain:.72,rate:[.92,1.08]},
+  spiderMotherHiss:{bus:'creatures',files:['spider-hiss-mother'],gain:.86,rate:[.92,1.07]},
+  spiderStrike:{bus:'creatures',files:['spider-strike-small'],gain:.72,rate:[.92,1.08]},
+  spiderMotherStrike:{bus:'creatures',files:['spider-strike-mother'],gain:.86,rate:[.93,1.06]},
+  spiderPain:{bus:'creatures',files:['spider-pain'],gain:.66,rate:[.90,1.10]},
+  spiderFall:{bus:'creatures',files:['spider-fall'],gain:.68,rate:[.90,1.10]},
   stepStone:{bus:'foley',files:['step-stone-1','step-stone-2','step-stone-3'],gain:.72,rate:[.94,1.05]},
   stepSoil:{bus:'foley',files:['step-soil-1','step-soil-2','step-soil-3'],gain:.68,rate:[.94,1.05]},
   stepWater:{bus:'foley',files:['step-water-1','step-water-2','step-water-3'],gain:.72,rate:[.96,1.04]},

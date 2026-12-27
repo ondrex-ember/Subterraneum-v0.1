@@ -65,7 +65,7 @@ test('new animals avoid old guards and preserve fixed enemies, have separate IDs
  for(let cy=-8;cy<=8;cy++)for(let cx=-8;cx<=8;cx++){
   const c=generateChunk(seed,2,cx,cy);
   const e=chunkEnemies(seed,2,cx,cy,c.tiles);
-  const animals=e.filter(f=>isAnimalEnemy(f.sprite)),old=e.filter(f=>!isAnimalEnemy(f.sprite));
+  const animals=e.filter(f=>isAnimalEnemy(f.sprite)),old=e.filter(f=>!isAnimalEnemy(f.sprite)&&!f.id.startsWith('s:'));
   assert.ok(animals.length<=1);
   if(caveChunk(cx,cy)||worldLayout(seed,cx,cy)==='chapel')assert.equal(animals.length,0);
   for(const a of animals){

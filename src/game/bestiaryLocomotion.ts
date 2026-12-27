@@ -10,7 +10,7 @@ export function namedModel(e:Pick<DungeonEnemy,'id'|'sprite'>,authored=true):Mod
  if(e.id===NAMED_WOLF&&e.sprite==='wolf')return 'wolf';
  if(e.id===NAMED_WRAITH&&e.sprite==='wraith')return 'wraith';
 }
-export type ActorContact={enemyId:string;x:number;z:number;motion:'walk'|'turn';kind:'boot'|'paw'|'glide'};
+export type ActorContact={enemyId:string;x:number;z:number;motion:'walk'|'turn';kind:'boot'|'paw'|'glide'|'spider'};
 export type ModelIds=ReadonlySet<string>|boolean;
 export function modelAudible(ids:ModelIds,id:string){return typeof ids==='boolean'?ids&&id===NAMED_VIT:ids.has(id);}
 const clamp=(t:number,a=0,b=1)=>Math.max(a,Math.min(b,t)),ease=(t:number)=>{t=clamp(t);return t*t*(3-2*t);};
@@ -32,9 +32,10 @@ export function modelApproachDelay(before:GameState,after:GameState,id:string,id
  const a=before.enemies.find(e=>e.id===id),b=after.enemies.find(e=>e.id===id);
  if(!a||!b||b.defeated)return 0;const dx=b.x-a.x,dz=b.y-a.y,d=Math.abs(dx)+Math.abs(dz);
  if(d>1)return 0;
+ const spider=b.sprite==='spider_mother'||b.sprite==='spiderling';
  const from=Math.PI-awarenessOf(a,before).facing*Math.PI/2,to=Math.atan2(after.x-b.x,after.y-b.y);
- const heading=d===1?Math.atan2(dx,dz):to,turn=id===NAMED_WOLF?wolfTurnSeconds:glidingTurn;
- const walk=d===1?(id===NAMED_WOLF?wolfWalkSeconds(3):WRAITH_TRAVEL):0;
+ const heading=d===1?Math.atan2(dx,dz):to,turn=spider?(x:number,y:number)=>Math.abs(delta(x,y))<.022?0:Math.max(2,Math.ceil(Math.abs(delta(x,y))/.6)+1)*.12:id===NAMED_WOLF?wolfTurnSeconds:glidingTurn;
+ const walk=d===1?(spider?(b.sprite==='spider_mother'?1.188:1.275):id===NAMED_WOLF?wolfWalkSeconds(3):WRAITH_TRAVEL):0;
  return (turn(from,heading)+walk+turn(heading,to))/1.3+.045;
 }
 export const WOLF_PAWS=[{x:-.177,z:.40},{x:.177,z:.40},{x:-.155,z:-.49},{x:.155,z:-.49}] as const;

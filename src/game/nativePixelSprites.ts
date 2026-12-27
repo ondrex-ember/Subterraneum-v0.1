@@ -869,3 +869,17 @@ export function buildNativeFireGuardianSprite():PixelSprite{
  const pixels=g.outline();
  return {w:W,h:H,pixels,frames:[pixels],footBottomY:detectFootRow(pixels,W,H)};
 }
+
+/** Software/25D fallback. The main view uses the full-volume SpiderModel. */
+export function buildNativeSpiderSprite(mother:boolean):PixelSprite{
+ const W=120,H=75,frames=[0,1,2,3].map(f=>{
+  const g=createPainter(W,H),a=f===2?5:0;
+  for(let i=0;i<8;i++){const side=i<4?-1:1,k=i%4,hip=60+side*12,y=38-k*2,knee=60+side*(27+k*3),foot=60+side*(43+3*(k%2));
+   g.taperedLimb(hip,y,4,knee,15+k*4,3,()=>P(7));g.taperedLimb(knee,15+k*4,3,foot,41+k*7,1.6,()=>P(6));g.line(foot,41+k*7,foot+side*3,45+k*7,P(7),2);}
+  g.ellipse(60,30,20,19,(x,y,nx,ny)=>P(ny<-.4?9:ny>.5?6:8));g.ellipse(60,43+a,13,10,()=>P(7));
+  for(let k=0;k<8;k++){const x=50+(k%4)*7,y=40+a+Math.floor(k/4)*4;g.px(x,y,P(10));g.px(x,y-1,P(12));}
+  g.taperedLimb(53,50+a,3,50,59+a,0.8,()=>P(10));g.taperedLimb(67,50+a,3,70,59+a,0.8,()=>P(10));
+  if(!mother){g.line(55,20,55,33,P(15),3);g.line(65,20,65,33,P(15),3);g.line(55,32,65,32,P(15),3);g.line(60,32,60,37,P(15),3);}
+  return g.outline(P(0));
+ });return {w:W,h:H,pixels:frames[0],frames,footBottomY:detectFootRow(frames[0],W,H)};
+}

@@ -54,7 +54,9 @@ export type TileKind =
   | 'foculus_up';
 
 export type AnimalEnemySpriteId = 'giant_rat' | 'giant_snake' | 'giant_toad';
-export type EnemySpriteId = 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | AnimalEnemySpriteId;
+export type SpiderSpriteId = 'spider_mother'|'spiderling';
+export interface SpiderBrood { id:string; homeX:number; homeY:number; x0:number; y0:number; }
+export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | AnimalEnemySpriteId;
 export const isAnimalEnemy = (sprite: EnemySpriteId): sprite is AnimalEnemySpriteId => sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad';
 
 export type EnemyCondition =
@@ -124,7 +126,7 @@ export interface EnemyAid {x:number;y:number;remaining:number;}
 export interface EnemyRoamMemory {
   investigation?:EnemyInvestigation; awareness?:EnemyAwareness;
   aid?:EnemyAid; calledForAid?:true;
-  retreat?:{x:number;y:number}; retreatWound?:true; rangedWound?:true;
+  retreat?:{x:number;y:number}; retreatWound?:true; rangedWound?:true; spiderAngry?:true;
 }
 export interface EnemyRoam extends EnemyRoamMemory { homeX:number; homeY:number; }
 export interface EnemyRoamDelta extends EnemyRoamMemory { x:number; y:number; hp?:number; }
@@ -160,6 +162,7 @@ export interface DungeonEnemy {
   overrideIntent?: EnemyIntent | null;
   /** Optional for existing saves. Home is captured before the first exploration move. */
   roam?: EnemyRoam;
+  spiderBrood?: SpiderBrood;
 }
 
 export type ContainerIconKind = 'corpse' | 'dropped_pack' | 'ash_pile';

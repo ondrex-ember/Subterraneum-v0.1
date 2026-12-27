@@ -1,3 +1,4 @@
+import {isSpider,spiderEnemy,planSpiderNest,linkStaticSpiders,type SpiderNestDraft} from './spiderNest';
 /**
  * Single Source of Truth for static floor blueprints (Floors 0, 1, 2)
  * and authored 16x16 cave room templates (Floor 3).
@@ -74,6 +75,7 @@ export interface CaveRoomBlueprint {
   note: { title: string; body: string };
   /** 16 rows of 16 characters: '#' = rock wall, '.' = carved floor, '~' = water */
   rows: string[];
+  spiderNest?: SpiderNestDraft;
 }
 
 export interface CaveRoomsPack {
@@ -307,7 +309,7 @@ export function serializeFloorToBlueprint(
 }
 
 export function cloneEnemies(enemies: DungeonEnemy[]): DungeonEnemy[] {
-  return structuredClone(enemies);
+  return linkStaticSpiders(structuredClone(enemies));
 }
 
 export function cloneContainers(containers: WorldContainer[]): WorldContainer[] {
@@ -655,6 +657,10 @@ export function validateCaveRoom(room: CaveRoomBlueprint): {
     return { issues, openCount: 0 };
   }
 
+  if(room.spiderNest){
+    const tiles:DungeonTile[]=room.rows.flatMap(row=>[...row].map(c=>({kind:c==='#'?'wall':c==='~'?'water':'floor'})));
+    if(!planSpiderNest(1465,tiles,[{x:room.anchor[0],y:room.anchor[1]}],room.spiderNest))issues.push({severity:'error',roomId:room.id,x:room.spiderNest.x,y:room.spiderNest.y,message:'Pavoučí hnízdo potřebuje 2–6 volných suchých polí a matku mimo kotvu místnosti.'});
+  }
   const mask = buildCaveRoomMask(room);
   let openCount = 0;
   let borderOpen = false;
@@ -735,6 +741,7 @@ export function createEnemyPreset(
   suffix: string
 ): DungeonEnemy {
   const id = `${sprite}_${floor}_${x}_${y}_${suffix}`;
+  if(isSpider(sprite))return spiderEnemy(sprite,id,floor,x,y);
   if (sprite === 'wolf') {
     return {
       id,

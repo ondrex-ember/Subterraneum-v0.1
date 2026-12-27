@@ -1,7 +1,7 @@
 import type {DungeonEnemy,EnemyIntentKind} from '../types';
 import type {SoundId} from './catalog';
 type EnemyIdentity=Pick<DungeonEnemy,'sprite'|'floor'>&Partial<Pick<DungeonEnemy,'id'>>;
-export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith'|'fireguardian';
+export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith'|'fireguardian'|'spider'|'spidermother';
 interface EnemySoundProfile {
   alert:SoundId;attack:SoundId;pain:SoundId;death:SoundId;fall:SoundId;
   defense:SoundId;impact:SoundId;step:SoundId;lunge:SoundId;
@@ -11,6 +11,8 @@ interface EnemySoundProfile {
  * Several generated humans (guards, journeymen, miners) share the miner voice.
  */
 export const ENEMY_SOUNDS:Record<EnemySoundProfileId,EnemySoundProfile>={
+  spider:{alert:'spiderHiss',attack:'spiderStrike',pain:'spiderPain',death:'spiderPain',fall:'spiderFall',defense:'spiderTarsus',impact:'biteClose',step:'spiderTarsus',lunge:'spiderTarsus'},
+  spidermother:{alert:'spiderMotherHiss',attack:'spiderMotherStrike',pain:'spiderPain',death:'spiderMotherHiss',fall:'spiderFall',defense:'spiderTarsus',impact:'biteClose',step:'spiderTarsus',lunge:'spiderTarsus'},
   fireguardian:{alert:'torchIgnition',attack:'torchFlourish',pain:'metalParryClose',death:'extinguish',fall:'humanFall',defense:'metalParryClose',impact:'bodyBluntClose',step:'enemyBootStep',lunge:'enemyBootLunge'},
   vit:{alert:'vitAlert',attack:'vitStrike',pain:'vitPain',death:'vitDeath',fall:'humanFall',defense:'metalParryClose',impact:'bodyBluntClose',step:'enemyBootStep',lunge:'enemyBootLunge'},
   miner:{alert:'minerAlert',attack:'minerStrike',pain:'minerPain',death:'minerDeath',fall:'humanFall',defense:'metalParryClose',impact:'bodyBluntClose',step:'enemyBootStep',lunge:'enemyBootLunge'},
@@ -27,6 +29,8 @@ export function enemySoundId(e:EnemyIdentity):EnemySoundProfileId{
   if(e.id==='wolf_morava'&&e.sprite==='wolf')return 'wolf';
   if(e.id==='wraith_censer'&&e.sprite==='wraith')return 'wraith';
   switch(e.sprite){
+    case 'spider_mother':return 'spidermother';
+    case 'spiderling':return 'spider';
     case 'fire_guardian':return 'fireguardian';
     case 'smuggler':return e.floor===3?'miner':'vit';
     case 'wolf':return e.floor===3?'dog':'wolf';

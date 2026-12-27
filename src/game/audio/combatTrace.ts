@@ -13,6 +13,7 @@ export interface EnemyAttackSoundEvent {
 }
 interface CombatSoundTrace {
   enemyAttack?:EnemyAttackSoundEvent;
+  spiderSupport?:EnemyAttackSoundEvent[];
   /** A non-fumble attack failed the enemy's AC check. */
   enemyDefended?:boolean;
 }
@@ -31,3 +32,5 @@ export function recordEnemyDefenseSound(state:GameState):void {
 export function combatSoundTrace(state:GameState):Readonly<CombatSoundTrace> {
   return traces.get(state)??{};
 }
+
+export function recordSpiderSupport(state:GameState,event:EnemyAttackSoundEvent):void{ (getTrace(state).spiderSupport??=[]).push(event); }

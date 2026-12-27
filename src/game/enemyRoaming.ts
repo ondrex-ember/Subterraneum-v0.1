@@ -1,3 +1,4 @@
+import {isSpider,sameBrood,inSpiderNest} from './spiderNest';
 import {effectiveLight} from './caveFire';
 /** Deterministic map AI. No attack, damage, loot or RNG calls here.
  * Only real exploration turns and the explicitly queued aid tick move actors. */
@@ -165,6 +166,14 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
  for(const e of candidates){
   const archetype=kindOf(e),roam=memory(e,state),a=roam.awareness!,home={x:roam.homeX,y:roam.homeY};
   const shotTarget=(trigger==='shot'||trigger==='step')&&e.id===shotTargetId;
+  if(isSpider(e.sprite)){
+   if(trigger==='step'||trigger==='shot'){
+    const moved=spiderStep(state,e,occupied,containers,shotTarget);
+    if(moved)result.moves++;
+    if(dist(e,party)===1&&!result.approaching)result.approaching=e;
+   }
+   continue;
+  }
   if(!shotTarget&&trigger!=='step'&&archetype!=='humanoid'&&trigger!=='smoke')continue;
   if(trigger==='breach_noise'&&e.id!==breachTarget)continue;
   if(!shotTarget&&trigger!=='step'&&trigger!=='smoke'&&heardDistance(state,e,party,noiseFor(state,trigger))>noiseFor(state,trigger))continue;
@@ -282,7 +291,7 @@ export function callForAid(state:GameState,e:DungeonEnemy):boolean{
 export function advanceCombatAid(state:GameState,active: DungeonEnemy):number{
  if(state.mode!=='playing')return 0;
  const all=localEnemies(state),occupied=new Set(all.map(key)),containers=containerKeys(state);let moves=0;
- for(const e of all.filter(e=>e.id!==active.id&&e.roam?.aid).sort((a,b)=>a.id.localeCompare(b.id))){
+ for(const e of all.filter(e=>e.id!==active.id&&e.roam?.aid&&!isSpider(e.sprite)).sort((a,b)=>a.id.localeCompare(b.id))){
   const roam=memory(e,state),a=roam.awareness!,aid=roam.aid!;
   if(aid.remaining>0){aid.remaining--;if(aid.remaining>0){persist(state,e,roam);continue;}}
   a.level='alerted';a.last={x:aid.x,y:aid.y};a.lost=0;
@@ -340,7 +349,7 @@ export function campThreats(state:GameState):CampThreat[]{
  const active=localEnemies(state),occupied=new Set(active.map(key)),containers=containerKeys(state);
  const results:CampThreat[]=[];
  for(const e of active){
-  if(dist(e,state)>6)continue;
+  if(dist(e,state)>6||e.sprite==='spider_mother'&&dist(e,state)!==1)continue;
   const home=homeOf(e),walk=walkFor(state,e,occupied,containers);
   const seen=new Set([key(e)]),queue:{p:Point;path:Point[]}[]=[{p:e,path:[]}];
   for(let i=0;i<queue.length;i++){
@@ -363,4 +372,54 @@ export function approachCamp(state:GameState,threat:CampThreat):DungeonEnemy|und
  const occupied=new Set(localEnemies(state).map(key)),roam=memory(e,state);
  for(const p of checked.path)moveActor(state,e,roam,p,occupied);
  persist(state,e,roam);return e;
+}
+
+/** Shared deterministic movement for exploration and a real combat round. The
+ * mother is physically anchored at the egg sac; a provoked mother merely turns. */
+function spiderStep(state:GameState,e:DungeonEnemy,occupied:Set<string>,containers:Set<string>,provoked=false,combat=false):boolean{
+ const roam=memory(e,state),a=roam.awareness!,home=homeOf(e),walk=walkFor(state,e,occupied,containers);
+ const b=e.spiderBrood,party={x:state.x,y:state.y};
+ const same=localEnemies(state).filter(q=>sameBrood(e,q));
+ const alarm=provoked||combat||!!roam.spiderAngry||same.some(q=>q.roam?.spiderAngry||q.roam?.awareness?.level==='alerted')||
+   heardDistance(state,e,party,5)<=5;
+ if(e.sprite==='spider_mother'){
+  // No pursuit, not even after a ranged attack or an alarm outside the nest.
+  if(alarm&&(provoked||roam.spiderAngry||inSpiderNest(party,b??{id:e.id,homeX:home.x,homeY:home.y,x0:home.x-3,y0:home.y-3}))){
+   setLevel(state,e,a,'alerted');a.facing=face(e,party);if(dist(e,party)<=12)a.last={...party};
+   persist(state,e,roam);
+  }
+  return false;
+ }
+ const choices=neighbors(e).filter(p=>walk(p)&&dist(p,home)<=6&&(!b||dist(p,{x:b.homeX,y:b.homeY})<=8));
+ const detectable=alarm&&dist(e,party)<=8&&heardDistance(state,e,party,9)<=9;
+ let move:Point|undefined;
+ if(detectable){setLevel(state,e,a,'alerted');a.last={...party};a.lost=0;a.facing=face(e,party);
+  if(dist(e,party)>1)move=bestStep(e,party,10,choices,walk);
+ }else if(!combat){a.level='unaware';delete a.last;if(dist(e,home)>0)move=bestStep(e,home,8,choices,walk);}
+ if(move)moveActor(state,e,roam,move,occupied);
+ if(move||e.roam||a.level!=='unaware')persist(state,e,roam);
+ return !!move;
+}
+/** Any attack on a juvenile alarms only its own family, persisted in sparse memory. */
+export function provokeSpiderBrood(state:GameState,e:DungeonEnemy):boolean{
+ if(!isSpider(e.sprite))return false;
+ let newlyAngry=false;
+ for(const member of localEnemies(state).filter(q=>q.id===e.id||sameBrood(q,e))){
+  const roam=memory(member,state),a=roam.awareness!;
+  if(member.sprite==='spider_mother'&&!roam.spiderAngry)newlyAngry=true;
+  roam.spiderAngry=true;setLevel(state,member,a,'alerted');a.facing=face(member,state);
+  if(dist(member,state)<=12)a.last={x:state.x,y:state.y};persist(state,member,roam);
+ }
+ return newlyAngry;
+}
+/** All young advance once each enemy round. At most two already-adjacent
+ * juveniles attack in addition to the selected target; newly arrived creatures
+ * telegraph their next strike. Mother can assist only from her anchor. */
+export function spiderRound(state:GameState,primary:DungeonEnemy):DungeonEnemy[]{
+ if(!isSpider(primary.sprite)||!primary.spiderBrood?.id)return [];
+ const all=localEnemies(state),occupied=new Set(all.map(key)),containers=containerKeys(state);
+ const siblings=all.filter(e=>e.id!==primary.id&&sameBrood(e,primary)).sort((a,b)=>dist(a,state)-dist(b,state)||a.id.localeCompare(b.id));
+ const strike=siblings.filter(e=>dist(e,state)===1&&!e.conditions.includes('blinded')&&!e.conditions.includes('unbalanced')&&(e.sprite==='spiderling'||e.roam?.spiderAngry)).slice(0,2);
+ for(const e of siblings)spiderStep(state,e,occupied,containers,false,true);
+ return strike;
 }

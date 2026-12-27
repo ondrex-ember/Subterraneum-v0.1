@@ -56,3 +56,6 @@ export function roomAnchor(layout:RoomLayout):readonly [number,number]{
  const room=ROOM_BY_ID.get(layout);
  return room?room.anchor:[7,7];
 }
+
+/** Optional authored nest anchor and brood size from Map Builder. */
+export const roomSpiderNest=(layout:RoomLayout)=>ROOM_BY_ID.get(layout)?.spiderNest;

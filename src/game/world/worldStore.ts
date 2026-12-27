@@ -59,7 +59,7 @@ export function neighborhood(x:number,y:number):{cx:number;cy:number;key:string}
 /** The generator identity remains a spawn identity, never a current position.
  * IDs stay byte-for-byte identical across previous generator versions. */
 export function generatedEnemyOrigin(id:string):{x:number;y:number}|null{
- const m=/^[waf]:(-?\d+),(-?\d+):(\d+)$/.exec(id);if(!m)return null;
+ const m=/^[wafs]:(-?\d+),(-?\d+):(\d+)$/.exec(id);if(!m)return null;
  const cx=Number(m[1]),cy=Number(m[2]),i=Number(m[3]),x=cx*CHUNK+i%CHUNK,y=cy*CHUNK+Math.floor(i/CHUNK);
  return Number.isSafeInteger(i)&&i>=0&&i<CHUNK*CHUNK&&Number.isSafeInteger(x)&&Number.isSafeInteger(y)?{x,y}:null;
 }
@@ -67,16 +67,16 @@ export function generatedEnemyOrigin(id:string):{x:number;y:number}|null{
  * generated record. Other combat state retains the original window behavior. */
 export function rememberEnemyRoam(state:GameState,e:DungeonEnemy,home:{x:number;y:number},investigation?:EnemyInvestigation):void{
  if(e.floor!==3||!generatedEnemyOrigin(e.id))return;
- const {awareness,aid,calledForAid,retreat,retreatWound,rangedWound}=e.roam??{};
+ const {awareness,aid,calledForAid,retreat,retreatWound,rangedWound,spiderAngry}=e.roam??{};
  const memory:EnemyRoamMemory={...(investigation?{investigation:{...investigation}}:{}),
   ...(awareness?{awareness:structuredClone(awareness)}:{}),...(aid?{aid:{...aid}}:{}),
-  ...(calledForAid?{calledForAid:true}:{}),...(retreat?{retreat:{...retreat}}:{}),...(retreatWound?{retreatWound:true}:{}),...(rangedWound?{rangedWound:true}:{})};
- if(e.x===home.x&&e.y===home.y&&!Object.keys(memory).length){
+  ...(calledForAid?{calledForAid:true}:{}),...(retreat?{retreat:{...retreat}}:{}),...(retreatWound?{retreatWound:true}:{}),...(rangedWound?{rangedWound:true}:{}),...(spiderAngry?{spiderAngry:true}:{})};
+ if(e.x===home.x&&e.y===home.y&&!Object.keys(memory).length&&!(e.spiderBrood&&e.hp<e.maxHp)){
   if(state.world.roaming)delete state.world.roaming[e.id];
   return;
  }
  const roaming=state.world.roaming??(state.world.roaming={});
- roaming[e.id]={x:e.x,y:e.y,...memory,...(retreatWound||rangedWound?{hp:e.hp}:{})};
+ roaming[e.id]={x:e.x,y:e.y,...memory,...(retreatWound||rangedWound||e.spiderBrood&&e.hp<e.maxHp?{hp:e.hp}:{})};
 }
 /** Active simulated foes are exactly 3x3 around the party. Combat locks movement. */
 export function syncWorldEnemies(state:GameState):void{
@@ -91,7 +91,7 @@ export function syncWorldEnemies(state:GameState):void{
    if(defeated.has(enemy.id)){if(existing?.defeated)current.push(existing);continue;}
    if(existing){current.push(existing);continue;}
    const memory=state.world.roaming?.[enemy.id];
-   if(enemy.sprite==='fire_guardian'&&!memory){
+   if((enemy.sprite==='fire_guardian'||enemy.spiderBrood)&&!memory){
     const same=(p:{x:number;y:number})=>p.x===enemy.x&&p.y===enemy.y;
     if(same(state)||[...active.values(),...current].some(e=>!e.defeated&&same(e))||
       Object.entries(state.world.roaming??{}).some(([id,p])=>id!==enemy.id&&same(p)))continue;
@@ -100,7 +100,7 @@ export function syncWorldEnemies(state:GameState):void{
     const {x,y,hp,...persistent}=memory;
     enemy.roam={homeX:enemy.x,homeY:enemy.y,...structuredClone(persistent)};
     enemy.x=x;enemy.y=y;
-    if((memory.retreatWound||memory.rangedWound)&&hp!==undefined){enemy.hp=Math.max(1,Math.min(enemy.maxHp,hp));if(memory.retreatWound)enemy.moraleState='shaken';}
+    if((memory.retreatWound||memory.rangedWound||enemy.spiderBrood)&&hp!==undefined){enemy.hp=Math.max(1,Math.min(enemy.maxHp,hp));if(memory.retreatWound)enemy.moraleState='shaken';}
    }
    current.push(enemy);
   }

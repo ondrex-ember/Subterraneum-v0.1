@@ -1,6 +1,7 @@
+import {planSpiderNest} from '../spiderNest';
 import type {DungeonTile} from '../types';
 import {CHUNK,DIRS,VECTORS,Dir,edgeTile,hash32,rng32,tileIndex,caveChunk} from './coords';
-import {worldLayout,isRoom,roomMask,roomAnchor,ROOM_NOTES} from './worldLayout';
+import {worldLayout,isRoom,roomMask,roomAnchor,roomSpiderNest,ROOM_NOTES} from './worldLayout';
 import {caveTile} from './caveData';
 import {populateChunk} from './populate';
 import type {GeneratedChunk} from './generateChunk';
@@ -71,6 +72,14 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
  let seen=flood(CENTER).seen;
  for(let i=0;i<TOTAL;i++)if(a[i]&&!seen[i]){path(i%N,i/N|0,7,7,1,false,layout!=='mine');seen=flood(CENTER).seen;}
  if(isRoom(layout)){const [x,y]=roomAnchor(layout);dig(x,y,true);for(const [dx,dy] of VECTORS)dig(x+dx,y+dy,true);}
+ if(isRoom(layout)){
+  const draft=roomSpiderNest(layout);
+  if(draft){
+   const [ax,ay]=roomAnchor(layout),dry:DungeonTile[]=Array.from(a,(open,i)=>({kind:!open?'wall':i===tileIndex(ax,ay)?'inscription':layout==='cistern'&&i%N>=6&&i%N<=9&&(i/N|0)>=5&&(i/N|0)<=10?'water':'floor'}));
+   const plan=planSpiderNest(hash32(seed,2,cx,cy,0x6172616e),dry,[{x:ax,y:ay}],draft);
+   if(plan)for(const p of [plan.mother,...plan.young])dig(p.x,p.y,true);
+  }
+ }
  const order=Array.from({length:TOTAL},(_,i)=>i).map(i=>({i,h:hash32(seed,2,cx,cy,i,0x62616c)})).sort((a,b)=>a.h-b.h||a.i-b.i).map(o=>o.i);
  let count=a.reduce((s,v)=>s+v,0);
  const adjacent=(i:number)=>VECTORS.reduce((s,[dx,dy])=>s+a[tileIndex(i%N+dx,(i/N|0)+dy)],0);

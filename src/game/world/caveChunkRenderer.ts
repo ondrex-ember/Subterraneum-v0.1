@@ -1,3 +1,6 @@
+import {createSpiderWeb} from '../spiderWeb';
+import {chunkEnemies} from './populate';
+import {getChunk} from './worldStore';
 import {firesInChunk,fireRemaining} from '../caveFire';
 import * as THREE from 'three';
 import {makeMatte} from '../matteMaterial';
@@ -17,7 +20,7 @@ import {CaveEcologyRenderer,type EcologyNode} from './caveEcologyRenderer';
 import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01,caveContactShade} from './caveAppearance';
 
 export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
-interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null}
+interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null;spiderWeb?:ReturnType<typeof createSpiderWeb>}
 type Point=[number,number,number];
 type Surface='floor'|'roof'|'wall'|'water'|'ledge';
 const S=TILE_METERS,NOISE=0x9ca7;
@@ -222,7 +225,7 @@ export class CaveChunkRenderer{
   return this.worldId===`${state.world.seed}:${state.world.generatorVersion}`&&this.nodes.has(chunkKey(chunkOf(x),chunkOf(y)));
  }
  private free(key:string){const n=this.nodes.get(key);if(!n)return;
-  this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
+  this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.spiderWeb?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
  }
  clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';}
  /** One complete chunk build per invocation/frame. Floor, wall, roof and water use
@@ -641,7 +644,10 @@ export class CaveChunkRenderer{
   group.userData.ecology=flora.map(a=>a.kind);
   group.userData.waterVertices=waterCount;
   group.userData.gallery=authored&&(style==='entry'||style==='hall');
-  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode,ecology};
+  const brood=version===2&&!authored?chunkEnemies(seed,version,cx,cy,getChunk(state.world,cx,cy).tiles).find(e=>e.sprite==='spider_mother')?.spiderBrood:undefined;
+  const spiderWeb=brood?createSpiderWeb(brood,tileAt,ox,oz):undefined;
+  if(spiderWeb){group.add(spiderWeb.group);group.userData.spiderNest=brood;}
+  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode,ecology,spiderWeb};
  }
  dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.surfaceArt.forEach(a=>{a.map.dispose();a.normalMap.dispose();});
   for(const s of [this.woodSurface,this.ironSurface,this.chalkSurface,this.fabricSurface]){s.map.dispose();s.normalMap.dispose();}

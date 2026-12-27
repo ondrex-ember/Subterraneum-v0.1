@@ -311,6 +311,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     &&(somaticStress(before)===0||(action.kind==='move'?after.steps:after.nextLogId)%4===0)){
     add('breath',{...near(0,0),delay:.95,gain:.24+.24*stress});
   }
+  trace.spiderSupport?.forEach((attack,i)=>enemyAttackCues(add,attack,.68+i*.26,false,modelAudible(visualActors,attack.enemy.id)));
   return cues;
 }
 
@@ -330,9 +331,9 @@ export function actorContactCues(state:GameState,contacts:readonly ActorContact[
   const number=count.get(c.enemyId)??0;count.set(c.enemyId,number+1);
   // A diagonal pair of short paw impacts remains spatially distinct; no
   // overlapping full multi-step recordings on every animated contact.
-  const shape=c.kind==='paw'?(c.motion==='turn'?.42:.65):c.kind==='glide'?(c.motion==='turn'?.36:.74):c.motion==='turn'?.57:.94;
+  const shape=c.kind==='spider'?(enemy.sprite==='spider_mother'?.58:.36):c.kind==='paw'?(c.motion==='turn'?.42:.65):c.kind==='glide'?(c.motion==='turn'?.36:.74):c.motion==='turn'?.57:.94;
   const delay=Math.min(.09,number*(c.kind==='paw'?.018:.045));
-  const id=c.kind==='paw'?'wolfPawContact':c.kind==='glide'?'wraithGlide':'enemyBootStep';
+  const id=c.kind==='spider'?'spiderTarsus':c.kind==='paw'?'wolfPawContact':c.kind==='glide'?'wraithGlide':'enemyBootStep';
   out.push({id,position:pos,gain:approach*shape*o.gain,lowpass:o.lowpass,delay,priority:1});
   if(c.kind!=='glide'&&getTile(state,tile.x,tile.y)?.kind==='water')out.push({id:'stepWater',position:pos,gain:.39*shape*o.gain,lowpass:o.lowpass,delay:delay+.015,priority:0});
  }

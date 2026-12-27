@@ -1,3 +1,4 @@
+import {planSpiderNest} from '../game/spiderNest';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CaveRoomBlueprint,
@@ -435,6 +436,18 @@ export const MapCanvas2D: React.FC<MapCanvas2DProps> = ({
         ctx.fillText('Z', pan.x + zoom * 0.5, pan.y + 8 * zoom);
         ctx.fillText('V', pan.x + 15.5 * zoom, pan.y + 8 * zoom);
 
+        // Authored spider colony: expose its full territory and actual spawn cells.
+        if(caveRoom.spiderNest){
+          const n=planSpiderNest(1465,caveRoom.rows.flatMap(row=>[...row].map(c=>({kind:c==='#'?'wall' as const:c==='~'?'water' as const:'floor' as const}))),[{x:caveRoom.anchor[0],y:caveRoom.anchor[1]}],caveRoom.spiderNest);
+          if(n){
+            ctx.fillStyle='rgba(190,166,135,.13)';ctx.fillRect(pan.x+n.x0*zoom,pan.y+n.y0*zoom,zoom*8,zoom*8);
+            ctx.strokeStyle='#c9a989';ctx.setLineDash([3,3]);ctx.strokeRect(pan.x+n.x0*zoom,pan.y+n.y0*zoom,zoom*8,zoom*8);ctx.setLineDash([]);
+            for(const [i,p] of [n.mother,...n.young].entries()){
+              ctx.fillStyle=i===0?'#b8a48e':'#c34b35';ctx.beginPath();ctx.arc(pan.x+(p.x+.5)*zoom,pan.y+(p.y+.5)*zoom,Math.max(4,zoom*.24),0,Math.PI*2);ctx.fill();
+              ctx.fillStyle='#160f0c';ctx.font='bold 10px monospace';ctx.fillText(i===0?'M':'A',pan.x+(p.x+.5)*zoom,pan.y+(p.y+.5)*zoom);
+            }
+          }
+        }
         // Anchor marker
         const [ax, ay] = caveRoom.anchor;
         const asx = pan.x + (ax + 0.5) * zoom;

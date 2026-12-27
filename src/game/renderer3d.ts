@@ -1,3 +1,6 @@
+import {SpiderModel} from './spiderModel';
+import {isSpider} from './spiderNest';
+import {createSpiderWeb} from './spiderWeb';
 import {FriendlyCatModel} from './friendlyCatModel';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
@@ -6,7 +9,7 @@ import {createBreachVisual} from './breachVisual';
 import {createMonasteryExterior,exteriorRoofMaterial,monasteryFootprint,monasteryTreeClearance,MONASTERY_EXTERIOR} from './monasteryExterior';
 import {isSlingReady} from './slingSystem';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
-import {getTile,getLocationInfo} from './world/worldStore';
+import {getTile,getLocationInfo,tileAt} from './world/worldStore';
 /**
  * WebGL 3D Gothic Vaulted Pixel-Art Dungeon Renderer ("Sanctus Carbunculus 3D")
  * Pure Three.js engine (zero React dependencies):
@@ -59,7 +62,7 @@ import {
   buildNativeSmugglerSprite,
   buildNativeWolfSprite,
   buildNativeWraithSprite,buildNativeFireGuardianSprite,
-  buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
+  buildNativeSpiderSprite,buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
 } from './nativePixelSprites';
 import { PALETTE_U32 } from './pixelPalette';
 import { ART_MATERIAL_SIZE, loadAuthoredMaterials, markSecretStone, mirrorMaterial, jointedRibMaterial } from './authoredMaterials';
@@ -108,6 +111,7 @@ interface EnemyBillboardNode {
   vitModel?: SmugglerVitModel;
   wolfModel?: WolfModel;
   wraithModel?: WraithModel;
+  spiderModel?: SpiderModel;
   lastIntentIndex: number;
   attackStartedAt: number;
   vitAttackKind?:EnemyIntentKind;
@@ -244,6 +248,7 @@ export class Dungeon3DRenderer {
   private readonly contactShadowTex: THREE.CanvasTexture | null;
 
   // Sprite frame textures (smuggler, wolf, wraith)
+  private readonly staticSpiderWebs=new Map<string,ReturnType<typeof createSpiderWeb>>();
   private readonly spriteSets: Record<EnemyArtId, SpriteFrameSet>;
 
   // Lighting rig
@@ -542,6 +547,8 @@ export class Dungeon3DRenderer {
       wolf: this.buildSpriteFrameSet(buildNativeWolfSprite(), true),
       wraith: this.buildSpriteFrameSet(buildNativeWraithSprite(), true),
       fire_guardian: this.buildSpriteFrameSet(buildNativeFireGuardianSprite(),true),
+      spider_mother:this.buildSpriteFrameSet(buildNativeSpiderSprite(true),true),
+      spiderling:this.buildSpriteFrameSet(buildNativeSpiderSprite(false),true),
       giant_rat: this.buildSpriteFrameSet(buildNativeGiantRatSprite(),true),
       giant_snake: this.buildSpriteFrameSet(buildNativeGiantSnakeSprite(),true),
       giant_toad: this.buildSpriteFrameSet(buildNativeGiantToadSprite(),true),
@@ -1346,7 +1353,7 @@ export class Dungeon3DRenderer {
   private removeEnemyNode(id:string,node:EnemyBillboardNode):void {
     this.enemyGroup.remove(node.group);
     node.fire?.dispose();
-    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();
+    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();
     node.bodyMesh.geometry.dispose();
     node.bodyMat.dispose();
     node.shadowMesh.geometry.dispose();
@@ -1358,14 +1365,14 @@ export class Dungeon3DRenderer {
   /** Only instantiated, living volumetric actors own contact audio. Sprites
    * (including generated cave enemies) retain the existing fallback cues. */
   public activeActorIds():ReadonlySet<string>{
-    return new Set([...this.enemyNodes.values()].filter(n=>(n.vitModel||n.wolfModel||n.wraithModel)&&n.deathStartedAt===null).map(n=>n.id));
+    return new Set([...this.enemyNodes.values()].filter(n=>(n.vitModel||n.wolfModel||n.wraithModel||n.spiderModel)&&n.deathStartedAt===null).map(n=>n.id));
   }
   public drainActorContacts():ActorContact[]{
     const out:ActorContact[]=[];
     for(const n of this.enemyNodes.values()){
       if(n.deathStartedAt!==null)continue;
       for(const f of n.vitModel?.locomotion.drainFootfalls()??[])out.push({enemyId:n.id,x:f.foot.x,z:f.foot.z,kind:'boot',motion:f.kind});
-      out.push(...n.wolfModel?.locomotion.drainContacts()??[],...n.wraithModel?.locomotion.drainContacts()??[]);
+      out.push(...n.wolfModel?.locomotion.drainContacts()??[],...n.wraithModel?.locomotion.drainContacts()??[],...n.spiderModel?.locomotion.drainContacts()??[]);
     }
     return out;
   }
@@ -1373,7 +1380,16 @@ export class Dungeon3DRenderer {
   private updateEnemies(state: GameState, timeSec: number, anim: ViewportAnimState): void {
     const aliveIds = new Set<string>();
     const camPos = this.camera.position;
-    const resolvedAttack=combatSoundTrace(state).enemyAttack;
+    const trace=combatSoundTrace(state),primaryAttack=trace.enemyAttack;
+    // Static floors/editor previews use the same silk geometry. Cave nests
+    // are owned by their chunk, so abandoned ones survive unload/reload.
+    const desired=new Map<string,NonNullable<DungeonEnemy['spiderBrood']>>();
+    if(state.floor!==3)for(const e of state.enemies)if(e.floor===state.floor&&e.sprite==='spider_mother'&&e.spiderBrood){
+      const b=e.spiderBrood;desired.set(state.floor+':'+b.id+':'+b.homeX+','+b.homeY+':'+b.x0+','+b.y0,b);
+    }
+    for(const [key,w] of this.staticSpiderWebs)if(!desired.has(key)){w.dispose();this.staticSpiderWebs.delete(key);}
+    for(const [key,b] of desired)if(!this.staticSpiderWebs.has(key)){const web=createSpiderWeb(b,(x,y)=>tileAt(state,state.floor,x,y));this.scene.add(web.group);this.staticSpiderWebs.set(key,web);}
+
     let fireDistance=Infinity,fireNode:EnemyBillboardNode|undefined;
 
     for (const enemy of state.enemies) {
@@ -1386,7 +1402,7 @@ export class Dungeon3DRenderer {
         matteTree(node.group);this.enemyGroup.add(node.group);
       }
       const set = this.spriteSets[node.artId];
-      const model=node.vitModel??node.wolfModel??node.wraithModel;
+      const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel;
       if (node.deathStartedAt !== null) {
         node.deathStartedAt=null;
         node.bodyMat.transparent=false;
@@ -1397,10 +1413,12 @@ export class Dungeon3DRenderer {
         node.attackStartedAt=-Infinity;model?.locomotion.resetVisual();
       }
       const isActive = enemy.id === state.activeEnemyId;
+      const supportIndex=trace.spiderSupport?.findIndex(e=>e.enemy.id===enemy.id)??-1;
+      const resolvedAttack=supportIndex>=0?trace.spiderSupport![supportIndex]:primaryAttack;
       // Changing intentIndex is evidence of a resolved counterattack, including a blocked blow.
       // No new game state, timeout or extra attack is created here.
       if(resolvedAttack?.enemy.id===enemy.id&&node.lastFxId!==state.nextLogId){
-        node.attackStartedAt=timeSec+(model?(anim.actorAttack?.logId===state.nextLogId&&anim.actorAttack.enemyId===enemy.id?anim.actorAttack.delay:resolvedAttack.opportunity?.04:.39):(resolvedAttack.opportunity?0:.25));node.blocked=resolvedAttack.guarded;node.lastFxId=state.nextLogId;node.vitAttackKind=resolvedAttack.intent;
+        node.attackStartedAt=timeSec+(supportIndex>=0?.68+.26*supportIndex:model?(anim.actorAttack?.logId===state.nextLogId&&anim.actorAttack.enemyId===enemy.id?anim.actorAttack.delay:resolvedAttack.opportunity?.04:.39):(resolvedAttack.opportunity?0:.25));node.blocked=resolvedAttack.guarded;node.lastFxId=state.nextLogId;node.vitAttackKind=resolvedAttack.intent;
       }else if(isActive && enemy.intentIndex!==node.lastIntentIndex){node.attackStartedAt=timeSec;node.blocked=false;node.vitAttackKind=enemy.intents[node.lastIntentIndex]?.kind??'heavy';}
       node.lastIntentIndex=enemy.intentIndex;
       let motion=enemyAttackMotion(timeSec-node.attackStartedAt);
@@ -1417,11 +1435,12 @@ export class Dungeon3DRenderer {
       }
       const walking=enemyWalkMotion(timeSec-node.walkStartedAt);
       const facing=awarenessOf(enemy,state).facing;
-      const yaw=isActive?Math.atan2(state.x-enemy.x,state.y-enemy.y):Math.PI-facing*Math.PI/2;
+      const yaw=isActive||supportIndex>=0?Math.atan2(state.x-enemy.x,state.y-enemy.y):Math.PI-facing*Math.PI/2;
       const vitGround=node.vitModel?.advance(timeSec,targetX,targetZ,yaw,isActive);
       const wolfGround=node.wolfModel?.advance(timeSec,targetX,targetZ,yaw,isActive);
       const wraithGround=node.wraithModel?.advance(timeSec,targetX,targetZ,yaw,isActive);
-      const ground=vitGround??wolfGround??wraithGround;
+      const spiderGround=node.spiderModel?.advance(timeSec,targetX,targetZ,yaw,isActive||supportIndex>=0);
+      const ground=vitGround??wolfGround??wraithGround??spiderGround;
       if(ground&&ground.motion!=='idle'&&Number.isFinite(node.attackStartedAt)&&timeSec-node.attackStartedAt<.76){
         // Finish the physical turn/approach before swinging, only when necessary.
         node.attackStartedAt=Math.max(node.attackStartedAt,timeSec+.02);
@@ -1468,7 +1487,8 @@ export class Dungeon3DRenderer {
         node.vitModel?.pose({...pose,ground:vitGround});
         node.wolfModel?.pose({...pose,ground:wolfGround});
         node.wraithModel?.pose({...pose,ground:wraithGround});
-        if(wolfGround)node.shadowMesh.rotation.y=wolfGround.yaw;
+        node.spiderModel?.pose({...pose,ground:spiderGround,angry:!!enemy.roam?.spiderAngry});
+        if(wolfGround||spiderGround)node.shadowMesh.rotation.y=(wolfGround??spiderGround)!.yaw;
       }
       node.traces.visible=visual.wounded&&enemy.sprite!=='fire_guardian';
       node.traces.position.set(.13,.027,-.13);
@@ -1522,7 +1542,7 @@ export class Dungeon3DRenderer {
     for(const [id,node] of this.enemyNodes) {
       if(aliveIds.has(id)) continue;
       const enemy=state.enemies.find(e=>e.id===id);
-      if(enemy?.defeated && enemy.floor===state.floor && (this.spriteSets[node.artId].authored||isAnimalEnemy(node.spriteId))) {
+      if(enemy?.defeated && enemy.floor===state.floor && (this.spriteSets[node.artId].authored||isAnimalEnemy(node.spriteId)||isSpider(node.spriteId))) {
         if(node.deathStartedAt===null) {
           node.smoke.forEach(o=>o.visible=false);node.tell.visible=false;node.traces.visible=false;
           node.deathStartedAt=timeSec;
@@ -1530,7 +1550,7 @@ export class Dungeon3DRenderer {
           node.bodyMat.depthWrite=false;
           node.bodyMat.needsUpdate=true;
         }
-        const t=Math.max(0,(timeSec-node.deathStartedAt)/(node.wolfModel?.68:node.wraithModel?.76:.48));
+        const t=Math.max(0,(timeSec-node.deathStartedAt)/(node.wolfModel?.68:node.wraithModel?.76:node.spiderModel?.72:.48));
         if(t<1) {
           node.bodyMat.opacity=1-t;
           const deathSet=this.spriteSets[node.artId];
@@ -1543,10 +1563,10 @@ export class Dungeon3DRenderer {
             node.bodyMesh.rotation.z=-t*1.35;node.bodyMesh.rotation.x=t*.24;
             node.vitModel.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,1-t);
           }
-          if(node.wolfModel||node.wraithModel){
+          if(node.wolfModel||node.wraithModel||node.spiderModel){
             node.bodyMesh.scale.set(1,1,1);node.bodyMesh.rotation.set(0,0,0);
-            node.wolfModel?.fall(t);node.wraithModel?.fall(t);
-            (node.wolfModel??node.wraithModel)?.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,1-t);
+            node.wolfModel?.fall(t);node.wraithModel?.fall(t);node.spiderModel?.fall(t);
+            (node.wolfModel??node.wraithModel??node.spiderModel)?.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,1-t);
           }else if(node.spriteId==='wraith') node.bodyMesh.position.y=0.15+t*0.18;
           (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=(1-t)*0.55;
           continue;
@@ -1559,7 +1579,7 @@ export class Dungeon3DRenderer {
   private createEnemyNode(enemy: DungeonEnemy): EnemyBillboardNode {
     const artId=enemyArtId(enemy),set=this.spriteSets[artId];
     // Physically realistic heights relative to 2.65m Gothic wall height!
-    const baseH = (enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
+    const baseH = (enemy.sprite==='spider_mother'?1.1:enemy.sprite==='spiderling'?.52:enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
     const baseW = baseH * set.aspect;
 
     // Shift geometry up so local y = 0 sits EXACTLY at footBottomY (zero floating!)
@@ -1581,28 +1601,29 @@ export class Dungeon3DRenderer {
 
     const bodyMesh = new THREE.Mesh(geo, bodyMat);
     bodyMesh.castShadow = !this.isSoftwareGl;
-    let vitModel:SmugglerVitModel|undefined,wolfModel:WolfModel|undefined,wraithModel:WraithModel|undefined;
+    let vitModel:SmugglerVitModel|undefined,wolfModel:WolfModel|undefined,wraithModel:WraithModel|undefined,spiderModel:SpiderModel|undefined;
     const kind=namedModel(enemy,!!set.authored);
-    if(kind){
+    if(kind||isSpider(enemy.sprite)){
       try{
+        if(isSpider(enemy.sprite))spiderModel=new SpiderModel(enemy.sprite==='spider_mother',enemy.id);
         if(kind==='vit'&&usesVitModel(enemy.id,artId,true))vitModel=new SmugglerVitModel(set.colorFrames[0]);
         else if(kind==='wolf'&&artId==='wolf')wolfModel=new WolfModel(set.colorFrames[0],enemy.id);
         else if(kind==='wraith'&&artId==='wraith')wraithModel=new WraithModel(set.colorFrames[0],enemy.id);
-        const model=vitModel??wolfModel??wraithModel;
+        const model=vitModel??wolfModel??wraithModel??spiderModel;
         if(model){
           model.root.traverse(o=>{if((o as THREE.Mesh).isMesh)o.castShadow=!this.isSoftwareGl;});
           bodyMat.visible=false;bodyMesh.castShadow=false;bodyMesh.add(model.root);
         }
       }catch(err){
-        vitModel?.dispose();wolfModel?.dispose();wraithModel?.dispose();
-        vitModel=undefined;wolfModel=undefined;wraithModel=undefined;
+        vitModel?.dispose();wolfModel?.dispose();wraithModel?.dispose();spiderModel?.dispose();
+        vitModel=undefined;wolfModel=undefined;wraithModel=undefined;spiderModel=undefined;
         console.warn('Subterraneum: fallback enemy sprite retained',enemy.id,err);
       }
     }
 
     // Soft radial contact shadow disc pinned directly on floor at y = 0.016
-    const shW = wolfModel ? .95 : vitModel ? 1.0 : (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.96 : baseW * 0.95;
-    const shD = wolfModel ? 2.0 : vitModel ? .72 : enemy.sprite === 'wolf' ? 1.0 : 0.94;
+    const shW = spiderModel?2.16*spiderModel.scale:wolfModel ? .95 : vitModel ? 1.0 : (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.96 : baseW * 0.95;
+    const shD = spiderModel?1.95*spiderModel.scale:wolfModel ? 2.0 : vitModel ? .72 : enemy.sprite === 'wolf' ? 1.0 : 0.94;
     const shGeo = new THREE.PlaneGeometry(shW, shD);
     shGeo.rotateX(-Math.PI / 2);
     const shMat = new THREE.MeshBasicMaterial({
@@ -1626,7 +1647,7 @@ export class Dungeon3DRenderer {
 
     const x=(enemy.x+.5)*CELL_SIZE,z=(enemy.y+.5)*CELL_SIZE;
     return { id: enemy.id, spriteId: enemy.sprite, artId, walkFromX:x,walkFromZ:z,walkToX:x,walkToZ:z,walkStartedAt:-Infinity,
-      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel, smoke,traces,tell,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
+      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel,spiderModel, smoke,traces,tell,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
   }
 
   /** Builds 4-frame crisp pixel-art DataTextures + emissive eye-glint DataTextures */
@@ -2691,6 +2712,7 @@ export class Dungeon3DRenderer {
     if (this.disposed) return;
     this.disposed = true;
     this.catModel.dispose();
+    for(const w of this.staticSpiderWebs.values())w.dispose();this.staticSpiderWebs.clear();
     if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;}
     this.monasteryVisual?.dispose();
     this.monasteryVisual = null;

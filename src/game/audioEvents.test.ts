@@ -6,9 +6,9 @@ import { deriveAudioCues, footstep } from './audio/events';
 import { createInitialGameState, moveParty, turnParty, interactDungeon, performCombatAction, relightTorch, toggleChalkMark } from './engine';
 const fresh=()=>createInitialGameState(1465,true);
 const ids=(c:ReturnType<typeof deriveAudioCues>)=>c.map(x=>x.id);
-test('sound bank contains 134 valid, nonempty wav assets and only physical sound names',()=>{
+test('sound bank contains 143 valid, nonempty wav assets and only physical sound names',()=>{
   const base=new URL('../assets/subterraneum/audio/',import.meta.url);
-  assert.equal(CLIP_NAMES.length,134);
+  assert.equal(CLIP_NAMES.length,143);
   assert.deepEqual(readdirSync(base).filter(x=>x.endsWith('.wav')).sort(),CLIP_NAMES.map(x=>x+'.wav').sort());
   for(const name of CLIP_NAMES){
     const wav=readFileSync(new URL(name+'.wav',base));

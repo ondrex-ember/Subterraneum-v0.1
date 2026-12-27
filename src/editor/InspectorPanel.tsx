@@ -1,3 +1,4 @@
+import {planSpiderNest} from '../game/spiderNest';
 import React, { useState } from 'react';
 import {
   AlertTriangle,
@@ -875,6 +876,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 className="w-full border border-[#c5a059]/30 bg-[#100c09] px-2.5 py-1.5 text-xs"
               />
             </label>
+
+            <div className="border border-[#c5a059]/30 p-2.5 space-y-2">
+              <div className="font-display text-xs text-[#e8dcc4]">Pavoučí hnízdo · Aranea (8×8)</div>
+              {caveRoom.spiderNest ? <>
+                <p className="text-[11px] text-[#c5b6a0]">Matka: ({caveRoom.spiderNest.x}, {caveRoom.spiderNest.y})</p>
+                <label className="flex items-center justify-between text-xs">Mláďata (2–6)
+                  <input type="number" min={2} max={6} value={caveRoom.spiderNest.young}
+                    onChange={e=>onUpdateCaveRoom(r=>({...r,spiderNest:{...r.spiderNest!,young:Math.min(6,Math.max(2,Math.trunc(Number(e.target.value)||2)))}}))}
+                    className="w-16 border border-[#c5a059]/40 bg-[#100c09] px-2 py-1"/>
+                </label>
+                {!planSpiderNest(1465,caveRoom.rows.flatMap(row=>[...row].map(c=>({kind:c==='#'?'wall' as const:c==='~'?'water' as const:'floor' as const}))),[{x:caveRoom.anchor[0],y:caveRoom.anchor[1]}],caveRoom.spiderNest)&&<p className="text-[11px] text-red-300">Nedostatek souvislých suchých polí. Přesuň matku nebo vysekej další prostor.</p>}
+                <button className="text-xs text-[#d89784] hover:underline" onClick={()=>onUpdateCaveRoom(r=>{const next={...r};delete next.spiderNest;return next;})}>Odstranit hnízdo</button>
+              </>:<p className="text-[11px] text-[#b5a389]">Vyber suché pole u stěny. Hnízdo se objeví v této šabloně jeskyně.</p>}
+              {selectedCell&&caveRoom.rows[selectedCell.y]?.[selectedCell.x]==='.'&&<button type="button" className="w-full border border-[#c5a059]/35 bg-[#292016] px-2 py-1.5 text-xs" onClick={()=>onUpdateCaveRoom(r=>({...r,spiderNest:{x:selectedCell.x,y:selectedCell.y,young:r.spiderNest?.young??4}}))}>{caveRoom.spiderNest?'Přesunout matku sem':'Vložit hnízdo sem'}</button>}
+            </div>
 
             <p className="text-[11px] leading-relaxed text-[#a8987f]">
               Vnější řada (0 a 15) slouží jako připojovací lem — algoritmus Patra 3 k ní automaticky proráží portálové
