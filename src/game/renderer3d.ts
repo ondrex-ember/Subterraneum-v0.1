@@ -1218,7 +1218,8 @@ export class Dungeon3DRenderer {
     this.updateSlingProjectile(state,anim);
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
-    this.catModel.update(state,timeSec,dt);dressCat(this.catModel.root,state.catBond?.coat??'black');
+    this.camera.getWorldDirection(_vLook);const flat=Math.hypot(_vLook.x,_vLook.z)||1;
+    this.catModel.update(state,timeSec,dt,{x:worldX,z:worldZ,fx:_vLook.x/flat,fz:_vLook.z/flat,moving:this._isCameraMoving});dressCat(this.catModel.root,state.catBond?.coat??'black');
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
 
     if((state.floor===2 || ('visualTheme' in floorMap && floorMap.visualTheme==='crypt')) && this.cryptArtReady){

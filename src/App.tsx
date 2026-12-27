@@ -1,5 +1,5 @@
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
-import {answerWhisper,feedCat,readScroll,strokeCat,witnessCat} from './game/catBond';
+import {answerWhisper,feedCat,hiddenScroll,readScroll,strokeCat,witnessCat} from './game/catBond';
 import {moveIn,rememberHome} from './game/homeKeep';
 import {leftOutside,moveStock} from './game/stores';
 import type {MoveItem} from './components/StoreTransfer';
@@ -956,6 +956,7 @@ function Game() {
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
   const cat=localFriendlyCat(game);
+  const scrollNote=hiddenScroll(game);
   const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
@@ -1149,6 +1150,7 @@ function Game() {
               <p className="mt-2 text-xs leading-relaxed text-[#3a2c1e]">
                 {game.activeInscription.body}
               </p>
+              {scrollNote&&<p data-testid="hidden-scroll" className="mt-2 border-t border-[#6e5232]/40 pt-2 text-xs font-semibold leading-relaxed text-[#3b2415]">{scrollNote.found?'🐾 ':'✦ '}{scrollNote.text}</p>}
               {frontTile?.kind==='sealed_deep'&&game.objectiveReached&&<p className="mt-2 text-xs font-semibold">Cíl dosažen. Výpravu ukonči až po návratu do Foculu.</p>}
             </div>
           )}

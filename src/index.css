@@ -887,3 +887,7 @@
 .store-transfer li button{flex:none;padding:4px 10px}
 .store-warning{flex-basis:100%;max-width:420px;margin:0;padding:6px 10px;text-align:center;font-size:12px;line-height:1.35;color:#f4d9b0;background:#391f16f2;border:1px solid #a85f35}
 @media(max-width:640px){:has(>.ap03-context .store-warning)>.felis-access{bottom:112px}}
+/* Above the real-time combat dock, which is 90 px high, 124 px on a phone */
+:has([data-testid="rt-combat-dock"])>.felis-access{bottom:106px}
+:has([data-testid="rt-combat-dock"])>.ap03-context{bottom:106px}
+@media(max-width:640px){:has([data-testid="rt-combat-dock"])>.felis-access{bottom:140px}:has([data-testid="rt-combat-dock"])>.ap03-context{bottom:184px}}

@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createInitialGameState,createMonasteryVisit,moveParty,interactDungeon,turnParty} from './engine';
-import {CAT_PROFILE,catPlacement,catSafeTile,localFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
+import {CAT_DELTAS,CAT_PROFILE,catPlacement,catSafeTile,localFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
+import {callCat} from './homeKeep';
+import {CELL_SIZE} from './gothicVaultGeo';
 import {FriendlyCatModel} from './friendlyCatModel';
 import {HOME_POS} from './monasteryData';
 import {BREACH,CAVE_ENTRY} from './world/caveData';
@@ -60,3 +62,27 @@ test('Felis model is small full-3D articulated matte geometry; no GPU or DOM nee
  const elsewhere=createInitialGameState(1465,true);m.update(elsewhere,2,.1);assert.equal(m.root.visible,false);
  m.dispose();assert.equal(m.root.parent,null);
 });
+test('Felis trots behind on the march and comes round by the side once the party stands',()=>{
+ let s=createInitialGameState(1465,true);s.enemies=[];callCat(s);
+ const m=new FriendlyCatModel(),cam={x:(s.x+.5)*CELL_SIZE,z:(s.y+.5)*CELL_SIZE},[fx,fz]=CAT_DELTAS[s.dir];
+ let ahead=0,nearest=9,settled=0;
+ const run=(seconds:number)=>{for(let t=0;t<seconds;t+=1/60){
+  const gx=(s.x+.5)*CELL_SIZE,gz=(s.y+.5)*CELL_SIZE,d=Math.hypot(gx-cam.x,gz-cam.z),step=Math.min(d,7/60);
+  if(d>1e-6){cam.x+=(gx-cam.x)/d*step;cam.z+=(gz-cam.z)/d*step;}
+  m.update(s,t,1/60,{x:cam.x,z:cam.z,fx,fz,moving:d>.01});
+  const dx=m.root.position.x-cam.x,dz=m.root.position.z-cam.z;
+  ahead=dx*fx+dz*fz;nearest=Math.min(nearest,Math.hypot(dx,dz));settled=Math.max(settled,ahead);
+ }};
+ run(.05);
+ for(let i=0;i<4;i++){
+  const from={x:s.x,y:s.y},r=moveParty(s,'forward');assert.equal(r.moved,true);s=r.state;
+  assert.deepEqual([s.friendlyCat!.x,s.friendlyCat!.y],catSafeTile(s,from.x,from.y)?[from.x,from.y]:[s.x,s.y],'the square just left, unless it is a hatch');
+  settled=-9;run(.45);assert.ok(settled<.2,`step ${i+1}: ${settled.toFixed(2)} m ahead of the camera`);
+ }
+ nearest=9;run(5);assert.ok(ahead>1,`comes round: ${ahead}`);assert.ok(nearest>.45,`never through the camera: ${nearest}`);
+ // She sits in front; when the party walks on, she lets it pass and never runs ahead of the new square.
+ s=createInitialGameState(1465,true);s.enemies=[];callCat(s);cam.x=(s.x+.5)*CELL_SIZE;cam.z=(s.y+.5)*CELL_SIZE;run(5);assert.ok(ahead>1);
+ s=moveParty(s,'forward').state;nearest=9;run(.9);assert.ok(ahead<.2,`passed by: ${ahead}`);assert.ok(nearest>.4,`beside, not through: ${nearest}`);
+ m.dispose();
+});
+

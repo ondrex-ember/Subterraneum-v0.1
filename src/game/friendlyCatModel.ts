@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {catPlacement,localFriendlyCat,catFacing,catSafeTile,CAT_DELTAS} from './friendlyCat';
+import {catPlacement,catRestTile,localFriendlyCat,catFacing,catSafeTile,CAT_DELTAS,type FriendlyCat} from './friendlyCat';
 import type {GameState} from './types';
 import {CELL_SIZE} from './gothicVaultGeo';
 
 type Part={geometry:THREE.BufferGeometry;color:number};
+/** The camera on the floor plane: position and view direction in world units. */
+export interface CatView {x:number;z:number;fx:number;fz:number;moving:boolean}
+/** Seconds the party stands still before she comes round to the front. */
+const SETTLE=1;
+/** How far to the side she passes the camera, in tiles. */
+const PASS_SIDE=.3;
 type CatBehavior='pause'|'watch'|'sit'|'lie'|'sleep'|'rub'|'arch'|'stretch'|'prowl';
 const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 
@@ -234,7 +240,13 @@ export class FriendlyCatModel {
  private desiredYaw:number|null=null;
  private rubSide=1;
  private curlSide=1;
- private previousTile:{x:number;y:number}|null=null;
+ private stoodAt='';
+ private still=0;
+ /** Her place in front of the standing party; null on the march. */
+ /** She stays put for a moment when the party only turns. */
+ private restStale=false;
+ private facing=-1;
+ private rest:ReturnType<typeof catPlacement>|null=null;
 
  constructor(){
   this.root.name='Felis · black cat';
@@ -561,38 +573,73 @@ export class FriendlyCatModel {
   this.behaviorTimer=2.2+(roll%3)*.9;
  }
 
- update(s:GameState,t:number,dt:number){
+ /** Behind the camera, still on the party's tile. */
+ private heel(s:GameState,cat:FriendlyCat,view:CatView):ReturnType<typeof catPlacement>{
+  if(cat.x!==s.x||cat.y!==s.y)return catPlacement(s,cat);
+  const inside=(p:number,tile:number)=>THREE.MathUtils.clamp(p/CELL_SIZE,tile+.14,tile+.86);
+  return {x:inside(view.x-view.fx*CELL_SIZE*.36-view.fz*CELL_SIZE*.17,s.x),y:inside(view.z-view.fz*CELL_SIZE*.36+view.fx*CELL_SIZE*.17,s.y),side:1};
+ }
+
+ /** Where the standing party sees her: the free camera may stand anywhere on its tile, she keeps the same distance. */
+ private front(s:GameState,cat:FriendlyCat,view:CatView):ReturnType<typeof catPlacement>{
+  const tile=catRestTile(s),place=catPlacement(s,{...cat,...tile}),[dx,dy]=CAT_DELTAS[s.dir];
+  if(tile.x===s.x&&tile.y===s.y)return place;
+  const along=(p:number,d:number,t:number)=>THREE.MathUtils.clamp(p/CELL_SIZE+d*1.05,t+.15,t+.85);
+  if(dx)place.x=along(view.x,dx,tile.x);else place.y=along(view.z,dy,tile.y);
+  return place;
+ }
+
+ /** Beside the camera on the party's tile, on the side where she already is. */
+ private pass(s:GameState,view:CatView):THREE.Vector3{
+  const rx=-view.fz,rz=view.fx,side=(this.root.position.x-view.x)*rx+(this.root.position.z-view.z)*rz<0?-1:1;
+  const inside=(p:number,tile:number)=>THREE.MathUtils.clamp(p,(tile+.14)*CELL_SIZE,(tile+.86)*CELL_SIZE);
+  return v(inside(view.x+rx*side*PASS_SIDE*CELL_SIZE,s.x),0,inside(view.z+rz*side*PASS_SIDE*CELL_SIZE,s.y));
+ }
+
+ update(s:GameState,t:number,dt:number,view:CatView={x:(s.x+.5)*CELL_SIZE,z:(s.y+.5)*CELL_SIZE,fx:CAT_DELTAS[s.dir][0],fz:CAT_DELTAS[s.dir][1],moving:false}){
   const cat=localFriendlyCat(s);
   this.root.visible=!!cat&&cat.hp>0;
   if(!cat||cat.hp<=0){this.lastFloor=null;return;}
 
   const stepDt=Math.min(.1,Math.max(.001,dt));
   if(this.petCooldown>0)this.petCooldown=Math.max(0,this.petCooldown-stepDt);
-  const place=catPlacement(s,cat);
+  // On the march she trots behind; when the party stops, she comes round by the side.
+  const spot=[s.expeditionId,s.floor,s.x,s.y].join();
+  const danger=!!s.activeEnemyId||s.enemies.some(e=>!e.defeated&&e.floor===s.floor&&Math.abs(e.x-s.x)+Math.abs(e.y-s.y)<=3);
+  if(this.stoodAt!==spot||view.moving||danger){
+   if(this.stoodAt!==spot||danger)this.rest=null;
+   this.still=0;
+  }else this.still+=stepDt;
+  if(this.facing!==s.dir){this.still=0;this.facing=s.dir;this.restStale=true;}
+  this.stoodAt=spot;
+  if(this.still>=SETTLE&&(!this.rest||this.restStale)){this.rest=this.front(s,cat,view);this.restStale=false;}
+  const place=this.rest??this.heel(s,cat,view);
   const onSill=Boolean(place.lift);
   const playerX=(s.x+.5)*CELL_SIZE,playerZ=(s.y+.5)*CELL_SIZE;
   this.target.set(place.x*CELL_SIZE,0,place.y*CELL_SIZE);
   const run=s.expeditionId??s.seed;
 
-  if(this.lastFloor!==s.floor||this.lastRun!==run||!this.previousTile){
-   this.root.position.copy(this.target);
+  if(this.lastFloor!==s.floor||this.lastRun!==run){
+   this.root.position.copy(this.target);this.lastTarget.copy(this.target);
    this.path=[];this.localPath=[];
    this.root.rotation.y=catFacing(s.dir)+Math.PI*.75;
    this.speed=0;this.sitBlend=0;this.lieBlend=0;this.sleepBlend=0;
    this.rubBlend=0;this.archBlend=0;this.stretchBlend=0;
    this.behavior='pause';this.behaviorTimer=.9;this.desiredYaw=null;
-  }else if(this.target.distanceToSquared(this.lastTarget)>.001){
+  }else if(this.target.distanceToSquared(this.lastTarget)>(this.rest?.001:.36)){ // at heel the target drifts with the camera
+   this.lastTarget.copy(this.target);
    this.localPath=[];
    this.behavior='pause';
    this.behaviorTimer=.85+((s.steps*3)%5)*.16;
    this.desiredYaw=null;
    const tx=Math.floor(this.root.position.x/CELL_SIZE),ty=Math.floor(this.root.position.z/CELL_SIZE);
+   const goal={x:Math.floor(place.x),y:Math.floor(place.y)};
    const queue=[{x:tx,y:ty,trail:[] as {x:number;y:number}[]}],visited=new Set([tx+','+ty]);
    let route:{x:number;y:number}[]|null=null;
    for(let i=0;i<queue.length;i++){
     const n=queue[i];
-    if(n.x===cat.x&&n.y===cat.y){route=n.trail;break;}
-    if(n.trail.length>=4)continue;
+    if(n.x===goal.x&&n.y===goal.y){route=n.trail;break;}
+    if(n.trail.length>=8)continue;
     for(const [dx,dy] of CAT_DELTAS){
      const x=n.x+dx,y=n.y+dy,key=x+','+y;
      if(visited.has(key)||!(x===s.x&&y===s.y)&&!catSafeTile(s,x,y))continue;
@@ -600,15 +647,22 @@ export class FriendlyCatModel {
     }
    }
    this.path=[];
-   if(route){
-    if(route.length){
-     this.path.push(v((tx+.5)*CELL_SIZE,0,(ty+.5)*CELL_SIZE));
-     for(const n of route)this.path.push(v((n.x+.5)*CELL_SIZE,0,(n.y+.5)*CELL_SIZE));
-    }
-    this.path.push(this.target.clone());
-   }else this.root.position.copy(this.target);
+   const own=(n:{x:number;y:number})=>n.x===s.x&&n.y===s.y;
+   const ahead=(this.root.position.x-view.x)*view.fx+(this.root.position.z-view.z)*view.fz>0;
+   if(!route){
+    // No dry way: she turns up behind the camera, never in front of it.
+    const back=this.heel(s,cat,view);
+    this.root.position.set(back.x*CELL_SIZE,0,back.y*CELL_SIZE);
+    route=[{x:s.x,y:s.y}];
+   }else if(own({x:tx,y:ty}))route=[{x:tx,y:ty},...route];
+   // The last tile is the target itself; on the party's tile she keeps to the side of the camera.
+   route.forEach((n,i)=>{
+    if(own(n)&&(this.rest||!own(goal)||ahead))this.path.push(this.pass(s,view));
+    else if(i<route!.length-1)this.path.push(v((n.x+.5)*CELL_SIZE,0,(n.y+.5)*CELL_SIZE));
+   });
+   this.path.push(this.target.clone());
   }
-  this.lastTarget.copy(this.target);this.lastFloor=s.floor;this.lastRun=run;this.previousTile={x:cat.x,y:cat.y};
+  this.lastFloor=s.floor;this.lastRun=run;
 
   // 1. Primary tile-following walk OR gentle local micro-walk (rub / prowl).
   let moving=false;

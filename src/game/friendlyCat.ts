@@ -30,15 +30,19 @@ function validCat(value:unknown):value is FriendlyCat {
   return c.id==='subterra-felis-black'&&typeof c.following==='boolean'&&[-1,0,1,2,3].includes(c.floor)
     &&Number.isSafeInteger(c.x)&&Number.isSafeInteger(c.y)&&Number.isInteger(c.hp)&&c.hp>=0&&c.hp<=CAT_PROFILE.maxHp;
 }
-function target(s:GameState):{x:number;y:number}{
-  // Prefer a dry square in front, off the centerline in the model. During
-  // combat/water/at an obstruction the companion can share the party's tile.
+/** Where she settles once the party stands still: a dry square in front, off the
+ * centerline in the model. In combat, at water or an obstruction she shares the party's tile. */
+export function catRestTile(s:GameState):{x:number;y:number}{
   if(!s.activeEnemyId){
     const [dx,dy]=CAT_DELTAS[s.dir];
     const x=s.x+dx,y=s.y+dy;
     if(catSafeTile(s,x,y))return {x,y};
   }
   return {x:s.x,y:s.y};
+}
+/** On the march she keeps to the square the party has just left, never ahead of it. */
+function heelTile(s:GameState,before?:GameState):{x:number;y:number}{
+  return before&&before.floor===s.floor&&distance(before,s)===1&&!s.activeEnemyId&&catSafeTile(s,before.x,before.y)?{x:before.x,y:before.y}:{x:s.x,y:s.y};
 }
 /** Normalize the optional saved field and advance once per committed map action.
  * No rolls, step consumption, combat changes or generator modifications. */
@@ -47,7 +51,7 @@ export function reconcileFriendlyCat(s:GameState,before?:GameState):GameState {
   let next=old;
   if(!old.following){
     if(s.floor===-1&&s.mode!=='title'){
-      next={...old,following:true,floor:s.floor,...target(s)};
+      next={...old,following:true,floor:s.floor,...heelTile(s,before)};
     }else if(old.floor!==-1||old.x!==3||old.y!==4){
       next={...createFriendlyCat(),hp:old.hp};
     }
@@ -56,7 +60,7 @@ export function reconcileFriendlyCat(s:GameState,before?:GameState):GameState {
     const invalid=old.floor!==s.floor||distance(old,s)>1||distance(old,s)>0&&!catSafeTile(s,old.x,old.y);
     // When combat starts, move to the party tile rather than stand in the line of fire.
     const combat=!!s.activeEnemyId&&distance(old,s)>0;
-    if(moved||invalid||combat)next={...old,floor:s.floor,...target(s)};
+    if(moved||invalid||combat)next={...old,floor:s.floor,...heelTile(s,before)};
   }
   return next===s.friendlyCat?s:{...s,friendlyCat:next};
 }

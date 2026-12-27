@@ -131,6 +131,16 @@ export function witnessCat(next:GameState,before:GameState):GameState{
  if(step)whisperStep(s);
  return s;
 }
+/** What the text on the screen hides in its joint; shown under the text itself. */
+export function hiddenScroll(s:GameState):{found:boolean;text:string}|null{
+ const id=s.activeInscription&&LORE[s.activeInscription.title]?.scroll,b=s.catBond;
+ if(!id)return null;
+ const level=CAT_LEVELS.findIndex(l=>l.scroll===id)+1,name=catName(s);
+ if(b&&b.level>=level)return null;
+ if(b?.scrolls.includes(id))return {found:true,text:`${name} vytáhla ze spáry svitek: ${SCROLLS[id].author}. ${b.level===level-1?`Až bude Pouto aspoň ${CAT_LEVELS[level-1].bond}, přečti jí ho u hořícího krbu ve Foculu.`:'Ještě mu nerozumí. Nejdřív jí přečti ty předchozí.'}`};
+ if(b&&!b.locked)return {found:false,text:'Ve spáře vězí svitek, ale prsty tam nedosáhneš. Kočičí tlapka ano. Přijď sem s kočkou, čeká ve Foculu u krbu.'};
+ return {found:false,text:'Ve spáře vězí svitek, ale prsty tam nedosáhneš. Kočičí tlapka ano, jen tě ta kočka musí nejdřív znát.'};
+}
 function whisperStep(s:GameState):void{
  const b=s.catBond!,w=b.whisper!;
  w.count++;
