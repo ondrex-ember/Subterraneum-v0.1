@@ -28,6 +28,7 @@ import { DungeonViewport } from './components/DungeonViewport';
 import { BestiaryBook } from './components/BestiaryBook';
 import { ViewportHudDrawers } from './components/ViewportHudDrawers';
 import { TitleScreen } from './components/TitleScreen';
+import { SaveFilePanel } from './components/SaveFilePanel';
 import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
@@ -890,7 +891,8 @@ function Game() {
         }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          startGame();
+          // Enter goes on with the saved expedition; only the button may start another over it
+          if(loadExpeditionState())continueRun();else startGame();
         }
         return;
       }
@@ -1012,6 +1014,7 @@ function Game() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     startGame,
+    continueRun,
     togglePause,
     toggleMute,
     toggleHudDock,
@@ -1049,6 +1052,7 @@ function Game() {
         onStart={startGame}
         onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
+        saveFile={<SaveFilePanel place="title" canLoad onLoaded={continueRun}/>}
         musicPlayer={<MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>}
         archive={results.length>0?<details className="ap05-title-archive" data-testid="expedition-archive"><summary>Archiv výprav ({results.length})</summary><div className="ap05-title-archive-list">{[...results].reverse().map(r=><button key={r.expeditionId} type="button" onClick={()=>downloadResult(r)}>{r.expeditionId.slice(0,8)} · {r.outcome} · {r.steps??'—'} kroků · JSON</button>)}</div></details>:null}
       />
@@ -1402,6 +1406,7 @@ function Game() {
             <ControlSettingsPanel settings={controlSettings} onChange={changeControlSettings} />
             <MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>
             <AudioSettingsPanel settings={audioSettings} onChange={changeAudioSettings} musicConfigured={audioRef.current.musicConfigured} />
+            {readStartMode()!=='cave-dev'&&<SaveFilePanel place="pause" state={game} canLoad={!linked} onLoaded={continueRun}/>}
             <div className="mt-4 flex flex-col gap-2.5">
               <button
                 type="button"

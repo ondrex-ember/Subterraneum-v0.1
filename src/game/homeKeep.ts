@@ -7,12 +7,13 @@ import type {GameState} from './types';
 export const HOME_KEY='subterraneum_home_v1';
 /** The chest of a standalone game is the small one. */
 export const LOCAL_CHEST=24;
-interface HomeKeep {cat:CatMemory;chest:Stock}
+export interface HomeKeep {cat:CatMemory;chest:Stock}
 const empty=():HomeKeep=>({cat:{bond:0,level:1,scrolls:[],lore:[]},chest:{}});
+export const validHome=(v:any):v is HomeKeep=>typeof v==='object'&&v!==null&&validCatMemory(v.cat)&&validStock(v.chest);
 function readHome():HomeKeep{
  try{
   const v=JSON.parse(window.localStorage.getItem(HOME_KEY)??'null');
-  return v&&validCatMemory(v.cat)&&validStock(v.chest)?v:empty();
+  return validHome(v)?v:empty();
  }catch{return empty();}
 }
 /** The part of the chest that waits for the next expedition; the rest went up to the stores. */

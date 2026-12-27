@@ -47,6 +47,8 @@ interface TitleScreenProps {
   onRerollSeed: () => void;
   musicPlayer: React.ReactNode;
   archive: React.ReactNode;
+  /** Download and upload of the saved game. */
+  saveFile?: React.ReactNode;
 }
 
 const TIME_MODE_LABELS: Record<TimeLabelMode, string> = {
@@ -81,6 +83,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onRerollSeed,
   musicPlayer,
   archive,
+  saveFile,
 }) => {
   // A new run overwrites the saved one, so it takes a second press.
   const [confirming, setConfirming] = useState<'start' | 'monastery' | null>(null);
@@ -325,6 +328,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </span>
               <b>#{seed}</b>
             </button>
+            {saveFile}
           </div>
         </section>
 

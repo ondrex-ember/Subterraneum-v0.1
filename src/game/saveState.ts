@@ -184,6 +184,16 @@ function setAside(raw:string,storage:Storage):void{
  if(keys.some(k=>storage.getItem(k)===raw))return;
  storage.setItem(keys.find(k=>!storage.getItem(k))??keys[2],raw);
 }
+/** An expedition from a file: any version the game itself can still read, mended the same way. Throws with the faulty part. */
+export function readExpedition(raw:string):GameState{
+ let version:unknown;
+ try{version=JSON.parse(raw)?.stateVersion;}catch{throw new Error('Soubor není čitelný.');}
+ if(version===5)return migrateV5(JSON.parse(raw));
+ fault='';
+ const saved=readSaved(raw);
+ if(!saved)throw new Error('Nečitelná část: '+(fault||'neznámá')+'.');
+ return saved.preWorld?upgradeWorld(saved.state,6):saved.state;
+}
 /** null for a save that cannot be read at all. */
 function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
  let parsed:unknown;

@@ -1,0 +1,16 @@
+/* Uložená hra do souboru a zpět */
+.save-file{display:grid;gap:6px;text-align:left}
+.save-file-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.save-file-row[data-one='true']{grid-template-columns:1fr}
+.save-file .save-file-row button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:7px 8px;cursor:pointer;color:#ccb793;background:rgba(20,15,11,.84);border:1px solid #685234;font:600 11px/1.2 var(--font-display);letter-spacing:.05em;text-transform:uppercase}
+.save-file .save-file-row button svg{flex:0 0 auto;color:#c5a059}
+.save-file .save-file-row button:hover{background:#2d2015;border-color:#b9965b;color:#ecd8b3}
+.save-file .save-file-row button[data-go='true']{background:linear-gradient(180deg,#7a2b1f,#4c1914);border-color:#ebba75;color:#fff0cf}
+.save-file .save-file-row button:focus-visible{outline:2px solid #e8c68b;outline-offset:2px}
+.save-file-note{margin:0;padding:8px 10px;border:1px solid #685234;background:rgba(20,15,11,.92);color:#e0d0b2;font:12px/1.45 var(--font-body)}
+.save-file-note[data-bad='true']{border-color:#a5523f;color:#f3cdbb}
+.save-file-note b{color:#f4e1bd;font-weight:600}
+.save-file[data-place='pause']{margin-top:1rem}
+@media (max-width:680px){.save-file .save-file-row button{font-size:10px;letter-spacing:.03em;gap:6px}}
+@media (max-width:680px) and (max-height:720px){.save-file .save-file-row button{min-height:34px;padding:5px 6px}}
+@media (max-height:480px) and (orientation:landscape){.save-file .save-file-row button{min-height:32px;padding:4px 8px}}
