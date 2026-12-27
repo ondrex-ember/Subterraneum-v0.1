@@ -19,21 +19,30 @@ function readHome():HomeKeep{
 export function chestKept(s:GameState):Stock{
  return Object.fromEntries(Object.entries(s.monastery.chest?.items??{}).filter(([id])=>staysBelow(id as ItemId)));
 }
-/** `?felis=1` to `?felis=5` starts a standalone game with her on that level and all four scrolls in hand, to try the powers and the ritual. */
+/** `?felis=1` to `?felis=5` puts her on that level with all four scrolls in hand, in a new standalone game as well as in one
+ * that is being continued, to try the powers and the ritual. Such an expedition is not remembered at home. */
 function trialLevel():CatLevel|null{
  const n=typeof window==='undefined'?NaN:Number(new URLSearchParams(window.location?.search).get('felis'));
  return [1,2,3,4,5].includes(n)?n as CatLevel:null;
 }
+function tryLevel(s:GameState,level:CatLevel):void{
+ const b=s.catBond!;delete b.locked;delete b.trip.giant;delete b.trip.glow;
+ Object.assign(b,{level,bond:BOND_MAX,scrolls:[...SCROLL_IDS],trial:level});callCat(s);
+}
 /** Gives a state its cat and chest once: a new game, or an expedition saved before they existed. */
 export function moveIn(state:GameState):GameState{
- if(state.catBond||state.mode==='title')return state;
+ if(state.mode==='title')return state;
+ const trial=trialLevel();
+ if(state.catBond){
+  // Once for each asked level, so that a scroll read afterwards still lifts her
+  if(!trial||state.launch||state.mode==='gameover'||state.catBond.trial===trial)return state;
+  const next=structuredClone(state);tryLevel(next,trial);return next;
+ }
  const next=structuredClone(state);
  if(state.launch){next.catBond=strayCat();return next;}
  const home=readHome();
  joinCat(next,{...home.cat,name:NAMELESS,coat:'black',mood:(['playful','hunting','mystic'] as CatMood[])[state.seed%3]});
- const trial=trialLevel();
- if(trial)next.catBond={...next.catBond!,level:trial,bond:BOND_MAX,scrolls:[...SCROLL_IDS],trial:true};
- if(trial||home.cat.bond>0)callCat(next);
+ if(trial)tryLevel(next,trial);else if(home.cat.bond>0)callCat(next);
  if(state.steps===0&&state.mode==='playing')openChest(next,{places:LOCAL_CHEST,items:home.chest});
  else next.monastery.chest={places:LOCAL_CHEST,items:home.chest};
  return next;

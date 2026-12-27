@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState} from './engine';
-import {callCat} from './homeKeep';
+import {callCat,moveIn} from './homeKeep';
 import {CAT_MEMORIES,CAT_LEVELS,gateSentence,joinCat,readScroll,SCROLL_IDS,type CatLevel} from './catBond';
 import {askCat,CAT_POWERS,catCanPass,catSees,createCatRuntime,endCatPower,offerCat,resolveCatPower,resolveCatSwipe,scoutRings,stepCat,type CatEvent,type CatPowerId} from './catPowers';
 import {effectiveLight} from './caveFire';
@@ -130,4 +130,14 @@ test('Panel arrows walk one square in the free view and presses add up',()=>{
  assert.ok(Math.abs(pose.x-7.5)<.05&&Math.abs(pose.y-12.5)<.05,`${pose.x},${pose.y}`);
  g=padGlide(pose,null,'turn_right');for(let i=0;i<60&&stepPadGlide(pose,g,.05,open);i++);
  assert.ok(Math.abs(Math.abs(pose.yaw)-Math.PI)<.05);
+});
+
+test('Felis: ?felis=N also lifts her in a continued game, once, never in one from Scriptorium',()=>{
+ const g=globalThis as {window?:unknown},before=g.window;
+ g.window={location:{search:'?felis=5'},localStorage:{getItem:()=>null}};
+ try{
+  const old=duel(1).s,next=moveIn(old);assert.equal(next.catBond!.level,5);assert.equal(old.catBond!.level,1);assert.equal(moveIn(next),next);
+  const linked={...duel(1).s,launch:{ticketId:'t',companionId:'hanus',metallurgiaRara:false}} as GameState;assert.equal(moveIn(linked),linked);
+  g.window={location:{search:'?felis=2'},localStorage:{getItem:()=>null}};assert.equal(moveIn(next).catBond!.level,2);
+ }finally{g.window=before;}
 });

@@ -80,7 +80,7 @@ export interface CatBond {
  /** Her eyes shine right now; never survives a load. */
  shining?:true;
  /** Set by ?felis=N for looking at the higher levels; such a bond is not remembered. */
- trial?:true;
+ trial?:true|CatLevel;
  pocket:Partial<Record<ItemId,number>>;
 }
 /** What is remembered between expeditions. */

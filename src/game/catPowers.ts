@@ -90,7 +90,7 @@ export function offerCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,px:
   return offer(cat,known,cat.cooldown[known]>.05?undefined:!focus?'Zamiř na nepřítele do 3 polí.':known==='eyes'&&isUncanny(focus.enemy)?'Tohle nemá oči.':'Teď ne.');
  };
  return {tap:pick(),hold:knows(b,'giant')&&!spent(b,'giant')?offer(cat,'giant',fight?undefined:'Jen v boji.'):null,
-  become:knows(b,'become')&&s.floor!==-1?offer(cat,'become',fight?'V boji ne.':undefined):null};
+  become:knows(b,'become')?offer(cat,'become',fight?'V boji ne.':undefined):null};
 }
 
 /** The square ahead where the great cat can stand. Whoever is in it must have a free one behind him to be pushed to. */
