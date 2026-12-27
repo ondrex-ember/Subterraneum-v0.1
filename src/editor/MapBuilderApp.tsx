@@ -1,0 +1,999 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  Download,
+  ExternalLink,
+  Layers,
+  MousePointer2,
+  PaintBucket,
+  Paintbrush,
+  Pipette,
+  Plus,
+  Redo2,
+  Save,
+  Square,
+  Undo2,
+  Upload,
+} from 'lucide-react';
+import staticFloorsFallback from '../maps/static-floors.json';
+import caveRoomsFallback from '../maps/cave-rooms.json';
+import {
+  buildFloorFromBlueprint,
+  createEnemyPreset,
+  resizeFloorBlueprint,
+  serializeFloorToBlueprint,
+  validateCaveRoom,
+  validateStaticFloor,
+  type CaveRoomBlueprint,
+  type CaveRoomsPack,
+  type StaticFloorBlueprint,
+  type StaticFloorsPack,
+} from '../game/mapBlueprints';
+import type { Direction, DungeonEnemy, DungeonTile, EnemySpriteId, FloorId, TileKind, WorldContainer } from '../game/types';
+import { InspectorPanel } from './InspectorPanel';
+import { Live3DPreview } from './Live3DPreview';
+import { type CameraMarker, type CanvasLayerVisibility, MapCanvas2D } from './MapCanvas2D';
+import {
+  CAVE_CELL_BRUSHES,
+  type EditorTool,
+  TILE_PALETTE,
+  VERTICAL_ALIGNMENT_OFFSETS,
+} from './palette';
+
+interface EditorSnapshot {
+  staticPack: StaticFloorsPack;
+  cavePack: CaveRoomsPack;
+}
+
+function downloadJson(filename: string, data: unknown): void {
+  const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export const MapBuilderApp: React.FC = () => {
+  const [mode, setMode] = useState<'floors' | 'caveRooms'>('floors');
+  const [staticPack, setStaticPack] = useState<StaticFloorsPack>(
+    () => structuredClone(staticFloorsFallback) as unknown as StaticFloorsPack
+  );
+  const [cavePack, setCavePack] = useState<CaveRoomsPack>(
+    () => structuredClone(caveRoomsFallback) as unknown as CaveRoomsPack
+  );
+  const [activeFloorId, setActiveFloorId] = useState<FloorId>(1);
+  const [activeRoomId, setActiveRoomId] = useState<string>('camp');
+  const [ghostFloorId, setGhostFloorId] = useState<FloorId | 'none'>('none');
+
+  const [tool, setTool] = useState<EditorTool>('brush');
+  const [activeTileBrush, setActiveTileBrush] = useState<TileKind>('floor');
+  const [activeCaveBrush, setActiveCaveBrush] = useState<'#' | '.' | '~'>('.');
+  const [selectedCell, setSelectedCell] = useState<{ x: number; y: number } | null>({ x: 3, y: 8 });
+  const [camera, setCamera] = useState<CameraMarker>({ x: 3, y: 7, dir: 0 });
+  const [layers, setLayers] = useState<CanvasLayerVisibility>({
+    grid: true,
+    entities: true,
+    notesAndLoot: true,
+    proceduralZone: true,
+  });
+
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const undoStackRef = useRef<EditorSnapshot[]>([]);
+  const redoStackRef = useRef<EditorSnapshot[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Pull freshest JSON from disk via Vite dev middleware on startup
+  useEffect(() => {
+    fetch('/__editor/maps')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (payload?.ok && payload.staticFloors && payload.caveRooms) {
+          setStaticPack(payload.staticFloors);
+          setCavePack(payload.caveRooms);
+        }
+      })
+      .catch(() => {
+        // Static bundle fallback already loaded
+      });
+  }, []);
+
+  const pushHistory = useCallback(() => {
+    undoStackRef.current.push({
+      staticPack: structuredClone(staticPack),
+      cavePack: structuredClone(cavePack),
+    });
+    if (undoStackRef.current.length > 40) undoStackRef.current.shift();
+    redoStackRef.current = [];
+  }, [staticPack, cavePack]);
+
+  const handleUndo = useCallback(() => {
+    const prev = undoStackRef.current.pop();
+    if (!prev) return;
+    redoStackRef.current.push({
+      staticPack: structuredClone(staticPack),
+      cavePack: structuredClone(cavePack),
+    });
+    setStaticPack(prev.staticPack);
+    setCavePack(prev.cavePack);
+    setDirty(true);
+  }, [staticPack, cavePack]);
+
+  const handleRedo = useCallback(() => {
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    undoStackRef.current.push({
+      staticPack: structuredClone(staticPack),
+      cavePack: structuredClone(cavePack),
+    });
+    setStaticPack(next.staticPack);
+    setCavePack(next.cavePack);
+    setDirty(true);
+  }, [staticPack, cavePack]);
+
+  const activeFloorBp = useMemo(
+    () => staticPack.floors.find((f) => f.id === activeFloorId) ?? staticPack.floors[0] ?? null,
+    [staticPack.floors, activeFloorId]
+  );
+
+  const activeCaveRoom = useMemo(
+    () => cavePack.rooms.find((r) => r.id === activeRoomId) ?? cavePack.rooms[0] ?? null,
+    [cavePack.rooms, activeRoomId]
+  );
+
+  // Move camera to sensible starting tile when switching floor/room
+  useEffect(() => {
+    if (mode === 'floors' && activeFloorBp) {
+      const start =
+        activeFloorBp.entryFromAbove ??
+        activeFloorBp.entryFromBelow ?? { x: 1, y: 1, dir: 1 as Direction };
+      setCamera({ x: start.x, y: start.y, dir: start.dir });
+      setSelectedCell({ x: start.x, y: start.y });
+      setGhostFloorId('none');
+    } else if (mode === 'caveRooms' && activeCaveRoom) {
+      setCamera({ x: activeCaveRoom.anchor[0], y: activeCaveRoom.anchor[1], dir: 0 });
+      setSelectedCell({ x: activeCaveRoom.anchor[0], y: activeCaveRoom.anchor[1] });
+    }
+  }, [mode, activeFloorId, activeRoomId]);
+
+  const floorEnemies = useMemo(
+    () => (activeFloorBp ? staticPack.enemies.filter((e) => e.floor === activeFloorBp.id) : []),
+    [staticPack.enemies, activeFloorBp]
+  );
+
+  const floorContainers = useMemo(
+    () => (activeFloorBp ? staticPack.containers.filter((c) => c.floor === activeFloorBp.id) : []),
+    [staticPack.containers, activeFloorBp]
+  );
+
+  const ghostFloor = useMemo(() => {
+    if (mode !== 'floors' || ghostFloorId === 'none' || !activeFloorBp) return null;
+    const gbp = staticPack.floors.find((f) => f.id === ghostFloorId);
+    if (!gbp) return null;
+    const key = `${activeFloorBp.id}<-${gbp.id}`;
+    const align = VERTICAL_ALIGNMENT_OFFSETS[key] ?? { dx: 0, dy: 0, label: gbp.name };
+    return {
+      floor: buildFloorFromBlueprint(gbp),
+      dx: align.dx,
+      dy: align.dy,
+      label: align.label,
+    };
+  }, [mode, ghostFloorId, activeFloorBp, staticPack.floors]);
+
+  // Live validation & balance metrics
+  const validation = useMemo(() => {
+    if (mode === 'floors' && activeFloorBp) {
+      const res = validateStaticFloor(activeFloorBp, staticPack.enemies, staticPack.containers);
+      return { issues: res.issues, stats: res.stats, caveOpenCount: 0 };
+    }
+    if (mode === 'caveRooms' && activeCaveRoom) {
+      const res = validateCaveRoom(activeCaveRoom);
+      return { issues: res.issues, stats: null, caveOpenCount: res.openCount };
+    }
+    return { issues: [], stats: null, caveOpenCount: 0 };
+  }, [mode, activeFloorBp, activeCaveRoom, staticPack.enemies, staticPack.containers]);
+
+  const mutateActiveFloor = useCallback(
+    (mutator: (floorBp: StaticFloorBlueprint) => StaticFloorBlueprint) => {
+      setStaticPack((prev) => ({
+        ...prev,
+        floors: prev.floors.map((f) => (f.id === activeFloorId ? mutator(f) : f)),
+      }));
+      setDirty(true);
+    },
+    [activeFloorId]
+  );
+
+  const mutateActiveCaveRoom = useCallback(
+    (mutator: (room: CaveRoomBlueprint) => CaveRoomBlueprint) => {
+      setCavePack((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) => (r.id === activeRoomId ? mutator(r) : r)),
+      }));
+      setDirty(true);
+    },
+    [activeRoomId]
+  );
+
+  const handleUpdateTile = useCallback(
+    (x: number, y: number, updater: (tile: DungeonTile) => DungeonTile) => {
+      pushHistory();
+      mutateActiveFloor((bp) => {
+        const floor = buildFloorFromBlueprint(bp);
+        if (y < 0 || x < 0 || y >= floor.height || x >= floor.width) return bp;
+        floor.tiles[y][x] = updater(floor.tiles[y][x]);
+        return serializeFloorToBlueprint(floor, bp.wallKind, bp.proceduralZone);
+      });
+    },
+    [mutateActiveFloor, pushHistory]
+  );
+
+  const paintFloorCell = useCallback(
+    (x: number, y: number) => {
+      mutateActiveFloor((bp) => {
+        const floor = buildFloorFromBlueprint(bp);
+        if (y < 0 || x < 0 || y >= floor.height || x >= floor.width) return bp;
+        const cur = floor.tiles[y][x];
+        if (cur.kind === activeTileBrush) return bp;
+        const next: DungeonTile = { kind: activeTileBrush };
+        // Preserve note/loot when tweaking walkable tiles
+        if (cur.note && activeTileBrush !== 'wall' && activeTileBrush !== 'bush_wall') next.note = cur.note;
+        if (cur.loot && activeTileBrush !== 'wall' && activeTileBrush !== 'bush_wall') next.loot = cur.loot;
+        if (activeTileBrush === 'door_locked') next.lockDc = cur.lockDc ?? 13;
+        if (activeTileBrush === 'secret_wall') next.secretDc = cur.secretDc ?? 12;
+        floor.tiles[y][x] = next;
+        return serializeFloorToBlueprint(floor, bp.wallKind, bp.proceduralZone);
+      });
+    },
+    [mutateActiveFloor, activeTileBrush]
+  );
+
+  const paintCaveCell = useCallback(
+    (x: number, y: number) => {
+      mutateActiveCaveRoom((room) => {
+        if (y < 0 || x < 0 || y >= 16 || x >= 16) return room;
+        const row = room.rows[y];
+        if (row[x] === activeCaveBrush) return room;
+        const nextRows = [...room.rows];
+        nextRows[y] = row.slice(0, x) + activeCaveBrush + row.slice(x + 1);
+        return { ...room, rows: nextRows };
+      });
+    },
+    [mutateActiveCaveRoom, activeCaveBrush]
+  );
+
+  const handlePaintCell = useCallback(
+    (x: number, y: number) => {
+      if (mode === 'floors') paintFloorCell(x, y);
+      else paintCaveCell(x, y);
+    },
+    [mode, paintFloorCell, paintCaveCell]
+  );
+
+  const handlePaintRect = useCallback(
+    (x0: number, y0: number, x1: number, y1: number) => {
+      const minX = Math.min(x0, x1);
+      const maxX = Math.max(x0, x1);
+      const minY = Math.min(y0, y1);
+      const maxY = Math.max(y0, y1);
+
+      if (mode === 'floors') {
+        mutateActiveFloor((bp) => {
+          const floor = buildFloorFromBlueprint(bp);
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+              if (y >= 0 && x >= 0 && y < floor.height && x < floor.width) {
+                floor.tiles[y][x] = {
+                  kind: activeTileBrush,
+                  ...(activeTileBrush === 'door_locked' ? { lockDc: 13 } : {}),
+                  ...(activeTileBrush === 'secret_wall' ? { secretDc: 12 } : {}),
+                };
+              }
+            }
+          }
+          return serializeFloorToBlueprint(floor, bp.wallKind, bp.proceduralZone);
+        });
+      } else {
+        mutateActiveCaveRoom((room) => {
+          const nextRows = room.rows.map((row, y) => {
+            if (y < minY || y > maxY) return row;
+            const chars = row.split('');
+            for (let x = minX; x <= maxX; x++) {
+              if (x >= 0 && x < 16) chars[x] = activeCaveBrush;
+            }
+            return chars.join('');
+          });
+          return { ...room, rows: nextRows };
+        });
+      }
+    },
+    [mode, mutateActiveFloor, mutateActiveCaveRoom, activeTileBrush, activeCaveBrush]
+  );
+
+  const handleFloodFill = useCallback(
+    (sx: number, sy: number) => {
+      if (mode === 'floors') {
+        mutateActiveFloor((bp) => {
+          const floor = buildFloorFromBlueprint(bp);
+          const targetKind = floor.tiles[sy]?.[sx]?.kind;
+          if (!targetKind || targetKind === activeTileBrush) return bp;
+          const queue: [number, number][] = [[sx, sy]];
+          const seen = new Set<string>([`${sx},${sy}`]);
+          while (queue.length > 0) {
+            const [cx, cy] = queue.shift()!;
+            floor.tiles[cy][cx] = { kind: activeTileBrush };
+            for (const [dx, dy] of [
+              [0, -1],
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+            ]) {
+              const nx = cx + dx;
+              const ny = cy + dy;
+              if (nx < 0 || ny < 0 || nx >= floor.width || ny >= floor.height) continue;
+              const k = `${nx},${ny}`;
+              if (seen.has(k) || floor.tiles[ny][nx].kind !== targetKind) continue;
+              seen.add(k);
+              queue.push([nx, ny]);
+            }
+          }
+          return serializeFloorToBlueprint(floor, bp.wallKind, bp.proceduralZone);
+        });
+      } else {
+        mutateActiveCaveRoom((room) => {
+          const target = room.rows[sy]?.[sx];
+          if (!target || target === activeCaveBrush) return room;
+          const grid = room.rows.map((r) => r.split(''));
+          const queue: [number, number][] = [[sx, sy]];
+          const seen = new Set<string>([`${sx},${sy}`]);
+          while (queue.length > 0) {
+            const [cx, cy] = queue.shift()!;
+            grid[cy][cx] = activeCaveBrush;
+            for (const [dx, dy] of [
+              [0, -1],
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+            ]) {
+              const nx = cx + dx;
+              const ny = cy + dy;
+              if (nx < 0 || ny < 0 || nx >= 16 || ny >= 16) continue;
+              const k = `${nx},${ny}`;
+              if (seen.has(k) || grid[ny][nx] !== target) continue;
+              seen.add(k);
+              queue.push([nx, ny]);
+            }
+          }
+          return { ...room, rows: grid.map((r) => r.join('')) };
+        });
+      }
+    },
+    [mode, mutateActiveFloor, mutateActiveCaveRoom, activeTileBrush, activeCaveBrush]
+  );
+
+  const handleEyedropper = useCallback(
+    (x: number, y: number) => {
+      if (mode === 'floors' && activeFloorBp) {
+        const floor = buildFloorFromBlueprint(activeFloorBp);
+        const t = floor.tiles[y]?.[x];
+        if (t) {
+          setActiveTileBrush(t.kind);
+          setTool('brush');
+        }
+      } else if (mode === 'caveRooms' && activeCaveRoom) {
+        const ch = activeCaveRoom.rows[y]?.[x];
+        if (ch === '#' || ch === '.' || ch === '~') {
+          setActiveCaveBrush(ch);
+          setTool('brush');
+        }
+      }
+    },
+    [mode, activeFloorBp, activeCaveRoom]
+  );
+
+  const handleSaveToRepo = useCallback(async () => {
+    setSaving(true);
+    setStatusMessage(null);
+    try {
+      const endpoint = mode === 'floors' ? '/__editor/save-static-floors' : '/__editor/save-cave-rooms';
+      const body = mode === 'floors' ? staticPack : cavePack;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || 'Chyba zápisu');
+      }
+      setDirty(false);
+      setStatusMessage(`Uloženo do ${json.path}`);
+    } catch {
+      // Fallback: download JSON if running outside Vite dev server
+      downloadJson(
+        mode === 'floors' ? 'static-floors.json' : 'cave-rooms.json',
+        mode === 'floors' ? staticPack : cavePack
+      );
+      setStatusMessage('Dev server neběží — JSON stažen do počítače');
+    } finally {
+      setSaving(false);
+    }
+  }, [mode, staticPack, cavePack]);
+
+  // Global desktop keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const inInput = e.target instanceof HTMLElement && e.target.closest('input, textarea, select');
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSaveToRepo();
+        return;
+      }
+      if (inInput) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === 'b') setTool('brush');
+      else if (k === 'r') setTool('rect');
+      else if (k === 'g') setTool('fill');
+      else if (k === 'v') setTool('select');
+      else if (k === 'i') setTool('eyedropper');
+      else if (k === 'c') setTool('camera');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSaveToRepo, handleUndo, handleRedo]);
+
+  const handleAddCaveRoom = () => {
+    const idx = cavePack.rooms.length + 1;
+    const id = `custom_room_${idx}`;
+    const blankRow = '################';
+    const midRow = '####........####';
+    const rows = Array.from({ length: 16 }, (_, y) => (y >= 4 && y <= 11 ? midRow : blankRow));
+    const fresh: CaveRoomBlueprint = {
+      id,
+      name: `Nová místnost #${idx}`,
+      anchor: [7, 7],
+      note: {
+        title: `Nová místnost #${idx}`,
+        body: 'Popis nového statického prostoru v podzemí.',
+      },
+      rows,
+    };
+    pushHistory();
+    setCavePack((prev) => ({ ...prev, rooms: [...prev.rooms, fresh] }));
+    setActiveRoomId(id);
+    setDirty(true);
+  };
+
+  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (parsed?.schemaVersion === 1 && Array.isArray(parsed.floors)) {
+          pushHistory();
+          setStaticPack(parsed);
+          setMode('floors');
+          setDirty(true);
+          setStatusMessage('Načten soubor static-floors.json');
+        } else if (parsed?.schemaVersion === 1 && Array.isArray(parsed.rooms)) {
+          pushHistory();
+          setCavePack(parsed);
+          setMode('caveRooms');
+          setDirty(true);
+          setStatusMessage('Načten soubor cave-rooms.json');
+        } else {
+          setStatusMessage('Neznámý formát JSON souboru');
+        }
+      } catch {
+        setStatusMessage('Chyba čtení JSON souboru');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const enemyAtCell = useMemo(
+    () =>
+      selectedCell && activeFloorBp
+        ? floorEnemies.find((e) => e.x === selectedCell.x && e.y === selectedCell.y) ?? null
+        : null,
+    [selectedCell, activeFloorBp, floorEnemies]
+  );
+
+  const containerAtCell = useMemo(
+    () =>
+      selectedCell && activeFloorBp
+        ? floorContainers.find((c) => c.x === selectedCell.x && c.y === selectedCell.y) ?? null
+        : null,
+    [selectedCell, activeFloorBp, floorContainers]
+  );
+
+  const toolButtons: { id: EditorTool; label: string; key: string; icon: React.ReactNode }[] = [
+    { id: 'brush', label: 'Štětec', key: 'B', icon: <Paintbrush size={14} /> },
+    { id: 'rect', label: 'Obdélník', key: 'R', icon: <Square size={14} /> },
+    { id: 'fill', label: 'Výplň', key: 'G', icon: <PaintBucket size={14} /> },
+    { id: 'select', label: 'Výběr', key: 'V', icon: <MousePointer2 size={14} /> },
+    { id: 'eyedropper', label: 'Kapátko', key: 'I', icon: <Pipette size={14} /> },
+    { id: 'camera', label: '3D kamera', key: 'C', icon: <Camera size={14} /> },
+  ];
+
+  return (
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#110d0a] text-[#e8dcc4]">
+      {/* Clean 3-Zone Top Bar */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-8 border-b border-[#c5a059]/30 bg-[#17120e] px-5">
+        <span className="font-display text-sm font-semibold tracking-wider text-[#f3e4c6] whitespace-nowrap shrink-0">
+          Subterraneum · Map Builder
+        </span>
+
+        <nav className="flex items-center gap-6 text-xs">
+          <button
+            type="button"
+            onClick={() => setMode('floors')}
+            className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
+              mode === 'floors'
+                ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
+                : 'text-[#a8987f] hover:text-[#e8dcc4]'
+            }`}
+          >
+            Statická patra
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('caveRooms')}
+            className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
+              mode === 'caveRooms'
+                ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
+                : 'text-[#a8987f] hover:text-[#e8dcc4]'
+            }`}
+          >
+            Jeskynní místnosti 16×16
+          </button>
+          <a
+            href="/"
+            className="flex items-center gap-1 text-[#a8987f] hover:text-[#e8dcc4] whitespace-nowrap shrink-0"
+          >
+            Otevřít hru <ExternalLink size={12} />
+          </a>
+        </nav>
+
+        <div className="flex items-center gap-3 shrink-0">
+          {statusMessage && (
+            <span className="text-xs text-[#c5a059] whitespace-nowrap">{statusMessage}</span>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleSaveToRepo()}
+            disabled={saving}
+            data-testid="save-to-repo-btn"
+            className="flex cursor-pointer items-center gap-1.5 border border-[#c5a059] bg-[#6e241b] px-4 py-1.5 text-xs font-medium text-[#f7ecd7] transition-colors hover:bg-[#822c21] whitespace-nowrap shrink-0 disabled:opacity-60"
+          >
+            <Save size={13} />
+            {saving ? 'Ukládám...' : dirty ? 'Uložit do repa *' : 'Uložit do repa'}
+          </button>
+        </div>
+      </header>
+
+      {/* Secondary Workspace Toolbar (map selector, undo/redo, ghost overlay, import/export) */}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-[#c5a059]/20 bg-[#130f0c] px-4 text-xs">
+        <div className="flex items-center gap-2.5">
+          {mode === 'floors' ? (
+            <>
+              <label className="flex items-center gap-2">
+                <span className="text-[#a8987f]">Patro:</span>
+                <select
+                  value={activeFloorId}
+                  onChange={(e) => setActiveFloorId(Number(e.target.value) as FloorId)}
+                  data-testid="floor-selector"
+                  className="border border-[#c5a059]/35 bg-[#1a1410] px-2.5 py-1 text-xs text-[#f0e2c8]"
+                >
+                  {staticPack.floors.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      Patro {f.id}: {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex items-center gap-2 border-l border-[#c5a059]/20 pl-3">
+                <Layers size={13} className="text-[#8fc2e6]" />
+                <span className="text-[#a8987f]">Průsvit patra:</span>
+                <select
+                  value={String(ghostFloorId)}
+                  onChange={(e) =>
+                    setGhostFloorId(e.target.value === 'none' ? 'none' : (Number(e.target.value) as FloorId))
+                  }
+                  data-testid="ghost-floor-selector"
+                  className="border border-[#c5a059]/30 bg-[#1a1410] px-2 py-1 text-xs text-[#cfe3f2]"
+                >
+                  <option value="none">Vypnuto</option>
+                  {staticPack.floors
+                    .filter((f) => f.id !== activeFloorId)
+                    .map((f) => (
+                      <option key={f.id} value={String(f.id)}>
+                        Patro {f.id} ({f.name})
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="flex items-center gap-2">
+                <span className="text-[#a8987f]">Místnost 16×16:</span>
+                <select
+                  value={activeRoomId}
+                  onChange={(e) => setActiveRoomId(e.target.value)}
+                  data-testid="room-selector"
+                  className="border border-[#c5a059]/35 bg-[#1a1410] px-2.5 py-1 text-xs text-[#f0e2c8]"
+                >
+                  {cavePack.rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={handleAddCaveRoom}
+                className="flex cursor-pointer items-center gap-1 border border-[#c5a059]/40 bg-[#221a14] px-2.5 py-1 text-xs text-[#f0e2c8] hover:border-[#c5a059]"
+              >
+                <Plus size={13} /> Nová místnost
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={undoStackRef.current.length === 0}
+            className="flex h-7 cursor-pointer items-center gap-1 border border-[#c5a059]/25 bg-[#1b1510] px-2.5 text-[11px] text-[#dcd0b8] hover:border-[#c5a059] disabled:opacity-40"
+            title="Zpět (Ctrl+Z)"
+          >
+            <Undo2 size={13} /> Zpět
+          </button>
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={redoStackRef.current.length === 0}
+            className="flex h-7 cursor-pointer items-center gap-1 border border-[#c5a059]/25 bg-[#1b1510] px-2.5 text-[11px] text-[#dcd0b8] hover:border-[#c5a059] disabled:opacity-40"
+            title="Znovu (Ctrl+Y)"
+          >
+            <Redo2 size={13} /> Znovu
+          </button>
+
+          <span className="mx-1 h-4 w-px bg-[#c5a059]/20" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex h-7 cursor-pointer items-center gap-1 border border-[#c5a059]/25 bg-[#1b1510] px-2.5 text-[11px] text-[#dcd0b8] hover:border-[#c5a059]"
+          >
+            <Upload size={12} /> Import
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadJson(
+                mode === 'floors' ? 'static-floors.json' : 'cave-rooms.json',
+                mode === 'floors' ? staticPack : cavePack
+              )
+            }
+            className="flex h-7 cursor-pointer items-center gap-1 border border-[#c5a059]/25 bg-[#1b1510] px-2.5 text-[11px] text-[#dcd0b8] hover:border-[#c5a059]"
+          >
+            <Download size={12} /> Export JSON
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportJson}
+            className="hidden"
+          />
+        </div>
+      </div>
+
+      {/* Main 3-Column Desktop Workbench */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* LEFT SIDEBAR: Tools, Layers & Tile Palette */}
+        <aside className="flex w-[264px] shrink-0 flex-col border-r border-[#c5a059]/25 bg-[#16110d]">
+          {/* Tool Buttons */}
+          <div className="border-b border-[#c5a059]/20 p-3">
+            <div className="mb-2 text-[11px] font-medium text-[#b5a389]">Nástroje</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {toolButtons.map((tb) => (
+                <button
+                  key={tb.id}
+                  type="button"
+                  onClick={() => setTool(tb.id)}
+                  className={`flex cursor-pointer items-center justify-between border px-2.5 py-1.5 text-xs transition-colors ${
+                    tool === tb.id
+                      ? 'border-[#c5a059] bg-[#302318] text-[#f7e7c6]'
+                      : 'border-[#c5a059]/20 bg-[#120e0b] text-[#bfb097] hover:border-[#c5a059]/50 hover:text-[#f0e2c8]'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    {tb.icon}
+                    <span>{tb.label}</span>
+                  </span>
+                  <span className="font-mono text-[10px] text-[#9c8b73]">{tb.key}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Palette */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            {mode === 'floors' ? (
+              <div className="space-y-4">
+                {(
+                  [
+                    ['architecture', 'Stavba a průchody'],
+                    ['hazards', 'Prostředí a překážky'],
+                    ['interactive', 'Interaktivní body'],
+                    ['transitions', 'Schody a přechody pater'],
+                  ] as const
+                ).map(([group, title]) => (
+                  <div key={group}>
+                    <div className="mb-1.5 text-[11px] font-medium text-[#b5a389]">{title}</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {TILE_PALETTE.filter((item) => item.group === group).map((item) => {
+                        const active = activeTileBrush === item.kind && tool !== 'select' && tool !== 'camera';
+                        return (
+                          <button
+                            key={item.kind}
+                            type="button"
+                            onClick={() => {
+                              setActiveTileBrush(item.kind);
+                              if (tool === 'select' || tool === 'eyedropper' || tool === 'camera') {
+                                setTool('brush');
+                              }
+                            }}
+                            className={`flex cursor-pointer items-center gap-2 border px-2 py-1.5 text-left text-[11px] transition-colors ${
+                              active
+                                ? 'border-[#c5a059] bg-[#2f2217] text-[#f7e7c6]'
+                                : 'border-[#c5a059]/18 bg-[#120e0b] text-[#cfc1a8] hover:border-[#c5a059]/45'
+                            }`}
+                            title={item.label}
+                          >
+                            <span
+                              className="flex h-5 w-5 shrink-0 items-center justify-center border font-mono text-[11px] font-semibold"
+                              style={{
+                                backgroundColor: item.fill,
+                                borderColor: item.stroke,
+                                color: item.textColor,
+                              }}
+                            >
+                              {item.glyph}
+                            </span>
+                            <span className="truncate">{item.short}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="mb-1.5 text-[11px] font-medium text-[#b5a389]">Štětec jeskynní místnosti</div>
+                {CAVE_CELL_BRUSHES.map((b) => (
+                  <button
+                    key={b.char}
+                    type="button"
+                    onClick={() => {
+                      setActiveCaveBrush(b.char);
+                      if (tool === 'select' || tool === 'eyedropper' || tool === 'camera') setTool('brush');
+                    }}
+                    className={`flex w-full cursor-pointer items-center gap-2.5 border px-2.5 py-2 text-xs ${
+                      activeCaveBrush === b.char
+                        ? 'border-[#c5a059] bg-[#2f2217] text-[#f7e7c6]'
+                        : 'border-[#c5a059]/20 bg-[#120e0b] text-[#cfc1a8] hover:border-[#c5a059]/50'
+                    }`}
+                  >
+                    <span
+                      className="flex h-6 w-6 items-center justify-center border font-mono text-xs"
+                      style={{ backgroundColor: b.fill, borderColor: b.stroke }}
+                    >
+                      {b.glyph}
+                    </span>
+                    <span>{b.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Layer visibility switches */}
+          <div className="border-t border-[#c5a059]/20 p-3 text-[11px]">
+            <div className="mb-1.5 font-medium text-[#b5a389]">Zobrazení vrstev</div>
+            <div className="grid grid-cols-2 gap-1.5 text-[#cfc1a8]">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={layers.grid}
+                  onChange={(e) => setLayers((l) => ({ ...l, grid: e.target.checked }))}
+                />
+                <span>Mřížka</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={layers.entities}
+                  onChange={(e) => setLayers((l) => ({ ...l, entities: e.target.checked }))}
+                />
+                <span>Nepřátelé</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={layers.notesAndLoot}
+                  onChange={(e) => setLayers((l) => ({ ...l, notesAndLoot: e.target.checked }))}
+                />
+                <span>Nápisy & kořist</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={layers.proceduralZone}
+                  onChange={(e) => setLayers((l) => ({ ...l, proceduralZone: e.target.checked }))}
+                />
+                <span>Dynamická zóna</span>
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        {/* CENTER: Interactive 2D Tilemap Canvas */}
+        <main className="min-w-0 flex-1">
+          <MapCanvas2D
+            mode={mode}
+            floorBp={activeFloorBp}
+            ghostFloor={ghostFloor}
+            enemies={floorEnemies}
+            containers={floorContainers}
+            caveRoom={activeCaveRoom}
+            tool={tool}
+            layers={layers}
+            selectedCell={selectedCell}
+            camera={camera}
+            onStrokeStart={pushHistory}
+            onPaintCell={handlePaintCell}
+            onPaintRect={handlePaintRect}
+            onFloodFill={handleFloodFill}
+            onSelectCell={(x, y) => setSelectedCell({ x, y })}
+            onEyedropper={handleEyedropper}
+            onPlaceCamera={(x, y) => setCamera((c) => ({ ...c, x, y }))}
+          />
+        </main>
+
+        {/* RIGHT PANEL: Live 3D WebGL Preview + Inspector & Validator */}
+        <aside className="flex w-[388px] shrink-0 flex-col border-l border-[#c5a059]/25 bg-[#16110d]">
+          <Live3DPreview
+            mode={mode}
+            floorBp={activeFloorBp}
+            allFloorBps={staticPack.floors}
+            enemies={staticPack.enemies}
+            containers={staticPack.containers}
+            caveRoom={activeCaveRoom}
+            camera={camera}
+            onMoveCamera={setCamera}
+          />
+          <InspectorPanel
+            mode={mode}
+            floorBp={activeFloorBp}
+            caveRoom={activeCaveRoom}
+            selectedCell={selectedCell}
+            enemyAtCell={enemyAtCell}
+            containerAtCell={containerAtCell}
+            issues={validation.issues}
+            stats={validation.stats}
+            caveOpenCount={validation.caveOpenCount}
+            onUpdateTile={handleUpdateTile}
+            onUpdateFloorMeta={(patch) => {
+              pushHistory();
+              mutateActiveFloor((bp) => ({ ...bp, ...patch }));
+            }}
+            onResizeFloor={(w, h) => {
+              pushHistory();
+              mutateActiveFloor((bp) => resizeFloorBlueprint(bp, w, h));
+            }}
+            onSetFloorEntry={(which, x, y, dir) => {
+              pushHistory();
+              mutateActiveFloor((bp) => ({ ...bp, [which]: { x, y, dir } }));
+            }}
+            onUpdateEnemy={(updated) => {
+              pushHistory();
+              setStaticPack((prev) => ({
+                ...prev,
+                enemies: prev.enemies.map((e) => (e.id === updated.id ? updated : e)),
+              }));
+              setDirty(true);
+            }}
+            onDeleteEnemy={(id) => {
+              pushHistory();
+              setStaticPack((prev) => ({
+                ...prev,
+                enemies: prev.enemies.filter((e) => e.id !== id),
+              }));
+              setDirty(true);
+            }}
+            onAddEnemyAtCell={(sprite: EnemySpriteId, x: number, y: number) => {
+              if (!activeFloorBp) return;
+              pushHistory();
+              const fresh = createEnemyPreset(
+                sprite,
+                activeFloorBp.id,
+                x,
+                y,
+                String(staticPack.enemies.length + 1)
+              );
+              setStaticPack((prev) => ({ ...prev, enemies: [...prev.enemies, fresh] }));
+              setDirty(true);
+            }}
+            onUpdateContainer={(updated: WorldContainer) => {
+              pushHistory();
+              setStaticPack((prev) => ({
+                ...prev,
+                containers: prev.containers.map((c) => (c.id === updated.id ? updated : c)),
+              }));
+              setDirty(true);
+            }}
+            onDeleteContainer={(id: string) => {
+              pushHistory();
+              setStaticPack((prev) => ({
+                ...prev,
+                containers: prev.containers.filter((c) => c.id !== id),
+              }));
+              setDirty(true);
+            }}
+            onAddContainerAtCell={(x: number, y: number) => {
+              if (!activeFloorBp) return;
+              pushHistory();
+              const id = `container_${activeFloorBp.id}_${x}_${y}_${staticPack.containers.length + 1}`;
+              const fresh: WorldContainer = {
+                id,
+                kind: 'corpse',
+                label: 'Tělo: Neznámý poutník',
+                subtitle: 'Zůstalo po něm jen pár věcí.',
+                floor: activeFloorBp.id,
+                x,
+                y,
+                items: [{ id: `${id}_0`, item: 'grose', amount: 5 }],
+                looted: false,
+              };
+              setStaticPack((prev) => ({ ...prev, containers: [...prev.containers, fresh] }));
+              setDirty(true);
+            }}
+            onUpdateCaveRoom={(updater) => {
+              pushHistory();
+              mutateActiveCaveRoom(updater);
+            }}
+            onJumpToCell={(x, y) => {
+              setSelectedCell({ x, y });
+              setCamera((c) => ({ ...c, x, y }));
+            }}
+          />
+        </aside>
+      </div>
+    </div>
+  );
+};

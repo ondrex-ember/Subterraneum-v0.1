@@ -1,5 +1,10 @@
 /** Pure version-2 topology and authored-room placement. No rendering, game state, or combat RNG. */
-import {caveChunk,hash32,CHUNK} from './coords';
+import {caveChunk,hash32} from './coords';
+import {buildCaveRoomMask,type CaveRoomBlueprint,type CaveRoomsPack} from '../mapBlueprints';
+import caveRoomsData from '../../maps/cave-rooms.json';
+
+const CAVE_ROOMS_PACK = caveRoomsData as unknown as CaveRoomsPack;
+const ROOM_BY_ID = new Map<string, CaveRoomBlueprint>(CAVE_ROOMS_PACK.rooms.map((r) => [r.id, r]));
 
 export type RegularLayout='dome'|'fissure'|'mine'|'labyrinth';
 export type RoomLayout='camp'|'chapel'|'ossuary'|'cistern'|'forge';
@@ -8,14 +13,18 @@ export const ROOM_LAYOUTS:readonly RoomLayout[]=['camp','chapel','ossuary','cist
 const REGULAR:readonly RegularLayout[]=['dome','fissure','mine','labyrinth'];
 export const LAYOUT_NAMES:Readonly<Record<WorldLayout,string>>={
  dome:'Skalní dóm',fissure:'Pukliny',mine:'Staré štoly',labyrinth:'Krasový labyrint',
- camp:'Tábor kopáčů',chapel:'Zapomenutá kaple',ossuary:'Kostnice',cistern:'Podzemní cisterna',forge:'Opuštěná kovárna',
+ camp:ROOM_BY_ID.get('camp')?.name ?? 'Tábor kopáčů',
+ chapel:ROOM_BY_ID.get('chapel')?.name ?? 'Zapomenutá kaple',
+ ossuary:ROOM_BY_ID.get('ossuary')?.name ?? 'Kostnice',
+ cistern:ROOM_BY_ID.get('cistern')?.name ?? 'Podzemní cisterna',
+ forge:ROOM_BY_ID.get('forge')?.name ?? 'Opuštěná kovárna',
 };
 export const ROOM_NOTES:Readonly<Record<RoomLayout,{title:string;body:string}>>={
- camp:{title:'Tábor kopáčů',body:'Oheň ještě hoří. Přikrývky, nečitelná cedule a děravé vaky patřily těm, kteří tu přebývají. Žoldnéř šeptá: „Nejsme tu sami.“'},
- chapel:{title:'Zapomenutá kaple',body:'Před kamenným oltářem dohořívají svíce. Kdo je zapálil, není vidět. Na kameni zůstala slova: Ora pro nobis.'},
- ossuary:{title:'Kostnice beze jmen',body:'Ve výklencích leží staré kosti a zbytky rozbitých uren. Žoldnéř se tiše přežehná. Není tu nic, co by stálo za odnesení.'},
- cistern:{title:'Podzemní cisterna',body:'Obezděná nádrž zadržuje vodu ze skalních puklin. Kamenné žlaby a otisky dávného rumpálu mizí pod hladinou.'},
- forge:{title:'Opuštěná kovárna',body:'Na kovadlině leží prach a rez. V ohništi zůstává uhlí a ohořelé dřevo. Při průchodu se nad podlahou zvedá popel.'},
+ camp:ROOM_BY_ID.get('camp')!.note,
+ chapel:ROOM_BY_ID.get('chapel')!.note,
+ ossuary:ROOM_BY_ID.get('ossuary')!.note,
+ cistern:ROOM_BY_ID.get('cistern')!.note,
+ forge:ROOM_BY_ID.get('forge')!.note,
 };
 /** The first three routes are recognizable immediately; five authored rooms lie on
  * their extensions. Deeper, one candidate room per 4×4 block gives coherent rarity.
@@ -36,21 +45,14 @@ export function worldLayout(seed:number,cx:number,cy:number):WorldLayout{
 }
 export const isRoom=(l:WorldLayout):l is RoomLayout=>(ROOM_LAYOUTS as readonly WorldLayout[]).includes(l);
 
-/** Handmade floor outlines. The generator connects these to all four shared portals.
- * Endpoints, fixtures and note are inside the room; no functional furniture collision.
- * Rectangles inclusive, coordinates local to a 16×16 chunk. */
-type Rect=readonly [number,number,number,number];
-const ROOM_RECTS:Readonly<Record<RoomLayout,readonly Rect[]>>={
- camp:[[3,3,12,11],[2,8,5,13],[10,10,13,13]],
- chapel:[[5,2,10,13],[2,5,5,10],[10,5,13,10],[6,2,9,3]],
- ossuary:[[6,2,9,13],[2,3,6,6],[9,3,13,6],[2,9,6,12],[9,9,13,12],[5,7,10,8]],
- cistern:[[3,3,12,12],[2,6,4,9],[11,6,13,9],[6,2,9,4],[6,11,9,13]],
- forge:[[3,3,12,10],[2,4,4,8],[6,10,9,13],[10,9,13,12]],
-};
+/** Handmade floor outlines from src/maps/cave-rooms.json. The generator connects these to all four shared portals. */
 export function roomMask(layout:RoomLayout):Uint8Array{
- const mask=new Uint8Array(CHUNK*CHUNK);
- for(const [x0,y0,x1,y1] of ROOM_RECTS[layout])for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)mask[y*CHUNK+x]=1;
- return mask;
+ const room=ROOM_BY_ID.get(layout);
+ if(!room)throw new Error(`Missing cave room blueprint: ${layout}`);
+ return buildCaveRoomMask(room);
 }
 /** Anchor has a clear central lane. Cistern's inscription is on its dry shore. */
-export function roomAnchor(layout:RoomLayout):readonly [number,number]{return layout==='cistern'?[5,7]:[7,7];}
+export function roomAnchor(layout:RoomLayout):readonly [number,number]{
+ const room=ROOM_BY_ID.get(layout);
+ return room?room.anchor:[7,7];
+}

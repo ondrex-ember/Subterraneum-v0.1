@@ -25,9 +25,7 @@ import {getTile,getLocationInfo} from './world/worldStore';
 import * as THREE from 'three';
 import { makeMatte,matteTree,allowSubtleMetalReflection,applyPixelLightRamp } from './matteMaterial';
 import { FireGuardianFlames } from './fireGuardianVisual';
-import { enemySight, awarenessOf } from './enemyRoaming';
-import { SmugglerVitModel, usesVitModel } from './smugglerVitModel';
-import type {VitFootfall} from './vitLocomotion';
+import { enemySight } from './enemyRoaming';
 import { DungeonSpriteAtlas,spriteCell,type DungeonSprite } from './dungeonSprites';
 import {
   CELL_SIZE,
@@ -74,7 +72,7 @@ import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextu
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
 import { FreeCameraPose } from './freeLook';
 import { ViewportAnimState } from './viewportAnimState';
-import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnimalEnemy, type EnemyIntentKind } from './types';
+import { DungeonEnemy, EnemySpriteId, FloorMap, GameState, WorldContainer,isAnimalEnemy } from './types';
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
@@ -103,10 +101,8 @@ interface EnemyBillboardNode {
   baseH: number;
   baseW: number;
   fire?: FireGuardianFlames;
-  vitModel?: SmugglerVitModel;
   lastIntentIndex: number;
   attackStartedAt: number;
-  vitAttackKind?:EnemyIntentKind;
   deathStartedAt: number | null;
   smoke: THREE.Mesh[];
   traces: THREE.Mesh;
@@ -1341,7 +1337,6 @@ export class Dungeon3DRenderer {
   private removeEnemyNode(id:string,node:EnemyBillboardNode):void {
     this.enemyGroup.remove(node.group);
     node.fire?.dispose();
-    node.vitModel?.dispose();
     node.bodyMesh.geometry.dispose();
     node.bodyMat.dispose();
     node.shadowMesh.geometry.dispose();
@@ -1349,10 +1344,6 @@ export class Dungeon3DRenderer {
     (node.shadowMesh.material as THREE.Material).dispose();
     this.enemyNodes.delete(id);
   }
-
-  /** Available only while the actual 3D actor is present; its contacts drive audio. */
-  public hasVitFootfalls(){const node=this.enemyNodes.get('smuggler_vit');return !!node?.vitModel&&node.deathStartedAt===null;}
-  public drainVitFootfalls():VitFootfall[]{return this.enemyNodes.get('smuggler_vit')?.vitModel?.locomotion.drainFootfalls()??[];}
 
   private updateEnemies(state: GameState, timeSec: number, anim: ViewportAnimState): void {
     const aliveIds = new Set<string>();
@@ -1377,21 +1368,21 @@ export class Dungeon3DRenderer {
         node.bodyMat.depthWrite=true;
         (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=enemy.sprite==='wraith'?0.50:0.90;
         node.bodyMat.needsUpdate=true;
-        node.attackStartedAt=-Infinity;node.vitModel?.locomotion.resetVisual();
+        node.attackStartedAt=-Infinity;
       }
       const isActive = enemy.id === state.activeEnemyId;
       // Changing intentIndex is evidence of a resolved counterattack, including a blocked blow.
       // No new game state, timeout or extra attack is created here.
       if(resolvedAttack?.enemy.id===enemy.id&&node.lastFxId!==state.nextLogId){
-        node.attackStartedAt=timeSec+(node.vitModel?(anim.vitAttack?.logId===state.nextLogId?anim.vitAttack.delay:resolvedAttack.opportunity?.04:.39):(resolvedAttack.opportunity?0:.25));node.blocked=resolvedAttack.guarded;node.lastFxId=state.nextLogId;node.vitAttackKind=resolvedAttack.intent;
-      }else if(isActive && enemy.intentIndex!==node.lastIntentIndex){node.attackStartedAt=timeSec;node.blocked=false;node.vitAttackKind=enemy.intents[node.lastIntentIndex]?.kind??'heavy';}
+        node.attackStartedAt=timeSec+(resolvedAttack.opportunity?0:.25);node.blocked=resolvedAttack.guarded;node.lastFxId=state.nextLogId;
+      }else if(isActive && enemy.intentIndex!==node.lastIntentIndex){node.attackStartedAt=timeSec;node.blocked=false;}
       node.lastIntentIndex=enemy.intentIndex;
-      let motion=enemyAttackMotion(timeSec-node.attackStartedAt);
+      const motion=enemyAttackMotion(timeSec-node.attackStartedAt);
       const visual=enemyVisualState(enemy,isActive);
       const measuredHit = isActive && (anim.impact?.target==='enemy'||(!anim.impact&&state.lastFx?.target==='enemy')) ? anim.hitFlash : 0;
       const recoil = measuredHit*0.24;
       const targetX=(enemy.x+.5)*CELL_SIZE,targetZ=(enemy.y+.5)*CELL_SIZE;
-      if(!node.vitModel&&(targetX!==node.walkToX||targetZ!==node.walkToZ)){
+      if(targetX!==node.walkToX||targetZ!==node.walkToZ){
         const previous=enemyWalkMotion(timeSec-node.walkStartedAt).travel;
         const oneTile=Math.abs(targetX-node.walkToX)+Math.abs(targetZ-node.walkToZ)===CELL_SIZE;
         node.walkFromX=oneTile?node.walkFromX+(node.walkToX-node.walkFromX)*previous:targetX;
@@ -1399,16 +1390,8 @@ export class Dungeon3DRenderer {
         node.walkToX=targetX;node.walkToZ=targetZ;node.walkStartedAt=oneTile?timeSec:-Infinity;
       }
       const walking=enemyWalkMotion(timeSec-node.walkStartedAt);
-      const facing=awarenessOf(enemy,state).facing;
-      const yaw=isActive?Math.atan2(state.x-enemy.x,state.y-enemy.y):Math.PI-facing*Math.PI/2;
-      const ground=node.vitModel?.advance(timeSec,targetX,targetZ,yaw,isActive);
-      if(ground&&ground.motion!=='idle'&&Number.isFinite(node.attackStartedAt)&&timeSec-node.attackStartedAt<.76){
-        // Finish the physical turn/approach before swinging, only when necessary.
-        node.attackStartedAt=Math.max(node.attackStartedAt,timeSec+.02);
-        motion=enemyAttackMotion(timeSec-node.attackStartedAt);
-      }
-      const ex=ground?.x??node.walkFromX+(node.walkToX-node.walkFromX)*walking.travel;
-      const ez=ground?.z??node.walkFromZ+(node.walkToZ-node.walkFromZ)*walking.travel;
+      const ex=node.walkFromX+(node.walkToX-node.walkFromX)*walking.travel;
+      const ez=node.walkFromZ+(node.walkToZ-node.walkFromZ)*walking.travel;
       const hoverY = enemy.sprite === 'wraith' ? 0.14 + Math.sin(timeSec * 2.5) * 0.07 : 0;
       const dx = ex-camPos.x;
       const dz = ez-camPos.z;
@@ -1417,14 +1400,12 @@ export class Dungeon3DRenderer {
       const lunge = (set.authored||animal) && isActive
         ? motion.lunge*(node.blocked?.45:1)*(enemy.sprite==='wolf'?0.38:enemy.sprite==='wraith'?0.22:enemy.sprite==='giant_toad'?.50:animal?.36:0.27)
         : 0;
-      const displacement=node.vitModel?0:recoil-lunge;
+      const displacement=recoil-lunge;
       node.group.position.set(ex+dx/dist*displacement,0,ez+dz/dist*displacement);
       const walkLift=!isActive&&walking.moving
         ? walking.stride*(enemy.sprite==='giant_toad'?.14:enemy.sprite==='giant_snake'||enemy.sprite==='wraith'?0:.035):0;
-      const billboardYaw=Math.atan2(camPos.x-ex,camPos.z-ez);
-      node.bodyMesh.position.y=node.vitModel?0:hoverY+walkLift+(isActive&&enemy.sprite==='giant_toad'?motion.lunge*.34:0);
-      node.bodyMesh.rotation.x=0;
-      node.bodyMesh.rotation.y=node.vitModel?0:billboardYaw;
+      node.bodyMesh.position.y=hoverY+walkLift+(isActive&&enemy.sprite==='giant_toad'?motion.lunge*.34:0);
+      node.bodyMesh.rotation.y=Math.atan2(camPos.x-ex,camPos.z-ez);
       node.bodyMesh.rotation.z=set.authored && measuredHit>0.01 ? Math.sin(measuredHit*Math.PI)*0.065 : 0;
       node.bodyMesh.scale.set(1,1,1);
       const breathing=Math.sin(timeSec*(enemy.sprite==='wolf'?3.0:2.6)+enemy.x+enemy.y);
@@ -1439,14 +1420,6 @@ export class Dungeon3DRenderer {
       node.bodyMesh.scale.y*=visual.unbalanced?.94:1;
       node.bodyMesh.scale.y*=1-preparation*.025;
       node.bodyMesh.rotation.z+=visual.unbalanced?.035:preparation*.018;
-      if(node.vitModel){
-        // The root stays at ground level. IK legs and a planted-foot path take
-        // over all movement, while the actual attack moves the body and weapon.
-        node.bodyMesh.rotation.set(0,0,0);node.bodyMesh.scale.set(1,1,1);
-        node.vitModel.pose({time:timeSec,ground,attackElapsed:timeSec-node.attackStartedAt,
-          attackKind:node.vitAttackKind,blocked:node.blocked,windup:preparation,wounded:visual.wounded,
-          unbalanced:visual.unbalanced,hit:measuredHit});
-      }
       node.traces.visible=visual.wounded&&enemy.sprite!=='fire_guardian';
       node.traces.position.set(.13,.027,-.13);
       node.traces.scale.set(Math.min(.74,node.baseH*.45),.48,1);
@@ -1454,12 +1427,12 @@ export class Dungeon3DRenderer {
       node.smoke.forEach((smoke,i)=>{
         smoke.visible=visual.blinded;const angle=timeSec*2.7+i*Math.PI*2/node.smoke.length;
         smoke.position.set(Math.cos(angle)*.23,node.baseH*.79+Math.sin(angle*1.7)*.09,Math.sin(angle)*.23);
-        smoke.rotation.y=billboardYaw;smoke.rotation.z=Math.sin(angle)*.28;
+        smoke.rotation.y=node.bodyMesh.rotation.y;smoke.rotation.z=Math.sin(angle)*.28;
         smoke.scale.setScalar(.36+i*.04);
       });
       node.tell.visible=visual.magic&&!motion.attacking;
       node.tell.position.set(Math.sin(timeSec*4.4)*.06,node.baseH*.52+.06*Math.sin(timeSec*6),.10);
-      node.tell.rotation.y=billboardYaw;node.tell.scale.setScalar(.17+preparation*.10);
+      node.tell.rotation.y=node.bodyMesh.rotation.y;node.tell.scale.setScalar(.17+preparation*.10);
       const frameIdx=set.authored?(isActive&&(motion.attacking||enemy.sprite==='fire_guardian'&&visual.windup)?1:0):animal?(isActive&&motion.attacking?2:Math.sin(timeSec*3.1+enemy.x+enemy.y)>.65?1:0): ((Math.floor(timeSec*4.2+enemy.x+enemy.y)%set.colorFrames.length)+set.colorFrames.length)%set.colorFrames.length;
       if(node.fire){
         node.fire.update(timeSec,node.artId,!!set.authored,frameIdx,node.baseW,node.baseH,set.footRatio,visual.wounded?.83:1);
@@ -1483,7 +1456,6 @@ export class Dungeon3DRenderer {
         node.bodyMat.emissive.setHex(0xffffff);
         node.bodyMat.emissiveIntensity=enemy.sprite==='wraith'?1.35:1.05;
       }
-      node.vitModel?.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity);
     }
 
     // Exactly one small local light, only for the nearest visible living guardian.
@@ -1514,12 +1486,6 @@ export class Dungeon3DRenderer {
           node.fire?.update(timeSec,node.artId,!!deathSet.authored,node.bodyMat.map===deathSet.colorFrames[1]?1:0,node.baseW,node.baseH,deathSet.footRatio,1-t);
           node.bodyMesh.rotation.z=node.spriteId==='wraith'?0:-t*0.9;
           node.bodyMesh.scale.y=1-t*(node.spriteId==='wraith'?0.12:0.55);
-          if(node.vitModel){
-            // A real fall and controlled fade rather than shrinking the illustration.
-            node.bodyMesh.scale.set(1,1,1);
-            node.bodyMesh.rotation.z=-t*1.35;node.bodyMesh.rotation.x=t*.24;
-            node.vitModel.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,1-t);
-          }
           if(node.spriteId==='wraith') node.bodyMesh.position.y=0.15+t*0.18;
           (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=(1-t)*0.55;
           continue;
@@ -1554,22 +1520,10 @@ export class Dungeon3DRenderer {
 
     const bodyMesh = new THREE.Mesh(geo, bodyMat);
     bodyMesh.castShadow = !this.isSoftwareGl;
-    let vitModel:SmugglerVitModel|undefined;
-    if(usesVitModel(enemy.id,artId,!!set.authored)){
-      try{
-        vitModel=new SmugglerVitModel(set.colorFrames[0]);
-        vitModel.root.traverse(o=>{if((o as THREE.Mesh).isMesh)o.castShadow=!this.isSoftwareGl;});
-        // Keep the old billboard as an unrendered animation carrier; no flat art
-        // is drawn in the 3D world. The original sprite remains available elsewhere.
-        bodyMat.visible=false;bodyMesh.castShadow=false;bodyMesh.add(vitModel.root);
-      }catch(err){
-        vitModel?.dispose();vitModel=undefined;console.warn('Subterraneum: fallback Vít sprite retained',err);
-      }
-    }
 
     // Soft radial contact shadow disc pinned directly on floor at y = 0.016
-    const shW = vitModel ? 1.0 : (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.96 : baseW * 0.95;
-    const shD = vitModel ? .72 : enemy.sprite === 'wolf' ? 1.0 : 0.94;
+    const shW = (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.96 : baseW * 0.95;
+    const shD = enemy.sprite === 'wolf' ? 1.0 : 0.94;
     const shGeo = new THREE.PlaneGeometry(shW, shD);
     shGeo.rotateX(-Math.PI / 2);
     const shMat = new THREE.MeshBasicMaterial({
@@ -1593,7 +1547,7 @@ export class Dungeon3DRenderer {
 
     const x=(enemy.x+.5)*CELL_SIZE,z=(enemy.y+.5)*CELL_SIZE;
     return { id: enemy.id, spriteId: enemy.sprite, artId, walkFromX:x,walkFromZ:z,walkToX:x,walkToZ:z,walkStartedAt:-Infinity,
-      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, smoke,traces,tell,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
+      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, smoke,traces,tell,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
   }
 
   /** Builds 4-frame crisp pixel-art DataTextures + emissive eye-glint DataTextures */
@@ -2667,7 +2621,14 @@ export class Dungeon3DRenderer {
       this.scene.remove(this.levelGroup);
     }
     this.guardianLight.removeFromParent();
-    for (const [id,node] of this.enemyNodes) this.removeEnemyNode(id,node);
+    for (const node of this.enemyNodes.values()) {
+      node.fire?.dispose();
+      node.bodyMesh.geometry.dispose();
+      node.bodyMat.dispose();
+      node.shadowMesh.geometry.dispose();
+    for(const o of [...node.smoke,node.traces,node.tell])o.geometry.dispose();
+      (node.shadowMesh.material as THREE.Material).dispose();
+    }
     this.enemyNodes.clear();
     for (const node of this.containerNodes.values()) {
       this.disposeContainerNode(node.group);

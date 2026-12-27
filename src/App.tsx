@@ -23,9 +23,7 @@ import { BookTab, PartyBook } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
-import { AudioAction, deriveAudioCues, vitFootfallCues } from './game/audio/events';
-import {combatSoundTrace} from './game/audio/combatTrace';
-import {vitApproachDelay} from './game/vitLocomotion';
+import { AudioAction, deriveAudioCues } from './game/audio/events';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
 import { ControlSettingsPanel } from './components/ControlSettingsPanel';
 import type { HomeAction } from './game/monasteryData';
@@ -141,7 +139,6 @@ function Game() {
   },[presentation]);
 
   const chunkReadyRef=useRef<(x:number,y:number)=>boolean>(()=>false);
-  const vitFootfallsRef=useRef(false);
   const stateRef = useRef<GameState>(game);
   stateRef.current = game;
 
@@ -198,15 +195,9 @@ function Game() {
     if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
     if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
-    const enemyAttack=combatSoundTrace(next).enemyAttack;
-    if(enemyAttack?.enemy.id==='smuggler_vit'){
-      const delay=enemyAttack.opportunity ? .04 : action?.kind==='combat' ? (action.action==='player_tactic'?1.05:.39) :
-        action?.kind==='move'&&action.moved ? .37 : action?.kind==='interact' ? .44 : .28;
-      animRef.current.vitAttack={logId:next.nextLogId,delay:delay+vitApproachDelay(before,next,vitFootfallsRef.current)};
-    }
     stateRef.current=next;
     audioRef.current?.syncScene(next);
-    if(action)audioRef.current?.emit(deriveAudioCues(before,next,action,vitFootfallsRef.current),next.mode==='gameover');
+    if(action)audioRef.current?.emit(deriveAudioCues(before,next,action),next.mode==='gameover');
     setGame(next);
   },[]);
   const unlockAudio=useCallback(()=>{
@@ -308,7 +299,6 @@ function Game() {
   /** Timed presentation of the actual resolved events. This never delays the
    * engine or the committed save. Discard delayed effects across floor/run changes. */
   const playFx = useCallback((before:GameState,after:GameState,action?:CombatActionId)=>{
-    const approach=combatSoundTrace(after).enemyAttack?.enemy.id==='smuggler_vit'?vitApproachDelay(before,after,vitFootfallsRef.current):0;
     for(const moment of combatVisualMoments(before,after,action)){
       window.setTimeout(()=>{
         const current=stateRef.current;
@@ -319,7 +309,7 @@ function Game() {
         if(moment.impact){anim.impact={...moment.impact};if(moment.impact.target==='enemy'&&moment.impact.kind!=='smoke')anim.hitFlash=Math.max(anim.hitFlash,.75);}
         if(moment.dice)anim.dice={...moment.dice};
         if(moment.hitStop)anim.hitStop=moment.hitStop;
-      },(moment.delay+(moment.delay>=.28?approach:0))*1000);
+      },moment.delay*1000);
     }
   }, []);
 
@@ -754,8 +744,6 @@ function Game() {
           <DungeonViewport
             stateRef={stateRef}
             chunkReadyRef={chunkReadyRef}
-            vitFootfallsRef={vitFootfallsRef}
-            onVitFootfalls={falls=>audioRef.current?.emit(vitFootfallCues(stateRef.current,falls))}
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}

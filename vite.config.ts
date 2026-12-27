@@ -33,6 +33,72 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'subterraneum-map-editor-api',
+        apply: 'serve',
+        configureServer(server) {
+          const mapsDir = path.resolve(__dirname, 'src/maps');
+          const staticFloorsFile = path.join(mapsDir, 'static-floors.json');
+          const caveRoomsFile = path.join(mapsDir, 'cave-rooms.json');
+
+          const readBody = (req: NodeJS.ReadableStream): Promise<string> =>
+            new Promise((resolve, reject) => {
+              let data = '';
+              req.on('data', (chunk) => {
+                data += chunk;
+                if (data.length > 5 * 1024 * 1024) reject(new Error('Payload too large'));
+              });
+              req.on('end', () => resolve(data));
+              req.on('error', reject);
+            });
+
+          server.middlewares.use(async (req, res, next) => {
+            if (!req.url || !req.url.startsWith('/__editor/')) return next();
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            try {
+              if (req.method === 'GET' && req.url === '/__editor/maps') {
+                const staticFloors = JSON.parse(fs.readFileSync(staticFloorsFile, 'utf8'));
+                const caveRooms = JSON.parse(fs.readFileSync(caveRoomsFile, 'utf8'));
+                res.statusCode = 200;
+                res.end(JSON.stringify({ ok: true, staticFloors, caveRooms }));
+                return;
+              }
+              if (req.method === 'POST' && req.url === '/__editor/save-static-floors') {
+                const raw = await readBody(req);
+                const parsed = JSON.parse(raw);
+                if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.floors)) {
+                  res.statusCode = 400;
+                  res.end(JSON.stringify({ ok: false, error: 'Neplatná struktura static-floors.json' }));
+                  return;
+                }
+                fs.mkdirSync(mapsDir, { recursive: true });
+                fs.writeFileSync(staticFloorsFile, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
+                res.statusCode = 200;
+                res.end(JSON.stringify({ ok: true, path: 'src/maps/static-floors.json' }));
+                return;
+              }
+              if (req.method === 'POST' && req.url === '/__editor/save-cave-rooms') {
+                const raw = await readBody(req);
+                const parsed = JSON.parse(raw);
+                if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.rooms)) {
+                  res.statusCode = 400;
+                  res.end(JSON.stringify({ ok: false, error: 'Neplatná struktura cave-rooms.json' }));
+                  return;
+                }
+                fs.mkdirSync(mapsDir, { recursive: true });
+                fs.writeFileSync(caveRoomsFile, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
+                res.statusCode = 200;
+                res.end(JSON.stringify({ ok: true, path: 'src/maps/cave-rooms.json' }));
+                return;
+              }
+              next();
+            } catch (err) {
+              res.statusCode = 500;
+              res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+            }
+          });
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
