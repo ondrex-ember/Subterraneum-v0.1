@@ -54,3 +54,7 @@ export function enemyWeaponImpact(e:EnemyIdentity,intent:EnemyIntentKind):SoundI
   if(enemySoundId(e)==='wraith'&&intent==='heavy')return 'bodyBluntClose';
   return enemySounds(e).impact;
 }
+
+/** Morale break is not a death scream. Each species keeps its own voice. */
+const RETREAT:Record<EnemySoundProfileId,SoundId>={wolf:'wolfWhimper',dog:'dogWhimper',rat:'ratDistress',snake:'snakeDistress',toad:'toadDistress',vit:'humanDistress',miner:'minerDistress',wraith:'ghostDistress',minerwraith:'minerGhostDistress',spider:'spiderDistress',spidermother:'motherDistress',fireguardian:'guardianDistress'};
+export const enemyRetreatSound=(e:EnemyIdentity):SoundId=>RETREAT[enemySoundId(e)];

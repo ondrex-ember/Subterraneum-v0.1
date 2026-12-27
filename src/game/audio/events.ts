@@ -8,7 +8,7 @@ import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
 import {itemDef} from '../itemCatalog';
 import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
-import {enemySounds,enemySoundId,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
+import {enemySounds,enemySoundId,enemyRetreatSound,enemyWeaponSwing,enemyWeaponImpact} from './enemySounds';
 import {acousticObstruction,occlusionProfile,somaticStress} from './acoustics';
 import {explorationSignals} from '../enemyRoaming';
 import type {VitFootfall} from '../vitLocomotion';
@@ -91,6 +91,20 @@ function roamingEnemies(before:GameState,after:GameState):DungeonEnemy[]{
     return !!old&&!e.defeated&&e.hp>0&&e.floor===after.floor&&old.floor===e.floor&&
       (old.x!==e.x||old.y!==e.y)&&Math.abs(e.x-after.x)+Math.abs(e.y-after.y)<=9;
   }).sort((a,b)=>Math.abs(a.x-after.x)+Math.abs(a.y-after.y)-Math.abs(b.x-after.x)-Math.abs(b.y-after.y));
+}
+/** One cue at the actual morale break or an immediate resolution.
+ * A later real-time escape callback must not replay it for the same retreat. */
+export function deriveEnemyRetreatCues(before:GameState,after:GameState):SoundCue[]{
+ if(before===after||before.mode!=='playing'||before.seed!==after.seed||before.floor!==after.floor)return [];
+ const previous=new Map(before.enemies.map(e=>[e.id,e])),out:SoundCue[]=[];
+ for(const e of after.enemies){
+  const old=previous.get(e.id);if(!old||old.defeated||e.floor!==after.floor||old.moraleState==='fleeing')continue;
+  const breaking=e.moraleState==='fleeing'&&!e.defeated||!!e.fled&&!old.fled||!!e.roam?.retreatWound&&!old.roam?.retreatWound;
+  if(!breaking||Math.hypot(e.x-after.x,e.y-after.y)>9)continue;
+  const o=occlusionProfile(acousticObstruction(after,e)),id=enemyRetreatSound(e);
+  out.push({id,position:{x:e.x,y:e.y,z:.66},gain:1.10*o.gain,lowpass:o.lowpass,delay:.11,priority:2});
+ }
+ return out;
 }
 /** Pure projection of confirmed game actions. No mutation, RNG, XP sound or guessed success. */
 export function deriveAudioCues(before:GameState,after:GameState,action:AudioAction,visualActors:ModelIds=false):SoundCue[]{
@@ -209,7 +223,6 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     const voices=enemySounds(foe);
     if(foeAfter?.defeated&&!foe.defeated){
       if(foeAfter.fled){
-        add(enemySoundId(foe)==='wolf'?'wolfRetreat':voices.pain,{delay:.18,position,gain:.93,priority:2});
         if(foe.dnd.archetype==='undead')add('ghostFade',{delay:.46,position,gain:.60});
         else{
           add(voices.step,{delay:.38,position,gain:.93});
@@ -222,7 +235,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add(voices.death,{delay:.27,position,gain:1.08,priority:2});
         add(voices.fall,{delay:.56,position:{...position,z:.16},gain:1.14,priority:2});
       }
-    }else if(foeAfter&&foeAfter.hp<foe.hp){
+    }else if(foeAfter&&foeAfter.hp<foe.hp&&foeAfter.moraleState!=='fleeing'){
       // A real injury (including a fire/sacred tactic or bleeding tick) not
       // merely a combo notification or successful non-damaging trip.
       add(voices.pain,{delay:.25,position,gain:weight*1.14,priority:2});
@@ -296,10 +309,10 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         if(action.result==='combo')add('metalParryClose',{...near(-.03,2),delay:.04,gain:.48});
         if(foe&&foeAfter&&position){
           const voices=enemySounds(foe);
-          if(foeAfter.defeated&&!foe.defeated){
+          if(foeAfter.defeated&&!foe.defeated&&!foeAfter.fled&&!foeAfter.spared){
             add(voices.death,{delay:.12,position,gain:1.08,priority:2});
             add(voices.fall,{delay:.38,position:{...position,z:.16},gain:1.12,priority:2});
-          }else if(foeAfter.hp<foe.hp){
+          }else if(foeAfter.hp<foe.hp&&!foeAfter.fled&&foeAfter.moraleState!=='fleeing'){
             add(voices.pain,{delay:.10,position,gain:weight*1.12,priority:2});
           }
         }
@@ -309,6 +322,11 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add('nearMissClose',{...near(.06,2),delay:.08,gain:.78});
       }
     }else if(action.sub==='enemy_strike'){
+      if(foe&&position&&(action.result==='parried'||action.result==='dodged')){
+        const voice=enemySounds(foe),intent=foe.intents[foe.intentIndex%foe.intents.length]?.kind??'heavy';
+        add(voice.attack,{position,gain:1.02,priority:2});add(voice.lunge,{position:{...position,z:.16},gain:.72,priority:1});
+        const swing=enemyWeaponSwing(foe,intent);if(swing)add(swing,{position,delay:.035,gain:.86});
+      }
       if(action.result==='parried'){
         add('shieldBlock',{...near(-.14,3),gain:1.12});
         add('metalParryClose',{...near(-.06,3),delay:.03,gain:1.08});
@@ -340,8 +358,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         }
         if(foeAfter?.defeated&&!foe.defeated){
           const voices=enemySounds(foe);
-          if(foeAfter.fled)add(enemySoundId(foe)==='wolf'?'wolfRetreat':voices.pain,{delay:.14,position,gain:.92,priority:2});
-          else if(!foeAfter.spared){
+          if(!foeAfter.fled&&!foeAfter.spared){
             add(voices.death,{delay:.14,position,gain:1.05,priority:2});
             add(voices.fall,{delay:.40,position:{...position,z:.16},gain:1.1,priority:2});
           }
@@ -387,6 +404,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     add('breath',{...near(0,0),delay:.95,gain:.24+.24*stress});
   }
   trace.spiderSupport?.forEach((attack,i)=>enemyAttackCues(add,attack,.68+i*.26,false,modelAudible(visualActors,attack.enemy.id)));
+  cues.push(...deriveEnemyRetreatCues(before,after));
   return cues;
 }
 
@@ -408,7 +426,7 @@ export function actorContactCues(state:GameState,contacts:readonly ActorContact[
   // overlapping full multi-step recordings on every animated contact.
   const shape=c.kind==='spider'?(enemy.sprite==='spider_mother'?.58:.36):c.kind==='paw'?(c.motion==='turn'?.42:.65):c.kind==='glide'?(c.motion==='turn'?.36:.74):c.motion==='turn'?.57:.94;
   const delay=Math.min(.09,number*(c.kind==='paw'?.018:.045));
-  const id=c.kind==='spider'?'spiderTarsus':c.kind==='paw'?'wolfPawContact':c.kind==='glide'?'wraithGlide':'enemyBootStep';
+  const id=c.kind==='spider'?'spiderTarsus':c.kind==='paw'?(enemySoundId(enemy)==='dog'?'dogPaws':'wolfPawContact'):c.kind==='glide'?'wraithGlide':c.kind==='rat'?'ratSkitter':c.kind==='snake'?'snakeSlide':c.kind==='toad'?'toadHop':'enemyBootStep';
   out.push({id,position:pos,gain:approach*shape*o.gain,lowpass:o.lowpass,delay,priority:1});
   if(c.kind!=='glide'&&getTile(state,tile.x,tile.y)?.kind==='water')out.push({id:'stepWater',position:pos,gain:.39*shape*o.gain,lowpass:o.lowpass,delay:delay+.015,priority:0});
  }

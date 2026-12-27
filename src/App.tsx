@@ -29,7 +29,7 @@ import { BookTab, PartyBook } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
-import { AudioAction, actorContactCues, deriveAudioCues } from './game/audio/events';
+import { AudioAction, actorContactCues, deriveAudioCues, deriveEnemyRetreatCues } from './game/audio/events';
 import { combatSoundTrace } from './game/audio/combatTrace';
 import { modelApproachDelay, modelAudible } from './game/bestiaryLocomotion';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
@@ -271,6 +271,7 @@ function Game() {
     stateRef.current=next;
     audioRef.current?.syncScene(next);
     if(action)audioRef.current?.emit(deriveAudioCues(before,next,action,actorIdsRef.current),next.mode==='gameover');
+    else audioRef.current?.emit(deriveEnemyRetreatCues(before,next),next.mode==='gameover');
     setGame(next);
   },[]);
   const unlockAudio=useCallback(()=>{

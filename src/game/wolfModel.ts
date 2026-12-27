@@ -95,7 +95,7 @@ export class WolfModel{
   m(this.tip,'dark tail tip',tip,[loft([ringZ(-.90,0,.49,.103,.115),ringZ(-1.035,0,.34,.087,.103),ringZ(-1.095,0,.26,.052,.061),ringZ(-1.13,0,.22,.006,.010)],sample(a,'tail'),12)]);
   this.pose({time:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0});
  }
- advance(t:number,x:number,z:number,yaw:number,engaged=false){return this.locomotion.update(t,x,z,yaw,engaged);}
+ advance(t:number,x:number,z:number,yaw:number,engaged=false,realtime=false){return realtime?this.locomotion.updateContinuous(t,x,z,yaw):this.locomotion.update(t,x,z,yaw,engaged);}
  pose(a:WolfPose){
   const g=a.ground??wolfStanding(),moving=g.motion!=='idle',stride=moving?Math.sin(g.phase*Math.PI)*g.pace:0;
   const t=a.attackElapsed,active=Number.isFinite(t)&&t>=0&&t<.76,threat=a.attackKind==='howl';

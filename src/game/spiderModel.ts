@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {hash32} from './world/coords';
+import {ContinuousGait} from './continuousGait';
 import {makeMatte} from './matteMaterial';
 import type {ActorContact} from './bestiaryLocomotion';
 import type {EnemyIntentKind} from './types';
@@ -30,9 +31,10 @@ export function spiderStanding(x=0,z=0,yaw=0,scale=1):SpiderGround{
 export class SpiderLocomotion{
  private stance:Stance=spiderStanding();private queue:Segment[]=[];private events:ActorContact[]=[];
  private t=0;private last=0;private ready=false;private pair=0;private x=0;private z=0;
- constructor(private id:string,private scale:number){}
+ private continuous:ContinuousGait;private rt=false;
+ constructor(private id:string,private scale:number){this.continuous=new ContinuousGait(FEET.map(([x,z])=>[x*scale,z*scale] as const),pairs,scale>.7?.29:.20,.17*scale);}
  drainContacts(){const e=this.events;this.events=[];return e;}
- resetVisual(){this.ready=false;this.queue=[];this.events=[];}
+ resetVisual(){this.ready=false;this.queue=[];this.events=[];this.rt=false;this.continuous.reset();}
  private end(){return this.queue.at(-1)?.to??this.stance;}
  private step(x:number,z:number,yaw:number,landX:number,landZ:number,landYaw:number,kind:'walk'|'turn'){
   const from=this.end(),feet=from.feet.slice();
@@ -47,7 +49,12 @@ export class SpiderLocomotion{
   this.turn(Math.atan2(dx,dz));const a=this.end(),n=Math.ceil(d/(this.scale>.7?.32:.22))+1;
   for(let i=0;i<n;i++){const t=Math.min(1,(i+.5)/(n-1)),p=Math.min(1,(i+1)/(n-1));this.step(a.x+dx*t,a.z+dz*t,a.yaw,a.x+dx*p,a.z+dz*p,a.yaw,'walk');}
  }
+ updateContinuous(time:number,x:number,z:number,yaw:number):SpiderGround{
+  if(!this.rt){this.resetVisual();this.rt=true;}
+  return this.continuous.update(time,x,z,yaw,(foot,i,motion)=>{if(i===0||i===3||i===4||i===7)this.events.push({enemyId:this.id,x:foot.x,z:foot.z,kind:'spider',motion});});
+ }
  update(time:number,x:number,z:number,yaw:number,engaged=false):SpiderGround{
+  if(this.rt)this.resetVisual();
   const init=()=>{this.resetVisual();this.ready=true;this.x=x;this.z=z;this.last=time;this.t=0;this.pair=0;return this.stance=spiderStanding(x,z,yaw,this.scale) as SpiderGround;};
   if(!this.ready||time<this.last)return init();
   const dx=x-this.x,dz=z-this.z,shift=Math.hypot(dx,dz);
@@ -188,7 +195,7 @@ export class SpiderModel{
   }
   this.pose({time:0,attackElapsed:-1,windup:0,blocked:false,wounded:false,unbalanced:false,hit:0,ground:spiderStanding(0,0,0,this.scale)});
  }
- advance(time:number,x:number,z:number,yaw:number,engaged=false){this.dead=false;this.fallStart=undefined;return this.ground=this.locomotion.update(time,x,z,yaw,engaged);}
+ advance(time:number,x:number,z:number,yaw:number,engaged=false,realtime=false){this.dead=false;this.fallStart=undefined;return this.ground=realtime?this.locomotion.updateContinuous(time,x,z,yaw):this.locomotion.update(time,x,z,yaw,engaged);}
  pose(p:SpiderPose){
   if(this.dead)return;
   const g=p.ground??this.ground??spiderStanding(0,0,0,this.scale),a=p.attackElapsed;

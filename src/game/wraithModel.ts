@@ -109,7 +109,7 @@ export class WraithModel{
   for(let i=0;i<11;i++){const mote=new THREE.Mesh(new THREE.BoxGeometry(.025,.025,.025),this.smokeMat);mote.name='incense mote '+i;mote.visible=false;this.bowl.add(mote);this.motes.push(mote);}
   this.pose({time:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0});
  }
- advance(t:number,x:number,z:number,yaw:number,engaged=false){return this.locomotion.update(t,x,z,yaw,engaged);}
+ advance(t:number,x:number,z:number,yaw:number,engaged=false,realtime=false){return realtime?this.locomotion.updateContinuous(t,x,z,yaw):this.locomotion.update(t,x,z,yaw,engaged);}
  pose(a:WraithPose){
   const g=a.ground??wraithStanding(),moving=g.motion!=='idle',t=a.attackElapsed,active=Number.isFinite(t)&&t>=0&&t<.76,k=active?t:0,kind=a.attackKind??'curse',heavy=kind==='heavy',drain=kind==='drain_light';
   const load=active?key(k,[[0,0],[.13,1],[.245,.02],[.76,0]]):0;

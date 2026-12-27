@@ -362,8 +362,8 @@ export class SmugglerVitModel {
  }
  /** Receive only confirmed tile locations from the renderer. The pose has no
   * authority over movement, damage, collisions or saved data. */
- advance(time:number,x:number,z:number,facing:number,engaged=false){
-  return this.locomotion.update(time,x,z,facing,engaged);
+ advance(time:number,x:number,z:number,facing:number,engaged=false,realtime=false){
+  return realtime?this.locomotion.updateContinuous(time,x,z,facing):this.locomotion.update(time,x,z,facing,engaged);
  }
  pose(a:VitPose){
   const g=a.ground??vitStanding(),attack=attackPose(a.attackElapsed,a.blocked,a.attackKind??'heavy');

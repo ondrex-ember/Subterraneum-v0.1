@@ -2,6 +2,7 @@
  * the support boot keeps its world position and yaw; only the swing boot travels.
  * No game coordinates or combat state are written. */
 import type {GameState} from './types';
+import {ContinuousGait} from './continuousGait';
 import {awarenessOf} from './enemyRoaming';
 
 const TAU=Math.PI*2;
@@ -56,6 +57,7 @@ export class VitLocomotion {
  private targetX=0;private targetZ=0;
  private nextFoot:0|1=0;
  private sample:VitGroundPose=vitStanding();
+ private continuous=new ContinuousGait(VIT_FEET.map(f=>[f.x,f.z] as const),[[0],[1]],.37,.13);private rt=false;
 
  private reset(x:number,z:number,yaw:number,time:number){
   this.initialized=true;this.clock=time;this.elapsed=0;this.steps=[];this.footfalls=[];
@@ -63,7 +65,7 @@ export class VitLocomotion {
   this.sample=vitStanding(x,z,yaw);
   return this.sample;
  }
- resetVisual(){this.initialized=false;this.steps=[];this.footfalls=[];}
+ resetVisual(){this.initialized=false;this.steps=[];this.footfalls=[];this.rt=false;this.continuous.reset();}
  drainFootfalls(){const result=this.footfalls;this.footfalls=[];return result;}
  private tail(){return this.steps.length?this.steps[this.steps.length-1].to:this.current;}
  private addTurn(goal:number){
@@ -105,7 +107,13 @@ export class VitLocomotion {
   }
   this.nextFoot=swing;
  }
+ updateContinuous(time:number,x:number,z:number,yaw:number):VitGroundPose{
+  if(!this.rt){this.resetVisual();this.rt=true;}
+  const g=this.continuous.update(time,x,z,yaw,(foot,_i,kind)=>this.footfalls.push({foot,kind}));
+  return {...g,feet:g.feet as [VitFoot,VitFoot],swing:g.pair as 0|1,stride:.37};
+ }
  update(time:number,x:number,z:number,facing:number,engaged=false):VitGroundPose{
+  if(this.rt)this.resetVisual();
   if(!this.initialized||time<this.clock)return this.reset(x,z,facing,time);
   // A true relocation (new scene, restored save, teleport) is not a walk through walls.
   const dx=x-this.targetX,dz=z-this.targetZ,shift=Math.hypot(dx,dz);

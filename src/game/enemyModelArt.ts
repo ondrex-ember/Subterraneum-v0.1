@@ -152,6 +152,6 @@ export function tintMaterial(mat:THREE.MeshStandardMaterial,c:THREE.Color,e:THRE
  mat.color.copy(c);mat.emissive.copy(e);mat.emissiveIntensity=emission;
  const fade=opacity<.999;if(fade!==mat.transparent){mat.transparent=fade;mat.depthWrite=!fade;mat.needsUpdate=true;}mat.opacity=clamp(opacity);
 }
-export function disposeActor(root:THREE.Group,materials:THREE.Material[],atlas:PaintAtlas){
- root.traverse(o=>{if((o as THREE.Mesh).isMesh)(o as THREE.Mesh).geometry.dispose();});materials.forEach(m=>m.dispose());atlas.texture.dispose();root.removeFromParent();
+export function disposeActor(root:THREE.Group,materials:THREE.Material[],atlas:PaintAtlas,disposeTexture=true){
+ root.traverse(o=>{if((o as THREE.Mesh).isMesh)(o as THREE.Mesh).geometry.dispose();});materials.forEach(m=>m.dispose());if(disposeTexture)atlas.texture.dispose();root.removeFromParent();
 }
