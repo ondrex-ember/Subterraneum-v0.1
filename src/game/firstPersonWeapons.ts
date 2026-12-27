@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Arm, SCRIBE, SOLDIER } from './voxelHands';
 import { FlailChain, type V3 } from './flailChain';
 import { ballVoxels, createWeaponMaterial, daggerVoxels, haftVoxels, linkVoxels, shieldVoxels, staffVoxels, swordVoxels, VOXEL, type Voxels } from './voxelWeapons';
 
@@ -16,7 +17,11 @@ export class FirstPersonWeapons {
   readonly dagger: THREE.Mesh;
   readonly staff: THREE.Mesh;
   readonly shield: THREE.Mesh;
-  private readonly material = createWeaponMaterial();
+  /** Shared with the torch of the scribe. */
+  readonly material = createWeaponMaterial();
+  private readonly arms: Arm[];
+  /** Height of the hand on each weapon, in metres. */
+  readonly grip = { sword: -7.5 * VOXEL, dagger: -8 * VOXEL, flail: -20 * VOXEL, staff: -7 * VOXEL };
   private readonly chain = new FlailChain(LINKS, LINK, TO_BALL, BALL, VOXEL * 1.6);
   private readonly links: THREE.InstancedMesh;
   private readonly ball: THREE.Mesh;
@@ -47,10 +52,19 @@ export class FirstPersonWeapons {
     this.links.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.flail.add(mesh(haftVoxels()), this.links, this.ball);
     parent.add(this.flail, this.sword, this.dagger, this.staff, this.shield);
+    const at = (y: number, x = 0, z = 0) => new THREE.Vector3(x, y, z).multiplyScalar(VOXEL), elbow = new THREE.Vector3(0.86, -0.62, 0.34), parts = new Map<string, THREE.BufferGeometry>();
+    this.arms = [
+      new Arm(parent, this.sword, SOLDIER, this.material, 3, at(0).setY(this.grip.sword), elbow, false, parts),
+      new Arm(parent, this.dagger, SOLDIER, this.material, 3, at(0).setY(this.grip.dagger), elbow, false, parts),
+      new Arm(parent, this.flail, SOLDIER, this.material, 4, at(0).setY(this.grip.flail), elbow, false, parts),
+      new Arm(parent, this.staff, SCRIBE, this.material, 3.6, at(0).setY(this.grip.staff), elbow, false, parts),
+      new Arm(parent, this.shield, SOLDIER, this.material, 2.4, at(4.5, 6.5, 5), new THREE.Vector3(-0.5, -0.5, 0.42), true, parts),
+    ];
     this.hide();
   }
   hide(): void {
     for (const o of [this.flail, this.sword, this.dagger, this.staff, this.shield]) o.visible = false;
+    for (const a of this.arms) a.forearm.visible = false;
   }
   /** How much light the dark sides get from the room, 0 to 1. */
   setAmbient(light: number): void {
@@ -58,6 +72,7 @@ export class FirstPersonWeapons {
   }
   /** After the weapon has been placed for this frame. `struck` is true in the frame of a hit; `eye` and `yaw` are the party's place and heading. */
   swing(dt: number, struck: boolean, eye: THREE.Vector3, yaw: number): void {
+    for (const a of this.arms) a.follow();
     if (!this.flail.visible) {
       this.shown = false;
       return;
@@ -103,6 +118,7 @@ export class FirstPersonWeapons {
     this.turn.setFromUnitVectors(UP, this.line.copy(this.a).sub(this.b).normalize());
   }
   dispose(): void {
+    for (const a of this.arms) a.dispose();
     for (const root of [this.flail, this.sword, this.dagger, this.staff, this.shield]) root.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
     this.links.dispose();
     this.material.dispose();

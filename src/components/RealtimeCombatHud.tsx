@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Shield, Swords, Flame, Pause, Play } from 'lucide-react';
+import { Hand, Shield, Sword, Swords, Flame, Pause, Play } from 'lucide-react';
 import { enemyPortrait } from '../game/authoredEnemies';
 import { speciesOfEnemy } from '../game/enemyCatalog';
 import { RealtimeScribeActionId, RealtimeStrikeStyle } from '../game/engine';
@@ -18,6 +18,8 @@ interface RealtimeCombatHudProps {
   onToggleTacticalPause: () => void;
   onQuickStrike: () => void;
   onToggleBlock: (active: boolean) => void;
+  weaponsAway: boolean;
+  onWeaponsAway: (away: boolean) => void;
 }
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -39,6 +41,8 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   onToggleTacticalPause,
   onQuickStrike,
   onToggleBlock,
+  weaponsAway,
+  onWeaponsAway,
 }) => {
   // The dock grows with long labels; what floats above it reads its height from --rt-dock.
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -191,13 +195,13 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
         {/* Row 1: UW2 Power Charge Bar + Stamina + Shield/Parry Status */}
         <div className="grid grid-cols-12 items-center gap-2.5">
           {/* Charge Power Gauge */}
-          <div className="col-span-6 sm:col-span-5">
+          <div className="col-span-5">
             <div className="flex items-center justify-between text-[10px]">
               <span className="font-display tracking-wider text-[#d8c39e]">
                 {havelDown ? 'Havel leží · použij [6] Obvaz' : `Rozmach · ${STRIKE_SPECS[hud.style].label}`}
               </span>
               <span className={`font-mono-num ${isSweetSpot ? 'font-bold text-[#ffcf6b]' : 'text-[#b9a585]'}`}>
-                {hud.charging ? (isSweetSpot ? 'PLNÝ!' : `${chargePct} %`) : 'Drž LMB / J'}
+                {hud.charging ? (isSweetSpot ? 'PLNÝ!' : `${chargePct} %`) : <span className="hidden sm:inline">Drž LMB / J</span>}
               </span>
             </div>
             <div className="relative mt-1 h-2.5 w-full overflow-hidden border border-[#c5a059]/35 bg-[#201610]">
@@ -216,10 +220,10 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
           </div>
 
           {/* Stamina Bar */}
-          <div className="col-span-4 sm:col-span-4">
+          <div className="col-span-3 sm:col-span-4">
             <div className="flex items-center justify-between text-[10px]">
               <span className="text-[#c5b293]">Výdrž</span>
-              <span className="font-mono-num text-[#d8c8ad]">{hud.stamina}/{hud.maxStamina}</span>
+              <span className="font-mono-num text-[#d8c8ad]">{hud.stamina}<span className="hidden sm:inline">/{hud.maxStamina}</span></span>
             </div>
             <div className="mt-1 h-2.5 w-full overflow-hidden border border-[#c5a059]/30 bg-[#1c1612]">
               <div
@@ -230,7 +234,25 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
           </div>
 
           {/* Shield & Pause quick controls */}
-          <div className="col-span-2 sm:col-span-3 flex items-center justify-end gap-1.5">
+          <div className="col-span-4 sm:col-span-3 flex items-center justify-end gap-1.5">
+            {!havelDown && (
+              <button
+                type="button"
+                data-testid="rt-weapons-away"
+                aria-pressed={weaponsAway}
+                aria-label={weaponsAway ? 'Vzít zbraň' : 'Zasunout zbraň'}
+                onClick={() => onWeaponsAway(!weaponsAway)}
+                title={weaponsAway ? 'Vzít zbraň a štít [G]. Úder nebo kryt je vytáhne sám.' : 'Zasunout zbraň a štít, ruka zůstane volná [G]'}
+                className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[10px] whitespace-nowrap shrink-0 transition-colors ${
+                  weaponsAway
+                    ? 'border-[#c5a059] bg-[#3b2817] text-[#f7e7c5]'
+                    : 'border-[#c5a059]/35 bg-[#1b140f] text-[#ccbba0] hover:border-[#c5a059]'
+                }`}
+              >
+                {weaponsAway ? <Hand size={12} /> : <Sword size={12} />}
+                <kbd className="hidden font-mono-num text-[10px] text-[#c5a059] sm:inline">G</kbd>
+              </button>
+            )}
             {hasShield && (
               <button
                 type="button"

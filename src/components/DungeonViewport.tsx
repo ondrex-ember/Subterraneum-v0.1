@@ -83,6 +83,8 @@ interface DungeonViewportProps {
   modalOpen: boolean;
   onCanvasInteract: () => void;
   onCatInteract: () => void;
+  /** Puts the weapon and the shield away, or takes them out. */
+  onWeaponsAway: (away: boolean) => void;
   onFreeStepTile: (dx: number, dy: number) => void;
   onFreeSetDir: (dir: Direction) => void;
   actorIdsRef: React.MutableRefObject<ReadonlySet<string>>;
@@ -155,6 +157,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   modalOpen,
   onCanvasInteract,
   onCatInteract,
+  onWeaponsAway,
   onFreeStepTile,
   onFreeSetDir,
   actorIdsRef,
@@ -193,6 +196,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   interactRef.current = onCanvasInteract;
   const catInteractRef = useRef(onCatInteract);
   catInteractRef.current = onCatInteract;
+  const weaponsAwayRef = useRef(onWeaponsAway);
+  weaponsAwayRef.current = onWeaponsAway;
   const freeStepRef = useRef(onFreeStepTile);
   freeStepRef.current = onFreeStepTile;
   const freeDirRef = useRef(onFreeSetDir);
@@ -453,6 +458,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const rt = rtRef.current;
     if (settingsRef.current.combatMode !== 'realtime3d' || s.mode !== 'playing' || soulRef.current) return;
     if (rt.tacticalPaused) rt.tacticalPaused = false;
+    weaponsAwayRef.current(false);
     if (startChargeAttack(rt, s)) {
       rt.player.chargeRatio = 0.65;
       releaseChargeAttack(rt, s);
@@ -463,6 +469,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const handleToggleBlock = useCallback(
     (active: boolean) => {
       if (soulRef.current) return;
+      if (active) weaponsAwayRef.current(false);
       setShieldBlock(rtRef.current, stateRef.current, active);
       pushHudNow();
     },
@@ -541,9 +548,19 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const s = stateRef.current;
       if (e.button === 0) {
         if (rt.tacticalPaused) rt.tacticalPaused = false;
+        // With the weapon away the left button is the free hand, until somebody attacks
+        if (settingsRef.current.weaponsAway && !rt.combatActive) {
+          if (rendererRef.current?.isPointOnCat(0.5, 0.5, s)) {
+            rendererRef.current.petCat();
+            catInteractRef.current();
+          } else interactRef.current();
+          return;
+        }
+        weaponsAwayRef.current(false);
         if (startChargeAttack(rt, s)) pushHudNow();
       } else if (e.button === 2) {
         if (rt.tacticalPaused) rt.tacticalPaused = false;
+        weaponsAwayRef.current(false);
         setShieldBlock(rt, s, true);
         pushHudNow();
       }
@@ -637,9 +654,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           handleToggleTacticalPause();
           return;
         }
+        if (e.code === 'KeyG') {
+          e.preventDefault();
+          if (rt.player.charging || rt.player.blocking || rt.player.swingPhase !== 'idle') return;
+          weaponsAwayRef.current(!settingsRef.current.weaponsAway);
+          return;
+        }
         if (e.code === 'KeyJ') {
           e.preventDefault();
           if (rt.tacticalPaused) rt.tacticalPaused = false;
+          weaponsAwayRef.current(false);
           if (startChargeAttack(rt, s)) pushHudNow();
           return;
         }
@@ -1132,8 +1156,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         }
 
         anim.torchView = curSettings.torchView;
+        anim.weaponsAway = curSettings.weaponsAway;
         // Below 640 px the real-time panel spans the whole view, see RealtimeCombatHud.
         anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 132 / Math.max(1, container.clientHeight)) : 0;
+        anim.panelBelow = curRt ? Math.min(0.4, 118 / Math.max(1, container.clientHeight)) : 0;
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose, atmosphereRef.current);
         actorIdsRef.current = renderer.activeActorIds();
         const falls = renderer.drainActorContacts();
@@ -1413,6 +1439,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           onToggleTacticalPause={handleToggleTacticalPause}
           onQuickStrike={handleQuickStrike}
           onToggleBlock={handleToggleBlock}
+          weaponsAway={controlSettings.weaponsAway}
+          onWeaponsAway={onWeaponsAway}
         />
       )}
 
@@ -1425,7 +1453,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           }`}
         >
           {isRealtime3D
-            ? '3D Real-Time (UW2) · Klik zamkne myš · LMB/J rozmach · RMB štít · Space úskok · 1–3 styl · 4–7 Písař · 8 kočka · F akce'
+            ? '3D Real-Time (UW2) · Klik zamkne myš · LMB/J rozmach · RMB štít · Space úskok · 1–3 styl · 4–7 Písař · 8 kočka · G zbraň · F akce'
             : 'Volný 3D · Klik zamkne myš nebo táhni pohled · WASD pohyb · R/V nahoru/dolů · F akce'}
         </div>
       )}

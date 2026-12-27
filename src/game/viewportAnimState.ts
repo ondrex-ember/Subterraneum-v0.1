@@ -51,6 +51,10 @@ export interface ViewportAnimState {
   floatingText: { text: string; tone: 'hit' | 'crit' | 'combo' | 'miss' | 'heal' | 'fear'; life: number } | null;
   realtimeView?: RealtimeViewportVisual | null;
   torchView?: TorchView;
+  /** The weapon and the shield are put away and the hand is free. */
+  weaponsAway?: boolean;
   /** Share of the view covered from below by a full-width panel; the torch at the edge stays above it. */
   coveredBelow?: number;
+  /** Share of the view behind the panel of the real-time fight, however wide it is; the hand on the weapon stays above it. */
+  panelBelow?: number;
 }

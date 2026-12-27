@@ -7,6 +7,7 @@ import {createSpiderWeb} from './spiderWeb';
 import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
+import {HandTorch} from './handTorch';
 import {mergeStatic} from './mergeStatic';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
 import {PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
@@ -59,7 +60,6 @@ import {
   createCatLever,
   createCatTally,
   createCatTunnel,
-  createFirstPersonTorchGroup,
   createGothicDiagonalRibGeometry,
   createGothicGateGroup,
   createGothicGroinVaultGeometry,
@@ -287,12 +287,12 @@ export class Dungeon3DRenderer {
   private readonly worldLightPool: THREE.PointLight[] = [];
 
   // First-person camera attachments (torch & combat weapons)
-  private readonly torchRig: THREE.Group;
+  private readonly handTorch: HandTorch;
   private readonly authoredProps: AuthoredProps;
-  private readonly torchOuterFlame: THREE.Object3D | null;
-  private readonly torchInnerFlame: THREE.Object3D | null;
   private readonly weaponContainer: THREE.Group;
   private readonly weaponRig: FirstPersonWeapons;
+  /** 0 with the weapon in the hand, 1 with it put away. */
+  private putAway = 0;
   private wasStruck = false;
 
   // Ambient floating ember particles
@@ -616,20 +616,12 @@ export class Dungeon3DRenderer {
       this.worldLightPool.push(pl);
     }
 
-    // First-person 3D iron-caged torch attached to camera bottom-right
-    this.torchRig = createFirstPersonTorchGroup(this.propMats);
-    this.torchRig.position.set(0.45, -0.42, -0.78);
-    this.torchRig.scale.setScalar(0.84);
-    this.torchRig.rotation.set(0.14, -0.18, 0.16);
-    this.torchOuterFlame = this.torchRig.getObjectByName('torch_flame_outer') ?? null;
-    this.torchInnerFlame = this.torchRig.getObjectByName('torch_flame_inner') ?? null;
-    this.camera.add(this.torchRig);
-
     // First-person 3D weapons rig attached to camera bottom-left
     this.weaponContainer = new THREE.Group();
     this.weaponContainer.position.set(-0.38, -0.34, -0.74);
     this.weaponRig = new FirstPersonWeapons(this.weaponContainer);
     this.camera.add(this.weaponContainer);
+    this.handTorch = new HandTorch(this.camera, this.weaponRig.material);
     this.authoredProps = new AuthoredProps(this.camera, () => {
       this.lastLevelSignature = ''; // rebuild decorative web/flames once local sprite textures load
     });
@@ -1091,7 +1083,6 @@ export class Dungeon3DRenderer {
     const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):.52;
     this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
     if (state.floor === -1) {
-      this.torchRig.visible = false;
       this.torchLight.visible=false;this.torchLight.intensity = 0;
       this.hemiLight.color.setHex(0xa6b6c8);
       this.hemiLight.groundColor.setHex(0x655a4d);
@@ -1102,7 +1093,6 @@ export class Dungeon3DRenderer {
       this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x);
     } else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
-      this.torchRig.visible = false;
       this.torchLight.visible=true;this.torchLight.intensity = this.groveArtReady ? 0.65 : 0.80;
       this.torchLight.color.setHex(0xa7bed2);
       this.torchLight.distance = 8.5;
@@ -1127,10 +1117,9 @@ export class Dungeon3DRenderer {
       this.emberPoints.visible = false;
     } else {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
-      this.torchRig.visible = !this.authoredProps.ready && anim.torchView!=='hidden';
       const theme = 'visualTheme' in floorMap ? floorMap.visualTheme : undefined;
       const isCrypt = theme === 'crypt' || (!theme && (state.floor === 2 || state.floor === 3));
-      const fire=torchFlicker(appearance,timeSec);
+      const fire=torchFlicker(appearance,this.handTorch.clock);
       this.torchLight.color.setHex(appearance.color);
       this.torchLight.intensity=appearance.light*(isCrypt?1.06:.86)*fire.intensity;
       this.torchLight.distance=appearance.range;
@@ -1145,40 +1134,22 @@ export class Dungeon3DRenderer {
       
       this.emberPoints.visible = appearance.sparks>0 && anim.torchView!=='hidden';
 
-      // Animate the original right-hand 3D torch when used as a fallback.
-      const torchX = Math.min(0.45, this.camera.aspect * 0.37);
-      const aside=anim.torchView==='edge'?.24:0; // the fallback rig simply moves into the corner
-      this.torchRig.position.set(torchX + aside + tBobX, -0.42 - aside*1.3 - tBobY, -0.78);
-      const drawn=this.authoredProps.ready?this.authoredProps.flameAnchor:null;
-      const flameHeight=drawn?this.authoredProps.flameHeight:.18*appearance.flameHeight/.595;
-      const fx=drawn?drawn.x:torchX+tBobX,fy=drawn?drawn.y:-.20-tBobY,fz=drawn?drawn.z:-.78;
-      this.torchLight.position.set(fx+fire.x,fy+flameHeight*.24+fire.y,fz+fire.z);
-      const flameScale=appearance.flameHeight/.595*fire.height;
-      const coal=this.torchRig.getObjectByName('torch_flame_part');
-      if(coal)coal.visible=appearance.lit;
-      if (this.torchOuterFlame) {
-        this.torchOuterFlame.visible=appearance.lit;
-        this.torchOuterFlame.scale.set(appearance.flameWidth/.54,flameScale,appearance.flameWidth/.54);
-        this.torchOuterFlame.rotation.z = Math.sin(timeSec * 13.0) * 0.15;
-      }
-      if (this.torchInnerFlame) {
-        this.torchInnerFlame.visible=appearance.lit;
-        this.torchInnerFlame.scale.set(appearance.flameWidth/.54,flameScale*.96,appearance.flameWidth/.54);
-      }
+      const flameHeight=this.authoredProps.flameHeight,anchor=this.authoredProps.flameAnchor;
+      this.torchLight.position.set(anchor.x+fire.x,anchor.y+flameHeight*.24+fire.y,anchor.z+fire.z);
 
       // A tiny batch of sparks rises from the cage itself, not randomly around
       // the corridor. Near extinction only a stray ember remains.
       const arr=this.emberPosAttr.array as Float32Array;
       const colors=this.emberPoints.geometry.getAttribute('color') as THREE.BufferAttribute;
       const count=appearance.sparks;
-      const ex=drawn?this.authoredProps.drawnFlame.x:fx,ey=drawn?this.authoredProps.drawnFlame.y:fy,eh=drawn?this.authoredProps.drawnFlameHeight:flameHeight;
+      const {x:ex,y:ey,z:ez}=this.handTorch.ember,eh=this.handTorch.size*appearance.flameHeight/.595;
       this.emberPoints.geometry.setDrawRange(0,count);
       for(let i=0;i<count;i++){
         const sx=this.emberSeeds[i*3],sy=this.emberSeeds[i*3+1],sz=this.emberSeeds[i*3+2];
-        const age=(sy+timeSec*(.60+(i%4)*.11))%1;
-        arr[i*3]=ex+sx*(.014+age*.042)+Math.sin(timeSec*3.1+i)*age*.012;
+        const age=(sy+this.handTorch.clock*(.60+(i%4)*.11))%1;
+        arr[i*3]=ex+sx*(.014+age*.042)+Math.sin(this.handTorch.clock*3.1+i)*age*.012;
         arr[i*3+1]=ey+eh*.18+age*(eh*.94+.06);
-        arr[i*3+2]=fz+sz*.012;
+        arr[i*3+2]=ez+sz*.03;
         colors.setXYZ(i,1-age*.66,.63-age*.48,.18-age*.14);
       }
       this.emberPosAttr.needsUpdate=true;colors.needsUpdate=true;
@@ -1236,10 +1207,12 @@ export class Dungeon3DRenderer {
  }
 
     // 6. Animate first-person 3D combat weapon swings (Havel flail/sword/dagger, Písař staff, abbey shield)
-    this.updateFirstPersonWeapons(anim, state, timeSec);
+    this.updateFirstPersonWeapons(anim, state, timeSec, dt);
     // The ball of the flail follows the hand, once per hit it is stopped by what it struck
     const struck = (anim.hitStop ?? 0) > 0;
     this.weaponRig.setAmbient(bodyAmbient + (appearance.lit || !indoor ? 0.3 : 0));
+    const props=this.authoredProps;
+    this.handTorch.update(dt,props.torchShown,props.drawnFlame,props.torchSize,appearance,this.camera.position,this.camera.rotation.y);
     this.weaponRig.swing(dt, struck && !this.wasStruck, this.camera.position, this.camera.rotation.y);
     this.wasStruck = struck;
 
@@ -1302,7 +1275,7 @@ export class Dungeon3DRenderer {
         this.camera.updateMatrixWorld();
         this.torchLight.position.copy(this.camera.worldToLocal(_vBody.set(soul.x*CELL_SIZE+Math.cos(soul.yaw)*.4,1.55,soul.y*CELL_SIZE+Math.sin(soul.yaw)*.4)));
       }
-      this.emberPoints.visible=false;this.torchRig.visible=false;
+      this.emberPoints.visible=false;this.handTorch.root.visible=false;
     }else if(state.catBond?.shining){
       const k=10+.8*Math.sin(timeSec*5.1);
       this.hemiLight.color.setHex(0xe0c27a);this.hemiLight.intensity=Math.max(.95,this.hemiLight.intensity*1.6);
@@ -1312,8 +1285,12 @@ export class Dungeon3DRenderer {
     }
   }
 
-  private updateFirstPersonWeapons(anim: ViewportAnimState, state: GameState, timeSec: number): void {
+  private updateFirstPersonWeapons(anim: ViewportAnimState, state: GameState, timeSec: number, dt: number): void {
     this.weaponRig.hide();
+    // Out in a sixth of a second, back into the sheath a little slower
+    const to = anim.weaponsAway ? 1 : 0;
+    this.putAway += Math.max(-dt / 0.17, Math.min(dt / 0.3, to - this.putAway));
+    const away = this.putAway * this.putAway * (3 - 2 * this.putAway);
 
     const rt = anim.realtimeView;
     if (rt?.soul) return;
@@ -1330,7 +1307,7 @@ export class Dungeon3DRenderer {
       const swayX = -rt.swayYaw * 0.04;
       const swayY = -rt.swayPitch * 0.03;
 
-      if (!havelDown) {
+      if (!havelDown && away < 1) {
         const activeKind =
           weaponId === 'silvered_sword'
             ? 'sword'
@@ -1364,8 +1341,10 @@ export class Dungeon3DRenderer {
         const side = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5) * this.camera.aspect;
         wx -= Math.max(0, Math.min(0.17, 0.4 - Math.min(this.authoredProps.torchLeft, side - 0.05) * 0.7));
 
-        // A low window is half covered by the panel below: hold it higher
-        wy += Math.max(0, Math.min(0.14, ((anim.coveredBelow ?? 0) - 0.18) * 0.9));
+        // The hand is held above the panel, whatever the height of the window
+        const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5) * (0.74 - wz);
+        const hand = this.weaponContainer.position.y + wy + this.weaponRig.grip[activeKind] * Math.cos(rx) * Math.cos(rz);
+        wy += Math.max(0, Math.min(0.26, half * (2 * (anim.panelBelow ?? 0) - 1) + 0.075 - hand));
 
         // Subtle stance ready posture
         if (rt.style === 'bash') {
@@ -1437,18 +1416,19 @@ export class Dungeon3DRenderer {
           wx += rt.blockAnim * 0.08;
         }
 
-        wep.position.set(wx, wy, wz);
-        wep.rotation.set(rx, ry, rz);
+        // Down to the hip and out of sight
+        wep.position.set(wx + away * 0.16, wy - away * 0.95, wz + away * 0.1);
+        wep.rotation.set(rx - away * 0.5, ry, rz - away * 0.5);
       }
 
-      if (hasShield) {
+      if (hasShield && away < 1) {
         const sh = this.weaponRig.shield;
         sh.visible = true;
         const b = rt.blockAnim;
         const parryJolt = rt.parryFlash * 0.08;
         sh.position.set(
           -0.02 + b * 0.28 - bobX * 0.7 + swayX * 0.6,
-          -0.2 + b * 0.24 + parryJolt + breath * 0.6 + bobY * 0.6 + swayY * 0.5,
+          -0.2 + b * 0.24 + parryJolt + breath * 0.6 + bobY * 0.6 + swayY * 0.5 - away * 0.6,
           0.08 - b * 0.16 - parryJolt
         );
         sh.rotation.set(0.1 - b * 0.08 + parryJolt * 1.4, 0.36 - b * 0.14, -0.14 + b * 0.12);
@@ -3209,7 +3189,7 @@ export class Dungeon3DRenderer {
         }
       });
     };
-    disposeOwnedChildren(this.torchRig);
+    this.handTorch.dispose();
     this.weaponRig.dispose();
     this.authoredProps.dispose();
 

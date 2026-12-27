@@ -2,13 +2,12 @@
  * Only rendering. The original 3D models remain available as a failed-load fallback.
  */
 import * as THREE from 'three';
-import { torchFlicker,torchHold,type TorchAppearance } from './torchAppearance';
+import { torchHold,type TorchAppearance } from './torchAppearance';
 import type { ViewportAnimState } from './viewportAnimState';
 import { loadMaterialPixels } from './authoredMaterials';
 import { loadLocalTexture } from './localArtLoader';
 
 const SPRITE_URLS = {
-  torch: new URL('../assets/subterraneum/props/torch-hand.png', import.meta.url).href,
   flail: new URL('../assets/subterraneum/props/flail-hand.png', import.meta.url).href,
   dagger: new URL('../assets/subterraneum/props/dagger-hand.png', import.meta.url).href,
   staff: new URL('../assets/subterraneum/props/staff-hand.png', import.meta.url).href,
@@ -70,25 +69,19 @@ export class AuthoredProps {
   private readonly textures: THREE.Texture[] = [];
   private readonly group = new THREE.Group();
   private readonly plane = new THREE.PlaneGeometry(1, 1);
-  private torchBody: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
-  private fire: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   private weapon: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   private sprites: SpriteTextures | null = null;
   private flameFrames: THREE.Texture[] = [];
   private worldFireMat: THREE.SpriteMaterial | null = null;
   private webMat: THREE.MeshBasicMaterial | null = null;
   private disposed = false;
-  private readonly gasTint={value:0};
-  private readonly fuelTint={value:1};
-  private readonly handHeat={value:0};
-  private readonly handAmbient={value:.22};
-  private readonly handColor={value:new THREE.Color(0xffbb70)};
-  /** Camera-local origin of the drawn ember bed, shared with the light and sparks. */
+  /** Where the flame would burn in the full view of the torch, in camera space: the light keeps to it in every view. */
   readonly flameAnchor=new THREE.Vector3();
   flameHeight=0;
-  /** Where the flame is really drawn, for the sparks; the light keeps to flameAnchor in every view of the torch. */
-  readonly drawnFlame=new THREE.Vector3();
-  drawnFlameHeight=0;
+  /** Where the ember bed of the torch is to be drawn, and the size of its whole picture there; see HandTorch. */
+  readonly drawnFlame=new THREE.Vector3(0,0,-.9);
+  torchSize=1;
+  torchShown=false;
   /** 0 to 1, eased: torch at the edge, torch put away, hand lowered in a fight on a narrow screen. */
   /** Left side of the held torch as a slope from the eye (x per unit of depth); the weapon keeps clear of it. */
   torchLeft=Infinity;
@@ -130,33 +123,6 @@ export class AuthoredProps {
       this.group.add(m);
       return m;
     };
-    this.fire = createOverlay(a.flameA, 100);
-    // Recolor only the existing hand-held flame in gas. Its alpha silhouette and
-    // animation frames are retained; world sconce candles remain warm.
-    this.fire.material.onBeforeCompile=(shader)=>{
-      shader.uniforms.ap05Gas=this.gasTint;shader.uniforms.luxFuel=this.fuelTint;
-      shader.fragmentShader='uniform float ap05Gas; uniform float luxFuel;\n'+shader.fragmentShader;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-        float energy=max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b);
-        vec3 blueFlame=vec3(energy*energy*.86,energy*.79+energy*energy*.16,energy);
-        vec3 dying=diffuseColor.rgb*mix(vec3(1.0,.38,.21),vec3(1.0),smoothstep(.015,.38,luxFuel));
-        diffuseColor.rgb=mix(dying,blueFlame,ap05Gas);`);
-    };
-    this.fire.material.customProgramCacheKey=()=> 'lux-hand-flame-v1';
-    this.torchBody = createOverlay(a.torch, 101);
-    this.torchBody.material.onBeforeCompile=shader=>{
-      shader.uniforms.luxHandHeat=this.handHeat;shader.uniforms.luxHandAmbient=this.handAmbient;shader.uniforms.luxHandColor=this.handColor;
-      shader.fragmentShader='uniform float luxHandHeat; uniform float luxHandAmbient; uniform vec3 luxHandColor;\n'+shader.fragmentShader;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-        vec2 fromBasket=(vMapUv-vec2(.375,.76))*vec2(1.75,1.25);
-        float nearBasket=1.0/(1.0+9.0*dot(fromBasket,fromBasket));
-        float warmth=luxHandHeat*(.38+.96*nearBasket);
-        // Keep the existing painted texture. Its fire-facing iron, leather and
-        // fingers are warmed by the real flame, not uniformly tinted white.
-        diffuseColor.rgb*=vec3(luxHandAmbient*.87,luxHandAmbient*.94,luxHandAmbient)+luxHandColor*warmth;
-      `);
-    };
-    this.torchBody.material.customProgramCacheKey=()=> 'lux-hand-shading-v1';
     this.weapon = createOverlay(a.flail, 102);
 
     this.worldFireMat = new THREE.SpriteMaterial({
@@ -179,8 +145,7 @@ export class AuthoredProps {
    */
   public update(outdoors:boolean, appearance:TorchAppearance, timeSec:number, bobX:number,bobY:number, anim:ViewportAnimState, engaged=false, fighting=engaged, guarding=false, ambient=.22, slingReady=false):void {
     this.group.visible=!anim.realtimeView?.soul;
-    if (!this.ready || !this.torchBody || !this.fire || !this.weapon || !this.sprites) return;
-    const {fuel,gas}=appearance, motion=torchFlicker(appearance,timeSec);
+    const {gas}=appearance;
     const z=0.90;
     const halfH=Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*0.5)*z;
     const halfW=halfH*this.camera.aspect;
@@ -194,36 +159,26 @@ export class AuthoredProps {
     const hold=torchHold(halfW,halfH,full,this.edge,this.gone,anim.coveredBelow),size=hold.size;
     const bx=hold.x+bobX*0.55;
     const by=hold.y-bobY*0.58;
-    this.torchBody.visible=!outdoors&&this.gone<1;
-    this.fire.visible=!outdoors&&fuel>0&&this.gone<1;
-    this.gasTint.value=gas?1:0;
-    this.fuelTint.value=fuel;this.handHeat.value=appearance.heat*motion.intensity;
-    this.handAmbient.value=ambient;this.handColor.value.setHex(appearance.color);
-    this.torchBody.material.color.setHex(0xffffff);
-    this.torchBody.scale.set(size,size,1);
-    this.torchBody.position.set(bx,by,-z);
-    this.torchLeft=this.torchBody.visible?(bx-size*.17)/z:Infinity;
-    // In the authored torch cell the cage's ember bed is near pixel (145, 105).
-    // Anchor the flame base there. The flame plane is painted behind the cage.
-    const flameW=size*appearance.flameWidth*motion.width;
-    const flameH=size*appearance.flameHeight*motion.height;
+    this.torchShown=!outdoors&&this.gone<1&&!anim.realtimeView?.soul;
+    this.torchSize=size;
+    this.torchLeft=this.torchShown?(bx-size*.17)/z:Infinity;
+    // The ember bed of the basket: up and to the left of the hand.
     this.drawnFlame.set(bx-size*.115,by+size*.245,-z);
-    this.drawnFlameHeight=flameH;
+    // On a narrow screen in full view: nearer to the side, and high enough for the hand to show above the panel.
+    if(tight){const k=(1-this.edge)*(1-this.gone);this.drawnFlame.x+=size*.17*k;this.drawnFlame.y+=Math.min(size*.34,height*(anim.panelBelow??0)*.8)*k;}
     // Lit as if the hand were still in its full place: putting the torch away must not change the room.
     this.flameAnchor.set(halfW-full*.53+bobX*.55,-halfH+full*.65-bobY*.58,-z);
-    this.flameHeight=full*appearance.flameHeight*motion.height;
-    this.fire.scale.set(Math.max(.001,flameW),Math.max(.001,flameH),1);
-    this.fire.position.set(this.drawnFlame.x+motion.x*flameH*.5,this.drawnFlame.y+flameH*.355,-z);
-    this.fire.rotation.z=motion.x*2.6;
-    const idx=Math.floor(timeSec*(8+3*fuel))%this.flameFrames.length;
-    this.fire.material.map=this.flameFrames[idx];
+    this.flameHeight=full*appearance.flameHeight;
+    if (!this.ready || !this.weapon || !this.sprites) return;
     if(this.worldFireMat)this.worldFireMat.map=this.flameFrames[Math.floor(timeSec*9)%this.flameFrames.length];
 
     const shieldContact=anim.impact?.target!=='enemy'&&(anim.impact?.kind==='block'||anim.impact?.kind==='glance');
     const readyPose=slingReady&&!engaged&&!anim.weaponSwing;
+    // The real-time view has its own models for all but the sling
+    const flat=anim.realtimeView?.active&&anim.weaponSwing?.kind!=='sling';
     const sw=anim.weaponSwing??(engaged&&(guarding||shieldContact)?{kind:'guard' as const,life:.22}:readyPose?{kind:'sling' as const,life:1}:null);
-    this.weapon.visible=!!sw;
-    if(!sw)return;
+    this.weapon.visible=!!sw&&!(flat&&anim.weaponSwing);
+    if(!sw||!this.weapon.visible)return;
     const p=1-Math.max(0,Math.min(1,sw.life));
     const arc=Math.sin(p*Math.PI);
     const frame=sw.kind;

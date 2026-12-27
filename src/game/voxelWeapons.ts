@@ -4,20 +4,28 @@ import * as THREE from 'three';
  * One geometry and one material per piece; the shapes are those of the 15th century, only the grain is coarse. */
 type RGB = readonly [number, number, number];
 const hex = (c: number): RGB => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
-const pick = (list: readonly number[], x: number, y: number, z: number, seed = 0): number => {
+export const pick = (list: readonly number[], x: number, y: number, z: number, seed = 0): number => {
   let n = Math.imul(x + 41, 374761393) ^ Math.imul(y + 97, 668265263) ^ Math.imul(z + 13, 1274126177) ^ Math.imul(seed + 5, 2246822519);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return list[((n ^ (n >>> 16)) >>> 0) % list.length];
 };
 
+/** One number for a cube; no piece reaches further than 512 cubes from its origin. */
+const cell = (x: number, y: number, z: number): number => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
 export class Voxels {
-  private readonly cells = new Map<string, { at: RGB; color: number }>();
-  set(x: number, y: number, z: number, color: number): this {
-    this.cells.set(x + ',' + y + ',' + z, { at: [x, y, z], color });
+  private readonly cells = new Map<number, { at: RGB; color: number; round?: RGB }>();
+  /** `round` is the way the surface of a curved thing faces here: such a cube is lit as a part of the curve, not side by side. */
+  set(x: number, y: number, z: number, color: number, round?: RGB): this {
+    this.cells.set(cell(x, y, z), { at: [x, y, z], color, round });
     return this;
   }
   has(x: number, y: number, z: number): boolean {
-    return this.cells.has(x + ',' + y + ',' + z);
+    return this.cells.has(cell(x, y, z));
+  }
+  mirrored(): Voxels {
+    const v = new Voxels();
+    for (const { at: [x, y, z], color, round: r } of this.cells.values()) v.set(-x, y, z, color, r && [-r[0], r[1], r[2]]);
+    return v;
   }
   get size(): number {
     return this.cells.size;
@@ -26,15 +34,17 @@ export class Voxels {
   geometry(unit: number): THREE.BufferGeometry {
     const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
     const color = new THREE.Color();
-    for (const { at: [x, y, z], color: c } of this.cells.values()) {
+    for (const { at: [x, y, z], color: c, round } of this.cells.values()) {
       const rgb = hex(c);
-      for (const [n, u, v, shade] of FACES) {
+      const curved = round ? 0.9 + 0.16 * round[1] : 0;
+      for (const [n, u, v, flat] of FACES) {
+        const shade = curved || flat;
         if (this.has(x + n[0], y + n[1], z + n[2])) continue;
         color.setRGB(rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, THREE.SRGBColorSpace);
         const base = pos.length / 3;
         for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
           for (let k = 0; k < 3; k++) pos.push(([x, y, z][k] + (n[k] + u[k] * a + v[k] * b) * 0.5) * unit);
-          nor.push(...n);
+          nor.push(...(round ?? n));
           col.push(color.r, color.g, color.b);
         }
         index.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -120,8 +130,8 @@ export function daggerVoxels(): Voxels {
 export function haftVoxels(): Voxels {
   const v = new Voxels();
   bar(v, -54, 4, 1.5, grain(OAK));
-  bar(v, -46, -28, 1.5, wrap);
-  for (const y of [-27, -47]) bar(v, y, y, 2, (x, yy, z) => pick(BRASS, x, yy, z));
+  bar(v, -31, -14, 1.5, wrap);
+  for (const y of [-13, -32]) bar(v, y, y, 2, (x, yy, z) => pick(BRASS, x, yy, z));
   bar(v, 0, 1, 2, iron);
   bar(v, 5, 8, 2, iron);
   bar(v, 9, 9, 1, (x, y, z) => pick(IRON_DARK, x, y, z));

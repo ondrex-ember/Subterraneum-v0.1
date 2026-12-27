@@ -359,6 +359,10 @@ function Game() {
       },
     });
   }, [changeControlSettings]);
+  const setWeaponsAway = useCallback((weaponsAway: boolean) => {
+    const cur = controlSettingsRef.current;
+    if (cur.weaponsAway !== weaponsAway) changeControlSettings({ ...cur, weaponsAway });
+  }, [changeControlSettings]);
   const cycleTorchView = useCallback(() => {
     const cur = controlSettingsRef.current;
     changeControlSettings({ ...cur, torchView: nextTorchView(cur.torchView) });
@@ -1118,6 +1122,7 @@ function Game() {
             onRealtimeEnemyFled={handleRealtimeEnemyFled}
             onRealtimeEnemyTileMoved={handleRealtimeEnemyTileMoved}
             onRealtimeDeathSave={handleRealtimeDeathSave}
+            onWeaponsAway={setWeaponsAway}
             onCatPower={handleCatPower}
             onCatEvent={handleCatEvent}
             onCatSees={handleCatSees}

@@ -41,6 +41,8 @@ export interface ControlSettings {
   /** Per-section expanded/collapsed state for the desktop right HUD sidebar. */
   hudSections: HudSectionsState;
   torchView: TorchView;
+  /** The weapon and the shield of the real-time view are put away; an attack or the shield takes them out again. */
+  weaponsAway: boolean;
   mouseSensitivity: number;
   invertY: boolean;
 }
@@ -52,6 +54,7 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   hudDockCollapsed: false,
   hudSections: { ...DEFAULT_HUD_SECTIONS },
   torchView: 'full',
+  weaponsAway: false,
   mouseSensitivity: 1.0,
   invertY: false,
 };
@@ -308,7 +311,7 @@ export function readControlSettings(): ControlSettings {
         ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
-    return { cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, mouseSensitivity, invertY };
+    return { cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, weaponsAway: parsed.weaponsAway === true, mouseSensitivity, invertY };
   } catch {
     return baseDefaults;
   }
