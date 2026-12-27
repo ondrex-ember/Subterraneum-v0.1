@@ -1465,16 +1465,219 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 .felis-powers b{font:600 14px/1.35 var(--font-display);color:var(--strong,#f3e5c5)}
 .felis-powers kbd,.felis-book kbd{padding:1px 5px;border:1px solid currentColor;font:10px/1.2 var(--font-mono,monospace);opacity:.8}
 .felis-power:not([data-done]){opacity:.62}
-.felis-gift{border-color:var(--fill)!important}
-.felis-gifts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
-.felis-gifts button{display:grid;gap:3px;align-content:start;min-height:74px;padding:9px;text-align:left;border:1px solid var(--fill);background:var(--card);color:var(--dim);cursor:pointer}
-.felis-gifts button:hover:not(:disabled),.felis-gifts button:focus-visible{background:var(--fill);color:#fff4d8}
-.felis-gifts button:hover:not(:disabled) b,.felis-gifts button:focus-visible b{color:#fff4d8}
-.felis-gifts button:disabled{opacity:.5;cursor:default}
-.felis-gifts b{font:600 14px/1.3 var(--font-display);color:var(--strong)}
-.felis-gifts span{font-size:12.5px;line-height:1.4}
-.felis-powers li:not([data-own]):has(kbd){color:var(--dim)}
-.felis-powers li[data-own] b::before{content:'✓ '}
 @media(max-width:640px){.vigil-text .vigil-lines{font-size:18px}.vigil-text .vigil-latin{font-size:17px}.vigil-text{min-height:230px}}
 @media(prefers-reduced-motion:reduce){.vigil *{animation:none!important;transition:none!important}}
 :has(.cat-soul)>.felis-access,:has(.cat-soul)>.ap03-context{display:none}
+
+/* ─── Modular Collapsible Desktop HUD & Skin-Ready Semantic Tokens ─── */
+.ap03-shell {
+  --ui-panel-bg: #18120d;
+  --ui-panel-border: #81613c;
+  --ui-divider: #60472d;
+  --ui-accent: #c5a059;
+  --ui-text: #e8dcc4;
+  --ui-muted: #b5a182;
+}
+.ap03-dock-bar,
+.ap03-desktop-only,
+.ap03-sec-mini-party,
+.ap03-sec-chronicle-preview {
+  display: none;
+}
+.vdraw-enemy-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.vdraw-enemy-avatar {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 1px solid rgba(197, 160, 89, 0.5);
+  background: #1b130d;
+  overflow: hidden;
+}
+.vdraw-enemy-avatar-sm {
+  width: 26px;
+  height: 26px;
+}
+.vdraw-enemy-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.vdraw-right-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.vdraw-dock-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  cursor: pointer;
+  background: rgba(24, 17, 12, 0.92);
+  border: 1px solid rgba(197, 160, 89, 0.55);
+  border-right: 0;
+  color: #f3e4c6;
+  font: 600 10.5px/1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.vdraw-dock-restore:hover,
+.vdraw-dock-restore:focus-visible {
+  background: rgba(54, 36, 23, 0.96);
+  border-color: var(--ui-accent);
+  color: #fff2d6;
+  outline: none;
+}
+.vdraw-mini-torch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(197, 160, 89, 0.25);
+  font-size: 9.5px;
+  color: #e6ae65;
+  width: 100%;
+}
+.vdraw-mini-torch[data-low='true'] {
+  color: #ee6a52;
+}
+
+@media (min-width: 1024px) {
+  .ap03-desktop-only {
+    display: flex;
+  }
+  .ap03-dock-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--ui-divider);
+  }
+  .ap03-dock-bar-title {
+    font: 600 10.5px/1 var(--font-display);
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--ui-muted);
+  }
+  .ap03-dock-collapse-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 7px;
+    border: 1px solid rgba(197, 160, 89, 0.35);
+    background: #231912;
+    color: #e6d4b3;
+    font: 500 10.5px/1 var(--font-display);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  .ap03-dock-collapse-btn kbd {
+    font: 10px/1 var(--font-mono);
+    color: var(--ui-accent);
+    opacity: 0.85;
+  }
+  .ap03-dock-collapse-btn:hover,
+  .ap03-dock-collapse-btn:focus-visible {
+    background: #362519;
+    border-color: var(--ui-accent);
+    color: #fbf0da;
+  }
+  .ap03-sec-toggle-wrap {
+    width: 100%;
+  }
+  .ap03-sec-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    padding: 2px 0;
+    background: transparent;
+    border: 0;
+    color: #d5bb8c;
+    font: 600 11px/1.2 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    text-align: left;
+    cursor: pointer;
+    transition: color 120ms ease;
+  }
+  .ap03-sec-toggle:hover {
+    color: #f6e4be;
+  }
+  .ap03-sec-toggle-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ap03-sec-hint {
+    font: 10px/1 var(--font-mono);
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ui-muted);
+    white-space: nowrap;
+  }
+  .ap03-navigation {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .ap03-nav-section {
+    border-bottom: 1px solid var(--ui-divider);
+    padding-bottom: 10px;
+  }
+  .ap03-nav-section[data-sec-collapsed='true'] {
+    padding-bottom: 6px;
+  }
+  .ap03-detail-map {
+    border-bottom: 1px solid var(--ui-divider);
+    padding-bottom: 10px;
+  }
+  .ap03-detail-map[data-sec-collapsed='true'],
+  .ap03-detail-party[data-sec-collapsed='true'] {
+    padding-bottom: 7px;
+  }
+  [data-sec-collapsed='true'] > .ap03-sec-body {
+    display: none !important;
+  }
+  .ap03-sec-mini-party {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .ap03-sec-chronicle-preview {
+    display: block;
+    font: 11px/1.35 var(--font-body);
+    color: var(--ui-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Full desktop dock tucked away -> 100% 3D viewport width + floating portraits */
+  .ap03-shell[data-dock-collapsed='true'] .ap03-dock {
+    display: none;
+  }
+  /* Desktop floating drawers sit cleanly beneath top-right utility bar */
+  .ap03-shell[data-dock-collapsed='true'] .vdraw-panel {
+    top: 60px;
+  }
+  .ap03-shell[data-dock-collapsed='false'][data-hud-layout='compact'] .vdraw-dock-restore {
+    display: none;
+  }
+}
+

@@ -1,7 +1,6 @@
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
-import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
-import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
-import {catSees,catTouches,scoutRings} from './game/catWays';
+import {answerWhisper,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
+import {catSees,endCatPower,resolveCatPower,resolveCatSwipe,scoutRings,type CatEvent,type CatOrder} from './game/catPowers';
 import type {PadMove} from './game/freeLook';
 import {CatVigil} from './components/CatVigil';
 import {moveIn,rememberHome} from './game/homeKeep';
@@ -21,6 +20,7 @@ import {
   readEditorDraftStaticPack,
 } from './game/dungeonData';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
 import { DungeonViewport } from './components/DungeonViewport';
@@ -83,6 +83,7 @@ import {
 import {
   ControlSettings,
   deltaToMoveKind,
+  HudSectionId,
   nextTorchView,
   readControlSettings,
   saveControlSettings,
@@ -334,6 +335,23 @@ function Game() {
       hudLayout: cur.hudLayout === 'compact' ? 'classic' : 'compact',
     });
   }, [changeControlSettings]);
+  const toggleHudDock = useCallback(() => {
+    const cur = controlSettingsRef.current;
+    changeControlSettings({
+      ...cur,
+      hudDockCollapsed: !cur.hudDockCollapsed,
+    });
+  }, [changeControlSettings]);
+  const toggleHudSection = useCallback((section: HudSectionId) => {
+    const cur = controlSettingsRef.current;
+    changeControlSettings({
+      ...cur,
+      hudSections: {
+        ...cur.hudSections,
+        [section]: !cur.hudSections[section],
+      },
+    });
+  }, [changeControlSettings]);
   const cycleTorchView = useCallback(() => {
     const cur = controlSettingsRef.current;
     changeControlSettings({ ...cur, torchView: nextTorchView(cur.torchView) });
@@ -578,21 +596,13 @@ function Game() {
   const handleCatEvent=useCallback((e:CatEvent)=>{
     const prev=stateRef.current;
     if(e.kind==='warn'){audioRef.current?.emit(deriveAudioCues(prev,prev,{kind:'cat',sound:'warn',enemyId:e.enemyId}));return;}
-    if(e.kind==='gas'||e.kind==='dread'||e.kind==='find'){
-      const next=resolveCatGift(prev,e);
-      if(next!==prev)commit(prev,next,{kind:'cat',sound:e.kind==='find'?'thing':'warn'});
-      return;
-    }
     const from=scoutFromRef.current??prev;
     const next=e.kind==='swipe'?resolveCatSwipe(prev,e.enemyId):e.kind==='scout'?catSees(prev,scoutRings(prev,from.x,from.y,e.ring)[e.ring]??[]):endCatPower(prev,e.power,from);
     if(next===prev)return;
     if(e.kind==='swipe')playFx(prev,next);
     commit(prev,next,e.kind==='scout'?undefined:{kind:'cat',sound:e.kind==='swipe'?'swipe':'end',...(e.kind==='swipe'&&{enemyId:e.enemyId})});
   },[commit,playFx]);
-  const handleCatSees=useCallback((x:number,y:number)=>{
-    const prev=stateRef.current,{state:next,did}=catTouches(prev,x,y);
-    commit(prev,next,did==='lever'||did==='thing'?{kind:'cat',sound:did,at:{x,y}}:undefined);
-  },[commit]);
+  const handleCatSees=useCallback((x:number,y:number)=>{const prev=stateRef.current;commit(prev,catSees(prev,[{x,y}]));},[commit]);
   const handleCatReturn=useCallback((touched:boolean)=>{
     const prev=stateRef.current;if(prev.mode!=='playing')return;
     const next=cloneState(prev);
@@ -830,7 +840,6 @@ function Game() {
       if(now&&now!==level)showVigil(now);
     },
     onRecall: showVigil,
-    onGift: (id) => changeCat((s) => chooseGift(s, id)),
     onMove: moveItem,
   };
 
@@ -926,6 +935,12 @@ function Game() {
         return;
       }
 
+      if (e.key.toLowerCase() === 'h' && !cur.activeContainerId) {
+        e.preventDefault();
+        toggleHudDock();
+        return;
+      }
+
       if (cur.activeContainerId) {
         if (e.key.toLowerCase() === 'e') {
           e.preventDefault();
@@ -989,6 +1004,7 @@ function Game() {
     startGame,
     togglePause,
     toggleMute,
+    toggleHudDock,
     cycleTorchView,
     handleMove,
     handleTurn,
@@ -1049,10 +1065,14 @@ function Game() {
   const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
-  const canForceLockedDoor = frontTile?.kind === 'door_locked' && !frontTile.lockKey && !frontTile.barred && !frontTile.doorUnlocked && bagCount(game, 'cellar_key') === 0;
+  const canForceLockedDoor = frontTile?.kind === 'door_locked' && !frontTile.lockKey && !frontTile.doorUnlocked && bagCount(game, 'cellar_key') === 0;
 
   return (
-    <div className="ap03-shell" data-hud-layout={controlSettings.hudLayout}>
+    <div
+      className="ap03-shell"
+      data-hud-layout={controlSettings.hudLayout}
+      data-dock-collapsed={controlSettings.hudDockCollapsed ? 'true' : 'false'}
+    >
       {saveWarning&&<div role="alert" className="absolute top-0 inset-x-0 z-50 bg-[#391f16] p-2 text-xs text-[#f4e6ca]">{saveWarning}</div>}
       {/* ── MAIN STAGE: 2.5D Dungeon Master Viewport ──────────────────────── */}
       <div className="ap03-stage">
@@ -1118,6 +1138,38 @@ function Game() {
             <button
               type="button"
               tabIndex={-1}
+              data-testid="desktop-hud-dock-toggle"
+              aria-pressed={controlSettings.hudDockCollapsed}
+              aria-label={
+                controlSettings.hudDockCollapsed
+                  ? 'Vysunout pravý HUD panel'
+                  : 'Zasunout pravý HUD panel (čistý 3D výhled)'
+              }
+              title={
+                controlSettings.hudDockCollapsed
+                  ? 'Vysunout pravý HUD panel [H]'
+                  : 'Zasunout pravý HUD panel — zůstanou jen portréty [H]'
+              }
+              onClick={(e) => {
+                e.currentTarget.blur();
+                toggleHudDock();
+              }}
+              className={`font-display hidden h-9 cursor-pointer items-center justify-center gap-1 border px-2 text-[11px] font-semibold tracking-wider transition-colors lg:flex ${
+                controlSettings.hudDockCollapsed
+                  ? 'border-[#c5a059] bg-[#362417]/92 text-[#f7e5c0]'
+                  : 'border-[#c5a059]/35 bg-[#16110d]/85 text-[#e8dcc4] hover:border-[#c5a059] hover:text-[#f7ecd7]'
+              }`}
+            >
+              {controlSettings.hudDockCollapsed ? (
+                <PanelRightOpen size={15} strokeWidth={1.8} />
+              ) : (
+                <PanelRightClose size={15} strokeWidth={1.8} />
+              )}
+              <span>{controlSettings.hudDockCollapsed ? 'HUD' : '3D'}</span>
+            </button>
+            <button
+              type="button"
+              tabIndex={-1}
               data-testid="camera-mode-toggle"
               aria-label={
                 controlSettings.combatMode === 'realtime3d'
@@ -1178,10 +1230,12 @@ function Game() {
             </button>
           </div>
 
-          {controlSettings.hudLayout === 'compact' && (
+          {(controlSettings.hudLayout === 'compact' || controlSettings.hudDockCollapsed) && (
             <ViewportHudDrawers
               game={game}
               enemy={activeEnemy}
+              dockCollapsed={controlSettings.hudDockCollapsed}
+              onExpandDock={toggleHudDock}
               onOpenBook={openBook}
             />
           )}
@@ -1305,6 +1359,9 @@ function Game() {
         combat={Boolean(activeEnemy)}
         hudLayout={controlSettings.hudLayout}
         onToggleHudLayout={toggleHudLayout}
+        hudSections={controlSettings.hudSections}
+        onToggleHudSection={toggleHudSection}
+        onCollapseDock={toggleHudDock}
         torchView={controlSettings.torchView}
         onTorchView={cycleTorchView}
         onTurn={handleTurn}

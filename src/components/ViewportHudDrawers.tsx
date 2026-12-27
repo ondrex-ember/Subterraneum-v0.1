@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, Shield, Skull } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Flame, PanelRightOpen, Shield, Skull } from 'lucide-react';
+import { enemyPortrait } from '../game/authoredEnemies';
 import { formatIntentDetail, getIntelligenceProfile } from '../game/dndRules';
+import { speciesOfEnemy } from '../game/enemyCatalog';
 import { getEnemyCurrentIntent } from '../game/engine';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import { isSpider, sameBrood } from '../game/spiderNest';
 import { fatigueLabel, hungerLabel, survivalEnabled, survivalStatus } from '../game/survival';
+import { torchRemaining } from '../game/torchSystem';
 import { DungeonEnemy, GameState, PartyMember } from '../game/types';
 import type { BookTab } from './PartyBook';
 
@@ -16,6 +19,8 @@ const portraits = {
 interface ViewportHudDrawersProps {
   game: GameState;
   enemy: DungeonEnemy | null;
+  dockCollapsed?: boolean;
+  onExpandDock?: () => void;
   onOpenBook: (tab: BookTab, member?: MemberId) => void;
 }
 
@@ -33,7 +38,13 @@ function compactIntentTarget(detail: string, havelName: string): string {
   return '';
 }
 
-export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({ game, enemy, onOpenBook }) => {
+export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({
+  game,
+  enemy,
+  dockCollapsed = false,
+  onExpandDock,
+  onOpenBook,
+}) => {
   const [openDrawer, setOpenDrawer] = useState<'enemy' | 'party' | null>(null);
 
   useEffect(() => {
@@ -78,6 +89,8 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({ game, en
           Number(Boolean(enemy.empoweredNextAttack)) +
           Number(enemy.moraleState !== 'steady');
 
+        const portraitSrc = enemyPortrait(speciesOfEnemy(enemy).id);
+
         return {
           intent,
           intel,
@@ -95,9 +108,12 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({ game, en
           intentDetail,
           targetInitial,
           badgeCount,
+          portraitSrc,
         };
       })()
     : null;
+
+  const torchPct = Math.round(game.floor === -1 ? game.monastery.fuel / 864 : torchRemaining(game));
 
   return (
     <div className="vdraw-root" data-testid="viewport-hud-drawers">
@@ -127,7 +143,14 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({ game, en
           {enemyExpanded ? (
             <div className="vdraw-expanded vdraw-expanded-left">
               <div className="vdraw-expanded-bar">
-                <strong className="vdraw-enemy-name">{enemy.name}</strong>
+                <div className="vdraw-enemy-title-wrap">
+                  {enemyView.portraitSrc && (
+                    <span className="vdraw-enemy-avatar vdraw-enemy-avatar-sm">
+                      <img src={enemyView.portraitSrc} alt="" draggable={false} />
+                    </span>
+                  )}
+                  <strong className="vdraw-enemy-name">{enemy.name}</strong>
+                </div>
                 <button
                   type="button"
                   className="vdraw-close-btn"
@@ -215,7 +238,13 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({ game, en
               onClick={() => setOpenDrawer('enemy')}
             >
               <div className="vdraw-tab-head">
-                <Skull size={14} strokeWidth={1.8} className="text-[#df8d74]" />
+                {enemyView.portraitSrc ? (
+                  <span className="vdraw-enemy-avatar">
+                    <img src={enemyView.portraitSrc} alt="" draggable={false} />
+                  </span>
+                ) : (
+                  <Skull size={14} strokeWidth={1.8} className="text-[#df8d74]" />
+                )}
                 <span className="font-mono-num vdraw-tab-hp">
                   {enemy.hp}/{enemy.maxHp}
                 </span>
@@ -341,54 +370,79 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({ game, en
             )}
           </div>
         ) : (
-          <button
-            type="button"
-            className="vdraw-tab vdraw-tab-right"
-            data-testid="compact-party-drawer-toggle"
-            aria-expanded={false}
-            aria-label={`Rozbalit družinu: ${members.map((m) => `${m.name} HP ${m.hp}/${m.maxHp}`).join(', ')}`}
-            onClick={() => setOpenDrawer('party')}
-          >
-            <ChevronLeft size={13} strokeWidth={2} className="vdraw-chev vdraw-chev-party" />
-            <div className="vdraw-party-stack">
-              {members.map((m) => {
-                const ratio = Math.max(0, Math.min(1, m.hp / m.maxHp));
-                const low = ratio < 0.35 || m.hp <= 0;
-                const impact = impactFor(m);
-                return (
+          <div className="vdraw-right-rail">
+            {dockCollapsed && onExpandDock && (
+              <button
+                type="button"
+                className="vdraw-dock-restore"
+                data-testid="expand-desktop-hud-rail"
+                title="Vysunout pravý HUD panel [H]"
+                aria-label="Vysunout pravý HUD panel"
+                onClick={onExpandDock}
+              >
+                <PanelRightOpen size={14} strokeWidth={1.8} />
+                <span>HUD</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="vdraw-tab vdraw-tab-right"
+              data-testid="compact-party-drawer-toggle"
+              aria-expanded={false}
+              aria-label={`Rozbalit družinu: ${members.map((m) => `${m.name} HP ${m.hp}/${m.maxHp}`).join(', ')}`}
+              onClick={() => setOpenDrawer('party')}
+            >
+              <ChevronLeft size={13} strokeWidth={2} className="vdraw-chev vdraw-chev-party" />
+              <div className="vdraw-party-stack">
+                {members.map((m) => {
+                  const ratio = Math.max(0, Math.min(1, m.hp / m.maxHp));
+                  const low = ratio < 0.35 || m.hp <= 0;
+                  const impact = impactFor(m);
+                  return (
+                    <div
+                      key={m.id}
+                      className={`vdraw-mini-member ${low ? 'vdraw-mini-danger' : ''} ${m.guarding ? 'vdraw-mini-guard' : ''}`}
+                    >
+                      <div className="vdraw-mini-avatar">
+                        <img
+                          src={portraits[m.id]}
+                          alt=""
+                          draggable={false}
+                          onError={(e) => {
+                            e.currentTarget.style.visibility = 'hidden';
+                          }}
+                        />
+                        <span className="vdraw-mini-lvl">{m.level}</span>
+                        {m.guarding && (
+                          <span className="vdraw-mini-shield" title="Kryje se">
+                            <Shield size={10} strokeWidth={2.2} />
+                          </span>
+                        )}
+                        {impact !== undefined && <span key={impact} className="ap05-member-hit" aria-hidden="true" />}
+                      </div>
+                      <div className="vdraw-mini-track">
+                        <i
+                          className={low ? 'vdraw-mini-hp-low' : 'vdraw-mini-hp-fill'}
+                          style={{ width: `${ratio * 100}%` }}
+                        />
+                      </div>
+                      <span className="font-mono-num vdraw-mini-num">{m.hp}</span>
+                    </div>
+                  );
+                })}
+                {dockCollapsed && (
                   <div
-                    key={m.id}
-                    className={`vdraw-mini-member ${low ? 'vdraw-mini-danger' : ''} ${m.guarding ? 'vdraw-mini-guard' : ''}`}
+                    className="vdraw-mini-torch"
+                    data-low={torchPct <= 20 ? 'true' : undefined}
+                    title={`${game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}: ${torchPct} % · Klid: ${Math.round(game.calm)} %`}
                   >
-                    <div className="vdraw-mini-avatar">
-                      <img
-                        src={portraits[m.id]}
-                        alt=""
-                        draggable={false}
-                        onError={(e) => {
-                          e.currentTarget.style.visibility = 'hidden';
-                        }}
-                      />
-                      <span className="vdraw-mini-lvl">{m.level}</span>
-                      {m.guarding && (
-                        <span className="vdraw-mini-shield" title="Kryje se">
-                          <Shield size={10} strokeWidth={2.2} />
-                        </span>
-                      )}
-                      {impact !== undefined && <span key={impact} className="ap05-member-hit" aria-hidden="true" />}
-                    </div>
-                    <div className="vdraw-mini-track">
-                      <i
-                        className={low ? 'vdraw-mini-hp-low' : 'vdraw-mini-hp-fill'}
-                        style={{ width: `${ratio * 100}%` }}
-                      />
-                    </div>
-                    <span className="font-mono-num vdraw-mini-num">{m.hp}</span>
+                    <Flame size={11} strokeWidth={2} />
+                    <span className="font-mono-num">{torchPct}%</span>
                   </div>
-                );
-              })}
-            </div>
-          </button>
+                )}
+              </div>
+            </button>
+          </div>
         )}
       </aside>
     </div>
