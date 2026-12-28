@@ -28,12 +28,17 @@ import {visibleEnemyIds,partyNoiseRadius} from '../game/enemyRoaming';
 import {GAITS,GAIT_LABELS,type Gait} from '../game/gait';
 import {
   DEFAULT_HUD_SECTIONS,
+  isSanctuarySkin,
+  sanctuaryMaterialOf,
   TORCH_VIEW_LABELS,
   type HudLayoutMode,
   type HudSectionId,
   type HudSectionsState,
   type TorchView,
+  type UiSkin,
 } from '../game/freeLook';
+import { computeUiMood } from '../game/uiMood';
+import { SanctuaryInstruments } from './SanctuaryInstruments';
 import { getLocationInfo, getTile } from '../game/world/worldStore';
 import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
@@ -50,6 +55,7 @@ type Panel = 'map' | 'chronicle';
 interface HudProps {
   game: GameState;
   combat: boolean;
+  uiSkin?: UiSkin;
   hudLayout?: HudLayoutMode;
   onToggleHudLayout?: () => void;
   hudSections?: HudSectionsState;
@@ -167,6 +173,7 @@ function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:numbe
 export function DungeonHud({
   game,
   combat,
+  uiSkin = 'classic',
   hudLayout = 'classic',
   onToggleHudLayout,
   hudSections = DEFAULT_HUD_SECTIONS,
@@ -242,42 +249,60 @@ export function DungeonHud({
   return (
     <aside className="ap03-dock" data-combat={combat?'true':'false'} data-testid="dungeon-hud">
       <div className="ap03-dock-inner">
-        {onCollapseDock && (
-          <div className="ap03-dock-bar">
-            <span className="ap03-dock-bar-title">Deník výpravy</span>
-            <button
-              type="button"
-              className="ap03-dock-collapse-btn"
-              data-testid="collapse-desktop-hud"
-              title="Zasunout pravý panel (zůstanou jen portréty v 3D okně) [H]"
-              aria-label="Zasunout pravý HUD panel"
-              onClick={onCollapseDock}
-            >
-              <span>Zasunout</span>
-              <kbd>H</kbd>
-              <PanelRightClose size={14} strokeWidth={1.8} />
-            </button>
-          </div>
+        {isSanctuarySkin(uiSkin) ? (
+          <SanctuaryInstruments
+            game={game}
+            mood={computeUiMood(game, { realtimeCombat: combat })}
+            material={sanctuaryMaterialOf(uiSkin)}
+            torchView={torchView}
+            onTorchView={() => onTorchView?.()}
+            onOpenBook={onBook}
+            onCompassClick={() => {
+              if (typeof window !== 'undefined' && window.innerWidth < 1024) toggle('map');
+              else onToggleHudSection?.('map');
+            }}
+            onCollapseDock={onCollapseDock}
+          />
+        ) : (
+          <>
+            {onCollapseDock && (
+              <div className="ap03-dock-bar">
+                <span className="ap03-dock-bar-title">Deník výpravy</span>
+                <button
+                  type="button"
+                  className="ap03-dock-collapse-btn"
+                  data-testid="collapse-desktop-hud"
+                  title="Zasunout pravý panel (zůstanou jen portréty v 3D okně) [H]"
+                  aria-label="Zasunout pravý HUD panel"
+                  onClick={onCollapseDock}
+                >
+                  <span>Zasunout</span>
+                  <kbd>H</kbd>
+                  <PanelRightClose size={14} strokeWidth={1.8} />
+                </button>
+              </div>
+            )}
+            <div className="ap03-vitals">
+              <Vital
+                label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
+                value={game.floor === -1 ? game.monastery.fuel / 864 : torchRemaining(game)}
+                subLabel={game.floor===-1?undefined:inGas&&game.torchFuel>0?'Plamen zmodral · zátuch':torchRemaining(game)>0?`${TORCH_PROFILES[torchKind(game)].label} · ${torchReserve(game)>0?'zhasnutá · ':''}~${estimatedTorchSteps(game)} kroků`:'Vyhořelá'}
+                banked={game.floor!==-1&&torchReserve(game)>0}
+                variant="torch"
+                flame={game.floor===-1?undefined:game.torchFuel<=0?'out':inGas?'gas':'lit'}
+                onClick={hasHand?onTorchView:undefined}
+                hint={`Louč v ruce: ${TORCH_VIEW_LABELS[torchView]}. Přepnout [L]`}
+              />
+              <Vital
+                label="Klid / Bázeň"
+                value={game.calm}
+                variant="calm"
+                subLabel={calmMod.label || undefined}
+                subTier={calmMod.tier}
+              />
+            </div>
+          </>
         )}
-        <div className="ap03-vitals">
-          <Vital
-            label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
-            value={game.floor === -1 ? game.monastery.fuel / 864 : torchRemaining(game)}
-            subLabel={game.floor===-1?undefined:inGas&&game.torchFuel>0?'Plamen zmodral · zátuch':torchRemaining(game)>0?`${TORCH_PROFILES[torchKind(game)].label} · ${torchReserve(game)>0?'zhasnutá · ':''}~${estimatedTorchSteps(game)} kroků`:'Vyhořelá'}
-            banked={game.floor!==-1&&torchReserve(game)>0}
-            variant="torch"
-            flame={game.floor===-1?undefined:game.torchFuel<=0?'out':inGas?'gas':'lit'}
-            onClick={hasHand?onTorchView:undefined}
-            hint={`Louč v ruce: ${TORCH_VIEW_LABELS[torchView]}. Přepnout [L]`}
-          />
-          <Vital
-            label="Klid / Bázeň"
-            value={game.calm}
-            variant="calm"
-            subLabel={calmMod.label || undefined}
-            subTier={calmMod.tier}
-          />
-        </div>
         {survivalEnabled(game)&&<div className="superstes-needs" aria-label="Stav družiny">
           <NeedGauge label="Hlad" value={needs.hunger} tier={hungerLabel(needs.hunger)} kind="hunger" hint="Otevřít zásoby jídla" onOpen={()=>onBook('bag')}/>
           <NeedGauge label="Žízeň" value={needs.thirst??0} tier={thirstLabel(needs.thirst??0)} kind="thirst" hint="Otevřít měch" onOpen={()=>onBook('bag')}/>

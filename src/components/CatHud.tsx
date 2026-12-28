@@ -1,5 +1,7 @@
 import React from 'react';
 import type { CatOffer } from '../game/catPowers';
+import type { GameState } from '../game/types';
+import { CatEmbodimentHud } from './CatEmbodimentHud';
 
 export interface CatHudSnapshot {
   tap: CatOffer | null;
@@ -12,12 +14,13 @@ export interface CatHudSnapshot {
 }
 interface CatHudProps {
   hud: CatHudSnapshot;
+  state?: GameState;
   onPress: (down: boolean) => void;
   onBecome: () => void;
 }
 
 /** Felis in the real-time view: one button that names what fits, her warning at the edge, and the way back from her body. */
-export const CatHud: React.FC<CatHudProps> = ({ hud, onPress, onBecome }) => {
+export const CatHud: React.FC<CatHudProps> = ({ hud, state, onPress, onBecome }) => {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   const press = {
     onPointerDown: (e: React.PointerEvent) => {
@@ -29,17 +32,17 @@ export const CatHud: React.FC<CatHudProps> = ({ hud, onPress, onBecome }) => {
     onPointerLeave: () => onPress(false),
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   };
-  if (hud.soulLeft !== null)
+  if (hud.soulLeft !== null) {
     return (
-      <div className="cat-soul" data-testid="cat-soul" onClick={stop}>
-        <div className="cat-soul-edge" aria-hidden="true" />
-        <button type="button" {...press} aria-label="Zpět do svého těla">
-          <b>{Math.ceil(hud.soulLeft)} s</b>
-          <span>Zpět do těla</span>
-          <kbd>8</kbd>
-        </button>
-      </div>
+      <CatEmbodimentHud
+        soulLeft={hud.soulLeft}
+        warn={hud.warn}
+        state={state}
+        pressHandlers={press}
+        onStopPropagation={stop}
+      />
     );
+  }
   const tap = hud.tap;
   const side = hud.warn === null ? null : Math.abs(hud.warn) > 2.2 ? 'back' : hud.warn > 0 ? 'right' : 'left';
   return (

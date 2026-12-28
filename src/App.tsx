@@ -4,6 +4,7 @@ import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,st
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
 import {catSees,catTouches,scoutRings} from './game/catWays';
 import type {PadMove} from './game/freeLook';
+import {computeUiMood,dirToHeadingDeg,unwrapHeadingDeg} from './game/uiMood';
 import {shiftDown,shiftRuns,shiftUp,SHIFT_UP,type Gait,type ShiftKey} from './game/gait';
 import {crackAhead} from './game/cracks';
 import {CatVigil} from './components/CatVigil';
@@ -215,6 +216,25 @@ function Game() {
     if (controlSettings.uiSkin === 'classic') delete root.dataset.uiSkin;
     else root.dataset.uiSkin = controlSettings.uiSkin;
   }, [controlSettings.uiSkin]);
+
+  // Spell & environmental mood layer on <html> so active formulae and hazards subtly transform the UI.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (game.mode !== 'playing') {
+      delete root.dataset.uiSpell;
+      delete root.dataset.uiHazard;
+      return;
+    }
+    const mood = computeUiMood(game);
+    if (mood.primarySpell) root.dataset.uiSpell = mood.primarySpell;
+    else delete root.dataset.uiSpell;
+    if (mood.hazard) root.dataset.uiHazard = mood.hazard;
+    else delete root.dataset.uiHazard;
+    if (controlSettings.cameraMode === 'grid') {
+      const shown = parseFloat(root.style.getPropertyValue('--ui-heading-deg'));
+      root.style.setProperty('--ui-heading-deg', `${unwrapHeadingDeg(shown, dirToHeadingDeg(game.dir))}deg`);
+    }
+  }, [game, controlSettings.cameraMode]);
   const [saveWarning,setSaveWarning]=useState<string|null>(null);
   const [leavingAt,setLeavingAt]=useState<number|null>(null);
   const [catInfo,setCatInfo]=useState(false);
@@ -1532,6 +1552,7 @@ function Game() {
       <DungeonHud
         game={game}
         combat={Boolean(activeEnemy)}
+        uiSkin={controlSettings.uiSkin}
         hudLayout={controlSettings.hudLayout}
         onToggleHudLayout={toggleHudLayout}
         hudSections={controlSettings.hudSections}

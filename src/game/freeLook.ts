@@ -32,10 +32,69 @@ export function defaultHudLayout(): HudLayoutMode {
   return window.innerWidth < 1024 ? 'compact' : 'classic';
 }
 
+/** Pure-material editions of the Relikviář ("sanctuary") UI skin. */
+export type SanctuaryMaterial = 'mixed' | 'paper' | 'stone' | 'wood' | 'metal';
 /** Frames and colours of the in-game interface. `classic` is the plain dark style. Presentation only. */
-export type UiSkin = 'classic' | 'iron' | 'wood' | 'stone' | 'paper';
-export const UI_SKINS: readonly UiSkin[] = ['classic', 'iron', 'wood', 'stone', 'paper'];
-export const UI_SKIN_LABELS: Record<UiSkin, string> = { classic: 'původní', iron: 'železo', wood: 'dřevo', stone: 'kámen', paper: 'papír' };
+export type UiSkin =
+  | 'classic'
+  | 'sanctuary'
+  | 'sanctuary-paper'
+  | 'sanctuary-stone'
+  | 'sanctuary-wood'
+  | 'sanctuary-metal'
+  | 'iron'
+  | 'wood'
+  | 'stone'
+  | 'paper';
+export const UI_SKINS: readonly UiSkin[] = ['classic', 'sanctuary', 'iron', 'wood', 'stone', 'paper'];
+export const SANCTUARY_VARIANT_SKINS: readonly UiSkin[] = [
+  'sanctuary',
+  'sanctuary-paper',
+  'sanctuary-stone',
+  'sanctuary-wood',
+  'sanctuary-metal',
+];
+export const ALL_UI_SKINS: readonly UiSkin[] = [
+  'classic',
+  'sanctuary',
+  'sanctuary-paper',
+  'sanctuary-stone',
+  'sanctuary-wood',
+  'sanctuary-metal',
+  'iron',
+  'wood',
+  'stone',
+  'paper',
+];
+export const UI_SKIN_LABELS: Record<UiSkin, string> = {
+  classic: 'původní',
+  sanctuary: 'relikviář',
+  'sanctuary-paper': 'papír',
+  'sanctuary-stone': 'kámen',
+  'sanctuary-wood': 'dřevo',
+  'sanctuary-metal': 'kov',
+  iron: 'železo',
+  wood: 'dřevo',
+  stone: 'kámen',
+  paper: 'papír',
+};
+export const SANCTUARY_MATERIAL_LABELS: Record<SanctuaryMaterial, string> = {
+  mixed: 'smíšený',
+  paper: 'papír',
+  stone: 'kámen',
+  wood: 'dřevo',
+  metal: 'kov',
+};
+export function isSanctuarySkin(skin: UiSkin): boolean {
+  return skin === 'sanctuary' || skin.startsWith('sanctuary-');
+}
+export function sanctuaryMaterialOf(skin: UiSkin): SanctuaryMaterial {
+  if (skin === 'sanctuary-paper') return 'paper';
+  if (skin === 'sanctuary-stone') return 'stone';
+  if (skin === 'sanctuary-wood') return 'wood';
+  if (skin === 'sanctuary-metal') return 'metal';
+  return 'mixed';
+}
 
 export interface ControlSettings {
   uiSkin: UiSkin;
@@ -320,7 +379,7 @@ export function readControlSettings(): ControlSettings {
         ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
-    const uiSkin: UiSkin = UI_SKINS.find((v) => v === parsed.uiSkin) ?? 'classic';
+    const uiSkin: UiSkin = ALL_UI_SKINS.find((v) => v === parsed.uiSkin) ?? 'classic';
     return { uiSkin, cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, weaponsAway: parsed.weaponsAway === true, mouseSensitivity, invertY };
   } catch {
     return baseDefaults;

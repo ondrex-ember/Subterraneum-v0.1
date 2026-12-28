@@ -1,0 +1,1228 @@
+/*
+ * Subterraneum — "Relikviář" (sanctuary) Physical 3D Pixel-Art Gothic UI Skin,
+ * Spell-Reactive Layer & Entity Embodiment UI.
+ * Built directly on the 9-slice pixel-art system (ui-skins.css) using bespoke torchlit Gothic
+ * sandstone, wrought-iron filigree, and iron-banded dark oak sprites matching the title screen.
+ * Zero backdrop-filter blur over WebGL; GPU-composited animations only.
+ */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. SKINS: "RELIKVIÁŘ" (mixed + 4 pure-material editions: paper, stone, wood, metal)
+   Plugs bespoke physical 3D pixel-art 9-slice PNGs straight into ui-skins.css!
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root[data-ui-skin='sanctuary'] {
+  --sk-view: url('./assets/subterraneum/ui/sanctuary-view.png');
+  --sk-panel: url('./assets/subterraneum/ui/sanctuary-panel.png');
+  --sk-dock: url('./assets/subterraneum/ui/sanctuary-dock.png');
+  --sk-edge: url('./assets/subterraneum/ui/sanctuary-edge.png');
+  --sk-card: url('./assets/subterraneum/ui/sanctuary-card.png');
+  --sk-btn: url('./assets/subterraneum/ui/sanctuary-btn.png');
+  --sk-on: url('./assets/subterraneum/ui/sanctuary-on.png');
+  --sk-tile: url('./assets/subterraneum/ui/sanctuary-tile.png');
+  --sk-chronicle: url('./assets/subterraneum/ui/sanctuary-chronicle.png');
+  --sk-card-bg: #26170e;
+  --sk-chronicle-bg: #19130e;
+  --sk-chronicle-sep: rgba(154, 118, 72, 0.28);
+  --sanc-card-slice: 14;
+  --sanc-card-w: 10px;
+  --sanc-btn-slice: 12;
+  --sanc-btn-w: 9px;
+  --sanc-chron-slice: 15;
+  --sanc-lip-shadow: rgba(0, 0, 0, 0.92);
+  /* 9-slice coordinates matching sanctuary-view (128px, 28px sculpted corners), dock (120px), card/btn (80px) */
+  --sk-vs: 30; --sk-vw: 30px;
+  --sk-ps: 26; --sk-pw: 24px;
+  --sk-ds: 24; --sk-dw: 18px;
+  --sk-es: 20; --sk-ew: 18px;
+  --sk-txt: #e9d9bc;
+  --sk-str: #fff1d2;
+  --sk-acc: #f4be58;
+  --sk-line: #6d4f30;
+  --sk-track: #120c08;
+  --sk-button-text: #f7e6c4;
+  --sk-on-text: #2a1808;
+  --sk-shadow: 0 1px 0 #000d;
+  --sk-warn: #f58e76;
+  --sk-good: #9de2a0;
+  --sk-combo: #f8cf76;
+  --sk-fight: #f7bd88;
+}
+
+/* 1A. PURE PAPER RELIKVIÁŘ (aged medieval parchment & manuscript ink only — zero metal/stone/wood) */
+:root[data-ui-skin='sanctuary-paper'] {
+  --sk-view: url('./assets/subterraneum/ui/sanc-paper-view.png');
+  --sk-panel: url('./assets/subterraneum/ui/sanc-paper-panel.png');
+  --sk-dock: url('./assets/subterraneum/ui/sanc-paper-dock.png');
+  --sk-edge: url('./assets/subterraneum/ui/sanc-paper-edge.png');
+  --sk-card: url('./assets/subterraneum/ui/sanc-paper-card.png');
+  --sk-btn: url('./assets/subterraneum/ui/sanc-paper-btn.png');
+  --sk-on: url('./assets/subterraneum/ui/sanc-paper-on.png');
+  --sk-tile: url('./assets/subterraneum/ui/sanc-paper-tile.png');
+  --sk-chronicle: url('./assets/subterraneum/ui/sanc-paper-chronicle.png');
+  --sk-card-bg: #ecd8b0;
+  --sk-chronicle-bg: #f4e5c2;
+  --sk-chronicle-sep: rgba(138, 96, 52, 0.34);
+  --sanc-card-slice: 13;
+  --sanc-card-w: 10px;
+  --sanc-btn-slice: 11;
+  --sanc-btn-w: 9px;
+  --sanc-chron-slice: 14;
+  --sanc-lip-shadow: rgba(94, 62, 30, 0.56);
+  --sk-vs: 28; --sk-vw: 26px;
+  --sk-ps: 15; --sk-pw: 14px;
+  --sk-ds: 20; --sk-dw: 16px;
+  --sk-es: 20; --sk-ew: 16px;
+  --sk-txt: #3a2413;
+  --sk-str: #1d1007;
+  --sk-acc: #8f2618;
+  --sk-line: #9a7950;
+  --sk-track: #c4a77b;
+  --sk-button-text: #2a180b;
+  --sk-on-text: #6e1c11;
+  --sk-shadow: none;
+  --sk-warn: #942217;
+  --sk-good: #2d5e24;
+  --sk-combo: #7d4f08;
+  --sk-fight: #8d3d14;
+}
+
+/* 1B. PURE STONE RELIKVIÁŘ (carved Gothic limestone, sandstone & dark slate only — zero iron/wood) */
+:root[data-ui-skin='sanctuary-stone'] {
+  --sk-view: url('./assets/subterraneum/ui/sanc-stone-view.png');
+  --sk-panel: url('./assets/subterraneum/ui/sanc-stone-panel.png');
+  --sk-dock: url('./assets/subterraneum/ui/sanc-stone-dock.png');
+  --sk-edge: url('./assets/subterraneum/ui/sanc-stone-edge.png');
+  --sk-card: url('./assets/subterraneum/ui/sanc-stone-card.png');
+  --sk-btn: url('./assets/subterraneum/ui/sanc-stone-btn.png');
+  --sk-on: url('./assets/subterraneum/ui/sanc-stone-on.png');
+  --sk-tile: url('./assets/subterraneum/ui/sanc-stone-tile.png');
+  --sk-chronicle: url('./assets/subterraneum/ui/sanc-stone-chronicle.png');
+  --sk-card-bg: #2a2722;
+  --sk-chronicle-bg: #1e1c19;
+  --sk-chronicle-sep: rgba(138, 128, 112, 0.28);
+  --sanc-card-slice: 13;
+  --sanc-card-w: 10px;
+  --sanc-btn-slice: 11;
+  --sanc-btn-w: 9px;
+  --sanc-chron-slice: 14;
+  --sanc-lip-shadow: rgba(0, 0, 0, 0.9);
+  --sk-vs: 30; --sk-vw: 20px;
+  --sk-ps: 16; --sk-pw: 15px;
+  --sk-ds: 22; --sk-dw: 18px;
+  --sk-es: 20; --sk-ew: 16px;
+  --sk-txt: #e2dac9;
+  --sk-str: #f7f1e3;
+  --sk-acc: #dfc48e;
+  --sk-line: #686053;
+  --sk-track: #141210;
+  --sk-button-text: #efe7d6;
+  --sk-on-text: #221c12;
+  --sk-shadow: 0 1px 0 #000c;
+  --sk-warn: #f49580;
+  --sk-good: #a8dda0;
+  --sk-combo: #f4d284;
+  --sk-fight: #f4c292;
+}
+
+/* 1C. PURE WOOD RELIKVIÁŘ (carved aged dark oak, walnut & boxwood only — zero stone/metal) */
+:root[data-ui-skin='sanctuary-wood'] {
+  --sk-view: url('./assets/subterraneum/ui/sanc-wood-view.png');
+  --sk-panel: url('./assets/subterraneum/ui/sanc-wood-panel.png');
+  --sk-dock: url('./assets/subterraneum/ui/sanc-wood-dock.png');
+  --sk-edge: url('./assets/subterraneum/ui/sanc-wood-edge.png');
+  --sk-card: url('./assets/subterraneum/ui/sanc-wood-card.png');
+  --sk-btn: url('./assets/subterraneum/ui/sanc-wood-btn.png');
+  --sk-on: url('./assets/subterraneum/ui/sanc-wood-on.png');
+  --sk-tile: url('./assets/subterraneum/ui/sanc-wood-tile.png');
+  --sk-chronicle: url('./assets/subterraneum/ui/sanc-wood-chronicle.png');
+  --sk-card-bg: #301d0f;
+  --sk-chronicle-bg: #1f130a;
+  --sk-chronicle-sep: rgba(164, 112, 62, 0.3);
+  --sanc-card-slice: 13;
+  --sanc-card-w: 10px;
+  --sanc-btn-slice: 11;
+  --sanc-btn-w: 9px;
+  --sanc-chron-slice: 14;
+  --sanc-lip-shadow: rgba(12, 5, 1, 0.9);
+  --sk-vs: 30; --sk-vw: 30px;
+  --sk-ps: 16; --sk-pw: 15px;
+  --sk-ds: 22; --sk-dw: 18px;
+  --sk-es: 20; --sk-ew: 16px;
+  --sk-txt: #ecd9b7;
+  --sk-str: #fff1d4;
+  --sk-acc: #ecb964;
+  --sk-line: #7a4f2c;
+  --sk-track: #170d06;
+  --sk-button-text: #f9e6c2;
+  --sk-on-text: #2a1707;
+  --sk-shadow: 0 1px 0 #000d;
+  --sk-warn: #f6927a;
+  --sk-good: #a6df9c;
+  --sk-combo: #f8cf76;
+  --sk-fight: #f8be88;
+}
+
+/* 1D. PURE METAL RELIKVIÁŘ (forged blackened steel, gunmetal & hammered iron only — zero stone/wood) */
+:root[data-ui-skin='sanctuary-metal'] {
+  --sk-view: url('./assets/subterraneum/ui/sanc-metal-view.png');
+  --sk-panel: url('./assets/subterraneum/ui/sanc-metal-panel.png');
+  --sk-dock: url('./assets/subterraneum/ui/sanc-metal-dock.png');
+  --sk-edge: url('./assets/subterraneum/ui/sanc-metal-edge.png');
+  --sk-card: url('./assets/subterraneum/ui/sanc-metal-card.png');
+  --sk-btn: url('./assets/subterraneum/ui/sanc-metal-btn.png');
+  --sk-on: url('./assets/subterraneum/ui/sanc-metal-on.png');
+  --sk-tile: url('./assets/subterraneum/ui/sanc-metal-tile.png');
+  --sk-chronicle: url('./assets/subterraneum/ui/sanc-metal-chronicle.png');
+  --sk-card-bg: #1f2329;
+  --sk-chronicle-bg: #15181d;
+  --sk-chronicle-sep: rgba(132, 144, 160, 0.28);
+  --sanc-card-slice: 13;
+  --sanc-card-w: 10px;
+  --sanc-btn-slice: 11;
+  --sanc-btn-w: 9px;
+  --sanc-chron-slice: 14;
+  --sanc-lip-shadow: rgba(4, 6, 10, 0.92);
+  --sk-vs: 30; --sk-vw: 30px;
+  --sk-ps: 16; --sk-pw: 15px;
+  --sk-ds: 22; --sk-dw: 18px;
+  --sk-es: 20; --sk-ew: 16px;
+  --sk-txt: #d5dce4;
+  --sk-str: #f2f6fa;
+  --sk-acc: #cfd9e6;
+  --sk-line: #565f6b;
+  --sk-track: #0d1014;
+  --sk-button-text: #e8eef5;
+  --sk-on-text: #1c170f;
+  --sk-shadow: 0 1px 0 #000c;
+  --sk-warn: #f49784;
+  --sk-good: #9ee0b4;
+  --sk-combo: #f0d088;
+  --sk-fight: #f2c092;
+}
+
+/* Stationary carved frame stays ABOVE scrolling inner content (z-index: 30) so content slides cleanly underneath top/bottom lips */
+:root[data-ui-skin^='sanctuary'] .ap03-dock {
+  box-shadow: -8px 0 26px rgba(0, 0, 0, 0.82);
+}
+:root[data-ui-skin='sanctuary-paper'] .ap03-dock {
+  box-shadow: -6px 0 20px rgba(42, 24, 10, 0.45);
+}
+:root[data-ui-skin^='sanctuary'] .ap03-dock::before {
+  z-index: 30;
+}
+:root[data-ui-skin^='sanctuary'] .ap03-dock::after {
+  content: '';
+  position: absolute;
+  inset: var(--sk-dw, 18px);
+  z-index: 29;
+  pointer-events: none;
+  box-shadow:
+    inset 0 11px 10px -8px var(--sanc-lip-shadow, rgba(0, 0, 0, 0.92)),
+    inset 0 -11px 10px -8px var(--sanc-lip-shadow, rgba(0, 0, 0, 0.92));
+}
+:root[data-ui-skin^='sanctuary'] .ap03-dock-inner {
+  position: relative;
+  z-index: 1;
+}
+@media (min-width: 1024px) {
+  :root[data-ui-skin^='sanctuary'] .ap03-dock-inner {
+    padding: 22px 21px 24px 21px;
+  }
+}
+
+/* Keep the 9-slice buttons crisp, exempting our physical reliquary shrine interactive regions */
+:root[data-ui-skin^='sanctuary'] .ap03-dock :is(.sanc-niche, .sanc-compass-well, .sanc-torch-rail, .sanc-chain-latch) {
+  border-image: none !important;
+  box-shadow: none;
+}
+
+/* Framed cards & buttons sit flush with ZERO blurred drop-shadow bleed onto the dock surface below */
+:root[data-ui-skin^='sanctuary'] :is(.ap03-member, .ap05-loot-slot, .vdraw-member-card) {
+  border-image: var(--sk-card) var(--sanc-card-slice, 14) fill / var(--sanc-card-w, 10px) / 0 stretch;
+  background-color: var(--sk-card-bg, #26170e);
+  filter: none;
+  box-shadow: none;
+}
+:root[data-ui-skin^='sanctuary'] :is(.ap03-dock, [data-testid='rt-combat-dock'], .ap03-context) button:not(.ap03-sec-toggle):not(.ap03-vital):not(.ap03-member):not(.sanc-niche):not(.sanc-compass-well):not(.sanc-torch-rail):not(.sanc-chain-latch) {
+  border-image-slice: var(--sanc-btn-slice, 12) fill;
+  border-image-width: var(--sanc-btn-w, 9px);
+  border-image-repeat: stretch;
+  filter: none;
+  box-shadow: none;
+}
+
+/* Dedicated recessed Chronicle tablet matching each Relikviář material */
+:root[data-ui-skin^='sanctuary'] .ap03-dock .ap03-chronicle {
+  border-style: solid;
+  border-color: transparent;
+  border-image: var(--sk-chronicle) var(--sanc-chron-slice, 15) fill / 12px / 0 stretch;
+  background-color: var(--sk-chronicle-bg, #19130e);
+  padding: 12px 13px;
+  image-rendering: pixelated;
+}
+:root[data-ui-skin^='sanctuary'] .ap03-dock .ap03-chronicle > div {
+  border-bottom-color: var(--sk-chronicle-sep, rgba(154, 118, 72, 0.28));
+}
+:root[data-ui-skin^='sanctuary'] .ap03-dock .ap03-sec-chronicle-preview {
+  border-style: solid;
+  border-color: transparent;
+  border-image: var(--sk-chronicle) var(--sanc-chron-slice, 15) fill / 10px / 0 stretch;
+  background-color: var(--sk-chronicle-bg, #19130e);
+  padding: 7px 11px;
+  margin-top: 4px;
+  image-rendering: pixelated;
+}
+
+/* Pure Paper Relikviář ink & icon legibility overrides (dark sepia/crimson ink on light parchment) */
+:root[data-ui-skin='sanctuary-paper'] .ap03-dock svg { color: #3a2413; }
+:root[data-ui-skin='sanctuary-paper'] [data-testid='rt-quick-strike-btn'],
+:root[data-ui-skin='sanctuary-paper'] [data-testid='rt-quick-strike-btn'] :where(*) { color: #8f2618; }
+:root[data-ui-skin='sanctuary-paper'] :is(.ap03-dock, .vdraw-expanded, .vdraw-tab) .ap03-portrait-level { color: #f4ead3; text-shadow: none; }
+:root[data-ui-skin='sanctuary-paper'] .vdraw-tab .vdraw-mini-lvl { color: #f4ead3; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. PHYSICAL 3D PIXEL-ART RELIQUARY SHRINE (Alcoves + Flasks + Brass Compass)
+   ═══════════════════════════════════════════════════════════════════════════ */
+.sanc-rack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px;
+  background: #140e09;
+  border: 2px solid #49331e;
+  box-shadow:
+    inset 0 2px 0 rgba(246, 198, 118, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.85);
+}
+
+.sanc-rack-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 3px;
+  background: linear-gradient(180deg, #271b12, #17100b);
+  border-bottom: 1px solid #593e24;
+}
+
+.sanc-rack-title {
+  font: 700 10px/1.1 var(--font-display);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #eab966 !important;
+  text-shadow: 0 1px 1px #000 !important;
+  white-space: nowrap;
+}
+
+.sanc-rack-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sanc-sigil-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 700 10px/1 var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sanc-sigil-sep { color: rgba(232, 184, 96, 0.45) !important; }
+.sanc-sigil[data-tone='lux'] { color: #8ef0be !important; }
+.sanc-sigil[data-tone='glacies'] { color: #9edbff !important; }
+.sanc-sigil[data-tone='aqua'] { color: #f6d98a !important; }
+.sanc-sigil[data-tone='smoke'] { color: #cac4ba !important; }
+.sanc-sigil[data-tone='gas'] { color: #54ecd0 !important; }
+.sanc-sigil b { color: inherit !important; }
+
+.sanc-chain-latch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: 1px solid #7d5b34;
+  background: linear-gradient(180deg, #332316, #1b120b);
+  color: #f4dfb8 !important;
+  font: 700 10px/1 var(--font-mono);
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 160, 0.2), 0 1px 2px #000;
+}
+.sanc-chain-latch:hover {
+  border-color: #f0c064;
+  filter: brightness(1.15);
+}
+.sanc-chain-latch kbd {
+  color: #f4be58 !important;
+  font: 700 9px/1 var(--font-mono);
+}
+
+/* The 16:9 carved sandstone 3-alcove shrine container */
+.sanc-shrine {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #120c08;
+  border: 2px solid #2a1d13;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.85);
+}
+
+.sanc-shrine-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+/* Dynamic torchlight / spell / hazard tint across the physical sandstone relief */
+.sanc-shrine-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.sanc-shrine-light[data-spell='lux'] {
+  opacity: 0.32;
+  background: radial-gradient(circle at 50% 48%, rgba(120, 240, 178, 0.72), transparent 72%);
+}
+.sanc-shrine-light[data-spell='glacies'] {
+  opacity: 0.34;
+  background: radial-gradient(circle at 75% 48%, rgba(138, 214, 255, 0.75), transparent 74%);
+}
+.sanc-shrine-light[data-spell='aqua'] {
+  opacity: 0.28;
+  background: radial-gradient(circle at 62% 48%, rgba(252, 214, 120, 0.7), transparent 72%);
+}
+.sanc-shrine-light[data-hazard='gas'] {
+  opacity: 0.42;
+  background: radial-gradient(circle at 50% 50%, rgba(56, 232, 200, 0.75), transparent 76%);
+}
+.sanc-shrine-light[data-hazard='windup'] {
+  opacity: 0.38;
+  background: radial-gradient(circle at 50% 50%, rgba(240, 74, 52, 0.72), transparent 72%);
+}
+.sanc-shrine-light[data-hazard='dread'] {
+  opacity: 0.34;
+  background: radial-gradient(circle at 82% 50%, rgba(176, 98, 224, 0.7), transparent 72%);
+}
+
+/* LEFT & RIGHT STONE ALCOVES — physical pixel-art flasks standing on the stone ledge */
+.sanc-niche {
+  position: absolute;
+  top: 12%;
+  bottom: 6%;
+  width: 26%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 2px 2px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sanc-niche-hp { left: 4.5%; }
+.sanc-niche-calm { right: 4.5%; }
+
+.sanc-niche:hover .sanc-flask-stage {
+  transform: translateY(-2px) scale(1.04);
+}
+.sanc-niche:active .sanc-flask-stage {
+  transform: translateY(0) scale(0.97);
+}
+
+.sanc-flask-stage {
+  position: relative;
+  width: 78%;
+  aspect-ratio: 1 / 1;
+  margin-bottom: 2px;
+  transition: transform 0.14s ease;
+  filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.92));
+}
+
+.sanc-flask-glow {
+  position: absolute;
+  inset: 14% 12% 10%;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.48;
+}
+.sanc-flask-glow-hp {
+  background: radial-gradient(circle, rgba(235, 58, 38, 0.75), transparent 72%);
+}
+.sanc-flask-glow-calm {
+  background: radial-gradient(circle, rgba(138, 198, 255, 0.72), transparent 72%);
+}
+.sanc-niche[data-cracked='true'] .sanc-flask-glow-calm {
+  background: radial-gradient(circle, rgba(178, 92, 232, 0.8), transparent 72%);
+}
+.sanc-niche[data-spell='lux'] .sanc-flask-glow-calm {
+  background: radial-gradient(circle, rgba(114, 238, 178, 0.82), transparent 72%);
+}
+
+.sanc-flask-pose {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-origin: 50% 62%;
+}
+/* Asymmetric, hand-placed poses inside the stone alcoves (not marching soldiers!) */
+.sanc-flask-pose-hp {
+  transform: rotate(-7deg) translate(-1px, 0px);
+}
+.sanc-flask-pose-calm {
+  transform: scaleX(-1) rotate(-13deg) translate(-1px, 2px);
+}
+
+.sanc-flask-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+
+.sanc-flask-fill {
+  transition: clip-path 0.25s ease-out;
+  animation: sancLiquidBreathe 3.2s ease-in-out infinite alternate;
+}
+
+.sanc-niche[data-critical='true'] .sanc-flask-stage {
+  animation: sancPulseCritical 1.15s ease-in-out infinite;
+}
+.sanc-niche[data-cracked='true'] .sanc-flask-calm-tint {
+  filter: hue-rotate(46deg) saturate(1.45) contrast(1.08);
+  animation: sancDreadTremor 1.3s ease-in-out infinite alternate;
+}
+.sanc-niche[data-spell='lux'] .sanc-flask-calm-tint {
+  filter: hue-rotate(-46deg) saturate(1.35) brightness(1.08);
+}
+.sanc-niche[data-spell='glacies'] .sanc-flask-calm-tint {
+  filter: saturate(1.3) brightness(1.12);
+}
+
+.sanc-flask-meniscus {
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  pointer-events: none;
+  animation: sancMeniscusShimmer 2.4s ease-in-out infinite alternate;
+}
+.sanc-meniscus-hp {
+  background: linear-gradient(90deg, transparent, rgba(255, 194, 166, 0.95), transparent);
+}
+.sanc-meniscus-calm {
+  background: linear-gradient(90deg, transparent, rgba(220, 245, 255, 0.95), transparent);
+}
+
+/* Twin hero vitality pips resting on the carved stone sill */
+.sanc-sill-pips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 78%;
+  margin-bottom: 2px;
+}
+.sanc-pip-track {
+  height: 4px;
+  background: #0d0806;
+  border: 1px solid #593e24;
+  overflow: hidden;
+}
+.sanc-pip-track > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #527337, #9fc26c);
+}
+.sanc-pip-track > i[data-low='true'] {
+  background: linear-gradient(90deg, #8b2016, #f05a42);
+}
+
+.sanc-niche-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 5px;
+  background: rgba(13, 9, 6, 0.86);
+  border: 1px solid rgba(197, 160, 89, 0.45);
+  line-height: 1.15;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+}
+.sanc-niche-readout strong {
+  font: 700 8.5px/1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #e4d2b0 !important;
+}
+.sanc-niche-readout b {
+  font-size: 9.5px;
+  color: #f6c972 !important;
+}
+.sanc-niche-calm .sanc-niche-readout b { color: #b4d8f8 !important; }
+.sanc-niche[data-critical='true'] .sanc-niche-readout b { color: #ff7962 !important; }
+.sanc-niche[data-cracked='true'] .sanc-niche-readout strong,
+.sanc-niche[data-cracked='true'] .sanc-niche-readout b { color: #dd9ef2 !important; }
+
+/* CENTER CARVED STONE COMPASS WELL (UU2-inspired physical brass needle + faceted gemstone) */
+.sanc-compass-well {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 31%;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sanc-compass-well:hover .sanc-needle-img {
+  filter: brightness(1.14) drop-shadow(0 4px 4px rgba(0, 0, 0, 0.92));
+}
+
+.sanc-bezel-mark {
+  position: absolute;
+  font: 700 9px/1 var(--font-display);
+  color: #e8c780 !important;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000 !important;
+  pointer-events: none;
+  z-index: 2;
+}
+.sanc-bezel-n { top: 2%; left: 50%; transform: translateX(-50%); color: #ffe094 !important; }
+.sanc-bezel-s { bottom: 2%; left: 50%; transform: translateX(-50%); }
+.sanc-bezel-e { right: 3%; top: 50%; transform: translateY(-50%); }
+.sanc-bezel-w { left: 3%; top: 50%; transform: translateY(-50%); }
+
+.sanc-needle-pivot {
+  position: absolute;
+  inset: 11%;
+  transform-origin: 50% 49.5%;
+  transform: rotate(var(--ui-heading-deg, 0deg));
+  transition: transform 0.06s linear;
+  will-change: transform;
+  pointer-events: none;
+  z-index: 3;
+}
+.sanc-needle-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.92));
+}
+
+/* Central sculpted cabochon gemstone seated right on the brass compass axle */
+.sanc-cabochon {
+  position: relative;
+  z-index: 4;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid #b5893f;
+  pointer-events: none;
+}
+.sanc-compass-well[data-gem='danger'] .sanc-cabochon,
+.sanc-compass-well[data-gem='gas'] .sanc-cabochon {
+  animation: sancGemPulse 0.95s ease-in-out infinite alternate;
+}
+
+.sanc-compass-caption {
+  position: absolute;
+  bottom: -15%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  background: rgba(14, 10, 6, 0.88);
+  border: 1px solid rgba(197, 160, 89, 0.45);
+  font: 600 9px/1.15 var(--font-body);
+  color: #e6d4b2 !important;
+  white-space: nowrap;
+  max-width: 138%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+  z-index: 5;
+}
+
+/* Forged dark-iron torch rail below the stone shrine */
+.sanc-torch-rail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #634627;
+  background: linear-gradient(180deg, #241911, #140e09);
+  color: #e4d1af !important;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(246, 198, 118, 0.16);
+}
+.sanc-torch-rail:enabled:hover {
+  border-color: #eab962;
+  filter: brightness(1.1);
+}
+.sanc-torch-rail:disabled {
+  cursor: default;
+  opacity: 0.94;
+}
+.sanc-torch-icon {
+  display: inline-flex;
+  color: #f9b546 !important;
+  flex: 0 0 auto;
+}
+.sanc-torch-rail[data-flame='gas'] .sanc-torch-icon { color: #4cead0 !important; }
+.sanc-torch-rail[data-flame='out'] .sanc-torch-icon { color: #786a5b !important; }
+.sanc-torch-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #e0cda9 !important;
+}
+.sanc-torch-bar {
+  flex: 0 0 46px;
+  height: 5px;
+  background: #0a0705;
+  border: 1px solid #634627;
+  overflow: hidden;
+}
+.sanc-torch-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #a8471c, #f9bd48);
+  transition: width 0.2s ease;
+}
+.sanc-torch-rail[data-flame='gas'] .sanc-torch-bar > i {
+  background: linear-gradient(90deg, #1b786a, #4eead0);
+}
+.sanc-torch-pct {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: #f2c066 !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2B. PURE-MATERIAL RELIQUARY SHRINE EDITIONS (Paper / Stone / Wood / Metal)
+   Each edition uses ONLY its own material palette, borders, and bay geometry.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* PAPER: Layered medieval parchment & crimson-sepia manuscript ink only */
+.sanc-rack[data-material='paper'] {
+  background: #e1ca9c;
+  border: 2px solid #8a6239;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 246, 224, 0.65),
+    inset 0 -2px 0 rgba(112, 78, 44, 0.35);
+}
+.sanc-rack[data-material='paper'] .sanc-rack-head {
+  background: linear-gradient(180deg, #ecdab3, #d7bd8c);
+  border-bottom: 1px solid #9c7448;
+}
+.sanc-rack[data-material='paper'] .sanc-rack-title {
+  color: #7d2216 !important;
+  text-shadow: none !important;
+}
+.sanc-rack[data-material='paper'] .sanc-sigil-sep { color: rgba(116, 76, 38, 0.55) !important; }
+.sanc-rack[data-material='paper'] .sanc-sigil[data-tone='lux'] { color: #245c34 !important; }
+.sanc-rack[data-material='paper'] .sanc-sigil[data-tone='glacies'] { color: #214e78 !important; }
+.sanc-rack[data-material='paper'] .sanc-sigil[data-tone='aqua'] { color: #7e5210 !important; }
+.sanc-rack[data-material='paper'] .sanc-sigil[data-tone='smoke'] { color: #524538 !important; }
+.sanc-rack[data-material='paper'] .sanc-sigil[data-tone='gas'] { color: #16635a !important; }
+.sanc-rack[data-material='paper'] .sanc-chain-latch {
+  border-color: #8f683f;
+  background: linear-gradient(180deg, #f2e2be, #d8be8e);
+  color: #2b190c !important;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 228, 0.7);
+}
+.sanc-rack[data-material='paper'] .sanc-chain-latch kbd { color: #8f2618 !important; }
+.sanc-rack[data-material='paper'] .sanc-shrine {
+  background: #dec596;
+  border: 2px solid #8a6239;
+  box-shadow: inset 0 0 8px rgba(102, 68, 34, 0.36);
+}
+.sanc-rack[data-material='paper'] .sanc-niche-hp { left: 5%; }
+.sanc-rack[data-material='paper'] .sanc-niche-calm { right: 5%; }
+.sanc-rack[data-material='paper'] .sanc-flask-stage {
+  filter: drop-shadow(0 3px 3px rgba(72, 46, 20, 0.45));
+}
+.sanc-rack[data-material='paper'] .sanc-pip-track {
+  background: #cbb082;
+  border-color: #8c643b;
+}
+.sanc-rack[data-material='paper'] .sanc-niche-readout {
+  background: rgba(246, 233, 202, 0.94);
+  border-color: #966d42;
+  box-shadow: 0 1px 2px rgba(72, 44, 18, 0.35);
+}
+.sanc-rack[data-material='paper'] .sanc-niche-readout strong { color: #3d2412 !important; }
+.sanc-rack[data-material='paper'] .sanc-niche-readout b { color: #8f2618 !important; }
+.sanc-rack[data-material='paper'] .sanc-niche-calm .sanc-niche-readout b { color: #1f4f7a !important; }
+.sanc-rack[data-material='paper'] .sanc-niche[data-cracked='true'] .sanc-niche-readout strong,
+.sanc-rack[data-material='paper'] .sanc-niche[data-cracked='true'] .sanc-niche-readout b { color: #6e2378 !important; }
+.sanc-rack[data-material='paper'] .sanc-compass-well {
+  width: 34%;
+  top: 49%;
+}
+.sanc-rack[data-material='paper'] .sanc-bezel-mark {
+  color: #3d2311 !important;
+  text-shadow: 0 0 2px rgba(248, 238, 212, 0.92) !important;
+}
+.sanc-rack[data-material='paper'] .sanc-bezel-n { color: #8f2014 !important; }
+.sanc-rack[data-material='paper'] .sanc-needle-img {
+  filter: drop-shadow(0 2px 2px rgba(72, 44, 18, 0.48));
+}
+.sanc-rack[data-material='paper'] .sanc-cabochon {
+  border-color: #9e6b3b;
+}
+.sanc-rack[data-material='paper'] .sanc-compass-caption {
+  background: rgba(246, 233, 202, 0.95);
+  border-color: #966d42;
+  color: #341f0f !important;
+  box-shadow: 0 1px 2px rgba(72, 44, 18, 0.35);
+}
+.sanc-rack[data-material='paper'] .sanc-torch-rail {
+  border-color: #8f683f;
+  background: linear-gradient(180deg, #eedcb8, #d8be8e);
+  color: #2b190c !important;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 228, 0.7);
+}
+.sanc-rack[data-material='paper'] .sanc-torch-icon { color: #a8341c !important; }
+.sanc-rack[data-material='paper'] .sanc-torch-rail[data-flame='gas'] .sanc-torch-icon { color: #166c62 !important; }
+.sanc-rack[data-material='paper'] .sanc-torch-text { color: #341f0f !important; }
+.sanc-rack[data-material='paper'] .sanc-torch-bar {
+  background: #c7ab7c;
+  border-color: #8f683f;
+}
+.sanc-rack[data-material='paper'] .sanc-torch-pct { color: #8f2618 !important; }
+
+/* STONE: Monolithic carved Gothic limestone, sandstone & dark slate only */
+.sanc-rack[data-material='stone'] {
+  background: #1a1815;
+  border: 2px solid #585146;
+  box-shadow:
+    inset 0 2px 0 rgba(196, 186, 168, 0.18),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.85);
+}
+.sanc-rack[data-material='stone'] .sanc-rack-head {
+  background: linear-gradient(180deg, #2e2b25, #1d1b17);
+  border-bottom: 1px solid #5f574b;
+}
+.sanc-rack[data-material='stone'] .sanc-rack-title { color: #e2d6be !important; }
+.sanc-rack[data-material='stone'] .sanc-chain-latch {
+  border-color: #6b6254;
+  background: linear-gradient(180deg, #37332c, #211e1a);
+  color: #ece4d4 !important;
+}
+.sanc-rack[data-material='stone'] .sanc-chain-latch kbd { color: #dfc48e !important; }
+.sanc-rack[data-material='stone'] .sanc-shrine {
+  background: #171512;
+  border: 2px solid #3c3730;
+}
+.sanc-rack[data-material='stone'] .sanc-compass-well {
+  top: 45.5%;
+  width: 31%;
+}
+.sanc-rack[data-material='stone'] .sanc-bezel-mark { color: #dfd6c3 !important; }
+.sanc-rack[data-material='stone'] .sanc-bezel-n { color: #f8efd8 !important; }
+.sanc-rack[data-material='stone'] .sanc-cabochon { border-color: #8a806f; }
+.sanc-rack[data-material='stone'] .sanc-niche-readout,
+.sanc-rack[data-material='stone'] .sanc-compass-caption {
+  background: rgba(20, 18, 15, 0.9);
+  border-color: rgba(154, 144, 126, 0.5);
+}
+.sanc-rack[data-material='stone'] .sanc-pip-track { border-color: #665e52; }
+.sanc-rack[data-material='stone'] .sanc-torch-rail {
+  border-color: #655d50;
+  background: linear-gradient(180deg, #2d2a24, #1b1915);
+  color: #e2dac9 !important;
+}
+.sanc-rack[data-material='stone'] .sanc-torch-bar { border-color: #655d50; }
+.sanc-rack[data-material='stone'] .sanc-torch-pct { color: #e6cfa0 !important; }
+
+/* WOOD: Master-carved dark Gothic oak, walnut & boxwood only */
+.sanc-rack[data-material='wood'] {
+  background: #1b1008;
+  border: 2px solid #6b4322;
+  box-shadow:
+    inset 0 2px 0 rgba(236, 184, 114, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.85);
+}
+.sanc-rack[data-material='wood'] .sanc-rack-head {
+  background: linear-gradient(180deg, #331e10, #1f1209);
+  border-bottom: 1px solid #724725;
+}
+.sanc-rack[data-material='wood'] .sanc-rack-title { color: #f0c276 !important; }
+.sanc-rack[data-material='wood'] .sanc-chain-latch {
+  border-color: #82522b;
+  background: linear-gradient(180deg, #3d2413, #231409);
+  color: #f6e2be !important;
+}
+.sanc-rack[data-material='wood'] .sanc-chain-latch kbd { color: #f0bc64 !important; }
+.sanc-rack[data-material='wood'] .sanc-shrine {
+  background: #170d06;
+  border: 2px solid #4a2c15;
+}
+.sanc-rack[data-material='wood'] .sanc-niche {
+  bottom: 9%;
+}
+.sanc-rack[data-material='wood'] .sanc-compass-well {
+  top: 49.5%;
+  width: 31%;
+}
+.sanc-rack[data-material='wood'] .sanc-bezel-mark { color: #eac484 !important; }
+.sanc-rack[data-material='wood'] .sanc-bezel-n { color: #ffe4a8 !important; }
+.sanc-rack[data-material='wood'] .sanc-cabochon { border-color: #a8713c; }
+.sanc-rack[data-material='wood'] .sanc-niche-readout,
+.sanc-rack[data-material='wood'] .sanc-compass-caption {
+  background: rgba(24, 13, 6, 0.9);
+  border-color: rgba(188, 128, 68, 0.55);
+}
+.sanc-rack[data-material='wood'] .sanc-pip-track { border-color: #744926; }
+.sanc-rack[data-material='wood'] .sanc-torch-rail {
+  border-color: #744926;
+  background: linear-gradient(180deg, #321d0f, #1d1007);
+  color: #edd8b6 !important;
+}
+.sanc-rack[data-material='wood'] .sanc-torch-bar { border-color: #744926; }
+
+/* METAL: Forged blackened steel, riveted iron & brushed gunmetal pewter only */
+.sanc-rack[data-material='metal'] {
+  background: #12151a;
+  border: 2px solid #4f5864;
+  box-shadow:
+    inset 0 2px 0 rgba(196, 210, 226, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.88);
+}
+.sanc-rack[data-material='metal'] .sanc-rack-head {
+  background: linear-gradient(180deg, #252b34, #15181e);
+  border-bottom: 1px solid #55606e;
+}
+.sanc-rack[data-material='metal'] .sanc-rack-title { color: #dce5f0 !important; }
+.sanc-rack[data-material='metal'] .sanc-chain-latch {
+  border-color: #636f7f;
+  background: linear-gradient(180deg, #2e3540, #191d24);
+  color: #e8eff7 !important;
+}
+.sanc-rack[data-material='metal'] .sanc-chain-latch kbd { color: #c8d6e8 !important; }
+.sanc-rack[data-material='metal'] .sanc-shrine {
+  background: #0f1216;
+  border: 2px solid #39404b;
+}
+.sanc-rack[data-material='metal'] .sanc-niche-hp { left: 4%; }
+.sanc-rack[data-material='metal'] .sanc-niche-calm { right: 4%; }
+.sanc-rack[data-material='metal'] .sanc-compass-well {
+  top: 48.5%;
+  width: 31%;
+}
+.sanc-rack[data-material='metal'] .sanc-bezel-mark { color: #cfd9e6 !important; }
+.sanc-rack[data-material='metal'] .sanc-bezel-n { color: #f2f7fc !important; }
+.sanc-rack[data-material='metal'] .sanc-cabochon { border-color: #8a96a6; }
+.sanc-rack[data-material='metal'] .sanc-niche-readout,
+.sanc-rack[data-material='metal'] .sanc-compass-caption {
+  background: rgba(14, 17, 22, 0.92);
+  border-color: rgba(132, 146, 164, 0.5);
+}
+.sanc-rack[data-material='metal'] .sanc-niche-readout strong { color: #d6dfe9 !important; }
+.sanc-rack[data-material='metal'] .sanc-niche-readout b { color: #f0cb86 !important; }
+.sanc-rack[data-material='metal'] .sanc-niche-calm .sanc-niche-readout b { color: #b8dcff !important; }
+.sanc-rack[data-material='metal'] .sanc-pip-track { border-color: #545e6b; }
+.sanc-rack[data-material='metal'] .sanc-torch-rail {
+  border-color: #586371;
+  background: linear-gradient(180deg, #242a33, #14181e);
+  color: #d6dfe9 !important;
+}
+.sanc-rack[data-material='metal'] .sanc-torch-bar { border-color: #586371; }
+.sanc-rack[data-material='metal'] .sanc-torch-pct { color: #dce6f2 !important; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. SPELL-REACTIVE VIEWPORT GLAZE (Chiaroscuro lighting over stone frame)
+   ═══════════════════════════════════════════════════════════════════════════ */
+.sanc-viewport-glaze {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  box-shadow: inset 0 0 36px rgba(10, 6, 3, 0.52);
+  transition: box-shadow 0.35s ease;
+}
+.sanc-viewport-glaze[data-spell='lux'] {
+  box-shadow: inset 0 0 44px rgba(114, 232, 174, 0.24), inset 0 0 0 2px rgba(138, 240, 190, 0.36);
+}
+.sanc-viewport-glaze[data-spell='glacies'] {
+  box-shadow: inset 0 0 44px rgba(132, 206, 255, 0.26), inset 0 0 0 2px rgba(164, 222, 255, 0.38);
+}
+.sanc-viewport-glaze[data-spell='aqua'] {
+  box-shadow: inset 0 0 38px rgba(246, 212, 126, 0.2), inset 0 0 0 2px rgba(246, 214, 132, 0.34);
+}
+.sanc-viewport-glaze[data-hazard='gas'] {
+  box-shadow: inset 0 0 54px rgba(56, 230, 198, 0.32), inset 0 0 0 2px rgba(74, 238, 208, 0.46);
+}
+.sanc-viewport-glaze[data-hazard='windup'] {
+  box-shadow: inset 0 0 52px rgba(232, 64, 46, 0.34), inset 0 0 0 2px rgba(246, 94, 72, 0.48);
+}
+.sanc-viewport-glaze[data-hazard='dread'] {
+  box-shadow: inset 0 0 64px rgba(82, 24, 106, 0.42), inset 0 0 0 2px rgba(176, 108, 212, 0.34);
+}
+.sanc-viewport-glaze[data-paused='true'] {
+  box-shadow: inset 0 0 52px rgba(152, 194, 244, 0.28), inset 0 0 0 2px rgba(174, 210, 250, 0.42);
+}
+
+/* Cross-skin spell & hazard subtle frame response on <html> */
+:root[data-ui-spell='lux'] .ap05-viewport-edge {
+  box-shadow: inset 0 0 34px rgba(114, 218, 168, 0.16), inset 0 0 0 1px rgba(140, 232, 188, 0.32);
+}
+:root[data-ui-spell='glacies'] .ap05-viewport-edge {
+  box-shadow: inset 0 0 34px rgba(132, 200, 248, 0.18), inset 0 0 0 1px rgba(156, 214, 255, 0.34);
+}
+:root[data-ui-spell='aqua'] .ap05-viewport-edge {
+  box-shadow: inset 0 0 28px rgba(235, 204, 124, 0.14), inset 0 0 0 1px rgba(238, 206, 128, 0.32);
+}
+:root[data-ui-hazard='gas'] .ap05-viewport-edge {
+  box-shadow: inset 0 0 46px rgba(68, 224, 198, 0.26), inset 0 0 0 1px rgba(84, 228, 204, 0.44);
+}
+:root[data-ui-hazard='dread'] .ap05-viewport-edge {
+  box-shadow: inset 0 0 56px rgba(74, 26, 92, 0.34), inset 0 0 0 1px rgba(164, 108, 196, 0.3);
+}
+:root[data-ui-hazard='windup'] .ap05-viewport-edge {
+  box-shadow: inset 0 0 44px rgba(224, 68, 52, 0.28), inset 0 0 0 1px rgba(242, 102, 82, 0.45);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4. ENTITY EMBODIMENT: BLACK CAT (FELIS) — PHYSICAL PIXEL-ART SENSORY UI
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root[data-ui-embodiment='cat'] .ap03-dock {
+  opacity: 0.38;
+  filter: saturate(0.4) sepia(0.35);
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+:root[data-ui-embodiment='cat'] .ap03-dock:hover {
+  opacity: 0.92;
+  filter: none;
+}
+:root[data-ui-embodiment='cat'] .ap03-location {
+  opacity: 0.35;
+}
+
+.cat-embody {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+}
+.cat-embody-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 88% 74% at 50% 50%, transparent 56%, rgba(16, 10, 4, 0.6) 88%, rgba(8, 5, 2, 0.9) 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(232, 166, 62, 0.48),
+    inset 0 0 48px rgba(228, 152, 42, 0.2);
+  transition: box-shadow 0.25s ease;
+}
+.cat-embody[data-gas-near='true'] .cat-embody-vignette {
+  box-shadow:
+    inset 0 0 0 2px rgba(84, 224, 196, 0.58),
+    inset 0 0 48px rgba(74, 212, 186, 0.22);
+}
+.cat-embody[data-fading='true'] .cat-embody-vignette {
+  animation: catTetherFade 0.85s ease-in-out infinite alternate;
+}
+
+.cat-embody-sense {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 6px;
+  background: linear-gradient(180deg, rgba(24, 16, 9, 0.94), rgba(14, 9, 5, 0.95));
+  border: 2px solid #8a6227;
+  color: #f8e2b8;
+  font: 500 11.5px/1.2 var(--font-body);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 216, 138, 0.22);
+}
+.cat-embody-eye-sprite {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 1px 2px #000);
+}
+
+.cat-embody-whisker {
+  position: absolute;
+  width: 64px;
+  height: 42px;
+  pointer-events: none;
+  animation: catWhiskerPulse 0.55s ease-in-out infinite alternate;
+}
+.cat-embody-whisker[data-side='left'] {
+  left: 12px;
+  top: 44%;
+  transform: rotate(-90deg);
+}
+.cat-embody-whisker[data-side='right'] {
+  right: 12px;
+  top: 44%;
+  transform: rotate(90deg);
+}
+.cat-embody-whisker[data-side='back'] {
+  left: 50%;
+  bottom: 94px;
+  transform: translateX(-50%) rotate(180deg);
+}
+
+.cat-embody-return {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 8px;
+  border: 2px solid #b58234;
+  background: linear-gradient(180deg, rgba(28, 19, 11, 0.95), rgba(15, 10, 6, 0.97));
+  color: #f8e3bc;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 7px 24px rgba(0, 0, 0, 0.86), inset 0 1px 0 rgba(255, 216, 140, 0.25);
+  transition: border-color 0.15s ease, filter 0.15s ease;
+}
+.cat-embody-return:hover {
+  border-color: #ffd06e;
+  filter: brightness(1.1);
+}
+.cat-embody-ring {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.cat-embody-ring-eye {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  object-fit: contain;
+}
+.cat-embody-ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cat-embody-ring b {
+  position: relative;
+  margin-top: 22px;
+  padding: 0 3px;
+  background: rgba(12, 8, 5, 0.86);
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff2d4;
+  text-shadow: 0 1px 2px #000;
+}
+.cat-embody-return-copy {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.2;
+}
+.cat-embody-return-copy strong {
+  font: 700 12px/1.15 var(--font-display);
+  letter-spacing: 0.05em;
+  color: #fce7be;
+}
+.cat-embody-return-copy small {
+  font: 400 10.5px/1.2 var(--font-body);
+  color: #ccb38a;
+}
+.cat-embody-return kbd {
+  padding: 2px 6px;
+  border: 1px solid #a07635;
+  background: rgba(232, 166, 62, 0.14);
+  font: 700 10px/1 var(--font-mono);
+  color: #f6c25f;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   5. GPU-COMPOSITED KEYFRAMES & RESPONSIVE TWEAKS
+   ═══════════════════════════════════════════════════════════════════════════ */
+@keyframes sancLiquidBreathe {
+  0% { filter: brightness(0.96); }
+  100% { filter: brightness(1.08); }
+}
+@keyframes sancMeniscusShimmer {
+  0% { opacity: 0.55; transform: scaleX(0.88); }
+  100% { opacity: 0.96; transform: scaleX(1.04); }
+}
+@keyframes sancDreadTremor {
+  0% { transform: translateX(-0.8px); }
+  100% { transform: translateX(0.8px); }
+}
+@keyframes sancPulseCritical {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+@keyframes sancGemPulse {
+  0% { transform: scale(0.94); opacity: 0.84; }
+  100% { transform: scale(1.08); opacity: 1; }
+}
+@keyframes catWhiskerPulse {
+  0% { opacity: 0.45; }
+  100% { opacity: 1; }
+}
+@keyframes catTetherFade {
+  0% { box-shadow: inset 0 0 0 2px rgba(240, 126, 72, 0.42), inset 0 0 42px rgba(240, 118, 62, 0.16); }
+  100% { box-shadow: inset 0 0 0 3px rgba(255, 146, 84, 0.78), inset 0 0 58px rgba(240, 118, 62, 0.32); }
+}
+
+/* Below the desktop layout the shrine becomes a low strip, so the 3D view keeps its height in a fight. */
+@media (max-width: 1023px) {
+  .sanc-rack { padding: 3px; gap: 3px; }
+  .sanc-rack-head { padding: 1px 4px; }
+  .sanc-rack-head:not(:has(.sanc-sigil)) { display: none; }
+  .sanc-chain-latch { display: none; }
+  .sanc-shrine { aspect-ratio: auto; height: 64px; }
+  .sanc-niche { top: 1px; bottom: 1px; width: 30%; padding-bottom: 0; }
+  .sanc-flask-stage { width: auto; height: 40px; margin-bottom: 0; }
+  .sanc-sill-pips { display: none; }
+  .sanc-compass-well { width: auto; height: 58px; }
+  .sanc-bezel-mark, .sanc-compass-caption { display: none; }
+  .sanc-cabochon { width: 11px; height: 11px; }
+  .sanc-torch-rail { padding: 2px 6px; }
+  /* a thinner dock frame, and room inside it, so no label is cut at the edge */
+  :root[data-ui-skin^='sanctuary'] { --sk-dw: 10px; }
+  :root[data-ui-skin^='sanctuary'] .ap03-dock-inner { padding: 11px 13px max(11px, env(safe-area-inset-bottom)); }
+}

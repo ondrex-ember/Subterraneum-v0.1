@@ -18,6 +18,7 @@ import {
   FreeCameraPose,
   getTileEyeOffsetY,
   isFreeTileWalkable,
+  isSanctuarySkin,
   normalizeAngle,
   PadGlide,
   padGlide,
@@ -61,6 +62,8 @@ import {
 } from '../game/catPowers';
 import { catCanStep, threadHole } from '../game/catWays';
 import { CatHud, CatHudSnapshot } from './CatHud';
+import { SanctuaryViewportCrest } from './SanctuaryInstruments';
+import { computeUiMood, yawToHeadingDeg } from '../game/uiMood';
 import {spellBlocker,spellByKey,SPELL_RANGE,type SpellId} from '../game/spells';
 
 /** Holding [8] this long asks for the great cat instead. */
@@ -274,11 +277,21 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const glideRef = useRef<PadGlide | null>(null);
   const catHoldRef = useRef<number | null>(null);
   const [catHud, setCatHud] = useState<CatHudSnapshot | null>(null);
+  const lastHeadingDegRef = useRef<number | null>(null);
   const rtVisualEnemiesRef = useRef<Map<string, RealtimeEnemyRenderSnapshot>>(new Map());
   const lastHudPushRef = useRef(0);
   const [rtHud, setRtHud] = useState<RealtimeHudSnapshot>(() =>
     buildRealtimeHudSnapshot(rtRef.current, stateRef.current, freePoseRef.current.x, freePoseRef.current.y)
   );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (catHud?.soulLeft != null) root.dataset.uiEmbodiment = 'cat';
+    else delete root.dataset.uiEmbodiment;
+    return () => {
+      delete root.dataset.uiEmbodiment;
+    };
+  }, [catHud?.soulLeft]);
 
   const lastSyncRef = useRef<{ floor: number; x: number; y: number; mode: ControlSettings['cameraMode'] }>({
     floor: stateRef.current.floor,
@@ -1265,6 +1278,15 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           pose.swayPitch *= swayDecay;
           pose.active = true;
 
+          // Smooth 60fps compass heading via CSS variable (unwrapped to avoid 360->0 snap, zero React re-renders)
+          const rawDeg = yawToHeadingDeg(pose.yaw);
+          const prevDeg = lastHeadingDegRef.current;
+          const nextDeg = prevDeg === null ? rawDeg : prevDeg + ((((rawDeg - prevDeg) % 360) + 540) % 360) - 180;
+          if (prevDeg === null || Math.abs(nextDeg - prevDeg) >= 0.2) {
+            lastHeadingDegRef.current = nextDeg;
+            document.documentElement.style.setProperty('--ui-heading-deg', `${nextDeg.toFixed(1)}deg`);
+          }
+
           lastSyncRef.current = {
             floor: latestState.floor,
             x: latestState.x,
@@ -1556,8 +1578,22 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         </div>
       )}
 
+      {/* Gothic Reliquary viewport arch crest & corner clasps (spell & hazard reactive) */}
+      {isSanctuarySkin(controlSettings.uiSkin) && catHud?.soulLeft == null && (
+        <SanctuaryViewportCrest
+          mood={computeUiMood(s, {
+            soulLeft: catHud?.soulLeft,
+            enemyWindingUp: rtHud.focusedEnemy?.aiState === 'windup',
+            realtimeCombat: rtHud.combatActive,
+          })}
+          tacticalPaused={rtHud.tacticalPaused}
+        />
+      )}
+
       {/* Ultima Underworld II Real-Time 3D Combat HUD */}
-      {showRealtimeHud && catHud && <CatHud hud={catHud} onPress={pressCat} onBecome={() => handleCat('become')} />}
+      {showRealtimeHud && catHud && (
+        <CatHud hud={catHud} state={s} onPress={pressCat} onBecome={() => handleCat('become')} />
+      )}
       {showRealtimeHud && catHud?.soulLeft == null && (
         <RealtimeCombatHud
           state={s}

@@ -1,4 +1,4 @@
-import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout, TORCH_VIEW_LABELS, TORCH_VIEWS, UI_SKIN_LABELS, UI_SKINS } from '../game/freeLook';
+import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout, isSanctuarySkin, SANCTUARY_MATERIAL_LABELS, SANCTUARY_VARIANT_SKINS, sanctuaryMaterialOf, TORCH_VIEW_LABELS, TORCH_VIEWS, UI_SKIN_LABELS, UI_SKINS } from '../game/freeLook';
 
 export function ControlSettingsPanel({
   settings,
@@ -140,23 +140,50 @@ export function ControlSettingsPanel({
         </div>
 
         <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Vzhled rozhraní</div>
-        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5" role="group" aria-label="Vzhled rozhraní">
-          {UI_SKINS.map((skin) => (
-            <button
-              key={skin}
-              type="button"
-              data-testid={`ui-skin-${skin}`}
-              aria-pressed={settings.uiSkin === skin}
-              onClick={() => onChange({ ...settings, uiSkin: skin })}
-              className={`cursor-pointer border px-1 py-2 text-center text-[11px] transition-colors first-letter:uppercase ${
-                settings.uiSkin === skin
-                  ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
-                  : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
-              }`}
-            >
-              {UI_SKIN_LABELS[skin]}
-            </button>
-          ))}
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6" role="group" aria-label="Vzhled rozhraní">
+          {UI_SKINS.map((skin) => {
+            const active = skin === 'sanctuary' ? isSanctuarySkin(settings.uiSkin) : settings.uiSkin === skin;
+            return (
+              <button
+                key={skin}
+                type="button"
+                data-testid={`ui-skin-${skin}`}
+                aria-pressed={active}
+                onClick={() => onChange({ ...settings, uiSkin: skin })}
+                className={`cursor-pointer border px-1 py-2 text-center text-[11px] transition-colors first-letter:uppercase whitespace-nowrap ${
+                  active
+                    ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                    : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+                }`}
+              >
+                {UI_SKIN_LABELS[skin]}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Relikviář · čistý materiál</div>
+        <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Materiál Relikviáře">
+          {SANCTUARY_VARIANT_SKINS.map((skin) => {
+            const mat = sanctuaryMaterialOf(skin);
+            const active = settings.uiSkin === skin;
+            return (
+              <button
+                key={skin}
+                type="button"
+                data-testid={`ui-skin-variant-${mat}`}
+                aria-pressed={active}
+                onClick={() => onChange({ ...settings, uiSkin: skin })}
+                className={`cursor-pointer border px-1 py-1.5 text-center text-[11px] transition-colors first-letter:uppercase whitespace-nowrap ${
+                  active
+                    ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                    : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+                }`}
+              >
+                {SANCTUARY_MATERIAL_LABELS[mat]}
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Louč v ruce [L] · svítí ve všech polohách stejně</div>
