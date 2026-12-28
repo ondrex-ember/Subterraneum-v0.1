@@ -1,6 +1,6 @@
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
-import {onLevel,LEVELS} from './world/caveLevels';
+import {onLevel} from './world/caveLevels';
 import {CAVE_POOL} from './world/caveRelief';
 import {computeSky,skyDate,lightning,type Sky} from './sky';
 import {createFallingWeather,fogDensity,outdoorDressing,outdoorLight,paintSkyDome,skyDirection} from './outdoorSky';
@@ -12,7 +12,7 @@ import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
 import {HandTorch} from './handTorch';
-import {frozenPond,swimming} from './swim';
+import {swimming} from './swim';
 import {mergeStatic} from './mergeStatic';
 import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP_BOTTOM,DROP_TOP} from './waterProps';
 import {BASINS} from './water';
@@ -20,7 +20,9 @@ import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
 import {PLAN,PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {PONDS,groundAt,pondAt,slope} from './ponds';
-import {isIced} from './spells';
+import {terrainHeight} from './ground';
+import {yardSolids} from './physicsYard';
+import {buildPhysicsYard} from './physicsYardVisual';
 import {WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
@@ -227,6 +229,7 @@ export class Dungeon3DRenderer {
 
   private monasteryArt: MonasteryArt | null = null;
   private monasteryVisual: HomeVisual | null = null;
+  private yardGroup:THREE.Group|null=null;
   private cellaViews:{inside:THREE.Object3D[];outside:THREE.Object3D[]}|null=null;
   private views:THREE.Group[]=[];
   private skyAt:{from:TitleAtmosphere|undefined;minute:number;sky:Sky}|null=null;
@@ -969,10 +972,7 @@ export class Dungeon3DRenderer {
   public petCat():void{this.catModel.pet();}
   /** How high the ground under the eye lies. A step off a bank is a fall, however short; the way up is climbed. */
   private underfoot(state:GameState,x:number,z:number,dt:number,time:number):number{
-   let to=state.floor===PRECINCT?groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):0;
    const at=state.floor===PRECINCT?pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):null;
-   // The bottom of the pit and the top of the overhang are ground of their own
-   const level=onLevel(state);if(level)to=LEVELS[level].height;
    // The pool past the Průlom: sinking in from the bank, floating, or down among the drains
    if(state.floor===3&&swimming(state)){
      const want=poolEye(x,z,!!state.dive,time)-1.46;
@@ -980,9 +980,7 @@ export class Dungeon3DRenderer {
      this.groundFloor=state.floor;this.groundFall=0;
      return this.groundY;
    }
-   // On the ice of winter or of Glacies one stands on the water instead of wading in it.
-   if(at&&((state.frost&&frozenPond(state.ponds,at.index))||isIced(state,PRECINCT,Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE))))
-     to=Math.max(to,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
+   const to=terrainHeight(state,x,z);
    // Swimming: the eyes ride just over the water, or well under it; neither falls nor climbs, it floats there
    const pond=state.floor===PRECINCT&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5)??at:null;
    if(pond&&state.floor===this.groundFloor){
@@ -1405,6 +1403,7 @@ export class Dungeon3DRenderer {
     }
 
     if(state.floor===PRECINCT)this.standInPonds(state);else this.catLift.position.y=0;
+    this.standYard(yardSolids(state).length>0);
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
@@ -2429,6 +2428,13 @@ export class Dungeon3DRenderer {
 
     matteTree(group);
     this.scene.add(group);
+  }
+
+  /** The movement yard comes and goes without the grounds being built again. */
+  private standYard(on:boolean):void{
+    if(on===!!this.yardGroup)return;
+    if(on){this.yardGroup=buildPhysicsYard();this.scene.add(this.yardGroup);}
+    else{this.disposeLevelGroup(this.yardGroup!);this.scene.remove(this.yardGroup!);this.yardGroup=null;}
   }
 
   /** Sync grounded 3D Deadbody Box / Dropped Pack / Ash Pile props on the active floor */
@@ -3559,6 +3565,7 @@ export class Dungeon3DRenderer {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
     }
+    this.standYard(false);
     this.guardianLight.removeFromParent();
     for(const peg of this.questPegs.values()){this.scene.remove(peg.root);peg.dispose();}
     this.questPegs.clear();

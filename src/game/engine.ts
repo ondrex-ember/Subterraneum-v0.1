@@ -51,6 +51,7 @@ import {
   CELLA_DESK,
   DESK_OUT,
 } from './monasteryData';
+import {YARD_ENTRY} from './physicsYard';
 import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
 import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
@@ -423,7 +424,7 @@ export function moveParty(
   const result=movePartyCore(state,moveKind,customRoll,chunkReady,realtimeMode,leap);
   if(result.state===state)return result;
   // Walking home ends the desk's shortcut
-  if(result.state.floor===MONASTERY_FLOOR&&result.state.fromDesk)delete result.state.fromDesk;
+  if(result.state.floor===MONASTERY_FLOOR&&result.state.fromDesk){delete result.state.fromDesk;delete result.state.yard;}
   // and whoever has left the pit or the rock is on the ground again
   if(result.state.relief&&!onLevel(result.state))delete result.state.relief;
   return {...result,state:reconcileFriendlyCat(result.state,state)};
@@ -2733,7 +2734,7 @@ export function returnByGate(state:GameState):GameState{
   const at=getFrontCoords(state);
   if(getTileAt(state,state.floor,at.x,at.y)?.kind!=='sealed_deep')return state;
   const next=cloneState(state),dest=HOME_POS.preview;
-  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;
+  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.yard;
   next.floor=MONASTERY_FLOOR;next.x=dest.x;next.y=dest.y;next.dir=arrivalDirection(next,dest.dir);
   next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
   syncWorldEnemies(next);revealAround(next,next.floor,dest.x,dest.y);
@@ -2747,7 +2748,7 @@ export const canReturnToDesk=(state:GameState)=>!!state.fromDesk&&state.mode==='
 export function returnToDesk(state:GameState):GameState{
   if(!canReturnToDesk(state))return state;
   const next=cloneState(state);
-  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.ice;
+  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.yard;delete next.ice;
   next.floor=MONASTERY_FLOOR;next.x=CELLA_DESK.x;next.y=CELLA_DESK.y;next.dir=CELLA_DESK.dir;
   next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
   syncWorldEnemies(next);revealAround(next,next.floor,next.x,next.y);
@@ -2925,6 +2926,23 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       syncWorldEnemies(next);
       revealAround(next, next.floor, next.x, next.y);
       message = 'Zavřel jsi Knihu zakázek a stojíš v jeskyni u Útočiště. Zpátky se dostaneš z Deníku.';
+      break;
+    }
+    case 'toYard': {
+      // The training ground on the garth; the word is asked on the screen, the way back is the desk's own
+      if (fixture !== 'desk' || next.party.player.hp <= 0) return state;
+      delete next.explorationSmoke;
+      next.activeInscription = null;
+      next.activeContainerId = null;
+      next.fromDesk = true;
+      next.yard = true;
+      next.floor = PRECINCT;
+      next.x = YARD_ENTRY.x;
+      next.y = YARD_ENTRY.y;
+      next.dir = arrivalDirection(next, YARD_ENTRY.dir);
+      syncWorldEnemies(next);
+      revealAround(next, next.floor, next.x, next.y);
+      message = 'Stojíš na cvičišti v rajském dvoře. Schody a hrany fungují v RT 3D. Zpátky se dostaneš z Deníku.';
       break;
     }
   }

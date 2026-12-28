@@ -5,7 +5,7 @@ import type {GameState} from '../game/types';
 import {StoreTransfer,type MoveItem} from './StoreTransfer';
 import {DeskPanel,type DeskActions} from './DeskPanel';
 const time=(s:number)=>s>=172800?Math.ceil(s/86400)+' d':s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
-export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void;desk:Omit<DeskActions,'onSetOut'>}){
+export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void;desk:Omit<DeskActions,'onSetOut'|'onYard'>}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
  const btn=(label:string,action:HomeAction,disabled=false)=><button type="button" className="fc08-action" key={label} disabled={disabled} onClick={()=>onAction(action)}>{label}</button>;
  const garden=home.garden,trough=id==='trough'?garden?.troughs[troughIndex(state.x,state.y)??-1]:undefined;
@@ -26,7 +26,7 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:Ga
        {btn(home.candleLit?'Zhasnout svíci':'Zapálit svíci',{kind:'candle'})}
      </div><small>Popel: {home.stock.ash} · Saze: {home.stock.carbonBlack}</small>
    </>}
-   {id==='desk'&&<DeskPanel {...desk} onSetOut={()=>onAction({kind:'setOut'})}/>}
+   {id==='desk'&&<DeskPanel {...desk} onSetOut={()=>onAction({kind:'setOut'})} onYard={()=>onAction({kind:'toYard'})}/>}
    {(id==='hearth'||id==='bench'||id==='bed')&&<div className="fc08-rest">
      <button type="button" className="fc08-action fc08-rest-btn" disabled={!partyNeedsRest} onClick={()=>onAction({kind:'rest'})}>
        {partyNeedsRest
