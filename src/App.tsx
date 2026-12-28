@@ -37,6 +37,8 @@ import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
 import { BookTab, PartyBook } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
+import { hurtLevel, markHurtLogs, partyHurts } from './game/hurt';
+import { HurtOverlay, type HurtMoment } from './components/HurtOverlay';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
 import { AudioAction, actorContactCues, deriveAudioCues, deriveEnemyRetreatCues } from './game/audio/events';
@@ -217,12 +219,20 @@ function Game() {
   const [vigil,setVigil]=useState<CatLevel|null>(null);
   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
+  /** The latest blow taken, shown for a moment. */
+  const [blow, setBlow] = useState<HurtMoment|null>(null);
+  const blows = useRef(0);
+  useEffect(()=>{
+    if(!blow)return;
+    const timeout=window.setTimeout(()=>setBlow(current=>current?.id===blow.id?null:current),2200);
+    return ()=>window.clearTimeout(timeout);
+  },[blow]);
   const previousVisualState = useRef(game);
   useEffect(() => {
     const before = previousVisualState.current;
     previousVisualState.current = game;
     if (game.mode !== 'playing' || before.mode !== 'playing' || game.nextLogId < before.nextLogId || game.seed !== before.seed) {
-      setPresentation(null);
+      setPresentation(null);setBlow(null);
       return;
     }
     const event = derivePresentationEvent(before,game);
@@ -290,6 +300,7 @@ function Game() {
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
     next=witnessCat(moveIn(reconcileFriendlyCat(next,before)),before);
+    markHurtLogs(before,next);
     if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
     if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
@@ -298,6 +309,20 @@ function Game() {
       const delay=enemyAttack.opportunity ? .04 : action?.kind==='combat' ? (action.action==='player_tactic'&&enemyAttack.enemy.sprite==='smuggler'?1.05:.39) :
         action?.kind==='move'&&action.moved ? .37 : action?.kind==='interact' ? .44 : .28;
       animRef.current.actorAttack={enemyId:enemyAttack.enemy.id,logId:next.nextLogId,delay:delay+modelApproachDelay(before,next,enemyAttack.enemy.id,actorIdsRef.current)};
+    }
+    // Every loss of health is shown, whatever caused it. With turns it waits for the blow to be seen landing.
+    const hurts=before.mode==='playing'?partyHurts(before,next):[];
+    if(hurts.length){
+      const worst=hurts.find(h=>h.member==='player')??hurts[0];
+      const foe=enemyAttack?.hit?next.enemies.find(e=>e.id===enemyAttack.enemy.id):undefined;
+      const by=foe?.name??(getTile(next,next.x,next.y)?.kind==='gas'?'Důlní zátuch':undefined);
+      const wait=!enemyAttack?0:action?.kind==='realtime_combat' ? .2 :
+        (enemyAttack.opportunity ? .285 : .635)+modelApproachDelay(before,next,enemyAttack.enemy.id,actorIdsRef.current);
+      const shown:HurtMoment={...worst,by,guarded:enemyAttack?.guarded,id:++blows.current};
+      window.setTimeout(()=>{
+        const now=stateRef.current;
+        if(now.seed===next.seed&&now.expeditionId===next.expeditionId&&now.mode==='playing')setBlow(shown);
+      },wait*1000);
     }
     stateRef.current=next;
     audioRef.current?.syncScene(next);
@@ -458,17 +483,20 @@ function Game() {
   const playFx = useCallback((before:GameState,after:GameState,action?:CombatActionId)=>{
     const attacker=combatSoundTrace(after).enemyAttack?.enemy.id;
     const approach=attacker?modelApproachDelay(before,after,attacker,actorIdsRef.current):0;
+    // In real time the simulation reports a strike when it lands: show it at once, wherever one has stepped meanwhile.
+    const landed=!action&&attacker!==undefined&&controlSettingsRef.current.combatMode==='realtime3d';
     for(const moment of combatVisualMoments(before,after,action)){
       window.setTimeout(()=>{
         const current=stateRef.current;
-        if(current.seed!==after.seed||current.expeditionId!==after.expeditionId||current.floor!==after.floor||current.x!==after.x||current.y!==after.y||(current.activeEnemyId&&current.activeEnemyId!==after.activeEnemyId)||(current.mode!=='playing'&&current.mode!=='gameover')||current.nextLogId<after.nextLogId)return;
+        if(current.seed!==after.seed||current.expeditionId!==after.expeditionId||current.floor!==after.floor||(!landed&&(current.x!==after.x||current.y!==after.y))||(current.activeEnemyId&&current.activeEnemyId!==after.activeEnemyId)||(current.mode!=='playing'&&current.mode!=='gameover')||current.nextLogId<after.nextLogId)return;
         const anim=animRef.current,fx=moment.fx;
         if(fx){anim.shake=Math.max(anim.shake,fx.shake);if(fx.hitFlash)anim.hitFlash=1;
-          anim.floatingText={text:fx.text,tone:fx.tone,life:1};}
+          // the number of a wound is shown large by the hurt overlay
+          if(fx.target==='enemy'||!/^-\d+ HP/.test(fx.text))anim.floatingText={text:fx.text,tone:fx.tone,life:1};}
         if(moment.impact){anim.impact={...moment.impact};if(moment.impact.target==='enemy'&&moment.impact.kind!=='smoke')anim.hitFlash=Math.max(anim.hitFlash,.75);}
         if(moment.dice)anim.dice={...moment.dice};
         if(moment.hitStop)anim.hitStop=moment.hitStop;
-      },(moment.delay+(moment.delay>=.28?approach:0))*1000);
+      },(landed?Math.min(moment.delay,.2):moment.delay+(moment.delay>=.28?approach:0))*1000);
     }
   }, []);
 
@@ -1119,6 +1147,8 @@ function Game() {
   const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
+  // the dead and the ones reading a result are no longer "dying"
+  const wound=game.mode==='playing'&&game.party.player.hp>0?hurtLevel(game.party.player):'ok';
   const canForceLockedDoor = frontTile?.kind === 'door_locked' && !frontTile.lockKey && !frontTile.barred && !frontTile.doorUnlocked && bagCount(game, 'cellar_key') === 0;
 
   return (
@@ -1129,7 +1159,7 @@ function Game() {
     >
       {saveWarning&&<div role="alert" className="absolute top-0 inset-x-0 z-50 bg-[#391f16] p-2 text-xs text-[#f4e6ca]">{saveWarning}</div>}
       {/* ── MAIN STAGE: 2.5D Dungeon Master Viewport ──────────────────────── */}
-      <div className="ap03-stage">
+      <div className="ap03-stage" data-wounded={wound}>
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <DungeonViewport
             atmosphere={atmosphere}
@@ -1162,6 +1192,8 @@ function Game() {
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>
+          <HurtOverlay level={wound} name={game.party.player.name} hp={game.party.player.hp} maxHp={game.party.player.maxHp}
+            moment={blow} otherName={game.party.havel.name} realtime={controlSettings.combatMode==='realtime3d'}/>
           {presentation && (
             <>
               {presentation.tone==='travel' && presentation.icon==='chronicle' && (

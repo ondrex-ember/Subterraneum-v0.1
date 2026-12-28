@@ -812,7 +812,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       }
       if (impactRef.current) {
         const i = anim.impact;
-        impactRef.current.style.opacity = i && i.target !== 'enemy' ? String(Math.min(0.64, i.life * 0.8)) : '0';
+        // wounds have their own overlay; this thin edge stays for a held block and for a curse
+        impactRef.current.style.opacity = i && i.target !== 'enemy' && (i.kind === 'block' || i.kind === 'curse') ? String(Math.min(0.64, i.life * 0.8)) : '0';
         impactRef.current.dataset.kind = i?.kind ?? 'hurt';
       }
       if (diceRef.current) {

@@ -37,6 +37,7 @@ import { getLocationInfo, getTile } from '../game/world/worldStore';
 import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import type { BookTab } from './PartyBook';
+import { hurtLevel } from '../game/hurt';
 import { GameState, PartyMember } from '../game/types';
 
 const portraits = {
@@ -81,7 +82,7 @@ function Portrait({ member }: { member: PartyMember }) {
 function MemberCard({ member: m, compact = false, impact, onOpen }: { member: PartyMember; compact?: boolean; impact?:number; onOpen:()=>void }) {
   const ratio = Math.max(0, Math.min(1, m.hp / m.maxHp));
   return (
-    <button type="button" onClick={onOpen} title={`Kniha družiny: ${m.name} [I]`} className={`ap03-member ${compact ? 'ap03-member-short' : ''} ${m.hp <= 0 ? 'ap03-member-down' : ''}`}>
+    <button type="button" onClick={onOpen} title={`Kniha družiny: ${m.name} [I]`} className={`ap03-member ${compact ? 'ap03-member-short' : ''} ${m.hp <= 0 ? 'ap03-member-down' : ''} ${hurtLevel(m)==='critical'?'ap03-member-critical':''}`}>
       <Portrait member={m} />
       {impact!==undefined&&<span key={impact} className="ap05-member-hit" aria-hidden="true"/>}
       <div className="ap03-member-info">
@@ -91,6 +92,8 @@ function MemberCard({ member: m, compact = false, impact, onOpen }: { member: Pa
         </div>
         <div className="ap03-hp-line">
           <div className="ap03-hp-track" role="progressbar" aria-label={`Zdraví: ${m.name}`} aria-valuenow={m.hp} aria-valuemax={m.maxHp} aria-valuemin={0}>
+            {/* trails behind the real bar, so the piece just lost stays lit for a moment */}
+            <i className="ap03-hp-lost" aria-hidden="true" style={{ width: `${ratio * 100}%` }} />
             <div className={ratio < 0.35 ? 'ap03-hp-low' : ''} style={{ width: `${ratio * 100}%` }} />
           </div>
           <span className="ap03-hp-number">HP {m.hp}/{m.maxHp}</span>
@@ -347,10 +350,10 @@ export function DungeonHud({
             {close('Kronika')}
           </div>
           {!secOpen('chronicle') && latestLog && (
-            <div className="ap03-sec-chronicle-preview" title={latestLog}>{latestLog}</div>
+            <div className="ap03-sec-chronicle-preview" data-hurt={game.logs[0].hurt!==undefined||undefined} title={latestLog}>{latestLog}</div>
           )}
           <div className="ap03-chronicle ap03-sec-body">
-            {game.logs.slice(0,6).map(entry => <div key={entry.id} data-kind={entry.kind}><div>{entry.text}</div>{entry.rollBadge&&<small>{entry.rollBadge}</small>}</div>)}
+            {game.logs.slice(0,6).map(entry => <div key={entry.id} data-kind={entry.kind} data-hurt={entry.hurt!==undefined||undefined}><div>{!!entry.hurt&&<b className="ap03-hurt-tag">−{entry.hurt} HP</b>}{entry.text}</div>{entry.rollBadge&&<small>{entry.rollBadge}</small>}</div>)}
           </div>
         </section>
         <nav className="ap03-mobile-tabs" data-has-layout={onToggleHudLayout ? 'true' : undefined} aria-label="Informace o výpravě">

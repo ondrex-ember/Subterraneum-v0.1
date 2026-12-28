@@ -344,6 +344,8 @@ export interface LogEntry {
   kind: 'narrative' | 'roll' | 'combat' | 'combo' | 'warning' | 'loot';
   text: string;
   rollBadge?: string;
+  /** The line tells of a wound; the number of health points lost, 0 when another line carries it. */
+  hurt?: number;
 }
 
 export interface CombatEventFX {

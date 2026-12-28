@@ -327,6 +327,7 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({
                       </div>
                       <div className="ap03-hp-line">
                         <div className="ap03-hp-track">
+                          <i className="ap03-hp-lost" aria-hidden="true" style={{ width: `${ratio * 100}%` }} />
                           <div className={ratio < 0.35 ? 'ap03-hp-low' : ''} style={{ width: `${ratio * 100}%` }} />
                         </div>
                         <span className="ap03-hp-number font-mono-num">
