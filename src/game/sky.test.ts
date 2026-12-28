@@ -5,7 +5,8 @@ import {buildAtmosphere,olomoucSun,type WeatherKind} from './titleAtmosphere';
 import {computeSky,foliageOn,lightning,seasonOf,skyDate,windowFactor} from './sky';
 import {buildMonasteryLevel} from './monasteryGeometry';
 import {createMonasteryFloor,createMonasteryState} from './monasteryData';
-import {applySkyToView,createExteriorView,type ExteriorViewArt} from './portalViews';
+import {applySkyToView,createExteriorView,createHouseViews,houseFootprint,type ExteriorViewArt} from './portalViews';
+import {CELL_SIZE} from './gothicVaultGeo';
 
 /** A day and a local hour in Olomouc. */
 const sky=(day:string,hour:number,weather:WeatherKind='clear')=>
@@ -88,5 +89,30 @@ test('every view out of the window follows the sky and the season',()=>{
   assert.ok(view.getObjectByName('air')!.children.some(o=>o instanceof THREE.LineSegments),`${kind} rains`);
   applySkyToView(view,sky('2027-01-15',11,'snow'),4);
   assert.ok(view.getObjectByName('air')!.children.some(o=>o instanceof THREE.Points),`${kind} snows`);
+ }
+});
+
+test('it never rains, snows or mists under the roof of the house',()=>{
+ const map=createMonasteryFloor(),indoors=houseFootprint(map,CELL_SIZE),tile=new THREE.MeshStandardMaterial();
+ // the rooms the author saw it rain in: the Foculus by its door, the Winter Garden and the refectory
+ assert.ok(indoors(2.5*CELL_SIZE,5.5*CELL_SIZE)&&indoors(8.5*CELL_SIZE,8.5*CELL_SIZE)&&indoors(14.5*CELL_SIZE,4.5*CELL_SIZE));
+ // and right behind the glass of the Winter Garden it is outdoors again
+ assert.ok(!indoors(8.5*CELL_SIZE,9*CELL_SIZE+.8));
+ const art:ExteriorViewArt={ground:tile,path:tile,stone:tile,coping:tile,foliage:null,sky:null,indoors};
+ const views=createHouseViews(art).all,at=new THREE.Vector3();
+ for(const s of [sky('2027-06-01',12,'storm'),sky('2027-01-10',12,'snow'),sky('2027-10-15',9,'fog')])for(const time of [0,3.7,11.1]){
+  let drops=0;
+  for(const view of views){
+   applySkyToView(view,s,time);view.updateMatrixWorld(true);
+   view.getObjectByName('air')!.traverse(o=>{
+    const g=(o as THREE.Mesh).geometry;if(!g||!o.visible)return;
+    const p=g.getAttribute('position');
+    for(let i=0;i<p.count;i++){
+     at.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);drops++;
+     assert.ok(!indoors(at.x,at.z),`${view.name} ${o.name||o.type} at ${at.x.toFixed(1)},${at.z.toFixed(1)}`);
+    }
+   });
+  }
+  assert.ok(drops>500,'and outside it still falls');
  }
 });

@@ -31,7 +31,7 @@
 - Jeden čtverec je 3 × 3 m. Souřadnice `x` rostou na východ, `y` na jih. Levý horní roh Focula je 0,0.
 - Klášterní zeď má 3,3 m, věže brány 7,6 m, hřeben Focula 10,6 m, refektáře 11,6 m, severního křídla 10,4 m.
 - Rozměry staveb v tabulce jsou včetně zdí. Kostel je orientovaný, závěr má na východě.
-- Venku je stálý soumrak. Od prosince do února leží sníh a voda je pod ledem.
+- Venku běží skutečný čas a počasí Olomouce: den, noc, déšť, sníh, mlha i bouřka. V noci je tma a svítí jen to, co hoří (a slabě měsíc). Od prosince do února leží sníh a voda je pod ledem, od listopadu do března jsou stromy holé. Barvy je proto třeba posuzovat za dne i v noci. Pravidlo pro nové stavby: materiál se světlem nepotřebuje nic; materiál bez světla se s nocí ztlumí sám, pokud neřekne, že svítí (`userData.selfLit`); co se mění s rokem, řekne `userData.season` (`src/game/outdoorSky.ts`).
 - Povrchy: tmavý kamenný kvádr, dub, kované železo, pálená taška. Textury jsou pixelové, bez rozmazání.
 - Dveře, které vedou dovnitř: jih Focula, západ Zimní zahrady, západ severního křídla. Ostatní průčelí jsou zatím plná.
 

@@ -227,7 +227,7 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
  const seen=new Set<string>(),q=[onMap(LADDER.x,LADDER.y),onMap(3,7),onMap(-46,20)];
  while(q.length){const {x,y}=q.pop()!,t=tiles[y]?.[x],k=x+','+y;if(!t||seen.has(k)||['wall','bush_wall','fixture','monastery_up'].includes(t.kind))continue;seen.add(k);q.push({x:x+1,y},{x:x-1,y},{x,y:y+1},{x,y:y-1});}
  tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.yard==='wild'&&!seen.has(x+','+y))row[x]={kind:'bush_wall',yard:'tree'};}));
- const map:FloorMap={id:PRECINCT,name:'Klášter sv. Carbuncula',subtitle:'Klášter a jeho okolí · Olomoucko 1465',era:'L. P. 1465 · Soumrak',isOutdoors:true,width:PRECINCT_W,height:PRECINCT_H,tiles,explored:tiles.map(r=>r.map(()=>true)),
+ const map:FloorMap={id:PRECINCT,name:'Klášter sv. Carbuncula',subtitle:'Klášter a jeho okolí · Olomoucko 1465',era:'L. P. 1465',isOutdoors:true,width:PRECINCT_W,height:PRECINCT_H,tiles,explored:tiles.map(r=>r.map(()=>true)),
   entryFromBelow:{...onMap(LADDER.x,LADDER.y),dir:LADDER.dir},rooms:ROOMS};
  ready={key,map,rows:new WeakSet(tiles)};
  return {...map};

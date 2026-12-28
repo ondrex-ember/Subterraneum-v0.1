@@ -55,6 +55,7 @@ export function createMonasteryExterior(m:Materials):THREE.Group{
   make(fitBoxUV(new THREE.BoxGeometry(w,h,d),w,h,d,unit),mat,x,y,z,name);
  const basic=(color:number)=>new THREE.MeshBasicMaterial({color,toneMapped:false});
  const recess=basic(0x222029),lead=basic(0x493b32),light=basic(0x927042),glass=basic(0xc29d5e),cold=basic(0x3e4c57),coldLight=basic(0x5d707b);
+ light.userData.selfLit='window';glass.userData.selfLit='window';
  const rock=m.wall,cap=m.trim,foot=m.base,d=MONASTERY_EXTERIOR.depth,w=MONASTERY_EXTERIOR.width;
  // Wall mass and stepped water table. Texture density remains in world metres.
  box(rock,w,6.45,d,0,3.225,-d/2-.14,'Kamenné průčelí');

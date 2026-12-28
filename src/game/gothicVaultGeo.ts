@@ -849,10 +849,10 @@ export function createHatchLadderGroup(mats: SharedPropMaterials, destination:'g
    // Outside shaft: its own trimmed ceiling ring, then the real grove art.
    for(const x of [-1.10,1.10])box(mats.stoneDark,.80,.24,3,x,rim-.08,0);
    for(const z of [-1.10,1.10])box(mats.stoneDark,1.40,.24,.80,0,rim-.08,z);
-   const canopy=new THREE.Mesh(new THREE.PlaneGeometry(7,7),new THREE.MeshBasicMaterial({map:sky??null,color:sky?0xffffff:0x28394d,side:THREE.DoubleSide,fog:false,toneMapped:false}));
+   const canopy=new THREE.Mesh(new THREE.PlaneGeometry(7,7),new THREE.MeshBasicMaterial({map:sky??null,color:sky?0xffffff:0x28394d,side:THREE.DoubleSide,fog:false,toneMapped:false}));canopy.name='hatch-sky';
    canopy.rotation.x=Math.PI/2;canopy.position.set(0,rim+2.3,0);g.add(canopy);
    if(foliage){
-     const tree=new THREE.Mesh(new THREE.PlaneGeometry(3.0,2.6),new THREE.MeshBasicMaterial({map:foliage,color:0xa1adbb,alphaTest:.46,side:THREE.DoubleSide,fog:false,toneMapped:false}));
+     const tree=new THREE.Mesh(new THREE.PlaneGeometry(3.0,2.6),new THREE.MeshBasicMaterial({map:foliage,color:0xa1adbb,alphaTest:.46,side:THREE.DoubleSide,fog:false,toneMapped:false}));tree.name='hatch-tree';
      tree.position.set(-.7,rim+1.32,-1.23);g.add(tree);
    }
  }

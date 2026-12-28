@@ -8,7 +8,7 @@ import type {FloorMap} from './types';
  * it is poured into one mesh per material and part of the map. */
 export interface PrecinctArt {
  wall:THREE.MeshStandardMaterial;trim:THREE.MeshStandardMaterial;base:THREE.MeshStandardMaterial;wood:THREE.MeshStandardMaterial;iron:THREE.Material;roof:THREE.Material;
- /** Bare tree for winter; without it, or in summer, `leafy`. */
+ /** Bare tree for the months without leaves; without it, `leafy`. */
  bareTree?:{map:THREE.Texture;width:number;height:number};leafy?:{map:THREE.Texture|null;aspect:number;bottomRatio:number}|null;
  /** Drawn herbs for the beds. */
  herbs?:readonly {map:THREE.Texture;width:number;height:number}[];
@@ -106,8 +106,11 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  const own=<M extends THREE.Material>(m:M):M=>{extra.push(m);return m;};
  const flat=(color:number)=>own(new THREE.MeshLambertMaterial({color}));
  const {wall,trim,base,wood,iron,roof}=art;
+ /** What takes its colour from the time of year (outdoorSky.ts). */
+ const grows=<M extends THREE.Material>(m:M,as:'tree'|'ground'):M=>{m.userData.season=as;return m;};
  const pale=own(wood.clone());pale.color.multiplyScalar(1.5);
- const white=flat(0xc6d2e0),straw=flat(0x9d8550),green=flat(0x5d6b45),leafy=flat(0x76825a),rope=flat(0x8b7650),dark=own(new THREE.MeshBasicMaterial({color:0x191a20})),lit=own(new THREE.MeshBasicMaterial({color:0xc99a55,toneMapped:false})),dim=own(new THREE.MeshBasicMaterial({color:0x3b4a57,toneMapped:false})),earth=flat(0x5c4a39),glow=own(new THREE.MeshBasicMaterial({color:0xd8602a,toneMapped:false})),ice=flat(snow?0x7d92a3:0x43565f);
+ const white=flat(0xc6d2e0),straw=flat(0x9d8550),green=grows(flat(0x5d6b45),'ground'),leafy=grows(flat(0x76825a),'ground'),rope=flat(0x8b7650),dark=own(new THREE.MeshBasicMaterial({color:0x191a20})),lit=own(new THREE.MeshBasicMaterial({color:0xc99a55,toneMapped:false})),dim=own(new THREE.MeshBasicMaterial({color:0x3b4a57,toneMapped:false})),earth=flat(0x5c4a39),glow=own(new THREE.MeshBasicMaterial({color:0xd8602a,toneMapped:false})),ice=flat(snow?0x7d92a3:0x43565f);
+ lit.userData.selfLit='window';glow.userData.selfLit='fire';
  const top=snow?white:base;
  const box=pour.box.bind(pour);
  const cyl=(mat:THREE.Material,a:number,b:number,h:number,x:number,y:number,z:number,n=8,rx=0,ry=0,rz=0)=>pour.add(new THREE.CylinderGeometry(a,b,h,n),mat,x,y,z,rx,ry,rz);
@@ -125,21 +128,22 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   lights.push({x,y,z,color:0xffbd78,baseIntensity:strong,distance:9,phase:x+z,kind:'sconce'});
  };
  // Ground, and the land beyond the walls
- const ground=own(new THREE.MeshLambertMaterial({map:groundTexture(map,snow)}));
+ const ground=grows(own(new THREE.MeshLambertMaterial({map:groundTexture(map,snow)})),'ground');
  const floor=new THREE.PlaneGeometry(PRECINCT_W*C,PRECINCT_H*C);floor.rotateX(-Math.PI/2);{const uv=floor.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i));}
  const field=new THREE.Mesh(floor,ground);field.position.set(PRECINCT_W*C/2,0,PRECINCT_H*C/2);root.add(field);
  // The forest brings its own ground, which starts at zero; the painted one goes under it
  field.position.y=-.03;
- const land=new THREE.PlaneGeometry(560,560);land.rotateX(-Math.PI/2);const beyond=new THREE.Mesh(land,snow?flat(0x9fabbb):flat(0x4b5440));beyond.position.set(PRECINCT_W*C/2,-.12,PRECINCT_H*C/2);root.add(beyond);
+ const land=new THREE.PlaneGeometry(560,560);land.rotateX(-Math.PI/2);const beyond=new THREE.Mesh(land,grows(flat(snow?0x9fabbb:0x4b5440),'ground'));beyond.position.set(PRECINCT_W*C/2,-.12,PRECINCT_H*C/2);root.add(beyond);
  // Trees are two crossed sheets
- const bare=snow&&art.bareTree,leaf=art.leafy;
+ const bare=art.bareTree,leaf=art.leafy;
  const treeMat=own(new THREE.MeshLambertMaterial({map:bare?art.bareTree!.map:leaf?.map??null,color:bare?0xb4bdca:leaf?.map?0xc3cdd0:0x3c5143,alphaTest:.46,side:THREE.DoubleSide}));
+ if(!bare)grows(treeMat,'tree');
  const tree=(x:number,z:number,h:number)=>{
   if(!treeMat.map){cone(treeMat,h*.33,h,x,h/2,z,7);return;}
   const w=h*(bare?art.bareTree!.width/art.bareTree!.height:leaf!.aspect),y=h*(.5-(bare?0:leaf!.bottomRatio)),a=hash(Math.round(x),Math.round(z),9)*Math.PI;
   for(const k of [0,1])pour.add(new THREE.PlaneGeometry(w,h),treeMat,x,y,z,0,a+k*Math.PI/2);
  };
- const herbMats=(art.herbs??[]).map(a=>own(new THREE.MeshLambertMaterial({map:a.map,color:snow?0xd9dcc8:0xf0f1dd,emissive:0x2a2f22,alphaTest:.5,side:THREE.DoubleSide})));
+ const herbMats=(art.herbs??[]).map(a=>grows(own(new THREE.MeshLambertMaterial({map:a.map,color:snow?0xd9dcc8:0xf0f1dd,emissive:0x2a2f22,alphaTest:.5,side:THREE.DoubleSide})),'tree'));
  const herb=(x:number,z:number,h:number,seed:number,y=0)=>{
   if(!herbMats.length){cone(green,h*.3,h,x,y+h/2,z,5);return;}
   const k=Math.floor(hash(seed,3)*herbMats.length),a=art.herbs![k],w=h*a.width/a.height,t=hash(seed,4)*3;for(const o of [0,1])pour.add(new THREE.PlaneGeometry(w,h),herbMats[k],x,y+h/2,z,0,t+o*Math.PI/2);

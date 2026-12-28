@@ -5,6 +5,8 @@
  * the weather on it come from the sky (sky.ts).
  */
 import * as THREE from 'three';
+import {CELL_SIZE} from './gothicVaultGeo';
+import {CELLA,CELLA_ROSE,CELLA_WINDOW,WING} from './monasteryData';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {FoliageKind,FoliageSet} from './authoredEnvironment';
 import {lightning,type Sky} from './sky';
@@ -20,6 +22,18 @@ export interface ExteriorViewArt {
   /** No leaves: under snow, and also in late autumn and early spring without it. */
   bare?:boolean;
   bareTree?:{map:THREE.Texture;width:number;height:number};
+  /** Whether a point of the world lies under the roof of the house: no rain, snow or mist gets there. */
+  indoors?:(x:number,z:number)=>boolean;
+}
+/** The house as the floor plan has it: the rooms with the depth of a window reveal round them,
+ * and every wall that has a room on both sides. */
+export function houseFootprint(map:{tiles:readonly (readonly {kind:string}[])[]},cell:number,reveal=.6){
+ const room=(cx:number,cz:number)=>{const t=map.tiles[cz]?.[cx];return !!t&&t.kind!=='wall';};
+ return (x:number,z:number):boolean=>{
+  for(const dx of [-reveal,0,reveal])for(const dz of [-reveal,0,reveal])if(room(Math.floor((x+dx)/cell),Math.floor((z+dz)/cell)))return true;
+  const cx=Math.floor(x/cell),cz=Math.floor(z/cell);
+  return room(cx-1,cz)&&room(cx+1,cz)||room(cx,cz-1)&&room(cx,cz+1);
+ };
 }
 /** Soft uneven snow, small and tiling. */
 let snowMap:THREE.DataTexture|null=null;
@@ -167,21 +181,32 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'co
   for(const o of meshes){root.remove(o);o.geometry.dispose();}
   root.add(new THREE.Mesh(merged,mat));
  }
- root.userData.applySky=weatherOver(root,stuff,kind==='garden'?[-24,10]:[-9,9]);
+ // The yard behind the Foculus is wide, and the Winter Garden reaches into it: its weather goes further out.
+ root.userData.applySky=weatherOver(root,stuff,kind==='garden'?[-24,10]:[-9,9],kind==='garden'?22:11,art.indoors);
  return root;
 }
 
 /** Light and colour on everything in one view, and the air in front of it: haze, rain, snow. */
-function weatherOver(root:THREE.Group,stuff:Map<THREE.MeshBasicMaterial,{as:Stuff;base:THREE.Color}>,[x0,x1]:number[]){
+function weatherOver(root:THREE.Group,stuff:Map<THREE.MeshBasicMaterial,{as:Stuff;base:THREE.Color}>,[x0,x1]:number[],depth:number,indoors?:ExteriorViewArt['indoors']){
  const air=new THREE.Group();air.name='air';root.add(air);
  const veil=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,toneMapped:false,fog:false});
- const veils=[-5,-9,-14,-20].map(z=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0+40,18),veil);m.position.set((x0+x1)/2,8,z);air.add(m);return m;});
+ // A view reaches past the house it looks out of. Whatever of its weather would end up under a roof is left out.
+ const spot=new THREE.Vector3();
+ const roofed=(x:number,z:number)=>{if(!indoors)return false;spot.set(x,0,z).applyMatrix4(root.matrix);return indoors(spot.x,spot.z);};
+ let veils:THREE.Mesh[]|null=null;
+ const hangVeils=()=>[-5,-9,-14,-20].map(z=>{
+  const out:number[]=[],from=(x0+x1)/2-(x1-x0+40)/2,STRIP=1.5;
+  for(let x=from;x<from+x1-x0+40;x+=STRIP)if(!roofed(x,z)&&!roofed(x+STRIP/2,z)&&!roofed(x+STRIP,z))
+   out.push(x,-1,z,x+STRIP,-1,z,x+STRIP,17,z, x,-1,z,x+STRIP,17,z,x,17,z);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(out,3));
+  const m=new THREE.Mesh(g,veil);m.name='veil';air.add(m);return m;
+ });
  const FALL=7;
  let n=3;const random=()=>{n=(n*1103515245+12345)&0x7fffffff;return n/0x7fffffff;};
  // Drops and flakes hang twice as high as they fall, so that the whole cloud can slide down and start again.
  const scatter=(count:number,each:(x:number,y:number,z:number,out:number[])=>void)=>{
   const out:number[]=[],width=x1-x0;
-  for(let i=0;i<count*width/18;i++){const x=x0+random()*width,y=random()*FALL,z=-.9-random()*11;each(x,y-.5,z,out);each(x,y+FALL-.5,z,out);}
+  for(let i=0;i<count*width/18*depth/11;i++){const x=x0+random()*width,y=random()*FALL,z=-.9-random()*depth;if(roofed(x-.5,z)||roofed(x,z)||roofed(x+.5,z))continue;each(x,y-.5,z,out);each(x,y+FALL-.5,z,out);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(out,3));return g;
  };
  const rainMat=new THREE.LineBasicMaterial({transparent:true,opacity:.55,depthWrite:false,fog:false,toneMapped:false});
@@ -189,6 +214,8 @@ function weatherOver(root:THREE.Group,stuff:Map<THREE.MeshBasicMaterial,{as:Stuf
  let rain:THREE.LineSegments|null=null,flakes:THREE.Points|null=null,seen='';
  const season=new THREE.Color(),light=new THREE.Color(),white=new THREE.Color(0xffffff);
  return (sky:Sky,time:number)=>{
+  // Only now does the view stand where it belongs.
+  if(!veils){root.updateMatrix();veils=hangVeils();}
   const flash=lightning(sky,time);
   const state=sky.key+(flash>0?'|'+flash.toFixed(2):'');
   if(state!==seen){
@@ -219,7 +246,18 @@ function weatherOver(root:THREE.Group,stuff:Map<THREE.MeshBasicMaterial,{as:Stuf
   }
   if(sky.rain>0&&!rain){rain=new THREE.LineSegments(scatter(1100,(x,y,z,o)=>o.push(x,y,z,x-.05,y-.32,z)),rainMat);air.add(rain);}
   if(sky.snowfall>0&&!flakes){flakes=new THREE.Points(scatter(800,(x,y,z,o)=>o.push(x,y,z)),snowMat);air.add(flakes);}
-  if(rain){rain.visible=sky.rain>0;rain.position.set(Math.sin(time*.7)*sky.wind*.3,-((time*(6+sky.wind*3))%FALL),0);rain.rotation.z=-sky.wind*.12;}
-  if(flakes){flakes.visible=sky.snowfall>0;flakes.position.set(Math.sin(time*.5)*(.2+sky.wind),-((time*.6)%FALL),0);}
+  // Straight down, or nearly so: what drifted sideways would drift through a wall.
+  if(rain){rain.visible=sky.rain>0;rain.position.y=-((time*(6+sky.wind*3))%FALL);}
+  if(flakes){flakes.visible=sky.snowfall>0;flakes.position.set(Math.sin(time*.5)*Math.min(.5,.2+sky.wind),-((time*.6)%FALL),0);}
  };
+}
+
+/** Every window and door of the house that looks out, set in its place. `inside` and `outside` belong to the Cella
+ * and the rest of the house: one set is hidden while the other is looked through. */
+export function createHouseViews(art:ExteriorViewArt){
+ const at=(kind:Parameters<typeof createExteriorView>[1],x:number,z:number,yaw=0)=>{const v=createExteriorView(art,kind);v.position.set(x,0,z);v.rotation.y=yaw;return v;};
+ const grove=at('grove',7.5,3),wing=at('grove',(WING.x0+4)*CELL_SIZE,16.5,-Math.PI/2),garden=at('garden',16.5,18,Math.PI),court=at('court',51,15,-Math.PI/2);
+ // The Cella's two windows. Its own views and the yard east of the refectory would reach into each other's rooms.
+ const cellaSouth=at('beds',(CELLA_WINDOW.x+.5)*CELL_SIZE,18,Math.PI),cellaWest=at('lane',(CELLA.x0+1)*CELL_SIZE,(CELLA_ROSE.y+.5)*CELL_SIZE,Math.PI/2);
+ return {all:[grove,wing,garden,court,cellaSouth,cellaWest],cella:{inside:[cellaSouth,cellaWest],outside:[court]}};
 }
