@@ -1,25 +1,21 @@
 import {canPrepareSling,isSlingReady} from '../game/slingSystem';
 import {thirstLabel,FOOD_PROFILES,isFood,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty,type FoodId} from '../game/survival';
-import {CaveFirePanel} from './CaveFirePanel';
 import {caveFireEnabled,effectiveLight} from '../game/caveFire';
 import type {FireAction} from '../game/caveFireActions';
 import {isTorch,TORCH_PROFILES} from '../game/torchSystem';
-import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { useState } from 'react';
 import { getCalmModifiers } from '../game/dndRules';
 import { craftTorchBlocker, survivalRecipeBlocker, useBlocker } from '../game/partyActions';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, previewGear } from '../game/inventory';
 import { GEAR_SLOTS, GearSlot, isGear, ITEM_IDS, ItemCategory, itemDef, ItemId, itemName, MemberId } from '../game/itemCatalog';
 import { GameState, PartyMember } from '../game/types';
 import { ItemIcon } from './ItemIcon';
-import {CatBook,type CatActions} from './FriendlyCatPanel';
-import {localFriendlyCat} from '../game/friendlyCat';
+import type {CatActions} from './FriendlyCatPanel';
 import {SURVIVAL_RECIPES,SURVIVAL_RECIPE_IDS,type SurvivalRecipeId} from '../game/survivalRecipes';
 import {WaterSkin} from './WaterSkin';
-import {SPELLS,SPELL_DEGREE,SPELL_IDS} from '../game/spells';
 import type {WaterKind} from '../game/water';
 
-export type BookTab = 'sheet' | 'gear' | 'bag' | 'cat' | 'fire';
+export type BookTab = 'quests' | 'sheet' | 'gear' | 'spells' | 'cat' | 'bag' | 'fire' | 'map' | 'chronicle' | 'lore';
 
 export interface PartyBookActions {
   onEquip: (member: MemberId, id: ItemId) => void;
@@ -35,32 +31,18 @@ export interface PartyBookActions {
   cat: CatActions;
 }
 
-interface PartyBookProps extends PartyBookActions {
-  state: GameState;
-  member: MemberId;
-  tab: BookTab;
-  onMember: (member: MemberId) => void;
-  onTab: (tab: BookTab) => void;
-  onClose: () => void;
-}
-
-const portraits: Record<MemberId, string> = {
+export const portraits: Record<MemberId, string> = {
   player: new URL('../assets/subterraneum/characters/portrait-scribe.png', import.meta.url).href,
   havel: new URL('../assets/subterraneum/characters/portrait-havel.png', import.meta.url).href,
 };
-const TABS: { id: BookTab; label: string }[] = [
-  { id: 'bag', label: 'Batoh' },
-  { id: 'cat', label: 'Kočka' },
-  { id: 'gear', label: 'Výbava' },
-  { id: 'sheet', label: 'Postava' },
-  { id: 'fire', label: 'Oheň' },
-];
 const SLOT_LABEL: Record<GearSlot, string> = { weapon: 'Zbraň', offhand: 'Druhá ruka', armor: 'Zbroj', relic: 'Relikvie' };
 const DAMAGE_LABEL = { steel: 'ocel', silver: 'stříbro', fire: 'oheň', sacred: 'svaté' };
-const FILTERS: { id: string; label: string; test: (c: ItemCategory) => boolean }[] = [
+export const FILTERS: { id: string; label: string; test: (c: ItemCategory) => boolean }[] = [
   { id: 'all', label: 'Vše', test: () => true },
   { id: 'gear', label: 'Výbava', test: (c) => c === 'weapon' || c === 'offhand' || c === 'armor' || c === 'relic' },
   { id: 'use', label: 'Spotřební', test: (c) => c === 'consumable' },
+  { id: 'material', label: 'Suroviny', test: (c) => c === 'material' },
+  { id: 'craft', label: 'Výroba', test: () => false },
 ];
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
 
@@ -85,7 +67,7 @@ function comparison(m: PartyMember, slot: GearSlot, id: ItemId | null): string {
   return parts.join(' · ');
 }
 
-function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
+export function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
   const s = m.stats;
   const calm = getCalmModifiers(state.calm);
   const abilities: [string, string, number][] = [
@@ -126,12 +108,6 @@ function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
       </div>
       <h4>Stav</h4>
       {effects.length ? <ul className="pb09-effects">{effects.map((e) => <li key={e}>{e}</li>)}</ul> : <p className="pb09-muted">Nic zvláštního.</p>}
-      {m.id === 'player' && <>
-        <h4>Formule · {SPELL_DEGREE} <small>(první stupeň)</small></h4>
-        <ul className="pb09-effects" data-testid="book-spells">
-          {SPELL_IDS.map((id) => <li key={id}><i>{SPELLS[id].latin}</i> [{SPELLS[id].key.toUpperCase()}] · {SPELLS[id].hint} · −{SPELLS[id].cost} Klid</li>)}
-        </ul>
-      </>}
       <p className="pb09-muted">
         {m.id === 'player'
           ? `Písař krev neprolévá: podráží, kouří, ošetřuje, vyjednává a modlí se. Ránu vede ${state.party.havel.name}.`
@@ -141,7 +117,7 @@ function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
   );
 }
 
-function Gear({ state, m, locked, actions }: { state: GameState; m: PartyMember; locked: boolean; actions: PartyBookActions }) {
+export function Gear({ state, m, locked, actions }: { state: GameState; m: PartyMember; locked: boolean; actions: PartyBookActions }) {
   const quickItems = ITEM_IDS.filter((id) => itemDef(id).quick);
   return (
     <>
@@ -193,8 +169,7 @@ function Gear({ state, m, locked, actions }: { state: GameState; m: PartyMember;
 }
 
 function SurvivalCraft({state,actions}:{state:GameState;actions:PartyBookActions}){
-  const hasMaterials=SURVIVAL_RECIPE_IDS.some(id=>SURVIVAL_RECIPES[id].ingredients.some(i=>bagCount(state,i.item)>0));
-  const [expanded,setExpanded]=useState(hasMaterials);
+  const [expanded,setExpanded]=useState(true);
   return <section className="pb09-detail victus-craft" data-testid="survival-crafting">
     <button className="victus-craft-toggle" type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>
       Výroba v jeskyni <span>{expanded?'−':'+'}</span>
@@ -233,8 +208,7 @@ function SurvivalFood({state,actions}:{state:GameState;actions:PartyBookActions}
    {items.length>0&&items.every(id=>!!useBlocker(state,id))&&<small>{useBlocker(state,items[0])}</small>}
  </section>;
 }
-function Bag({ state, locked, actions }: { state: GameState; locked: boolean; actions: PartyBookActions }) {
-  const [filter, setFilter] = useState('all');
+export function Bag({ state, locked, actions, filter }: { state: GameState; locked: boolean; actions: PartyBookActions; filter: string }) {
   const [selected, setSelected] = useState<ItemId | null>(null);
   const owned = ITEM_IDS.filter((id) => bagCount(state, id) > 0);
   const rare = owned.filter((id) => itemDef(id).stack === 0);
@@ -243,33 +217,32 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
   const used = bagPlacesUsed(state);
   const coal=bagCount(state,'ember_coal'),wood=bagCount(state,'charred_wood');
   const craftBlock=craftTorchBlocker(state);
-  const current = selected && bagCount(state, selected) > 0 ? selected : null;
+  const current = selected && bagCount(state, selected) > 0 && shown.includes(selected) ? selected : null;
   const def = current ? itemDef(current) : null;
   const blocker = current && def?.usable ? useBlocker(state, current) : null;
   const wearers = current && isGear(current) ? [state.party.player, state.party.havel].filter((m) => canWear(m, current)) : [];
+  const torchCraft = (coal>0||wood>0||filter==='craft') && <section className="pb09-detail" data-testid="craft-torch">
+    <strong>Výroba louče</strong>
+    <div className="ignis-recipe">
+      <span><ItemIcon name="ember_coal"/><small>Uhlík {coal}/1</small></span>
+      <b>+</b>
+      <span><ItemIcon name="charred_wood"/><small>Dřevo {wood}/1</small></span>
+      <b>→</b>
+      <span><ItemIcon name="torch_ember"/><small>Louč strážce · 180 kroků</small></span>
+    </div>
+    <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(craftBlock)} onClick={actions.onCraftTorch}>Složit louč{craftBlock&&<small>{craftBlock}</small>}</button></div>
+  </section>;
+  if (filter === 'craft') return (
+    <>
+      {torchCraft}
+      {state.floor===3&&state.world.generatorVersion===2
+        ? <SurvivalCraft state={state} actions={actions}/>
+        : <p className="pb09-muted">Další výrobu ze surovin zkusíš v jeskyni.</p>}
+    </>
+  );
   return (
     <>
-      <div className="pb09-baghead">
-        <div className="pb09-filters" role="group" aria-label="Filtr">
-          {FILTERS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
-          ))}
-        </div>
-        <span data-full={used >= BAG_PLACES ? 'true' : undefined}>Místa <b>{used}/{BAG_PLACES}</b></span>
-      </div>
-      {caveFireEnabled(state)&&<SurvivalFood state={state} actions={actions}/>}
-      <WaterSkin state={state} onDrink={actions.onDrink}/>
-      {(coal>0||wood>0)&&<section className="pb09-detail" data-testid="craft-torch">
-        <strong>Výroba louče</strong>
-        <div className="ignis-recipe">
-          <span><ItemIcon name="ember_coal"/><small>Uhlík {coal}/1</small></span>
-          <b>+</b>
-          <span><ItemIcon name="charred_wood"/><small>Dřevo {wood}/1</small></span>
-          <b>→</b>
-          <span><ItemIcon name="torch_ember"/><small>Louč strážce · 180 kroků</small></span>
-        </div>
-        <div className="pb09-actions"><button type="button" data-primary="true" disabled={Boolean(craftBlock)} onClick={actions.onCraftTorch}>Složit louč{craftBlock&&<small>{craftBlock}</small>}</button></div>
-      </section>}
+      <h4 className="pb09-count">Batoh <span data-full={used >= BAG_PLACES ? 'true' : undefined}>{used}/{BAG_PLACES} míst</span></h4>
       <div className="pb09-grid" data-testid="bag-grid">
         {shown.map((id) => (
           <button key={id} type="button" aria-pressed={current === id} aria-label={`${itemName(id)}, ${bagCount(state, id)} ks`} onClick={() => setSelected(id)}>
@@ -282,7 +255,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
       </div>
       {!current && <p className="pb09-muted">{shown.length ? 'Vyber předmět.' : 'Nic takového neneseš.'}</p>}
       {current && def && (
-        <div className="pb09-detail">
+        <div className="pb09-detail" data-testid="bag-detail">
           <strong>{itemName(current)}</strong>
           <p>{[def.desc.cs, itemEffects(current)].filter(Boolean).join(' ')}</p>
           <div className="pb09-actions">
@@ -298,11 +271,20 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
                 {isFood(current)?'Sníst':'Použít'}{blocker && <small>{blocker}</small>}
               </button>
             )}
+            {def.quick && state.quick.map((worn, index) => (
+              <button key={index} type="button" aria-pressed={worn === current} disabled={locked || worn === current} onClick={() => actions.onQuick(index, current)}>
+                Na opasek {index + 4}<small>{worn === current ? 'už tam je' : worn ? `místo: ${itemName(worn)}` : 'volné místo'}</small>
+              </button>
+            ))}
             <button type="button" disabled={locked} onClick={() => actions.onDrop(current)}>Odložit 1 na zem</button>
           </div>
         </div>
       )}
-      {state.floor===3&&state.world.generatorVersion===2&&<SurvivalCraft state={state} actions={actions}/>}
+      {(filter === 'all' || filter === 'use') && <>
+        {caveFireEnabled(state)&&<SurvivalFood state={state} actions={actions}/>}
+        <WaterSkin state={state} onDrink={actions.onDrink}/>
+      </>}
+      {(filter === 'all' || filter === 'material') && (coal>0||wood>0) && torchCraft}
       <h4>Groše a klíčová výbava <small>(nezabírají místo)</small></h4>
       <div className="pb09-rare">
         <span><ItemIcon name="coin" />Groše <b>{state.grose}</b></span>
@@ -311,43 +293,3 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
     </>
   );
 }
-
-export const PartyBook: React.FC<PartyBookProps> = ({ state, member, tab, onMember, onTab, onClose, ...actions }) => {
-  const m = state.party[member];
-  const locked = Boolean(state.activeEnemyId);
-  useEffect(() => {
-    document.querySelector<HTMLElement>('.pb09-body')?.scrollTo(0, 0);
-  }, [tab, member]);
-  return (
-    <div className="pb09-scrim" onClick={onClose}>
-      <div className="pb09-book" role="dialog" aria-modal="true" aria-label="Kniha družiny" data-testid="party-book" onClick={(e) => e.stopPropagation()}>
-        <header>
-          <div className="pb09-tabs" role="tablist">
-            {TABS.filter(t=>(t.id!=='fire'||caveFireEnabled(state))&&(t.id!=='cat'||localFriendlyCat(state))).map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => onTab(t.id)}>{t.label}</button>
-            ))}
-          </div>
-          <button type="button" className="pb09-close" aria-label="Zavřít knihu" onClick={onClose}><X size={18} /></button>
-        </header>
-        {tab !== 'bag' && tab!=='fire' && tab!=='cat' && (
-          <div className="pb09-members">
-            {(['player', 'havel'] as MemberId[]).map((id) => (
-              <button key={id} type="button" aria-pressed={member === id} onClick={() => onMember(id)}>
-                <img src={portraits[id]} alt="" draggable={false} />
-                <span><strong>{state.party[id].name}</strong><small>{state.party[id].role}</small></span>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="pb09-body">
-          {locked && <p className="pb09-locked">V boji se jen díváš. Po ruce máš, co je na opasku.</p>}
-          {tab === 'sheet' && <Sheet state={state} m={m} />}
-          {tab === 'gear' && <Gear state={state} m={m} locked={locked} actions={actions} />}
-          {tab==='fire'&&<CaveFirePanel state={state} onAction={actions.onFire}/>}
-          {tab === 'cat' && <CatBook state={state} actions={actions.cat} />}
-          {tab === 'bag' && <Bag state={state} locked={locked} actions={actions} />}
-        </div>
-      </div>
-    </div>
-  );
-};

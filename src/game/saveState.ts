@@ -18,6 +18,7 @@ import {ITEM_IDS} from './itemCatalog';
 import {isSupportedGeneratorVersion} from './world/generateChunk';
 import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './expeditionResult';
 import {validQuests} from './quests/questSave';
+import {validJournal} from './journalStore';
 export const GAME_STATE_VERSION=6;
 export const STORAGE_KEY='subterraneum_expedition_v6';
 export const PREVIOUS_KEY='subterraneum_expedition_v5';
@@ -212,7 +213,10 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
  const mended=settleRoaming(unfoldPrecinct(parsed));
  if(!validBase(mended,6))return null;
  // Quests are mended on their own; whatever is wrong with them, the expedition loads.
- return {state:mended.quests===undefined?mended:{...mended,quests:validQuests(mended.quests)},preWorld:false};
+ const state={...mended,
+  ...(mended.quests!==undefined&&{quests:validQuests(mended.quests)}),
+  ...(mended.journal!==undefined&&{journal:validJournal(mended.journal)})};
+ return {state,preWorld:false};
 }
 function saveResult(state:GameState,storage:Storage){
  const result=buildExpeditionResult(state);if(!result)return;

@@ -50,5 +50,5 @@ export function enterChunk(draft:GameState,{cx,cy}:{cx:number;cy:number}){
   const quest=findAt(Math.floor(random()*3),quests.nextSerial++,{x:spot.x,y:spot.y,layout:chunk.layout,level:0});
   quests.active.push(quest);
   quests.fieldCooldownChunks=FIELD_COOLDOWN;
-  appendLog(draft,'combo',`${FIELD.found}: ${quest.title}. ${quest.intro}`);
+  appendLog(draft,'combo',`${FIELD.found}: ${quest.title}. ${quest.intro}`,undefined,'quest');
 }

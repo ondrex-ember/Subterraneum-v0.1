@@ -20,6 +20,10 @@ interface AutomapProps {
   fires?: (CaveFire&{lit:boolean})[];
   quests?: {questId:string;x:number;y:number;area:boolean;ready:boolean}[];
   seed: number;
+  /** A floor the party is not on: no arrow, and `playerX`/`playerY` only say where to look. */
+  still?: boolean;
+  /** Draw every goal that fits, not only the near ones. */
+  allQuests?: boolean;
 }
 
 const DIR_ROTATION: Record<Direction, number> = {
@@ -90,11 +94,15 @@ export const Automap: React.FC<AutomapProps> = ({
   fires = [],
   quests = [],
   seed,
+  still = false,
+  allQuests = false,
 }) => {
   const ox=floor.originX??0,oy=floor.originY??0;
   const cell = CELL;
   const pad = PAD;
   const big = floor.id === PRECINCT;
+  // In a wide window of the cave the squares are small; the arrow and the goals keep their size.
+  const grow = floor.id === 3 ? Math.max(1, floor.width / 30) : 1;
   const wx0 = big ? windowStart(playerX, floor.width) : 0, wy0 = big ? windowStart(playerY, floor.height) : 0;
   // The north wing is kept beside the refectory, on the map it stands where it belongs: north of the Foculus
   const away = (x: number) => floor.id === -1 && x >= WING.x0;
@@ -338,18 +346,19 @@ export const Automap: React.FC<AutomapProps> = ({
           {/* Directional Player Arrow */}
           {/* Quest goals are inked in only once the party is close. */}
           {quests.map(q=>{
-            if(Math.abs(q.x-playerX)+Math.abs(q.y-playerY)>(q.area?20:14)||q.x<ox||q.y<oy||q.x>=ox+floor.width||q.y>=oy+floor.height)return null;
+            if(!allQuests&&Math.abs(q.x-playerX)+Math.abs(q.y-playerY)>(q.area?20:14)||q.x<ox||q.y<oy||q.x>=ox+floor.width||q.y>=oy+floor.height)return null;
             const x=pad+(q.x-ox)*cell+cell/2-.5,y=pad+(q.y-oy)*cell+cell/2-.5,ink=q.ready?'#3f6b2a':'#8c2d25';
             return <g key={q.questId} data-testid="map-quest"><title>{q.area?'Tady někde':'Cíl zakázky'}</title>
-              {q.area?<circle cx={x} cy={y} r={cell*2.5} fill="none" stroke={ink} strokeWidth="1.6" strokeDasharray="4 3"/>
-                :<path d={`M${x} ${y-7}L${x+6} ${y}L${x} ${y+7}L${x-6} ${y}Z`} fill="none" stroke={ink} strokeWidth="2.2"/>}
+              {q.area?<circle cx={x} cy={y} r={cell*2.5} fill="none" stroke={ink} strokeWidth={1.6*grow} strokeDasharray={`${4*grow} ${3*grow}`}/>
+                :<path transform={`translate(${x} ${y}) scale(${grow})`} d="M0 -7L6 0L0 7L-6 0Z" fill="none" stroke={ink} strokeWidth="2.2"/>}
             </g>;
           })}
-          <g
-            transform={`translate(${pad + (mapX(playerX)-ox) * cell + cell / 2 - 0.5}, ${pad + (mapY(playerX, playerY)-oy) * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]}) scale(${big ? 2 : 1})`}
+          {!still && <g
+            data-testid="map-party"
+            transform={`translate(${pad + (mapX(playerX)-ox) * cell + cell / 2 - 0.5}, ${pad + (mapY(playerX, playerY)-oy) * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]}) scale(${big ? 2 : grow})`}
           >
             <polygon points="0,-6 4.8,5 0,2.5 -4.8,5" fill="#1e150e" stroke="#f7ebd2" strokeWidth="0.9" />
-          </g>
+          </g>}
         </svg>
       </div>
 

@@ -58,6 +58,7 @@ import {fillBlocker,fillSkin,sips,waterSource,SKIN_SIPS,WELL_EXIT} from './water
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound,recordSpiderSupport} from './audio/combatTrace';
+import {gendered} from './grammar';
 import {
   ContainerIconKind,
   ContainerItem,
@@ -128,20 +129,25 @@ export function revealAround(state:GameState,floorId:LocationId,cx:number,cy:num
   revealAt(state,floorId,cx,cy,getLocationInfo(state,floorId).isOutdoors||floorId===MONASTERY_FLOOR?2:1);
 }
 
+/** How many chronicle lines a save carries. */
+export const LOG_KEEP=80;
+
 export function appendLog(
   state: GameState,
   kind: LogEntry['kind'],
   text: string,
-  rollBadge?: string
+  rollBadge?: string,
+  topic?: LogEntry['topic']
 ): void {
   state.logs.unshift({
     id: state.nextLogId++,
     kind,
     text: mercText(text, state.party.havel.name),
     rollBadge,
+    ...(topic&&{topic}),
   });
-  if (state.logs.length > 28) {
-    state.logs.length = 28;
+  if (state.logs.length > LOG_KEEP) {
+    state.logs.length = LOG_KEEP;
   }
 }
 
@@ -1633,22 +1639,22 @@ export function grantEnemyResolutionRewards(
     appendLog(
       state,
       'loot',
-      `${enemy.name} byl poražen! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':animalLoot?'Z těla lze získat maso, kosti, případně tuk a kůži — [F].':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
+      `${enemy.name} ${gendered(enemy,'byl poražen','byla poražena')}! (+${xp} XP) ${fireLoot?'Zůstal žhavý popel — [F] pro uhlík a ohořelé dřevo.':animalLoot?'Z těla lze získat maso, kosti, případně tuk a kůži — [F].':enemy.floor===3?'V hlubinách nezůstala cenná kořist.':'Na zemi zůstalo tělo — stiskni [F] k prohledání kořisti.'}`
     );
   } else if (resolution === 'spared') {
     state.calm = Math.min(100, state.calm + 8);
     appendLog(
       state,
       'loot',
-      `${enemy.name} složil zbraň a vykoupil si odchod! (+${xp} XP, +8 Klid) ${enemy.floor===3?'Odešel bez kořisti.':'Na zemi zanechal vak — stiskni [F].'}`
+      `${enemy.name} ${gendered(enemy,'složil','složila')} zbraň a ${gendered(enemy,'vykoupil','vykoupila')} si odchod! (+${xp} XP, +8 Klid) ${enemy.floor===3?gendered(enemy,'Odešel','Odešla')+' bez kořisti.':'Na zemi '+gendered(enemy,'zanechal','zanechala')+' vak — stiskni [F].'}`
     );
   } else {
     const fleeLine =
       enemy.dnd.archetype === 'beast'
-        ? `${enemy.name} ztratil odvahu a uprchl do tmy!`
+        ? `${enemy.name} ${gendered(enemy,'ztratil','ztratila')} odvahu a ${gendered(enemy,'uprchl','uprchla')} do tmy!`
         : enemy.dnd.archetype === 'undead'
-          ? `${enemy.name} se rozplynul v mlze a ustoupil z chodby!`
-          : `${enemy.name} zpanikařil a prchl ze sklepení!`;
+          ? `${enemy.name} se ${gendered(enemy,'rozplynul','rozplynula')} v mlze a ${gendered(enemy,'ustoupil','ustoupila')} z chodby!`
+          : `${enemy.name} ${gendered(enemy,'zpanikařil a prchl','zpanikařila a prchla')} ze sklepení!`;
     appendLog(
       state,
       'loot',
@@ -1715,7 +1721,7 @@ export function checkMoraleAfterPlayerAttack(
     appendLog(
       state,
       'warning',
-      `${enemy.name} vykřikl zděšením nad porušenou kapitulací a hledá únik!`
+      `${enemy.name} ${gendered(enemy,'vykřikl','vykřikla')} zděšením nad porušenou kapitulací a hledá únik!`
     );
     return;
   }
@@ -1745,14 +1751,14 @@ export function checkMoraleAfterPlayerAttack(
     appendLog(
       state,
       'combo',
-      `${enemy.name} klesl na koleno a zvedá ruce! „Dost, mnichu — nech mě žít a dám ti svůj lup!“ ([6] Přijmout kapitulaci)`,
+      `${enemy.name} ${gendered(enemy,'klesl','klesla')} na koleno a zvedá ruce! „Dost, mnichu — nech mě žít a dám ti svůj lup!“ ([6] Přijmout kapitulaci)`,
       badge
     );
   } else if (nextMorale === 'fleeing') {
     appendLog(
       state,
       'combo',
-      `${enemy.name} ztratil odvahu (INT ${enemy.dnd.abilities.int}) — v příštím kole se pokusí prchnout!`,
+      `${enemy.name} ${gendered(enemy,'ztratil','ztratila')} odvahu (INT ${enemy.dnd.abilities.int}) — v příštím kole se pokusí prchnout!`,
       badge
     );
   } else if (nextMorale === 'shaken') {
@@ -2064,7 +2070,7 @@ export function performCombatAction(
           appendLog(
             next,
             'combo',
-            `Vykročil jsi s planoucí pochodní! ${enemy.name} zakňučel před žárem a vzal nohy na ramena!`,
+            `Vykročil jsi s planoucí pochodní! ${enemy.name} ${gendered(enemy,'zakňučel před žárem a vzal','zakňučela před žárem a vzala')} nohy na ramena!`,
             badge
           );
           grantEnemyResolutionRewards(next, enemy, 'fled');
@@ -2083,7 +2089,7 @@ export function performCombatAction(
         appendLog(
           next,
           'combo',
-          `Šlehl jsi pochodní! ${enemy.name} couvl (-${fireDmg} HP) a má Nevýhodu k dalšímu útoku.`,
+          `Šlehl jsi pochodní! ${enemy.name} ${gendered(enemy,'couvl','couvla')} (-${fireDmg} HP) a má Nevýhodu k dalšímu útoku.`,
           badge
         );
       } else {
@@ -2099,7 +2105,7 @@ export function performCombatAction(
         appendLog(
           next,
           'roll',
-          `Máchl jsi pochodní, ale ${enemy.name} vycenil tesáky a neustoupil.`,
+          `Máchl jsi pochodní, ale ${enemy.name} ${gendered(enemy,'vycenil tesáky a neustoupil','vycenila tesáky a neustoupila')}.`,
           badge
         );
       }
@@ -2119,7 +2125,7 @@ export function performCombatAction(
           'combo',
           enemy.id === 'smuggler_vit'
             ? 'Přijal jsi Vítovu kapitulaci. „Pátá cihla na východní stěně, bratře…“ šeptl a zmizel ze sklepení.'
-            : `${enemy.name} se vzdal. Přijal jsi a necháváš ho jít.`
+            : `${enemy.name} se ${gendered(enemy,'vzdal','vzdala')}. Přijal jsi a necháváš ${gendered(enemy,'ho','ji')} jít.`
         );
         grantEnemyResolutionRewards(next, enemy, 'spared');
         return { state: next, sound };
@@ -2148,7 +2154,7 @@ export function performCombatAction(
           appendLog(
             next,
             'combo',
-            `Tvůj pevný hlas zlomil odpor! ${enemy.name} odhodil zbraň a vykoupil si volný odchod.`,
+            `Tvůj pevný hlas zlomil odpor! ${enemy.name} ${gendered(enemy,'odhodil','odhodila')} zbraň a ${gendered(enemy,'vykoupil','vykoupila')} si volný odchod.`,
             badge
           );
           grantEnemyResolutionRewards(next, enemy, 'spared');
@@ -2168,7 +2174,7 @@ export function performCombatAction(
         appendLog(
           next,
           'combo',
-          `${enemy.name} zaváhal nad tvou výzvou! Je zviklaný a jeho další úder má Nevýhodu.`,
+          `${enemy.name} ${gendered(enemy,'zaváhal','zaváhala')} nad tvou výzvou! Je ${gendered(enemy,'zviklaný a jeho','zviklaná a její')} další úder má Nevýhodu.`,
           badge
         );
       } else {
@@ -2284,7 +2290,7 @@ function resolveEnemyTurn(
         for(const cond of ['blinded','frightened','unbalanced','guarded'] as EnemyCondition[])removeEnemyCondition(enemy,cond);
         state.activeEnemyId=null;state.initiative=null;state.combatTurn='party';state.actedThisRound={player:false,havel:false};
         state.party.player.guarding=false;state.party.havel.guarding=false;state.visionCloudedTurns=0;liftHavel(state);
-        appendLog(state,'warning',`${enemy.name} ustoupil do chodby a hledá úkryt. Je stále naživu, bez kořisti a zkušeností.`);
+        appendLog(state,'warning',`${enemy.name} ${gendered(enemy,'ustoupil','ustoupila')} do chodby a hledá úkryt. Je stále naživu, bez kořisti a zkušeností.`);
         if(called)appendLog(state,'warning','Ustupující volá o pomoc! Někdo v okolí může přijít.');
         return;
       }
@@ -2388,7 +2394,7 @@ function resolveEnemyTurn(
     appendLog(
       state,
       'roll',
-      `${isOpportunityAttack ? 'Příležitostný útok! ' : ''}${enemy.name} zaútočil (${intent.label}), ale ${target.name} ránu vykryl!`,
+      `${isOpportunityAttack ? 'Příležitostný útok! ' : ''}${enemy.name} ${gendered(enemy,'zaútočil','zaútočila')} (${intent.label}), ale ${target.name} ránu vykryl!`,
       `${modTag ? modTag + ' · ' : ''}d20: ${d20}+${enemy.atkBonus}=${total} vs AC ${effectiveAc}`
     );
   }
@@ -2873,7 +2879,7 @@ export function resolveRealtimeEnemyStrike(
     enemy.aiTurns = (enemy.aiTurns ?? 0) + 1;
     enemy.lastActionWasAttack = true;
     pushFx(next, { id: next.nextLogId, target: 'player', text: 'Uskočil jsi!', tone: 'heal', shake: 0, hitFlash: false });
-    appendLog(next, 'roll', `${enemy.name} promáchl (${intent.label}) — družina včas ustoupila z dosahu.`);
+    appendLog(next, 'roll', `${enemy.name} ${gendered(enemy,'promáchl','promáchla')} (${intent.label}) — družina včas ustoupila z dosahu.`);
     return { state: next, outcome: 'dodged', damage: 0, targetId: target.id };
   }
 
@@ -2893,7 +2899,7 @@ export function resolveRealtimeEnemyStrike(
       opportunity: false,
     });
     pushFx(next, { id: next.nextLogId, target: 'havel', text: 'DOKONALÝ KRYT! · Rozhozen', tone: 'combo', shake: 5, hitFlash: false });
-    appendLog(next, 'combo', `Dokonalé vykrytí štítem! ${enemy.name} ztratil rovnováhu a je odkrytý pro protiúder!`);
+    appendLog(next, 'combo', `Dokonalé vykrytí štítem! ${enemy.name} ${gendered(enemy,'ztratil','ztratila')} rovnováhu a je ${gendered(enemy,'odkrytý','odkrytá')} pro protiúder!`);
     return { state: next, outcome: 'parried', damage: 0, targetId: target.id };
   }
 
@@ -2965,7 +2971,7 @@ export function resolveRealtimeEnemyStrike(
     appendLog(
       next,
       'roll',
-      `${enemy.name} zaútočil (${intent.label}), ale ${target.name} ránu ${guarding ? 'vykryl štítem' : 'odrazil'}!`,
+      `${enemy.name} ${gendered(enemy,'zaútočil','zaútočila')} (${intent.label}), ale ${target.name} ránu ${guarding ? 'vykryl štítem' : 'odrazil'}!`,
       `${modTag ? modTag + ' · ' : ''}d20: ${d20}+${enemy.atkBonus}=${total} vs AC ${effectiveAc}`
     );
   }
@@ -3131,7 +3137,7 @@ export function resolveRealtimeScribeAction(
         'combo',
         enemy.id === 'smuggler_vit'
           ? 'Přijal jsi Vítovu kapitulaci. „Pátá cihla na východní stěně, bratře…“ šeptl a zmizel ze sklepení.'
-          : `${enemy.name} se vzdal. Přijal jsi a necháváš ho jít.`
+          : `${enemy.name} se ${gendered(enemy,'vzdal','vzdala')}. Přijal jsi a necháváš ${gendered(enemy,'ho','ji')} jít.`
       );
       grantEnemyResolutionRewards(next, enemy, 'spared');
       return { state: next, ok: true, interrupted: true, sound: 'heal' };
@@ -3144,14 +3150,14 @@ export function resolveRealtimeScribeAction(
     if (total >= dc) {
       if (hpRatio <= 0.5 || enemy.moraleState === 'shaken') {
         pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Vzdal se!', tone: 'heal', shake: 0, hitFlash: false });
-        appendLog(next, 'combo', `Tvůj pevný hlas zlomil odpor! ${enemy.name} odhodil zbraň a ustoupil.`, badge);
+        appendLog(next, 'combo', `Tvůj pevný hlas zlomil odpor! ${enemy.name} ${gendered(enemy,'odhodil zbraň a ustoupil','odhodila zbraň a ustoupila')}.`, badge);
         grantEnemyResolutionRewards(next, enemy, 'spared');
         return { state: next, ok: true, interrupted: true, sound: 'heal' };
       }
       enemy.moraleState = 'shaken';
       setEnemyCondition(enemy, 'frightened', 2);
       pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Zviklán slovem!', tone: 'combo', shake: 0, hitFlash: false });
-      appendLog(next, 'combo', `${enemy.name} zaváhal nad tvou výzvou! Je zviklaný a má Nevýhodu.`, badge);
+      appendLog(next, 'combo', `${enemy.name} ${gendered(enemy,'zaváhal','zaváhala')} nad tvou výzvou! Je ${gendered(enemy,'zviklaný','zviklaná')} a má Nevýhodu.`, badge);
       return { state: next, ok: true, interrupted: true, sound: 'combo' };
     }
     pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Odmítl jednat', tone: 'miss', shake: 1, hitFlash: false });
@@ -3174,16 +3180,16 @@ export function resolveRealtimeScribeAction(
       const morale = evaluateEnemyMorale(enemy, 'fire', roll, 2);
       if (morale.broken && morale.nextState === 'fleeing') {
         pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Zahnán ohněm!', tone: 'combo', shake: 5, hitFlash: false });
-        appendLog(next, 'combo', `Vykročil jsi s planoucí pochodní! ${enemy.name} vzal nohy na ramena!`, badge);
+        appendLog(next, 'combo', `Vykročil jsi s planoucí pochodní! ${enemy.name} ${gendered(enemy,'vzal','vzala')} nohy na ramena!`, badge);
         grantEnemyResolutionRewards(next, enemy, 'fled');
         return { state: next, ok: true, interrupted: true, sound: 'combo' };
       }
       pushFx(next, { id: next.nextLogId, target: 'enemy', text: `-${fireDmg} · Vyděšen ohněm!`, tone: 'combo', shake: 5, hitFlash: true });
-      appendLog(next, 'combo', `Šlehl jsi pochodní! ${enemy.name} couvl (-${fireDmg} HP) a má Nevýhodu.`, badge);
+      appendLog(next, 'combo', `Šlehl jsi pochodní! ${enemy.name} ${gendered(enemy,'couvl','couvla')} (-${fireDmg} HP) a má Nevýhodu.`, badge);
       return { state: next, ok: true, interrupted: true, sound: 'hit' };
     }
     pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Odolal ohni', tone: 'miss', shake: 1, hitFlash: false });
-    appendLog(next, 'roll', `${enemy.name} vycenil tesáky a před ohněm neustoupil.`, badge);
+    appendLog(next, 'roll', `${enemy.name} ${gendered(enemy,'vycenil','vycenila')} tesáky a před ohněm ${gendered(enemy,'neustoupil','neustoupila')}.`, badge);
     return { state: next, ok: true, interrupted: false, sound: 'miss' };
   }
 

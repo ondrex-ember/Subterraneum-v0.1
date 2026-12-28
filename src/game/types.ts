@@ -356,6 +356,8 @@ export interface LogEntry {
   kind: 'narrative' | 'roll' | 'combat' | 'combo' | 'warning' | 'loot';
   text: string;
   rollBadge?: string;
+  /** Lines about quests are filtered apart in the chronicle. */
+  topic?: 'quest';
   /** The line tells of a wound; the number of health points lost, 0 when another line carries it. */
   hurt?: number;
 }
@@ -393,6 +395,8 @@ export interface GameState {
   expeditionId?:string;
   /** Cave quests; absent until the party first turns to them. */
   quests?:import('./quests/questTypes').QuestState;
+  /** What the party has come to know; absent in older saves. */
+  journal?:import('./journalStore').JournalState;
   startedWith?: {items:Partial<Record<ItemId,number>>;grose:number};
   launch?: {ticketId:string; companionId:string; metallurgiaRara:boolean; /** Scriptorium counts XP; below it only adds up. */ xpAtHome?:true};
   floor: LocationId;

@@ -1,26 +1,4 @@
-/* Cave quests: the board and the strip that follows the accepted ones. Parchment, like the plaques. */
-.quest-panel{position:absolute;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:min(30rem,calc(100% - 1.5rem));max-height:calc(100% - 1.5rem);overflow-y:auto;
-  border:1px solid #c5a059;background:#efe2c6;color:#2a1f15;padding:.9rem 1rem;box-shadow:0 12px 36px rgba(0,0,0,.85);font-size:.78rem;line-height:1.45}
-.quest-panel header,.quest-panel footer{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
-.quest-panel h3{font-family:var(--font-display,serif);font-weight:700;font-size:.95rem;color:#3b2415;margin:0}
-.quest-panel h4{font-family:var(--font-display,serif);font-weight:700;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#6e5232;margin:.85rem 0 .35rem;border-bottom:1px solid rgba(110,82,50,.35);padding-bottom:.15rem}
-.quest-panel p{margin:.15rem 0}
-.quest-panel article{border:1px solid rgba(110,82,50,.35);background:rgba(255,248,230,.55);padding:.5rem .6rem;margin-bottom:.45rem}
-.quest-panel article[data-ready]{border-color:#5c7a3a;background:rgba(214,226,180,.6)}
-.quest-panel strong{color:#3b2415}
-.quest-panel .quest-muted{color:#6e5232}
-.quest-panel .quest-client{margin:0;color:#6e5232;font-size:.68rem;letter-spacing:.02em}
-.quest-panel .quest-client em{color:#7a2a1d}
-.quest-panel .quest-reward{font-weight:600;color:#7a2a1d}
-.quest-panel .quest-row{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.4rem}
-.quest-panel button{cursor:pointer;border:1px solid rgba(110,82,50,.55);background:transparent;color:#3b2415;padding:.3rem .65rem;font-size:.72rem;font-weight:600}
-.quest-panel button:hover{background:#dfcea9}
-.quest-panel button.quest-primary{background:#3b2415;color:#f4e6ca;border-color:#6e5232}
-.quest-panel button.quest-primary:hover{background:#53341f}
-.quest-panel button:disabled{opacity:.45;cursor:default}
-.quest-panel footer{margin-top:.6rem;color:#6e5232;font-size:.68rem;flex-wrap:wrap}
-.quest-off p{margin:.5rem 0 .75rem}
-
+/* Cave quests: the strip that follows the accepted ones. The board is a page of the Journal. */
 .quest-tracker{position:absolute;z-index:12;top:3.6rem;left:1rem;display:flex;flex-direction:column;gap:.25rem;max-width:min(17rem,calc(100% - 2rem))}
 .quest-tracker button{align-self:flex-start;pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;text-align:left;border:0;border-left:2px solid #c5a059;background:rgba(18,13,10,.72);padding:.2rem .55rem .25rem;color:#e8dcc4;font-size:.68rem;line-height:1.35}
 .quest-tracker button[data-ready]{border-left-color:#9fc46a}

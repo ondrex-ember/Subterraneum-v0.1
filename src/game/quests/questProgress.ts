@@ -1,6 +1,7 @@
 /** Taking quests, moving through their steps and paying for them. Every function takes a
  * state and returns it unchanged or a changed copy; only `useQuestAction` writes into the
  * copy the engine is already building. */
+import {recordFinished} from '../journalStore';
 import {appendLog,cloneState,grantXp} from '../engine';
 import {changeBag,bagCount,fitsInBag} from '../inventory';
 import {itemName} from '../itemCatalog';
@@ -26,6 +27,22 @@ export const inCave=(state:GameState)=>state.floor===3&&questsAvailable(state);
 export const atRefuge=(state:GameState)=>inCave(state)&&span(state,REFUGE)<=REFUGE_REACH;
 export const currentNode=(quest:Quest):QuestNode=>quest.nodes[quest.currentNodeId];
 
+/** The steps behind the current one and the ones straight ahead, for the Journal. */
+export function questPath(quest:Quest):{done:QuestNode[];ahead:QuestNode[]}{
+  const next=(node:QuestNode)=>[node.nextNodeId,node.onExpireNodeId,...(node.objective.kind==='choose'?node.objective.options.map(o=>o.nextNodeId):[])].filter((id):id is string=>!!id);
+  // The way walked is the shortest way from the start to where the quest stands now.
+  const from=new Map<string,string>(),queue=[quest.startNodeId],seen=new Set(queue);
+  while(queue.length){
+    const id=queue.shift()!;
+    for(const to of quest.nodes[id]?next(quest.nodes[id]):[])if(!seen.has(to)&&quest.nodes[to]){seen.add(to);from.set(to,id);queue.push(to);}
+  }
+  const done:QuestNode[]=[];
+  for(let id=from.get(quest.currentNodeId);id;id=from.get(id))done.unshift(quest.nodes[id]);
+  const ahead:QuestNode[]=[];
+  for(let id=currentNode(quest).nextNodeId;id&&quest.nodes[id]&&ahead.length<5;id=quest.nodes[id].nextNodeId)ahead.push(quest.nodes[id]);
+  return {done,ahead};
+}
+
 /** A copy with its own quest state, ready to be changed. */
 function draftOf(state:GameState):{next:GameState;quests:QuestState}{
   const next=cloneState(state);
@@ -44,7 +61,7 @@ export function setQuestMode(state:GameState,on:boolean):GameState{
     if(!on)node.stepsUsed=next.steps-(node.startedAtStep??next.steps);
     else{node.startedAtStep=next.steps-(node.stepsUsed??0);delete node.stepsUsed;}
   }
-  appendLog(next,'narrative',on?PROGRESS.modeOn:PROGRESS.modeOff);
+  appendLog(next,'narrative',on?PROGRESS.modeOn:PROGRESS.modeOff,undefined,'quest');
   return on?advanceQuests(next):next;
 }
 
@@ -79,7 +96,7 @@ export function acceptQuest(state:GameState,id:string):GameState{
   // A story is told once: what it grew from is used up.
   const source=quest.consumes?quests.facts.find(f=>f.key===quest.consumes&&!f.consumed):undefined;
   if(source)source.consumed=true;
-  appendLog(next,'combo',`${PROGRESS.taken}: ${quest.title}.`);
+  appendLog(next,'combo',`${PROGRESS.taken}: ${quest.title}.`,undefined,'quest');
   return advanceQuests(next);
 }
 
@@ -94,7 +111,7 @@ export function abandonQuest(state:GameState,id:string):GameState{
     if(quest.core==='repair')remember(quests,'repair:skipped',quest.actorId);
     turnOver(quests,quest);
   }
-  appendLog(next,'narrative',`${PROGRESS.dropped}: ${quest.title}.`);
+  appendLog(next,'narrative',`${PROGRESS.dropped}: ${quest.title}.`,undefined,'quest');
   if(next.activeInscription?.quest===id)next.activeInscription=null;
   return next;
 }
@@ -114,10 +131,10 @@ function enter(state:GameState,quest:Quest,id:string){
 
 function finishNode(state:GameState,quest:Quest,next:string|undefined){
   const node=currentNode(quest);
-  if(node.done)appendLog(state,'narrative',node.done);
+  if(node.done)appendLog(state,'narrative',node.done,undefined,'quest');
   if(next){enter(state,quest,next);return;}
   quest.status='ready';
-  appendLog(state,'combo',quest.source==='field'?`${PROGRESS.finished}: ${quest.title}.`:`${PROGRESS.finished}: ${quest.title}. ${PROGRESS.goBack}`);
+  appendLog(state,'combo',quest.source==='field'?`${PROGRESS.finished}: ${quest.title}.`:`${PROGRESS.finished}: ${quest.title}. ${PROGRESS.goBack}`,undefined,'quest');
   if(quest.source==='field')pay(state,quest);
 }
 
@@ -158,7 +175,8 @@ function pay(state:GameState,quest:Quest){
   // A terrain find leaves the board as it is.
   if(quest.source==='board')turnOver(quests,quest);
   const what=[`+${xp} XP`,`+${grose} gr.`,...items.map(i=>i.item==='grose'?`+${i.amount} gr.`:`${itemName(i.item)} ×${i.amount}`)].join(', ');
-  appendLog(state,'loot',paid?`${quest.outro} (${what})`:`${quest.outro} ${PROGRESS.limit}`);
+  recordFinished(state,{id:quest.id,title:quest.title,...(quest.actorId&&{actorId:quest.actorId}),...(quest.faction&&{faction:quest.faction}),outro:quest.outro,reward:paid?what:''});
+  appendLog(state,'loot',paid?`${quest.outro} (${what})`:`${quest.outro} ${PROGRESS.limit}`,undefined,'quest');
 }
 
 export const readyQuests=(state:GameState)=>questsOf(state).active.filter(q=>q.status==='ready');
@@ -167,7 +185,7 @@ export function handInQuest(state:GameState,id:string):GameState{
   const quest=readyQuests(state).find(q=>q.id===id);
   if(!quest||!questsOf(state).modeEnabled||!atRefuge(state))return state;
   const {next,quests}=draftOf(state);
-  if(!fitsInBag(next,payment(next,quest).items)){appendLog(next,'warning',PROGRESS.bagFull);return next;}
+  if(!fitsInBag(next,payment(next,quest).items)){appendLog(next,'warning',PROGRESS.bagFull,undefined,'quest');return next;}
   pay(next,quests.active.find(q=>q.id===id)!);
   return next;
 }
@@ -186,7 +204,7 @@ function due(state:GameState,quest:Quest):(()=>void)|null{
   if(overLimit(state,node))return ()=>{
     quest.rewardPenaltyPct=Math.max(quest.rewardPenaltyPct??0,node.expirePenaltyPct??30);
     if(quest.twist==='collapse_escape')remember(state.quests!,'collapse:expired');
-    appendLog(state,'warning',PROGRESS.expired);
+    appendLog(state,'warning',PROGRESS.expired,undefined,'quest');
     enter(state,quest,node.onExpireNodeId!);
   };
   const beaten=new Set(state.world.defeated);
@@ -249,7 +267,7 @@ export function useQuestAction(draft:GameState):'loot'|'none'|'fail'|null{
   const quests=draft.quests!,quest=quests.active.find(q=>q.id===here.quest.id)!,node=currentNode(quest),o=node.objective;
   const show=(title:string,body:string,choice=false)=>{draft.activeInscription={title,body,...(choice?{quest:quest.id}:{})};draft.activeContainerId=null;};
   if(quest.status==='ready'){
-    if(!fitsInBag(draft,payment(draft,quest).items)){appendLog(draft,'warning',PROGRESS.bagFull);return 'fail';}
+    if(!fitsInBag(draft,payment(draft,quest).items)){appendLog(draft,'warning',PROGRESS.bagFull,undefined,'quest');return 'fail';}
     pay(draft,quest);show(quest.title,draft.logs[0].text);return 'loot';
   }
   if(o.kind==='choose'){show(quest.title,node.text,true);return 'none';}
@@ -257,7 +275,7 @@ export function useQuestAction(draft:GameState):'loot'|'none'|'fail'|null{
     if(o.grantsToken)quest.tokens.push(o.grantsToken);
   }else if(o.kind==='deliver'){
     if(o.item){
-      if(bagCount(draft,o.item)<o.amount){appendLog(draft,'warning',here.label);return 'fail';}
+      if(bagCount(draft,o.item)<o.amount){appendLog(draft,'warning',here.label,undefined,'quest');return 'fail';}
       changeBag(draft,o.item,-o.amount);
     }else if(o.token){
       if(!quest.tokens.includes(o.token))return 'fail';
@@ -295,7 +313,7 @@ export function chooseQuestOption(state:GameState,questId:string,optionId:string
     next.enemies=next.enemies.filter(e=>e.id!==choice.lures);
     if(next.world.roaming)delete next.world.roaming[choice.lures];
   }
-  if(choice.done)appendLog(next,'narrative',choice.done);
+  if(choice.done)appendLog(next,'narrative',choice.done,undefined,'quest');
   if(choice.outro)quest.outro=choice.outro;
   next.activeInscription=null;
   finishNode(next,quest,choice.nextNodeId);

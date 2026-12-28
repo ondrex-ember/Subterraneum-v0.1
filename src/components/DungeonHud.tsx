@@ -76,6 +76,8 @@ interface HudProps {
   onChalk: () => void;
   onBandage: () => void;
   onBook: (tab: BookTab, member?: MemberId) => void;
+  /** Opens the Journal where it was left. */
+  onJournal: () => void;
   /** The pace picked; a held Shift runs without changing it. */
   pace: Gait;
   onPace: (pace: Gait) => void;
@@ -193,6 +195,7 @@ export function DungeonHud({
   onChalk,
   onBandage,
   onBook,
+  onJournal,
   pace,
   onPace,
   onJump,
@@ -334,7 +337,7 @@ export function DungeonHud({
               <span title="Obvazy"><ItemIcon name="bandage"/><b>{bagCount(game,'bandage')}</b><span>Obvazy</span></span>
               <span title="Paklíče"><ItemIcon name="lockpick"/><b>{bagCount(game,'lockpick')}</b><span>Paklíče</span></span>
             </div>
-            <button type="button" className="pb09-open" data-testid="open-bag" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh a výbava <small>{bagPlacesUsed(game)}/{BAG_PLACES} [I]</small></button>
+            <button type="button" className="pb09-open" data-testid="open-bag" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Deník · batoh <small>{bagPlacesUsed(game)}/{BAG_PLACES} [I]</small></button>
           </div>
         </section>
         <div
@@ -409,7 +412,7 @@ export function DungeonHud({
           {([{id:'map',label:'Mapa',Icon:MapIcon},{id:'chronicle',label:'Kronika',Icon:null}] as const).map(({id,label,Icon})=>(
             <button key={id} type="button" onClick={()=>toggle(id)} aria-controls={`ap03-${id}-panel`} aria-expanded={panel===id} data-selected={panel===id?'true':'false'}>{Icon?<Icon size={16} strokeWidth={1.6}/>:<ItemIcon name="chronicle"/>}{label}</button>
           ))}
-          <button type="button" data-testid="open-bag-mobile" onClick={()=>onBook('bag')}><ItemIcon name="bag"/>Batoh</button>
+          <button type="button" data-testid="open-bag-mobile" onClick={onJournal}><ItemIcon name="folio"/>Deník</button>
           {onToggleHudLayout && (
             <button
               type="button"

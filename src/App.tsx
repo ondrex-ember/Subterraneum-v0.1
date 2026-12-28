@@ -8,7 +8,9 @@ import {computeUiMood,dirToHeadingDeg,unwrapHeadingDeg} from './game/uiMood';
 import {shiftDown,shiftRuns,shiftUp,SHIFT_UP,type Gait,type ShiftKey} from './game/gait';
 import {crackAhead} from './game/cracks';
 import {CatVigil} from './components/CatVigil';
-import {QuestPanel,QuestTracker} from './components/QuestPanel';
+import {QuestTracker} from './components/QuestPanel';
+import {Journal} from './components/Journal';
+import {noteJournal,trackQuest} from './game/journal';
 import {abandonQuest,acceptQuest,advanceQuests,atRefuge,chooseQuestOption,choiceBlocker,currentNode,handInQuest,inCave,questActionHereFor,questsOf,refreshOffers,rerollOffers,setQuestMode} from './game/quests/questProgress';
 import {moveIn,rememberHome} from './game/homeKeep';
 import {leftOutside,moveStock} from './game/stores';
@@ -40,7 +42,7 @@ import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
-import { BookTab, PartyBook } from './components/PartyBook';
+import type { BookTab } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { hurtLevel, markHurtLogs, partyHurts } from './game/hurt';
 import { HurtOverlay, type HurtMoment } from './components/HurtOverlay';
@@ -243,11 +245,9 @@ function Game() {
   /** The scene of a scroll read by the fire: the level it opened. */
   const [vigil,setVigil]=useState<CatLevel|null>(null);
   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
-  const [questOpen,setQuestOpen]=useState(false);
-  // The board closes itself when the party is pulled away from it: a fight, a find, another floor.
-  useEffect(()=>{
-    if(questOpen&&(game.mode!=='playing'||game.activeEnemyId||game.activeContainerId||!inCave(game)))setQuestOpen(false);
-  },[game,questOpen]);
+  /** The page the Journal was last open on; the button brings it back there. */
+  const lastPage=useRef<BookTab>('quests');
+  useEffect(()=>{if(book)lastPage.current=book.tab;},[book]);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
   /** The latest blow taken, shown for a moment. */
   const [blow, setBlow] = useState<HurtMoment|null>(null);
@@ -330,7 +330,7 @@ function Game() {
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
     // Whatever just happened may have moved a quest on.
-    next=witnessCat(moveIn(reconcileFriendlyCat(advanceQuests(next),before)),before);
+    next=noteJournal(witnessCat(moveIn(reconcileFriendlyCat(advanceQuests(next),before)),before));
     markHurtLogs(before,next);
     if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
@@ -840,7 +840,7 @@ function Game() {
     const before=stateRef.current,next=refreshOffers(change(before));
     commit(before,next,sound?{kind:'interact',result:'loot'}:undefined);
   },[commit]);
-  const openQuests=useCallback(()=>{setQuestOpen(true);questDo(s=>s.activeInscription?{...s,activeInscription:null}:s);},[questDo]);
+  const openQuests=useCallback(()=>{(document.activeElement as HTMLElement|null)?.blur();setBook({tab:'quests',member:'player'});questDo(s=>s.activeInscription?{...s,activeInscription:null}:s);},[questDo]);
 
   const handleCombat = useCallback((action: CombatActionId) => {
     void audioRef.current?.unlock();
@@ -1073,20 +1073,13 @@ function Game() {
       // Looking through her eyes he has no hands; [8] and [9] belong to the 3D view
       if(animRef.current.realtimeView?.soul&&!['Escape','p','P','m','M'].includes(e.key))return;
       if (book) {
-        if (e.key === 'Escape' || e.key.toLowerCase() === 'i') {
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'i' || e.key.toLowerCase() === 'o') {
           e.preventDefault();
           closeBook();
         }
         return;
       }
-      if (questOpen) {
-        if (e.key === 'Escape' || e.key.toLowerCase() === 'u') {
-          e.preventDefault();
-          setQuestOpen(false);
-        }
-        return;
-      }
-      if (e.key.toLowerCase() === 'u' && cur.mode === 'playing' && inCave(cur) && !cur.activeContainerId && !cur.activeEnemyId) {
+      if (e.key.toLowerCase() === 'o' && cur.mode === 'playing' && !cur.activeContainerId && !cur.activeEnemyId) {
         e.preventDefault();
         openQuests();
         return;
@@ -1221,7 +1214,7 @@ function Game() {
     book,catInfo,vigil,
     openBook,
     closeBook,
-    questOpen,openQuests,
+    openQuests,
   ]);
 
   if (game.mode === 'title') {
@@ -1267,10 +1260,9 @@ function Game() {
   const cat=localFriendlyCat(game);
   const scrollNote=hiddenScroll(game),gateNote=gateSentence(game);
   const questPlace=game.mode==='playing'&&inCave(game);
-  const questShown=questOpen&&questPlace&&!activeEnemy&&!activeContainer&&!book;
   const plaqueQuest=game.activeInscription?.quest?questsOf(game).active.find(q=>q.id===game.activeInscription!.quest):undefined;
   const plaqueChoice=plaqueQuest&&questActionHereFor(game,plaqueQuest.id)?currentNode(plaqueQuest).objective:undefined;
-  const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book&&!questShown;
+  const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
   // the dead and the ones reading a result are no longer "dying"
@@ -1297,7 +1289,7 @@ function Game() {
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}
-            modalOpen={Boolean(book || catInfo || vigil || questShown)}
+            modalOpen={Boolean(book || catInfo || vigil)}
             onCanvasInteract={() => handleInteract('default')}
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
@@ -1491,15 +1483,6 @@ function Game() {
             </div>
           )}
 
-          {questShown&&<QuestPanel
-            state={game}
-            onClose={()=>setQuestOpen(false)}
-            onMode={(on)=>questDo(s=>setQuestMode(s,on))}
-            onAccept={(id)=>questDo(s=>acceptQuest(s,id))}
-            onAbandon={(id)=>questDo(s=>abandonQuest(s,id))}
-            onHandIn={(id)=>questDo(s=>handInQuest(s,id),true)}
-            onReroll={()=>questDo(rerollOffers)}
-          />}
 
           {/* Foculus & Coquina Facility Panel */}
           {game.activeInscription?.facility && (
@@ -1579,7 +1562,7 @@ function Game() {
       )}
 
       {book && game.mode === 'playing' && (
-        <PartyBook
+        <Journal
           state={game}
           member={book.member}
           tab={book.tab}
@@ -1597,6 +1580,16 @@ function Game() {
           onDrop={(id) => changeGear((s) => dropItem(s, id))}
           onQuick={(index, id) => changeGear((s) => setQuickSlot(s, index, id))}
           cat={catActions}
+          quests={{
+            onMode: (on) => questDo(s=>setQuestMode(s,on)),
+            onAccept: (id) => questDo(s=>acceptQuest(s,id)),
+            onAbandon: (id) => questDo(s=>abandonQuest(s,id)),
+            onHandIn: (id) => questDo(s=>handInQuest(s,id),true),
+            onReroll: () => questDo(rerollOffers),
+            onTrack: (id) => changeCat((s) => trackQuest(s,id)),
+            onRefresh: () => questDo(s=>s),
+          }}
+          onSpell={(id) => { setBook(null); handleSpell(id); }}
         />
       )}
 
@@ -1622,6 +1615,7 @@ function Game() {
         onSpell={handleSpell}
         realtime={controlSettings.combatMode === 'realtime3d'}
         onBook={openBook}
+        onJournal={()=>openBook(lastPage.current)}
         pace={pace}
         onPace={pickPace}
         onJump={handleJump}
