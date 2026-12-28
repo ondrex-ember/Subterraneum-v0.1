@@ -1,6 +1,7 @@
 import {questActionHere,useQuestAction} from './quests/questProgress';
 import {leaveRemains} from './remains';
-import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN } from './precinctData';
+import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN, applyPonds, footing, pondDepth } from './precinctData';
+import { PONDS, SLUICES, flowing, fullPonds, sluiceAt, stepPonds } from './ponds';
 import {crackBetween} from './cracks';
 import {hasGift} from './catBond';
 import {holeWords} from './catWays';
@@ -459,6 +460,8 @@ function movePartyCore(
         ? 'Za soškou je jen slepá zeď. Pokloň se jí [F].'
         : targetTile?.kind === 'sealed_deep'
         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
+        : state.floor===PRECINCT&&targetTile?.site?.startsWith('piscina')
+        ? 'Voda je tu na brod moc hluboká.'
         : 'Cesta je zablokovaná.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
     return { state: next, moved: false, bumpReason: reason };
@@ -521,6 +524,9 @@ function movePartyCore(
   if (targetTile?.kind === 'water' && !iced) {
     steppedWater = true;
     appendLog(next, 'narrative', 'Ledová spodní voda ti sahá po kotníky. Šplouchání prozrazuje tvé kroky.');
+  } else if (pondDepth(next,tx,ty)>.15) {
+    const deep=pondDepth(next,tx,ty);steppedWater=deep>.3;
+    if(pondDepth(state,state.x,state.y)<=.15)appendLog(next,'narrative',`Brodíš se rybníkem, voda ti sahá ${deep<=.35?'po kotníky':deep<=.6?'po kolena':'po pás'}.`);
   } else if (targetTile?.kind === 'gas') {
     const calmMod = getCalmModifiers(next.calm);
     const save = roll(20) + next.party.player.stats.odo + calmMod.saveBonus;
@@ -706,6 +712,45 @@ export function descendWell(state:GameState):GameState{
  return next;
 }
 
+const POND_OF=['plůdkového','násadového','kaprového'],POND_NAMED=['Plůdkový','Násadový','Kaprový'];
+/** The sluice the party faces or stands on. */
+function sluiceHere(s:GameState,front:{x:number;y:number}):number{
+ if(s.floor!==PRECINCT)return -1;
+ const at=(x:number,y:number)=>sluiceAt(x+PLAN.x0,y+PLAN.y0),ahead=at(front.x,front.y);
+ return ahead>=0?ahead:at(s.x,s.y);
+}
+/** Lifts or drops the board of a sluice and says what the water does about it. */
+function workSluice(next:GameState,i:number):void{
+ const was=next.ponds??fullPonds(),open=[...was.open];open[i]=!open[i];
+ const now={open,level:[...was.level]},{from}=SLUICES[i];next.ponds=now;
+ appendLog(next,'narrative',
+  from===null?open[i]?'Vytáhl jsi stavidlo na náhonu. Voda se hrne do plůdkového rybníka.':'Stavidlo na náhonu zapadlo. Přítok je zavřený.'
+  :!open[i]?'Spustil jsi stavidlo. Prkna dosedla a voda přestala téct.'
+  :flowing(now)[i]?`Stavidlo povolilo. Voda z ${POND_OF[from]} rybníka se hrne ven.`
+  :now.level[from]<=PONDS[from].bed+.01?'Stavidlo je nahoře, ale rybník před ním je prázdný.'
+  :'Stavidlo je nahoře, voda ale stojí: za hrází je stejně vysoko. Nejdřív upusť rybník níž po proudu.');
+}
+/** Nobody stays in water too deep to stand in: the party and whatever is loose climbs out. */
+function leaveDeepWater(s:GameState):void{
+ const f=s.floors[PRECINCT],deep=(o:{x:number;y:number})=>!!f.tiles[o.y]?.[o.x]?.site?.startsWith('piscina');
+ if(s.floor===PRECINCT&&deep(s)){Object.assign(s,footing(f,s.x,s.y));appendLog(s,'warning','Voda stoupla výš, než se dá brodit. Vyškrábal ses na břeh.');}
+ for(const o of [...s.enemies.filter(e=>!e.defeated),...(s.containers??[]),...(s.crates??[])])if(o.floor===PRECINCT&&deep(o))Object.assign(o,footing(f,o.x,o.y));
+}
+/** The water of the ponds runs on for `dt` seconds. The same state comes back when nothing moves. */
+export function tickPonds(state:GameState,dt:number):GameState{
+ const was=state.ponds;
+ if(!was||state.mode!=='playing'||!state.floors[PRECINCT])return state;
+ const now=stepPonds(was,dt);if(now===was)return state;
+ const next=cloneState(state);next.ponds=now;
+ if(applyPonds(next.floors[PRECINCT],now))leaveDeepWater(next);
+ PONDS.forEach((p,i)=>{
+  const dry=(l:number)=>l<=p.bed+.005,full=(l:number)=>l>=p.full-.005;
+  if(dry(now.level[i])&&!dry(was.level[i]))appendLog(next,'narrative',`${POND_NAMED[i]} rybník je vypuštěný. Na dně zbylo bahno a pár kaluží.`);
+  if(full(now.level[i])&&!full(was.level[i]))appendLog(next,'narrative',`${POND_NAMED[i]} rybník je zase plný.`);
+ });
+ return next;
+}
+
 export function getContextualInteractLabel(state: GameState): string | null {
   if (state.activeEnemyId || state.activeContainerId) return null;
   const here = getTileAt(state, state.floor, state.x, state.y);
@@ -766,6 +811,8 @@ export function getContextualInteractLabel(state: GameState): string | null {
       ? 'Odemknout mříž klíčem'
       : 'Otevřít kovanou mříž (paklíč OBR / vypáčit SIL)';
   }
+  const sluice=sluiceHere(state,frontPos);
+  if(sluice>=0)return sluice===0?state.ponds?.open[0]?'Zavřít přítok':'Otevřít přítok':state.ponds?.open[sluice]?'Spustit stavidlo':'Vytáhnout stavidlo';
   if (front?.gate && front.site) return state.x > WALLS.west - PLAN.x0 ? 'Odsunout závoru a otevřít bránu' : 'Brána je zevnitř na závoru';
   if (front?.site) return `Prohlédnout: ${front.note?.title}`;
   if (front?.catHole) return 'Nahlédnout do díry u podlahy';
@@ -1214,6 +1261,8 @@ function interactDungeonCore(
   }
 
   // 3. Front tile interactions
+  const sluice=sluiceHere(next,frontPos);
+  if(sluice>=0){workSluice(next,sluice);return {state:next,sound:'door'};}
   if (front?.gate && front.site) {
     if (next.x > WALLS.west - PLAN.x0) {
       openMainGate(next.floors[PRECINCT]);

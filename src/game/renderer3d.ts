@@ -14,7 +14,8 @@ import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP
 import {BASINS} from './water';
 import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
-import {PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
+import {PLAN,PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
+import {PONDS,groundAt,pondAt,slope} from './ponds';
 import {WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
@@ -271,6 +272,9 @@ export class Dungeon3DRenderer {
   private readonly exteriorRoof=exteriorRoofMaterial();
   private hatchRaycaster = new THREE.Raycaster();
   private readonly catModel=new FriendlyCatModel();
+  /** Lowers the cat into a pond without touching what the cat does itself. */
+  private readonly catLift=new THREE.Group();
+  private groundY=0;private groundFall=0;private groundFloor=Number.NaN;
   private readonly catStage=new CatStage(this.catModel.root);
   private readonly emptyBody=createEmptyBody();
   private catPetted:boolean|null=null;
@@ -433,7 +437,7 @@ export class Dungeon3DRenderer {
     this.domElement.style.imageRendering = 'pixelated';
 
     this.scene = new THREE.Scene();
-    this.scene.add(this.catModel.root);
+    this.catLift.add(this.catModel.root);this.scene.add(this.catLift);
     this.scene.add(this.emptyBody);
     this.scene.background = new THREE.Color(0x0b0e1d);
     this.scene.fog = new THREE.FogExp2(0x0b0e1d, 0.088);
@@ -951,6 +955,25 @@ export class Dungeon3DRenderer {
 
   /** She arches her back and blinks slowly right when the player clicks on her. */
   public petCat():void{this.catModel.pet();}
+  /** How high the ground under the eye lies. A step off a bank is a fall, however short; the way up is climbed. */
+  private underfoot(state:GameState,x:number,z:number,dt:number):number{
+   const to=state.floor===PRECINCT?groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):0;
+   if(state.floor!==this.groundFloor||Math.abs(to-this.groundY)>2.5){this.groundFloor=state.floor;this.groundY=to;this.groundFall=0;}
+   else if(to<this.groundY){this.groundFall+=9.8*dt;this.groundY=Math.max(to,this.groundY-this.groundFall*dt);}
+   else{this.groundFall=0;this.groundY+=(to-this.groundY)*Math.min(1,dt*14);}
+   return this.groundY;
+  }
+  /** Everything loose stands on the bottom of a basin, not on the level of the land; the cat swims. */
+  private standInPonds(state:GameState):void{
+   const ground=(x:number,z:number)=>groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0);
+   const stand=(o:THREE.Object3D)=>{o.position.y=ground(o.position.x,o.position.z);};
+   for(const node of this.enemyNodes.values())stand(node.group);
+   for(const node of this.containerNodes.values())stand(node.group);
+   for(const group of this.crateNodes.values())stand(group);
+   if(this.emptyBody.visible)stand(this.emptyBody);
+   const cat=this.catModel.root.position,at=pondAt(cat.x/CELL_SIZE+PLAN.x0,cat.z/CELL_SIZE+PLAN.y0);
+   this.catLift.position.y=at?Math.max(PONDS[at.index].bed*slope(at.r),(state.ponds?.level[at.index]??PONDS[at.index].full)-.14):0;
+  }
 
   /** True mesh picking, not a clickable rectangle in front of other hotspots. */
   public isPointOnCat(nx:number,ny:number,state:GameState):boolean{
@@ -1075,7 +1098,7 @@ export class Dungeon3DRenderer {
     }
 
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,false,!!getTile(state,state.x,state.y)?.silva);
-    this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,false,!!getTile(state,state.x,state.y)?.silva,floorMap as FloorMap);
+    this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,false,!!getTile(state,state.x,state.y)?.silva,floorMap as FloorMap,state.ponds);
     if(this.skyline){this.skyline.position.set(this.camera.position.x,0,this.camera.position.z);}
     if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
 
@@ -1109,7 +1132,7 @@ export class Dungeon3DRenderer {
 
       const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,freePose.yaw,dt);
       const walkBobY = Math.sin(bobPhase) * 0.048 * bobAmp;
-      const eyeY = 1.46 + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
+      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt) + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(
@@ -1127,7 +1150,7 @@ export class Dungeon3DRenderer {
       bobAmp = this.cam.bobAmp;
       const walkBobY = Math.sin(bobPhase) * 0.055 * bobAmp;
 
-      const eyeY = 1.46 + walkBobY - stepDip + shakeY;
+      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt) + walkBobY - stepDip + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
 
       const lookAngle = this.cam.angle + anim.turnPulse * 0.14;
@@ -1307,6 +1330,8 @@ export class Dungeon3DRenderer {
       for(const b of this.foliageBatches)b.mesh.visible=near;
       if(near)faceFoliage(this.foliageBatches,fx,fz,timeSec);
     }
+
+    if(state.floor===PRECINCT)this.standInPonds(state);else this.catLift.position.y=0;
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);

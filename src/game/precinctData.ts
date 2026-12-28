@@ -1,4 +1,5 @@
 import staticFloors from '../maps/static-floors.json';
+import {PONDS,depthAt,readPonds,wadeable,type PondState} from './ponds';
 import {CELLA,HOME_POS,MONASTERY_FLOOR,WING} from './monasteryData';
 import {SILVA_ARBORETUM_ROWS,SILVA_EXTENSION_ROWS,silvaArboretumTile,silvaSampleTile,type SilvaTile} from './silvaData';
 import type {Direction,DungeonTile,FloorMap,FloorRoomZone,GameState,TileNote} from './types';
@@ -139,7 +140,9 @@ const WAYS:readonly (readonly [number,number,number,number])[]=[
  [25,-11,26,52],[8,-1,26,-1],[8,-11,8,-1],[8,-11,26,-10],[18,-1,19,9],[26,-3,40,-3],[26,6,40,6],[26,13,40,13],[26,23,40,23],[26,45,40,45],[21,53,22,58],[-7,7,3,18],[-3,19,-3,19],[2,19,3,19],
 ];
 /** Trails in the open land: from the wayside cross to the river, along it, and round the wall to the main gate. */
-const TRAILS:readonly (readonly [number,number,number,number])[]=[[-1,-17,-1,-10],[-47,-15,40,-15],[-22,-14,-22,-4],[-22,-4,-6,-4],[-9,-6,-9,-4],[-47,-15,-46,30],[-48,29,-43,30]];
+const TRAILS:readonly (readonly [number,number,number,number])[]=[[-1,-17,-1,-10],[-47,-15,40,-15],[-22,-14,-22,-4],[-22,-4,-6,-4],[-9,-6,-9,-4],[-47,-15,-46,30],[-48,29,-43,30],
+ // The way to the sluice of the carp pond, the dyke between the two small ponds and the foot of the race
+ [-29,-14,-29,-12],[-14,-8,-14,-5],[-9,-7,-9,-7]];
 const within=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 const block=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h);
 /** Is the square inside the abbey wall? */
@@ -198,7 +201,8 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
   if(door)return {kind:'monastery_up',note:{title:door.come,body:door.entered}};
   if(x===POSTERN.x&&y===POSTERN.y)return {kind:'floor',yard:'path',gate:true};
   if(x===MAIN_GATE.x&&(MAIN_GATE.ys as readonly number[]).includes(y))return {kind:'fixture',site:'brana',gate:true,note:NOTES.brana};
-  if(site)return {kind:'fixture',site:site.id,note:NOTES[site.id]};
+  // Where the water of a full pond is shallow enough, or there is none, one walks
+  if(site)return site.style==='pond'&&wadeable(undefined,x,y)?{kind:'floor',yard:'pond'}:{kind:'fixture',site:site.id,note:NOTES[site.id]};
   if(k==='0,12')return {kind:'fixture',site:'studnaZahradni',note:NOTES.studnaZahradni};
   if(k==='12,25')return {kind:'fixture',site:'lavabo',note:NOTES.lavabo};
   if(onWall(x,y))return {kind:'wall'};
@@ -234,7 +238,7 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
 }
 const open=(t:DungeonTile|undefined)=>!!t&&(t.kind==='floor'||t.kind==='shrine');
 /** The nearest square one can stand on. */
-function footing(f:FloorMap,x:number,y:number):{x:number;y:number}{
+export function footing(f:FloorMap,x:number,y:number):{x:number;y:number}{
  for(let r=0;r<PRECINCT_W;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if(Math.max(Math.abs(dx),Math.abs(dy))===r&&open(f.tiles[y+dy]?.[x+dx])&&!f.tiles[y+dy][x+dx].gate)return {x:x+dx,y:y+dy};
  return onMap(LADDER.x,LADDER.y);
 }
@@ -271,6 +275,20 @@ export function installPrecinct(s:Pick<GameState,'floors'>&Partial<Pick<GameStat
  }
  for(const c of [...(s.containers??[]),...(s.crates??[])])if(c.floor===0){const p=fromScrub(c.x,c.y);Object.assign(c,footing(map,p.x,p.y));c.floor=PRECINCT;}
 }
+/** Makes the squares of the ponds fit the water in them: deep water bars the way, shallows and the bare bed do not.
+ * Says whether anything changed. */
+export function applyPonds(f:FloorMap,s:PondState):boolean{
+ let changed=false;
+ for(const pond of PONDS)for(let y=pond.y;y<pond.y+pond.h;y++)for(let x=pond.x;x<pond.x+pond.w;x++){
+  const p=onMap(x,y),dry=wadeable(s,x,y);
+  if(dry===(f.tiles[p.y][p.x].kind==='floor'))continue;
+  chalkPrecinct(f,p.x,p.y,dry?{kind:'floor',yard:'pond',site:undefined,note:undefined}:{kind:'fixture',yard:undefined,site:pond.site,note:NOTES[pond.site],chalkMark:undefined});
+  changed=true;
+ }
+ return changed;
+}
+/** Water over the bottom of the square, in metres; only the fish ponds have any. */
+export const pondDepth=(s:{floor:number;ponds?:PondState},x:number,y:number)=>s.floor===PRECINCT?depthAt(s.ponds,x+PLAN.x0+.5,y+PLAN.y0+.5):0;
 export const gateOpen=(f:FloorMap)=>f.tiles[MAIN_GATE.ys[0]-PLAN.y0][MAIN_GATE.x-PLAN.x0].kind==='floor';
 export function openMainGate(f:FloorMap):void{
  for(const y of MAIN_GATE.ys){const p=onMap(MAIN_GATE.x,y);chalkPrecinct(f,p.x,p.y,{kind:'floor',yard:'path',site:undefined,note:undefined});}
@@ -290,12 +308,16 @@ export function unfoldPrecinct(s:unknown):unknown{
  // Three sizes of the grounds have been saved: the first small one, then 83 squares wide, now 91
  const current=precinct.v===3;
  const at=(x:number,y:number)=>{if(current)return {x,y};const p=movedWest(precinct.v===2?{x:x-41,y:y-20}:{x:x-20,y:y-5});return onMap(p.x,p.y);};
+ // The water first: what was marked on a drained bed has to find it drained
+ const ponds=readPonds((rest as {ponds?:unknown}).ponds);if(ponds)applyPonds(floor,ponds);
  for(const [a,b] of list(precinct.chalk)){const {x,y}=at(a,b);if(open(floor.tiles[y]?.[x]))chalkPrecinct(floor,x,y,{chalkMark:true});}
  for(const [a,b] of list(precinct.taken)){const {x,y}=at(a,b),l=floor.tiles[y]?.[x]?.loot;if(l)chalkPrecinct(floor,x,y,{loot:{...l,collected:true}});}
  if(precinct.gate===true)openMainGate(floor);
  // A beast that remembers places keeps its home and its wounds; what it last heard or meant to do is forgotten
  const memory=(m:any)=>{const home=at(m.homeX,m.homeY);return {homeX:home.x,homeY:home.y,...(m.retreatWound&&{retreatWound:true}),...(m.rangedWound&&{rangedWound:true})};};
- const place=(o:any)=>{if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
+ // Nobody comes back standing in deep water, whatever the save says
+ const sunk=(o:any)=>o?.floor===PRECINCT&&!!floor.tiles[o.y]?.[o.x]?.site?.startsWith('piscina');
+ const place=(o:any)=>{if(current&&sunk(o))return {...o,...footing(floor,o.x,o.y)};if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
  return {...place(rest),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
   ...(Array.isArray(rest.crates)&&{crates:rest.crates.map(place)}),...(rest.friendlyCat&&{friendlyCat:place(rest.friendlyCat)}),floors:{...v.floors,[PRECINCT]:floor}};
 }

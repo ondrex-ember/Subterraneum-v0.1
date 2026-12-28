@@ -1,4 +1,5 @@
 import {foldPrecinct,installPrecinct,unfoldPrecinct,untouched} from './precinctData';
+import {readPonds} from './ponds';
 import {validSilva} from './silvaData';
 import {installBestiary,installCatWays} from './dungeonData';
 import {validCrate} from './enemyCrates';
@@ -215,7 +216,8 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
  // Quests are mended on their own; whatever is wrong with them, the expedition loads.
  const state={...mended,
   ...(mended.quests!==undefined&&{quests:validQuests(mended.quests)}),
-  ...(mended.journal!==undefined&&{journal:validJournal(mended.journal)})};
+  ...(mended.journal!==undefined&&{journal:validJournal(mended.journal)}),
+  ...(mended.ponds!==undefined&&{ponds:readPonds(mended.ponds)})};
  return {state,preWorld:false};
 }
 function saveResult(state:GameState,storage:Storage){

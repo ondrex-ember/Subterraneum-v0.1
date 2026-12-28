@@ -269,7 +269,7 @@ export interface DungeonTile {
   facility?: FacilityId;
   wallFacility?: {face:Direction;facility:FacilityId};
   /** Abbey grounds: what lies on this square, for the eye only. */
-  yard?: 'path'|'grass'|'bed'|'hedge'|'walk'|'scrub'|'wild'|'tree'|'trail'|'bank';
+  yard?: 'path'|'grass'|'bed'|'hedge'|'walk'|'scrub'|'wild'|'tree'|'trail'|'bank'|'pond';
   /** A gate in the abbey wall. People pass it when it is open, beasts never do. */
   gate?: true;
   /** Abbey grounds: the building that stands or is being built here, see precinctData. */
@@ -455,6 +455,8 @@ export interface GameState {
   lux?: number;
   /** Water frozen by Glacies, and for how many steps it stays so. */
   ice?: {floor:number;cells:string[];left:number};
+  /** Sluices and levels of the fish ponds; absent = all shut and full. */
+  ponds?: import('./ponds').PondState;
   activeInscription: TileNote | null;
   logs: LogEntry[];
   nextLogId: number;

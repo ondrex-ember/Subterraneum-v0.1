@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {GARDEN,GARDEN_BEDS,HEDGE,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
+import {BANK_Z,FAR_Z,bankY,buildPonds,openGround} from './pondView';
+import {RIVER_LEVEL,groundAt,type PondState} from './ponds';
 import {buildSilvaForest} from './silvaRenderer';
 import type {FloorMap} from './types';
 
@@ -15,7 +17,7 @@ export interface PrecinctArt {
  flame:()=>THREE.Sprite|null;
 }
 export interface PrecinctLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce'|'shrine'}
-export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap)=>void;dispose:()=>void}
+export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState)=>void;dispose:()=>void}
 const C=CELL_SIZE,wx=(x:number)=>(x-PLAN.x0)*C,wz=(y:number)=>(y-PLAN.y0)*C;
 const hash=(x:number,y:number,s=0)=>{let n=Math.imul(x+211,374761393)^Math.imul(y+619,668265263)^Math.imul(s+17,1274126177);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
 
@@ -127,13 +129,13 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   box(iron,.10,.10,.42,x,y+.28,z);box(iron,.24,.05,.24,x,y+.20,z);box(iron,.22,.05,.22,x,y-.18,z);box(lit,.16,.30,.16,x,y,z);
   lights.push({x,y,z,color:0xffbd78,baseIntensity:strong,distance:9,phase:x+z,kind:'sconce'});
  };
- // Ground, and the land beyond the walls
+ // Ground, and the land beyond the walls. Both are open where the ponds are dug and end at the crest of the river bank
  const ground=grows(own(new THREE.MeshLambertMaterial({map:groundTexture(map,snow)})),'ground');
- const floor=new THREE.PlaneGeometry(PRECINCT_W*C,PRECINCT_H*C);floor.rotateX(-Math.PI/2);{const uv=floor.attributes.uv;for(let i=0;i<uv.count;i++)uv.setY(i,1-uv.getY(i));}
- const field=new THREE.Mesh(floor,ground);field.position.set(PRECINCT_W*C/2,0,PRECINCT_H*C/2);root.add(field);
+ const W=PRECINCT_W*C,H=PRECINCT_H*C;
  // The forest brings its own ground, which starts at zero; the painted one goes under it
- field.position.y=-.03;
- const land=new THREE.PlaneGeometry(560,560);land.rotateX(-Math.PI/2);const beyond=new THREE.Mesh(land,grows(flat(snow?0x9fabbb:0x4b5440),'ground'));beyond.position.set(PRECINCT_W*C/2,-.12,PRECINCT_H*C/2);root.add(beyond);
+ const field=new THREE.Mesh(openGround(0,BANK_Z,W,H,(x,z)=>[x/W,z/H]),ground);field.position.y=-.03;root.add(field);
+ const land=grows(flat(snow?0x9fabbb:0x4b5440),'ground');
+ for(const [z0,z1] of [[BANK_Z,H/2+280],[H/2-280,FAR_Z-1.6]]){const m=new THREE.Mesh(openGround(W/2-280,z0,W/2+280,z1),land);m.position.y=-.12;root.add(m);}
  // Trees are two crossed sheets
  const bare=art.bareTree,leaf=art.leafy;
  const treeMat=own(new THREE.MeshLambertMaterial({map:bare?art.bareTree!.map:leaf?.map??null,color:bare?0xb4bdca:leaf?.map?0xc3cdd0:0x3c5143,alphaTest:.46,side:THREE.DoubleSide}));
@@ -151,8 +153,10 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  /** A flat uneven pillow of snow. */
  const drift=(x:number,z:number,r:number,y:number,seed:number)=>{const g=new THREE.SphereGeometry(r,7,3,0,Math.PI*2,0,Math.PI/2);g.scale(1,.38,.7+hash(seed,6)*.5);pour.add(g,white,x,y,z,0,hash(seed,7)*3);};
  for(let i=0;i<152;i++){
-  const side=i%4,t=(Math.floor(i/4)+hash(i,1))/38,off=5+hash(i,2)*19,W=PRECINCT_W*C,H=PRECINCT_H*C;
-  tree(side===0?t*W:side===1?t*W:side===2?-off:W+off,side===0?-off:side===1?H+off:t*H,5.5+hash(i,3)*4.5);
+  // To the north they stand on the far bank of the Morava
+  const side=i%4,t=(Math.floor(i/4)+hash(i,1))/38,off=5+hash(i,2)*19,x=side===0||side===1?t*W:side===2?-off:W+off,z=side===0?FAR_Z-2-off:side===1?H+off:t*H;
+  if(side>1&&z<BANK_Z+1)continue;
+  tree(x,z,5.5+hash(i,3)*4.5);
  }
  // Abbey wall
  const high=3.3,mid=(v:number)=>v+C/2;
@@ -167,19 +171,21 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  for(const s of [0,1]){const x=gate+(s?2.75:.25);box(trim,.62,3.9,1.2,x,1.95,inN);box(top,.8,.18,1.4,x,3.98,inN);}
  box(wall,3.1,.8,1.0,gate+1.5,3.55,inN);box(top,3.5,.16,1.25,gate+1.5,4.02,inN);box(wood,.12,2.7,1.15,gate+.62,1.4,inN+.95);box(iron,.05,.09,1.0,gate+.70,.9,inN+.95);box(iron,.05,.09,1.0,gate+.70,2.1,inN+.95);
  lamp(gate+3.1,2.35,inN+.85,5);lamp(gate-.05,2.45,inN-.85,5);
- // The river, and what grows by it. Trees of the open land stand on squares of their own
+ // The river, and what grows by it. It lies lower than the bottoms of the ponds. Trees of the open land stand on squares of their own
  const water=waterTexture();textures.push(water);
- const stream=new THREE.PlaneGeometry(PRECINCT_W*C+160,3*C+60);stream.rotateX(-Math.PI/2);{const uv=stream.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*(PRECINCT_W*C+160)/9,uv.getY(i)*(3*C+60)/9);}
- const river=new THREE.Mesh(stream,own(new THREE.MeshLambertMaterial({map:water,color:0xc8d6de})));river.position.set(PRECINCT_W*C/2,-.02,3*C-.35-(3*C+60)/2);root.add(river);
- for(let i=0;i<190;i++){const x=hash(i,1,31)*PRECINCT_W*C,z=3*C-.5+hash(i,2,31)*1.3,h=.8+hash(i,3,31)*.9;for(let k=0;k<3;k++)stick(straw,[x+k*.13,0,z+hash(i,k,32)*.3],[x+k*.13+(hash(i,k,33)-.5)*.5,h*(.7+k*.15),z],.022);}
- if(snow)for(let i=0;i<46;i++){const x=hash(i,1,41)*PRECINCT_W*C,z=3*C-.6-hash(i,2,41)*1.7,w=.8+hash(i,3,41)*2.4;box(white,w,.05,.5+hash(i,4,41)*.9,x,.02,z,hash(i,5,41)*.6-.3);}
+ const stream=new THREE.PlaneGeometry(560,BANK_Z+.4-FAR_Z);stream.rotateX(-Math.PI/2);{const uv=stream.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*560/9,uv.getY(i)*(BANK_Z+.4-FAR_Z)/9);}
+ const river=new THREE.Mesh(stream,own(new THREE.MeshLambertMaterial({map:water,color:0xc8d6de})));river.position.set(W/2,RIVER_LEVEL,(BANK_Z+.4+FAR_Z)/2);root.add(river);
+ /** The stretch of bank where the ford goes down: nothing grows there. */
+ const ford=(x:number)=>x>wx(-2)-.3&&x<wx(1)+.3;
+ for(let i=0;i<190;i++){const x=hash(i,1,31)*W,z=BANK_Z-1.7+hash(i,2,31)*2.3,h=.8+hash(i,3,31)*.9,y=Math.max(RIVER_LEVEL-.1,bankY(z));if(!ford(x))for(let k=0;k<3;k++)stick(straw,[x+k*.13,y,z+hash(i,k,32)*.3],[x+k*.13+(hash(i,k,33)-.5)*.5,y+h*(.7+k*.15),z],.022);}
+ if(snow)for(let i=0;i<46;i++){const x=hash(i,1,41)*W,z=BANK_Z-1.7-hash(i,2,41)*1.6,w=.8+hash(i,3,41)*2.4;if(!ford(x))box(white,w,.05,.5+hash(i,4,41)*.9,x,RIVER_LEVEL+.02,z,hash(i,5,41)*.6-.3);}
  map.tiles.forEach((row,j)=>row.forEach((t,i)=>{if(t.yard!=='tree')return;
   const x=(i+.5)*C+(hash(i,j,51)-.5)*.8,z=(j+.5)*C+(hash(i,j,52)-.5)*.8,k=hash(i,j,53);
   tree(x,z,4.6+k*3.6);
   for(let n=0;n<2;n++){const a=hash(i,j,54+n)*6.3,q=.25+hash(i,j,56+n)*.4;box(n?base:wall,q*1.5,q,q*1.1,x+Math.cos(a)*(.7+q),q*.3,z+Math.sin(a)*(.7+q),a,.15);}
   if(snow&&k>.4)drift(x-.3,z+.4,.9,.0,i*7+j);}));
  // The ford: flat stones and broken ice; the road to the mill ends at a post
- for(let i=0;i<13;i++){const z=3*C-.4-i*.75,x=wx(-1)+1.5+(hash(i,1,81)-.5)*2.6;box(i%3?base:wall,1.0+hash(i,2,81)*.5,.16,.7,x,.03,z,hash(i,3,81));}
+ for(let i=0;i<13;i++){const z=BANK_Z+.3-i*.75,x=wx(-1)+1.5+(hash(i,1,81)-.5)*2.6,y=z>5.1?Math.max(RIVER_LEVEL+.03,-.02+(RIVER_LEVEL+.02-.03)*(9.7-z)/4.6)+.04:RIVER_LEVEL+.03;box(i%3?base:wall,1.0+hash(i,2,81)*.5,.16,.7,x,y,z,hash(i,3,81));}
  {const x=wx(PLAN.x1)+.9,z=mid(wz(-15));box(wood,.18,2.7,.18,x,1.35,z-1.2);box(pale,1.5,.34,.07,x+.3,2.35,z-1.2,-.2);box(pale,.13,.13,2.8,x+.5,1.0,z);for(const k of [-1.3,1.3])box(wood,.2,1.1,.2,x+.5,.55,z+k);}
  // Signpost and a pole across the road where the map ends
  {const x=wx(PLAN.x0)+2.2,z=g0;box(wood,.18,2.7,.18,x,1.35,z-.4);box(pale,1.5,.34,.07,x-.4,2.35,z-.4,.25);box(pale,1.2,.30,.07,x+.45,1.95,z-.4,-.35);for(const k of [.4,5.6])box(wood,.24,1.15,.24,x-.7,.57,z+k);box(pale,.13,.13,5.6,x-.7,1.0,z+3);}
@@ -324,12 +330,10 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
     for(let i=0;i<20;i++){const x=wx(s.x)+1.8+i*(ww-3.6)/19;cyl(pale,.035,.045,1.6,x,.8,z,5);const lean=(hash(i,r,61)-.5)*.5;stick(wood,[x+.2,0,z],[x+.2+lean*.4,.75,z+.05],.045);stick(wood,[x+.2+lean*.4,.75,z+.05],[x+.9,.85+hash(i,r,62)*.4,z],.022);if(!snow)for(let k=0;k<3;k++)box(k%2?leafy:green,.34,.28,.05,x+.3+k*.35,.95+hash(i,k,63)*.4,z,.3*k);}}
    if(snow)for(let i=0;i<26;i++)drift(wx(s.x)+2+hash(i,1,64)*(ww-4),wz(s.y)+1.5+hash(i,2,64)*(hh-3),.6,.0,i+640);
   }else if(s.style==='pond'){
-   // Water under ice in winter, a bank with stones and reeds all round
-   const n=26,rx=ww/2-1.1,rz=hh/2-1.1,g=new THREE.CircleGeometry(1,28);g.rotateX(-Math.PI/2);g.scale(rx,1,rz);pour.add(g,ice,cx,.03,cz);
-   for(let i=0;i<n;i++){const a=i/n*Math.PI*2,x=cx+Math.cos(a)*(rx+.25),z=cz+Math.sin(a)*(rz+.25),q=.3+hash(i,s.w,71)*.35;box(i%3?base:wall,q*1.7,q,q*1.2,x,q*.25,z,a+hash(i,2,71));if(i%3===0)for(let k=0;k<4;k++)stick(straw,[x-Math.cos(a)*.6+k*.12,0,z-Math.sin(a)*.6],[x-Math.cos(a)*.6+k*.12+(hash(i,k,72)-.5)*.4,.9+hash(i,k,73)*.7,z-Math.sin(a)*.6],.02);}
-   if(snow)for(let i=0;i<9;i++){const a=hash(i,s.w,74)*6.3,q=Math.sqrt(hash(i,s.w,75))*.8;box(white,1+hash(i,3,75)*1.8,.03,.4+hash(i,4,75)*.8,cx+Math.cos(a)*rx*q,.05,cz+Math.sin(a)*rz*q,a);}
-   // Sluice towards the next pond and a hole cut for the ice
-   box(wood,.16,1.3,1.4,wx(s.x+s.w)-.7,.55,cz);box(wood,.2,.16,1.8,wx(s.x+s.w)-.7,1.25,cz);if(snow&&s.w>8){box(dark,1.5,.02,1.0,cx+2,.06,cz+1,.2);for(let i=0;i<4;i++)box(ice,.7,.35,.5,cx+3.6+i*.2,.2+i%2*.3,cz+1.4+i*.5,i*.4);}
+   // A bank of stones and reeds all round; the dug basin, the water and the sluices are pondView.ts
+   const n=26,rx=ww/2-1.1,rz=hh/2-1.1;
+   for(let i=0;i<n;i++){const a=i/n*Math.PI*2,x=cx+Math.cos(a)*(rx+.25),z=cz+Math.sin(a)*(rz+.25),q=.3+hash(i,s.w,71)*.35;box(i%3?base:wall,q*1.7,q,q*1.2,x,q*.25,z,a+hash(i,2,71));
+    if(i%3===0)for(let k=0;k<4;k++){const px=x-Math.cos(a)*.6+k*.12,pz=z-Math.sin(a)*.6+hash(i,k,72)*.2,y=groundAt(px/C+PLAN.x0,pz/C+PLAN.y0);stick(straw,[px,y,pz],[px+(hash(i,k,73)-.5)*.4,y+.7+hash(i,k,73)*.7,pz],.02);}}
   }else if(s.style==='pit'){
    cyl(base,1.9,2.1,.5,cx,.2,cz,10);cyl(dark,1.5,1.5,.02,cx,.46,cz,10);cone(snow?white:straw,2.5,1.7,cx,1.75,cz,9);for(let i=0;i<4;i++){const a=i*Math.PI/2+.7;cyl(wood,.08,.09,1.1,cx+Math.cos(a)*1.8,.75,cz+Math.sin(a)*1.8,6);}rubble(cx+3,cz+.6,6,911,.6);
   }else if(s.style==='athanor'){
@@ -421,6 +425,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  for(let x=GARDEN.x0;x<=GARDEN.x1;x++){if((HEDGE.gaps as readonly number[]).includes(x))continue;const cx=wx(x)+1.5,cz=wz(HEDGE.y)+1.5;box(green,3.02,.72,.80,cx,.36,cz);for(let i=0;i<34;i++){const k=.16+hash(i,x,2)*.17;box(i%3?green:leafy,k,k,k,cx-1.4+hash(i,x,3)*2.8,.14+hash(i,x,4)*.72,cz+(i%2?1:-1)*(.38+hash(i,x,5)*.08),hash(i,x,6)*2);}if(snow)for(let i=0;i<5;i++)drift(cx-1.2+i*.6,cz+(hash(i,x,7)-.5)*.3,.42,.70,i+x*9);}
  // The free plot is pegged out
  {const a=wx(RESERVE.x)+.4,b=wz(RESERVE.y)+.4,c=wx(RESERVE.x+RESERVE.w)-.4,d=wz(RESERVE.y+RESERVE.h)-.4;for(const [x,z] of [[a,b],[c,b],[c,d],[a,d]])cyl(pale,.05,.05,.8,x,.4,z,5);}
+ const ponds=buildPonds({root,snow,water,own,grows,textures,wood,pale,iron,stone:base,white,straw,box:(m,w,h,d,x,y,z,ry,rx,rz)=>box(m,w,h,d,x,y,z,ry,rx,rz),stick});
  pour.into(root);
  // Forest and arboretum keep their own trees, rocks and trails. They take the longest to grow, so they are kept between visits
  if(kept?.snow!==snow){
@@ -430,7 +435,8 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  }
  const {part,woods}=kept!;root.add(part);
  let shown=false;
- return {lights,update:(time,x,z,wet,inside,now)=>{
+ return {lights,update:(time,x,z,wet,inside,now,state)=>{
+  ponds.update(time,state);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;

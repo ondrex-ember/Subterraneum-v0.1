@@ -43,6 +43,7 @@ function groundFill(t: DungeonTile): string {
   if (t.kind === 'wall') return '#4a3b2c';
   if (t.kind === 'monastery_up') return '#d9a441';
   switch (t.yard) {
+    case 'pond': return '#adb59c';
     case 'path': case 'trail': return '#efe3c4';
     case 'walk': return '#ddd0b2';
     case 'bank': return '#ddd2b0';

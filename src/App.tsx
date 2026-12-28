@@ -91,11 +91,13 @@ import { descendWell,
   takeAllContainerItems,
   takeContainerItem,
   tickRealtimeDeathSave,
+  tickPonds,
   tickRealtimeEnemyBleed,
   toggleChalkMark,
   turnParty,
   useBandageOutOfCombat,
 } from './game/engine';
+import { stepPonds } from './game/ponds';
 import {
   ControlSettings,
   deltaToMoveKind,
@@ -363,6 +365,13 @@ function Game() {
     else audioRef.current?.emit(deriveEnemyRetreatCues(before,next),next.mode==='gameover');
     setGame(next);
   },[]);
+  // The ponds fill and run dry in their own time, not in steps
+  const waterRuns=game.mode==='playing'&&!!game.ponds&&stepPonds(game.ponds,.5)!==game.ponds;
+  useEffect(()=>{
+    if(!waterRuns)return;
+    const timer=window.setInterval(()=>{const prev=stateRef.current,next=tickPonds(prev,.5);if(next!==prev)commit(prev,next);},500);
+    return ()=>window.clearInterval(timer);
+  },[waterRuns,commit]);
   const unlockAudio=useCallback(()=>{
     void audioRef.current?.unlock().then((ok)=>setAudioActive(ok&&!settingsRef.current.muted));
   },[]);

@@ -3,6 +3,7 @@ import {torchCount} from '../torchSystem';
 import {getTile,getLocationInfo} from '../world/worldStore';
 import type { GameState, DungeonEnemy } from '../types';
 import type { CombatActionId } from '../engine';
+import {pondDepth} from '../precinctData';
 import type { HomeAction } from '../monasteryData';
 import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
@@ -50,7 +51,7 @@ const front=(s:GameState)=>{
 };
 export function footstep(s:GameState):SoundId {
   const tile=cell(s);
-  return tile?.kind==='water'&&!isIced(s,s.floor,s.x,s.y)?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
+  return tile?.kind==='water'&&!isIced(s,s.floor,s.x,s.y)||pondDepth(s,s.x,s.y)>.15?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
 }
 type AddCue=(id:SoundId,opts?:Omit<SoundCue,'id'>)=>void;
 const near=(pan=0,priority=3):Omit<SoundCue,'id'>=>({near:true,pan,priority});

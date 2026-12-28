@@ -75,6 +75,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | 28. 12. 2026 | Rovná chodba z krypty (od zapečetěné brány) 22 polí na jih do východní komory Studničních chodeb, plán x = 9, y 3 až 24, v hloubce krypty. U komory je mříž se závorou, poprvé jde otevřít jen od studny. Na povrchu se nic nepohnulo. | autor |
 | 28. 12. 2026 | Průlom do Subterry se přesunul: komora se soškou a portálem (3 × 4 pole) za stěnou s puklinou v chodbě z krypty; starý průlom je zazděný. V hloubce krypty, na povrchu se nic nepohnulo. | autor |
 | 28. 12. 2026 | **Klášter se rozšířil o 8 polí na západ.** Před Foculem přibyla Cella (plán x −6 až −1, y 0 až 6) a za ní volná rezerva. O 8 polí dál na západ šla západní zeď, hlavní brána, cesta a 21 míst: hospodářský dvůr, studna, konvrši, kolář, brána, hospoda, obchod, opat, bednář, ubytovna, chlévy, sýpka a sušárna. Žádné místo se nezmenšilo ani nezmizelo. Staré uložené hry se při nahrání přepočítají. | autor |
+| 28. 12. 2026 | **Rybníky se dají vypouštět.** Dno leží pod úrovní terénu (plůdkový −1,4 m, násadový −1,7 m, kaprový −2 m), čtyři stavidla, odtok do Moravy. Po mělčině a po suchém dně se chodí, hloubku nad 0,8 m přebrodit nejde. Přibyly tři krátké pěšiny ke stavidlům. Žádné místo se nepohnulo ani nezmenšilo. Logika: `src/game/ponds.ts`. | autor |
 
 ## Seznam míst
 
