@@ -49,6 +49,7 @@ export function createStoneImpulse(ctx:BaseAudioContext,seconds:number,decay:num
 
 /** One context, four independently adjustable buses. Foley and creatures feed a shared
  * pair of room convolution sends; environment beds and score deliberately stay dry. */
+const OPEN_AIR=19500,UNDER_WATER=520;
 export class AudioMixer {
   private readonly master:GainNode;
   private readonly audibleGate:GainNode;
@@ -68,6 +69,7 @@ export class AudioMixer {
   private disposed=false;
   private combat=false;
   private readonly sample:Float32Array<ArrayBuffer>;
+  private readonly water:BiquadFilterNode;
 
   constructor(readonly ctx:AudioContext,settings:AudioSettings) {
     this.settings=normalizeSettings(settings);
@@ -84,7 +86,9 @@ export class AudioMixer {
     safety.curve=curve;safety.oversample='2x';
     this.analyser=ctx.createAnalyser();this.analyser.fftSize=1024;
     this.sample=new Float32Array(this.analyser.fftSize);
-    this.master.connect(this.audibleGate);this.audibleGate.connect(this.limiter);this.limiter.connect(safety);safety.connect(this.analyser);this.analyser.connect(ctx.destination);
+    // Under water everything, the effects and the music alike, comes through this one filter
+    this.water=ctx.createBiquadFilter();this.water.type='lowpass';this.water.frequency.value=OPEN_AIR;this.water.Q.value=.6;
+    this.master.connect(this.water);this.water.connect(this.audibleGate);this.audibleGate.connect(this.limiter);this.limiter.connect(safety);safety.connect(this.analyser);this.analyser.connect(ctx.destination);
     this.buses={foley:ctx.createGain(),ambience:ctx.createGain(),creatures:ctx.createGain(),music:ctx.createGain()};
     this.ambienceFilter=ctx.createBiquadFilter();this.ambienceFilter.type="lowpass";this.ambienceFilter.frequency.value=19000;this.ambienceFilter.Q.value=.55;
     for(const [bus,node] of Object.entries(this.buses))node.connect(bus==="ambience"?this.ambienceFilter:this.master);
@@ -105,7 +109,7 @@ export class AudioMixer {
     for(const bus of [this.buses.foley,this.buses.creatures]){
       bus.connect(this.roomSend.cellar);bus.connect(this.roomSend.crypt);
     }
-    this.owned=[this.master,this.audibleGate,this.limiter,safety,this.analyser,...Object.values(this.buses),this.ambienceFilter,...Object.values(this.nearBuses),this.nearRoom,...Object.values(this.roomSend),...this.rooms];
+    this.owned=[this.water,this.master,this.audibleGate,this.limiter,safety,this.analyser,...Object.values(this.buses),this.ambienceFilter,...Object.values(this.nearBuses),this.nearRoom,...Object.values(this.roomSend),...this.rooms];
     this.applySettings(this.settings,true);
   }
   /** The original soundtrack has its own stereo graph, sharing the existing music fader and limiter. */
@@ -211,6 +215,8 @@ export class AudioMixer {
     return voice;
   }
   get ambienceInput(): AudioNode { return this.buses.ambience; }
+  /** The ears go under the surface and come out again. */
+  setUnderwater(on:boolean):void {this.water.frequency.setTargetAtTime(on?UNDER_WATER:OPEN_AIR,this.ctx.currentTime,.06);}
   stopShots(fade=.035):void {for(const v of [...this.voices])if(!v.loop)v.stop(fade);}
   stopAll(fade=.035):void {for(const v of [...this.voices])v.stop(fade);}
   diagnostics(){

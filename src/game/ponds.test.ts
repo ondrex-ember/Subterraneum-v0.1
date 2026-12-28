@@ -5,6 +5,7 @@ import {PLAN,PRECINCT,SITES,applyPonds,createPrecinct,onMap} from './precinctDat
 import {PONDS,RIVER_LEVEL,SLUICES,WADE,basinOf,depthAt,flowing,fullPonds,groundAt,readPonds,stepPonds,wadeable,type PondState} from './ponds';
 import {STORAGE_KEY,loadExpeditionState,saveExpeditionState} from './saveState';
 import {castSpell,isIced,spellBlocker,LUX_STEPS} from './spells';
+import {swimming} from './swim';
 import {footstep} from './audio/events';
 import type {GameState} from './types';
 
@@ -62,26 +63,25 @@ test('Sluices in the game: worked by hand, the carp pond empties, the save keeps
  assert.ok(saveExpeditionState(s));
  const back=loadExpeditionState()!;assert.deepEqual([back.x,back.y],[s.x,s.y]);assert.deepEqual(back.ponds,s.ponds);
  assert.equal(tile(back,DEEP.x,DEEP.y).kind,'floor');assert.equal(tile(back,DEEP.x,DEEP.y).chalkMark,true);
- // Nonsense in the save: the ponds are full again and the party is not left in deep water
+ // Nonsense in the save: the ponds are full again and the party, which was on the bed, finds itself swimming
  const raw=JSON.parse(m.get(STORAGE_KEY)!);assert.ok(raw.ponds);raw.ponds={open:'yes',level:[null]};m.set(STORAGE_KEY,JSON.stringify(raw));
- const mended=loadExpeditionState()!;assert.equal(mended.ponds,undefined);assert.equal(isPassable(mended.floors[PRECINCT].tiles[mended.y][mended.x]),true);
+ const mended=loadExpeditionState()!;assert.equal(mended.ponds,undefined);assert.deepEqual([mended.x,mended.y],[s.x,s.y]);assert.equal(swimming(mended),true);
 }));
 
-test('Sluices in the game: whoever stands on the bed when the water comes back gets to the bank',()=>{
+test('Sluices in the game: whoever stands on the bed when the water comes back is lifted and swims',()=>{
  const b=basinOf(PONDS[2]);
  let s:GameState={...at(Math.floor(b.cx),Math.floor(b.cy),0),ponds:{open:[true,true,true,false],level:PONDS.map(p=>p.bed)}};
  const before={x:s.x,y:s.y};
  for(let i=0;i<400;i++)s=tickPonds(s,.5);
- near(s.ponds!.level[2],PONDS[2].full);assert.notDeepEqual({x:s.x,y:s.y},before);
- assert.equal(isPassable(s.floors[PRECINCT].tiles[s.y][s.x]),true);assert.ok(wadeable(s.ponds,s.x+PLAN.x0,s.y+PLAN.y0));
+ near(s.ponds!.level[2],PONDS[2].full);assert.deepEqual({x:s.x,y:s.y},before);
+ assert.equal(swimming(s),true);assert.ok(s.logs.some(l=>l.text.includes('Plaveš')));
 });
 
-test('Sluices in the game: deep water stops the step, the shallows splash',()=>{
- const f=createPrecinct(),row=Math.floor(basinOf(PONDS[2]).cy),p=PONDS[2];
- let x=p.x-1;const s0=at(x,row,1);let s=s0,steps=0;
- while(steps<p.w){const next=moveParty(s,'forward').state;if(next.x===s.x)break;s=next;steps++;}
- assert.ok(steps>0&&steps<p.w/2,'stops before the middle');assert.equal(isPassable(f.tiles[s.y][s.x+1]),false);
- assert.ok(s.logs.some(l=>l.text.startsWith('Brodíš se rybníkem'))||moveParty(s,'forward').state.logs.some(l=>l.text.includes('moc hluboká')));
+test('Sluices in the game: the deep bars no step, one swims it and climbs out on the far side',()=>{
+ const row=Math.floor(basinOf(PONDS[2]).cy),p=PONDS[2];
+ let s=at(p.x-1,row,1),swam=0;
+ for(let i=0;i<=p.w;i++){const next=moveParty(s,'forward').state;assert.notEqual(next.x,s.x,'nothing stops the step');s=next;if(swimming(s))swam++;}
+ assert.ok(swam>2);assert.equal(swimming(s),false);assert.ok(s.logs.some(l=>l.text==='Zase cítíš dno pod nohama.'));
 });
 
 test('Sluices: what a save says about the water is checked',()=>{

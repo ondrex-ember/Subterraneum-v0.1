@@ -217,7 +217,11 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
  const state={...mended,
   ...(mended.quests!==undefined&&{quests:validQuests(mended.quests)}),
   ...(mended.journal!==undefined&&{journal:validJournal(mended.journal)}),
-  ...(mended.ponds!==undefined&&{ponds:readPonds(mended.ponds)})};
+  ...(mended.ponds!==undefined&&{ponds:readPonds(mended.ponds)}),
+  ...(mended.frost!==undefined&&{frost:mended.frost===true}),
+  ...(mended.sunk!==undefined&&{sunk:Array.isArray(mended.sunk)?mended.sunk.filter(id=>typeof id==='string'):[]})};
+ // A game is always taken up at the surface
+ delete state.dive;
  return {state,preWorld:false};
 }
 function saveResult(state:GameState,storage:Storage){

@@ -75,6 +75,27 @@ export function ControlSettingsPanel({
           </button>
         </div>
 
+        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Myš nahoru a dolů (3D)</div>
+        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Obrátit svislou osu myši">
+          {([[false, 'Běžně', 'Myš vpřed = pohled nahoru'], [true, 'Obráceně', 'Myš vpřed = pohled dolů']] as const).map(([invert, name, hint]) => (
+            <button
+              key={name}
+              type="button"
+              data-testid={invert ? 'mouse-y-inverted' : 'mouse-y-normal'}
+              aria-pressed={settings.invertY === invert}
+              onClick={() => onChange({ ...settings, invertY: invert })}
+              className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+                settings.invertY === invert
+                  ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                  : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+              }`}
+            >
+              <div>{name}</div>
+              <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">{hint}</div>
+            </button>
+          ))}
+        </div>
+
         <label className="ap07-audio-channel">
           <span>Citlivost myši</span>
           <output>{Math.round(settings.mouseSensitivity * 100)} %</output>
@@ -91,15 +112,6 @@ export function ControlSettingsPanel({
           />
         </label>
 
-        <label className="flex cursor-pointer items-center justify-between gap-2 py-1 text-[11px] text-[#e3d3b3]">
-          <span>Obrátit svislou osu myši (Y)</span>
-          <input
-            type="checkbox"
-            checked={settings.invertY}
-            onChange={(e) => onChange({ ...settings, invertY: e.currentTarget.checked })}
-            className="h-3.5 w-3.5 accent-[#c5a059]"
-          />
-        </label>
 
         <small className="block leading-relaxed text-[#a9997e]">
           {isRt

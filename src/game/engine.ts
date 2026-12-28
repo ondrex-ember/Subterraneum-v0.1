@@ -2,6 +2,7 @@ import {questActionHere,useQuestAction} from './quests/questProgress';
 import {leaveRemains} from './remains';
 import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN, applyPonds, footing, pondDepth } from './precinctData';
 import { PONDS, SLUICES, flowing, fullPonds, sluiceAt, stepPonds } from './ponds';
+import { DROWN_HURT, deepAt, maxBreath, onIce, sunkenAt, swimming } from './swim';
 import {crackBetween} from './cracks';
 import {hasGift} from './catBond';
 import {holeWords} from './catWays';
@@ -446,7 +447,8 @@ function movePartyCore(
   next.activeInscription = null;
   next.activeContainerId = null;
 
-  if (!isPassable(targetTile) || crateAt(state, state.floor, tx, ty)) {
+  // Deep water is no wall to the party: they swim it (swim.ts)
+  if ((!isPassable(targetTile) && !deepAt(state, tx, ty)) || crateAt(state, state.floor, tx, ty)) {
     const reason =
       crateAt(state, state.floor, tx, ty)
         ? 'V cestě stojí zatlučená bedna. Něco se v ní hýbe [F].'
@@ -460,8 +462,6 @@ function movePartyCore(
         ? 'Za soškou je jen slepá zeď. Pokloň se jí [F].'
         : targetTile?.kind === 'sealed_deep'
         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
-        : state.floor===PRECINCT&&targetTile?.site?.startsWith('piscina')
-        ? 'Voda je tu na brod moc hluboká.'
         : 'Cesta je zablokovaná.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
     return { state: next, moved: false, bumpReason: reason };
@@ -483,7 +483,8 @@ function movePartyCore(
   next.x = tx;
   next.y = ty;
   next.steps += 1;
-  const iced=(targetTile?.kind==='water'||pondDepth(state,tx,ty)>.15)&&isIced(state,state.floor,tx,ty);
+  const iced=(targetTile?.kind==='water'&&isIced(state,state.floor,tx,ty))||onIce(state,tx,ty);
+  const swam=swimming(state);
   if(next.floor===3){next.world.forageClock=(next.world.forageClock??0)+1;survivalEffort(next,targetTile?.kind==='water'&&!iced?'water':'step');}
   if(next.lux&&--next.lux<=0){delete next.lux;appendLog(next,'warning','Světlo formule pohaslo.');}
   if(next.ice&&--next.ice.left<=0)delete next.ice;
@@ -519,14 +520,21 @@ function movePartyCore(
     next.calm = Math.min(100, next.calm + 2);
   }
 
+  // Out of the deep, by the bank or onto ice
+  if(swam&&!swimming(next))appendLog(next,'narrative',iced?'Vylezl jsi na led.':'Zase cítíš dno pod nohama.');
+
   // Tile hazard & passive sensing
   let steppedWater = false;
   if (targetTile?.kind === 'water' && !iced) {
     steppedWater = true;
     appendLog(next, 'narrative', 'Ledová spodní voda ti sahá po kotníky. Šplouchání prozrazuje tvé kroky.');
+  } else if (swimming(next)) {
+    steppedWater = true;
+    if(!swam)appendLog(next,'narrative','Ztratil jsi dno pod nohama. Plaveš.');
+    if(sunkenAt(next,next.x,next.y))appendLog(next,'narrative','Pod tebou se na dně něco zaleskne.');
   } else if (pondDepth(next,tx,ty)>.15 && !iced) {
     const deep=pondDepth(next,tx,ty);steppedWater=deep>.3;
-    if(pondDepth(state,state.x,state.y)<=.15)appendLog(next,'narrative',`Brodíš se rybníkem, voda ti sahá ${deep<=.35?'po kotníky':deep<=.6?'po kolena':'po pás'}.`);
+    if(!swam&&pondDepth(state,state.x,state.y)<=.15)appendLog(next,'narrative',`Brodíš se rybníkem, voda ti sahá ${deep<=.35?'po kotníky':deep<=.6?'po kolena':'po pás'}.`);
   } else if (targetTile?.kind === 'gas') {
     const calmMod = getCalmModifiers(next.calm);
     const save = roll(20) + next.party.player.stats.odo + calmMod.saveBonus;
@@ -554,11 +562,15 @@ function movePartyCore(
     }
   }
 
+  // Whoever walks out of the deep, or onto ice, is at the surface again
+  if(next.dive&&!swimming(next))delete next.dive;
+
   const sensing=crateSensing(next);
   if(sensing)openCrate(next,sensing,false);
   // Preserve the original contact rule in turn-based mode; in realtime3d mode continuous 3D AI drives foes.
   if (!realtimeMode) {
-    const adjacent = findAdjacentEnemy(next);
+    // Nothing on land comes to blows with a swimmer
+    const adjacent = swimming(next) ? undefined : findAdjacentEnemy(next);
     if(adjacent)engageEnemy(next, adjacent, roll, `Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`);
     else advanceMap(next,'step',roll);
   }
@@ -730,10 +742,9 @@ function workSluice(next:GameState,i:number):void{
   :now.level[from]<=PONDS[from].bed+.01?'Stavidlo je nahoře, ale rybník před ním je prázdný.'
   :'Stavidlo je nahoře, voda ale stojí: za hrází je stejně vysoko. Nejdřív upusť rybník níž po proudu.');
 }
-/** Nobody stays in water too deep to stand in: the party and whatever is loose climbs out. */
+/** Whatever is loose climbs out of water too deep to stand in; the party swims. */
 function leaveDeepWater(s:GameState):void{
  const f=s.floors[PRECINCT],deep=(o:{x:number;y:number})=>!!f.tiles[o.y]?.[o.x]?.site?.startsWith('piscina');
- if(s.floor===PRECINCT&&deep(s)){Object.assign(s,footing(f,s.x,s.y));appendLog(s,'warning','Voda stoupla výš, než se dá brodit. Vyškrábal ses na břeh.');}
  for(const o of [...s.enemies.filter(e=>!e.defeated),...(s.containers??[]),...(s.crates??[])])if(o.floor===PRECINCT&&deep(o))Object.assign(o,footing(f,o.x,o.y));
 }
 /** The water of the ponds runs on for `dt` seconds. The same state comes back when nothing moves. */
@@ -743,12 +754,47 @@ export function tickPonds(state:GameState,dt:number):GameState{
  const now=stepPonds(was,dt);if(now===was)return state;
  const next=cloneState(state);next.ponds=now;
  if(applyPonds(next.floors[PRECINCT],now))leaveDeepWater(next);
+ const swam=swimming(state),swims=swimming(next),stood=onIce(state,state.x,state.y);
+ if(swims&&!swam)appendLog(next,'warning',stood?'Led pod tebou praskl. Jsi ve vodě.':'Voda tě nadnesla. Plaveš.');
+ else if(swam&&!swims){delete next.dive;appendLog(next,'narrative',onIce(next,next.x,next.y)?'Hladina zatáhla ledem a ty jsi na něm.':'Voda opadla, zase máš dno pod nohama.');}
  PONDS.forEach((p,i)=>{
   const dry=(l:number)=>l<=p.bed+.005,full=(l:number)=>l>=p.full-.005;
   if(dry(now.level[i])&&!dry(was.level[i]))appendLog(next,'narrative',`${POND_NAMED[i]} rybník je vypuštěný. Na dně zbylo bahno a pár kaluží.`);
   if(full(now.level[i])&&!full(was.level[i]))appendLog(next,'narrative',`${POND_NAMED[i]} rybník je zase plný.`);
  });
  return next;
+}
+
+/** Under the surface and back. In the deep only; the torch does not survive it. */
+export function toggleDive(state:GameState):GameState{
+ if(state.mode!=='playing'||state.activeEnemyId||state.activeContainerId||state.activeInscription)return state;
+ if(!state.dive&&!swimming(state))return state;
+ const next=cloneState(state);
+ if(next.dive){delete next.dive;appendLog(next,'narrative','Vynořil ses a nabíráš dech.');return next;}
+ next.dive={air:maxBreath(next)};
+ if(next.torchFuel>0){next.torchReserve=next.torchFuel;next.torchFuel=0;appendLog(next,'warning','Louč ve vodě zasyčela a zhasla.');}
+ appendLog(next,'narrative','Nadechl ses a potopil se pod hladinu.');
+ return next;
+}
+/** The breath runs out in its own time under water, not in steps. */
+export function tickDive(state:GameState,dt:number):GameState{
+ if(!state.dive||state.mode!=='playing')return state;
+ const air=state.dive.air-dt;
+ // the countdown itself copies nothing but the number
+ if(air>0&&swimming(state))return {...state,dive:{air}};
+ const next=cloneState(state);delete next.dive;
+ if(!swimming(next))return next;
+ const p=next.party.player;if(p.hp>1)p.hp=Math.max(1,p.hp-DROWN_HURT);next.calm=Math.max(0,next.calm-5);
+ appendLog(next,'warning',`Došel ti dech. Vyrazil jsi nad hladinu a lapáš po vzduchu (−${DROWN_HURT} HP).`);
+ return next;
+}
+/** A find on the bottom underfoot or just ahead. Under the ice of a deep pond nothing can be had. */
+function sunkenInReach(s:GameState){
+ for(const at of [{x:s.x,y:s.y},getFrontCoords(s)]){
+  const find=sunkenAt(s,at.x,at.y);
+  if(find&&!(deepAt(s,at.x,at.y)&&onIce(s,at.x,at.y)))return {find,deep:deepAt(s,at.x,at.y)};
+ }
+ return null;
 }
 
 export function getContextualInteractLabel(state: GameState): string | null {
@@ -762,6 +808,9 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (body) return `Prohledat: ${body.label}`;
   const errand = questActionHere(state);
   if (errand) return errand.label;
+  const sunk = sunkenInReach(state);
+  if (sunk && (!sunk.deep || state.dive)) return `Vytáhnout ${sunk.find.label}`;
+  if (sunk && swimming(state)) return 'Na dně se něco leskne';
 
   // Foculus & Monastery portals and stations
   if (state.floor === MONASTERY_FLOOR && (here?.kind === 'hatch_down' || front?.kind === 'hatch_down')) {
@@ -1092,6 +1141,15 @@ function interactDungeonCore(
 
   const errand=useQuestAction(next);
   if(errand)return {state:next,sound:errand};
+
+  const sunk=sunkenInReach(next);
+  if(sunk&&(!sunk.deep||next.dive)){
+    if(!fitsInBag(next,sunk.find.items)){appendLog(next,'warning',BAG_FULL);return {state:next,sound:'fail'};}
+    gainItems(next,sunk.find.items);next.sunk=[...(next.sunk??[]),sunk.find.id];grantXp(next,15);
+    appendLog(next,'loot',`Vytáhl jsi ${sunk.find.label} (+15 XP).`);
+    return {state:next,sound:'loot'};
+  }
+  if(sunk&&swimming(next)){appendLog(next,'narrative','Na dně se něco leskne. Musíš se k tomu potopit.');return {state:next,sound:'none'};}
 
   // The rite before the statue: once, and the portal behind it stands open for good
   if(facesStatue(next,frontPos)){
@@ -1495,7 +1553,7 @@ export function relightTorch(state:GameState,desired?:TorchItemId):GameState{
  const next=cloneState(state);lightTorch(next,desired);return next;
 }
 
-export const canExtinguishTorch=(s:GameState)=>s.mode==='playing'&&s.floor>0&&!s.activeEnemyId&&s.torchFuel>0;
+export const canExtinguishTorch=(s:GameState)=>s.mode==='playing'&&!s.activeEnemyId&&s.torchFuel>0;
 export function extinguishTorch(state:GameState):GameState{
  if(!canExtinguishTorch(state))return state;
  const next=cloneState(state);next.torchReserve=next.torchFuel;next.torchFuel=0;

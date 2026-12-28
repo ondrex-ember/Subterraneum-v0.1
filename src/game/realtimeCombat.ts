@@ -19,6 +19,7 @@ import { intoCrack } from './cracks';
 import { heardDistance } from './enemyRoaming';
 import { isIced } from './spells';
 import { DungeonEnemy, EnemyCondition, GameState } from './types';
+import { DIVE_DRAIN, SWIM_DRAIN, swimming } from './swim';
 
 export type EnemyAiState =
   | 'idle'
@@ -364,7 +365,8 @@ export function hasTileLineOfSight(
 
 /** Begins charging Havel's current Ultima Underworld II strike style. */
 export function startChargeAttack(rt: RealtimeCombatRuntime, state: GameState): boolean {
-  if (state.mode !== 'playing' || state.party.havel.hp <= 0) return false;
+  // Nobody swings a blade while treading water
+  if (state.mode !== 'playing' || state.party.havel.hp <= 0 || swimming(state)) return false;
   const p = rt.player;
   if (p.swingPhase !== 'idle' || p.charging) return false;
   const minStamina = Math.round(STRIKE_SPECS[p.style].staminaBase * 0.5);
@@ -410,7 +412,7 @@ export function setShieldBlock(rt: RealtimeCombatRuntime, state: GameState, acti
       state.party.havel.gear.offhand &&
       itemDef(state.party.havel.gear.offhand).guard
   );
-  if (!active || !hasShield || state.mode !== 'playing') {
+  if (!active || !hasShield || state.mode !== 'playing' || swimming(state)) {
     p.blocking = false;
     p.blockHeldTime = 0;
     return;
@@ -652,8 +654,15 @@ export function stepRealtimeCombat(
   }
 
   // 3. Stamina regeneration
-  const regenRate = p.charging ? 0 : p.blocking ? 7 : p.swingPhase === 'idle' ? 27 : 8;
-  p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
+  // The water gives nothing back; it only takes
+  if (swimming(state)) {
+    p.stamina = Math.max(0, p.stamina - (state.dive ? DIVE_DRAIN : SWIM_DRAIN) * dt);
+    p.charging = false;
+    p.blocking = false;
+  } else {
+    const regenRate = p.charging ? 0 : p.blocking ? 7 : p.swingPhase === 'idle' ? 27 : 8;
+    p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
+  }
 
   // 4. Ultima Underworld II charge bar & weapon swing hit frame
   if (p.charging) {

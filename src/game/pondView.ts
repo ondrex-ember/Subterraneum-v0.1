@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {CELL_SIZE as C} from './gothicVaultGeo';
-import {PONDS,RIVER_LEVEL,SLUICES,basinOf,flowing,fullPonds,slope,type PondState} from './ponds';
+import {PONDS,RIVER_LEVEL,SLUICES,basinOf,flowing,fullPonds,pondAt,slope,type PondState} from './ponds';
+import {SUNKEN} from './swim';
 import {PLAN} from './precinctData';
 
 /** The dug ponds, the banks of the river and the sluices between them, in 3D. The levels come from the game (ponds.ts);
@@ -35,7 +36,7 @@ export interface PondKit {
  box:(mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,z:number,ry?:number,rx?:number,rz?:number)=>void;
  stick:(mat:THREE.Material,a:readonly [number,number,number],b:readonly [number,number,number],r?:number)=>void;
 }
-export interface PondVisual {update:(time:number,ponds:PondState|undefined)=>void}
+export interface PondVisual {update:(time:number,ponds:PondState|undefined,sunk?:readonly string[])=>void}
 
 /** Grain for the earth and the banks: their colour comes from the corners of the mesh. */
 function grain():THREE.DataTexture{
@@ -108,7 +109,8 @@ export function buildPonds(kit:PondKit):PondVisual{
   const at=g.attributes.position,uv=g.attributes.uv;for(let k=0;k<at.count;k++)uv.setXY(k,(at.getX(k)+o.cx)/9,(at.getZ(k)+o.cz)/9);
   const m=mesh(g,mat);m.position.set(o.cx,o.p.full,o.cz);return m;
  };
- const water=own(new THREE.MeshLambertMaterial({map:kit.water,color:0xc8d6de,transparent:true,opacity:.87}));
+ // both sides: a diver sees the surface from below
+ const water=own(new THREE.MeshLambertMaterial({map:kit.water,color:0xc8d6de,transparent:true,opacity:.87,side:THREE.DoubleSide}));
  const sheet=own(new THREE.MeshLambertMaterial({color:0x8fa6b8,transparent:true,opacity:.94}));
  const floe=own(new THREE.MeshLambertMaterial({color:0xb4c6d4,side:THREE.DoubleSide}));
  const puddle=own(new THREE.MeshLambertMaterial({color:0x4d6167,transparent:true,opacity:.85}));
@@ -218,8 +220,30 @@ export function buildPonds(kit:PondKit):PondVisual{
   w.splash.position.set(mouth.x+mouth.dx*(.1+reach),y+.02,mouth.z+mouth.dz*(.1+reach));w.land=y;
  };
 
+ // ---- What lies on the bottom to be brought up (swim.ts) ----
+ const leather=own(new THREE.MeshLambertMaterial({color:0x6b4426,emissive:0x140c06})),gold=own(new THREE.MeshLambertMaterial({color:0xd8a83c,emissive:0x3a2806})),silver=own(new THREE.MeshLambertMaterial({color:0xd5dbe2,emissive:0x2c3036}));
+ const part=(group:THREE.Group,g:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,ry=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.rotation.y=ry;group.add(o);return o;};
+ const finds=SUNKEN.map((f,n)=>{
+  const i=pondAt(f.px+.5,f.py+.5)!.index,x=wx(f.px+.5),z=wz(f.py+.5),y=heightAt(i,x,z),thing=new THREE.Group();thing.position.set(x,y,z);root.add(thing);
+  if(f.id==='mesec'){
+   const sack=new THREE.SphereGeometry(.2,9,7);sack.scale(1,.72,1);part(thing,sack,leather,0,.13,0);part(thing,new THREE.CylinderGeometry(.06,.09,.1,7),leather,0,.3,0);
+   const coin=new THREE.CylinderGeometry(.07,.07,.018,10);for(let k=0;k<5;k++)part(thing,coin,gold,.24+hash(k,n,7)*.22,.04+k*.004,-.14+hash(k,n,8)*.3);
+  }else if(f.id==='brasna'){
+   part(thing,new THREE.BoxGeometry(.46,.16,.3),leather,0,.1,0,.5);part(thing,new THREE.BoxGeometry(.48,.04,.16),leather,0,.2,.05,.5);
+   for(let k=0;k<3;k++)part(thing,new THREE.BoxGeometry(.32,.022,.022),silver,.34,.05,-.1+k*.09,.2+k*.3);
+  }else{
+   const ring=new THREE.TorusGeometry(.12,.032,7,18);ring.rotateX(-Math.PI/2.4);part(thing,ring,silver,0,.11,0);part(thing,new THREE.OctahedronGeometry(.045),gold,0,.17,-.1);
+  }
+  const shine=own(new THREE.MeshBasicMaterial({color:0xfff0bd,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));
+  const spark=part(thing,new THREE.OctahedronGeometry(.055),shine,0,.45,0);
+  // and a twinkle on the surface above it, or nobody would know where to dive
+  const star=new THREE.Group();star.position.set(x,0,z);root.add(star);
+  const ray=new THREE.PlaneGeometry(.5,.035);ray.rotateX(-Math.PI/2);part(star,ray,shine,0,0,0);part(star,ray,shine,0,0,0,Math.PI/2);
+  return {id:f.id,i,y,n,thing,spark,star,shine};
+ });
+
  const calm=fullPonds();let before=NaN,first=true,running=flowing(calm),seen:PondState|undefined;
- return {update:(time,state)=>{
+ return {update:(time,state,sunk)=>{
   const dt=Number.isFinite(before)?Math.min(.25,Math.max(0,time-before)):0;before=time;
   const now=state??calm;if(now!==seen){seen=now;running=flowing(now);}
   fall.offset.set(0,(time*1.9)%1);
@@ -231,6 +255,13 @@ export function buildPonds(kit:PondKit):PondVisual{
    if(q.floes){q.floes.visible=!whole;if(!whole&&!(Math.abs(q.laid-y)<.006)){lay(q,y);q.laid=y;}}
    q.puddles.visible=deep<.25;
    q.fish.forEach((f,n)=>{f.visible=deep<.16;if(!f.visible)return;const beat=(time*.8+n*1.9)%5.5;f.rotation.x=beat<.6?Math.sin(beat*34)*.7*(1-beat/.6):0;});
+  }
+  for(const f of finds){
+   const there=!sunk?.includes(f.id),level=ponds[f.i].level,covered=level>f.y+.3,iced=snow&&level>=ponds[f.i].p.full-.1;
+   f.thing.visible=there;
+   const flash=Math.pow(Math.max(0,Math.sin(time*1.6+f.n*2.1)),6);
+   f.shine.opacity=.15+flash*.75;f.spark.rotation.y=time*1.3;f.spark.scale.setScalar(.7+flash*.9);
+   f.star.visible=there&&covered&&!iced;f.star.position.y=level+.02;f.star.rotation.y=.4+f.n;f.star.scale.setScalar(.45+flash*.75);
   }
   works.forEach((w,i)=>{
    const want=now.open[i]?.74:0,step=first?want-w.lift:Math.sign(want-w.lift)*Math.min(Math.abs(want-w.lift),dt*.8);

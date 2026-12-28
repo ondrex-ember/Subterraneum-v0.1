@@ -17,7 +17,7 @@ export interface PrecinctArt {
  flame:()=>THREE.Sprite|null;
 }
 export interface PrecinctLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce'|'shrine'}
-export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState)=>void;dispose:()=>void}
+export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState,sunk?:readonly string[])=>void;dispose:()=>void}
 const C=CELL_SIZE,wx=(x:number)=>(x-PLAN.x0)*C,wz=(y:number)=>(y-PLAN.y0)*C;
 const hash=(x:number,y:number,s=0)=>{let n=Math.imul(x+211,374761393)^Math.imul(y+619,668265263)^Math.imul(s+17,1274126177);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
 
@@ -435,8 +435,8 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  }
  const {part,woods}=kept!;root.add(part);
  let shown=false;
- return {lights,update:(time,x,z,wet,inside,now,state)=>{
-  ponds.update(time,state);
+ return {lights,update:(time,x,z,wet,inside,now,state,sunk)=>{
+  ponds.update(time,state,sunk);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;

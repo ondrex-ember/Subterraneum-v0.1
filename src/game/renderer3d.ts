@@ -9,6 +9,7 @@ import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
 import {HandTorch} from './handTorch';
+import {frozenPond,swimming} from './swim';
 import {mergeStatic} from './mergeStatic';
 import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP_BOTTOM,DROP_TOP} from './waterProps';
 import {BASINS} from './water';
@@ -235,6 +236,10 @@ export class Dungeon3DRenderer {
   }
   /** What the sky has to touch by hand in the open, and the heaven above it. */
   private outdoor:{dress:ReturnType<typeof outdoorDressing>;falling:ReturnType<typeof createFallingWeather>;moon:THREE.Object3D|null}|null=null;
+  private wasUnder=false;
+  private diveGlance=0;
+  private readonly deepColor=new THREE.Color();
+  private readonly waterTint=new THREE.Color();
   private dome:{key:string;texture:THREE.Texture}|null=null;
   private skyDome(sky:Sky):THREE.Texture|null{
     if(this.dome?.key===sky.key)return this.dome.texture;
@@ -958,17 +963,43 @@ export class Dungeon3DRenderer {
   /** She arches her back and blinks slowly right when the player clicks on her. */
   public petCat():void{this.catModel.pet();}
   /** How high the ground under the eye lies. A step off a bank is a fall, however short; the way up is climbed. */
-  private underfoot(state:GameState,x:number,z:number,dt:number):number{
+  private underfoot(state:GameState,x:number,z:number,dt:number,time:number):number{
    let to=state.floor===PRECINCT?groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):0;
-   // On the ice of Glacies one stands on the water instead of wading in it.
-   if(state.floor===PRECINCT&&isIced(state,PRECINCT,Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE))){
-     const at=pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0);
-     if(at)to=Math.max(to,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
+   const at=state.floor===PRECINCT?pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):null;
+   // On the ice of winter or of Glacies one stands on the water instead of wading in it.
+   if(at&&((state.frost&&frozenPond(state.ponds,at.index))||isIced(state,PRECINCT,Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE))))
+     to=Math.max(to,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
+   // Swimming: the eyes ride just over the water, or well under it; neither falls nor climbs, it floats there
+   const pond=state.floor===PRECINCT&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5)??at:null;
+   if(pond&&state.floor===this.groundFloor){
+     const level=state.ponds?.level[pond.index]??PONDS[pond.index].full;
+     const eye=state.dive?Math.max(PONDS[pond.index].bed+.45,level-.85):level+.22+Math.sin(time*2.1)*.035;
+     this.groundFall=0;this.groundY+=(eye-1.46-this.groundY)*Math.min(1,dt*4);
+     return this.groundY;
    }
    if(state.floor!==this.groundFloor||Math.abs(to-this.groundY)>2.5){this.groundFloor=state.floor;this.groundY=to;this.groundFall=0;}
    else if(to<this.groundY){this.groundFall+=9.8*dt;this.groundY=Math.max(to,this.groundY-this.groundFall*dt);}
    else{this.groundFall=0;this.groundY+=(to-this.groundY)*Math.min(1,dt*14);}
    return this.groundY;
+  }
+  /** Under the surface the water is all there is to see: green dusk by day, black by night. Says whether the eyes are under. */
+  private lookThroughWater(state:GameState,sky:Sky):boolean{
+    const pond=state.floor===PRECINCT&&state.dive&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5):null;
+    const under=!!pond&&this.camera.position.y<(state.ponds?.level[pond.index]??PONDS[pond.index].full)-.02;
+    if(under){
+      this.deepColor.setHex(0x06141a).lerp(this.waterTint.setHex(0x23595a),sky.daylight);
+      this.scene.background=this.deepColor;this.scene.backgroundIntensity=1;
+      if(this.scene.fog instanceof THREE.FogExp2){this.scene.fog.color.copy(this.deepColor);this.scene.fog.density=.2;}
+      this.hemiLight.color.lerp(this.waterTint.setHex(0x66bdb2),.65);this.hemiLight.groundColor.lerp(this.waterTint.setHex(0x163b40),.65);
+      this.moonDirLight.intensity*=.35;
+    }else if(this.wasUnder&&this.scene.fog instanceof THREE.FogExp2)this.scene.fog.density=fogDensity(sky);
+    // no rain, moon or far hills down there
+    if(under||this.wasUnder){
+      if(this.outdoor){this.outdoor.falling.root.visible=!under;if(this.outdoor.moon)this.outdoor.moon.visible=!under;}
+      if(this.skyline)this.skyline.visible=!under;
+    }
+    this.wasUnder=under;
+    return under;
   }
   /** Everything loose stands on the bottom of a basin, not on the level of the land; the cat swims. */
   private standInPonds(state:GameState):void{
@@ -1105,7 +1136,7 @@ export class Dungeon3DRenderer {
     }
 
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,false,!!getTile(state,state.x,state.y)?.silva);
-    this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,false,!!getTile(state,state.x,state.y)?.silva,floorMap as FloorMap,state.ponds);
+    this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,false,!!getTile(state,state.x,state.y)?.silva,floorMap as FloorMap,state.ponds,state.sunk);
     if(this.skyline){this.skyline.position.set(this.camera.position.x,0,this.camera.position.z);}
     if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
 
@@ -1139,7 +1170,7 @@ export class Dungeon3DRenderer {
 
       const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,freePose.yaw,dt);
       const walkBobY = Math.sin(bobPhase) * 0.048 * bobAmp;
-      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt) + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
+      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt,timeSec) + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(
@@ -1157,7 +1188,7 @@ export class Dungeon3DRenderer {
       bobAmp = this.cam.bobAmp;
       const walkBobY = Math.sin(bobPhase) * 0.055 * bobAmp;
 
-      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt) + walkBobY - stepDip + shakeY;
+      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt,timeSec) + walkBobY - stepDip + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
 
       const lookAngle = this.cam.angle + anim.turnPulse * 0.14;
@@ -1172,8 +1203,10 @@ export class Dungeon3DRenderer {
       // On a narrow screen what lies on a table does not fit from the middle of the square: take a step back
       const back=facing==='desk'||facing==='washstand'||facing==='tray'?Math.min(.8,Math.max(0,1.1-this.camera.aspect)*1.8):0;
       this.stepBack+=(back-this.stepBack)*Math.min(1,dt*5);
+      // Under water the grid view looks down, to where things lie
+      this.diveGlance+=((state.dive&&swimming(state)?1:0)-this.diveGlance)*Math.min(1,dt*4);
       this.camera.position.x-=dirX*this.stepBack;this.camera.position.z-=dirZ*this.stepBack;
-      _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7 + Math.tan(glance) * 4, worldZ + dirZ * 4);
+      _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7 - this.diveGlance * 1.1 + Math.tan(glance) * 4, worldZ + dirZ * 4);
       this.camera.lookAt(_vLook);
     }
 
@@ -1299,6 +1332,8 @@ export class Dungeon3DRenderer {
     this.dustPosAttr.needsUpdate = true;
  }
 
+    const under=this.lookThroughWater(state,sky);
+
     // 6. Animate first-person 3D combat weapon swings (Havel flail/sword/dagger, Písař staff, abbey shield)
     this.updateFirstPersonWeapons(anim, state, timeSec, dt);
     // The ball of the flail follows the hand, once per hit it is stopped by what it struck
@@ -1306,6 +1341,7 @@ export class Dungeon3DRenderer {
     this.weaponRig.setAmbient(bodyAmbient + (appearance.lit || !indoor ? 0.3 : 0));
     const props=this.authoredProps;
     this.handTorch.update(dt,props.torchShown,props.drawnFlame,props.torchSize,appearance,this.camera.position,this.camera.rotation.y);
+    if(under)this.handTorch.root.visible=false;
     this.weaponRig.swing(dt, struck && !this.wasStruck, this.camera.position, this.camera.rotation.y);
     this.wasStruck = struck;
 

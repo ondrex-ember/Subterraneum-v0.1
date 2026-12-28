@@ -3,6 +3,7 @@ import {effectiveLight,LUX_LIGHT} from './caveFire';
 import {computeDamageAgainstEnemy} from './dndRules';
 import type {DungeonEnemy,GameState} from './types';
 import {pondDepth} from './precinctData';
+import {onIce,swimming} from './swim';
 import {sips,skinOf} from './water';
 import {getTile} from './world/worldStore';
 
@@ -30,7 +31,8 @@ const VEC=[[0,-1],[1,0],[0,1],[-1,0]] as const;
 export const isWater=(s:GameState,x:number,y:number):boolean=>getTile(s,x,y)?.kind==='water'||pondDepth(s,x,y)>.15;
 /** The water that Glacies would take hold of: the pool in front (or underfoot), a few squares of it. */
 export function waterAhead(s:GameState):string[]{
- const wet=(x:number,y:number)=>isWater(s,x,y);
+ // water that already carries ice needs no formula
+ const wet=(x:number,y:number)=>isWater(s,x,y)&&!onIce(s,x,y);
  const [dx,dy]=VEC[s.dir];
  const start=wet(s.x+dx,s.y+dy)?[s.x+dx,s.y+dy]:wet(s.x,s.y)?[s.x,s.y]:null;
  if(!start)return [];
@@ -64,7 +66,8 @@ export function spellBlocker(s:GameState,id:SpellId,foe?:DungeonEnemy|null):stri
   }
  }else if(foe){
   if(foe.conditions.includes('unbalanced')&&!isWater(s,foe.x,foe.y))return 'Nepřítel už vrávorá';
- }else if(!waterAhead(s).length)return 'Před tebou není voda';
+ }else if(swimming(s))return 'Zamrzl bys ve vodě i sám';
+ else if(!waterAhead(s).length)return 'Před tebou není voda';
  if(!free&&s.calm<SPELLS[id].cost)return 'Na formuli nemáš dost klidu';
  return null;
 }

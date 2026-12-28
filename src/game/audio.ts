@@ -17,7 +17,7 @@ import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} fr
 import {heartbeatSamples,hurtLevel} from './hurt';
 import {TitleWeatherAudio} from './audio/titleWeatherAudio';
 
-type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean};
+type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean};
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
 const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed',4:'cryptBed'};
@@ -166,7 +166,7 @@ export class DungeonAudio {
   }
   syncScene(state:GameState):void{
     if(this.lastState!==state){this.acoustic=estimateRoomAcoustics(state);this.stress=somaticStress(state);this.lastState=state;}
-    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical'};this.updateGate();
+    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
     if(titleBoundary)this.cancelScene(.08);
@@ -190,6 +190,7 @@ export class DungeonAudio {
       const title=this.scene.mode==='title';
       this.mixer.setRoom(title?1:this.scene.floor,title?undefined:this.acoustic);
       this.mixer.setSomatic(title?0:this.stress);
+      this.mixer.setUnderwater(!title&&!!this.scene.under);
       this.mixer.setCombat(!title&&this.scene.mode==='playing'&&!!this.scene.activeEnemyId);
       this.mixer.setListener(this.scene.x,this.scene.y,this.scene.dir);
     }

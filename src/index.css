@@ -1728,3 +1728,38 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 .vak-row span{font-size:11px;opacity:.75}
 .vak-row button{flex:none;min-width:64px;padding:4px 10px;cursor:pointer;border:1px solid #6e5232;background:transparent}
 .vak-row button:disabled{opacity:.45;cursor:default}
+
+/* Torch: one button lights and puts out; a second appears when the flame runs low. */
+.subterra-torch-row{display:flex;gap:4px;min-width:0}
+.ap03-tools .subterra-torch-row button{flex:1 1 auto;min-width:0;color:#e6c793}
+.ap03-tools .subterra-torch-row button+button{flex:0 0 auto;padding-inline:6px}
+
+/* Swimming: what is left of breath and strength, and water over the eyes while under. */
+.subterra-swim{position:absolute;inset:0;z-index:9;pointer-events:none}
+.subterra-swim[data-water=no]{display:none}
+.subterra-swim-veil{position:absolute;inset:0;opacity:0;transition:opacity .25s;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 42%,transparent 34%,rgba(4,38,44,.55) 74%,rgba(2,18,24,.9) 100%),linear-gradient(180deg,rgba(90,190,180,.16),rgba(8,60,68,.22) 55%,rgba(3,26,34,.4))}
+.subterra-swim[data-water=dive] .subterra-swim-veil{opacity:1}
+.subterra-swim-veil i{position:absolute;bottom:-12px;width:7px;height:7px;border:1px solid rgba(206,244,240,.55);border-radius:50%;background:rgba(206,244,240,.14);animation:subterra-bubble 3.6s linear infinite}
+.subterra-swim-veil i:nth-child(1){left:9%;animation-delay:0s}
+.subterra-swim-veil i:nth-child(2){left:18%;animation-delay:1.7s;width:4px;height:4px}
+.subterra-swim-veil i:nth-child(3){left:29%;animation-delay:.9s;width:10px;height:10px}
+.subterra-swim-veil i:nth-child(4){left:41%;animation-delay:2.6s;width:5px;height:5px}
+.subterra-swim-veil i:nth-child(5){left:55%;animation-delay:.4s}
+.subterra-swim-veil i:nth-child(6){left:66%;animation-delay:2.1s;width:9px;height:9px}
+.subterra-swim-veil i:nth-child(7){left:77%;animation-delay:1.2s;width:4px;height:4px}
+.subterra-swim-veil i:nth-child(8){left:86%;animation-delay:3s}
+.subterra-swim-veil i:nth-child(9){left:93%;animation-delay:.7s;width:5px;height:5px}
+@keyframes subterra-bubble{from{transform:translate(0,0);opacity:0}12%{opacity:1}50%{transform:translate(9px,-38vh)}to{transform:translate(-4px,-78vh);opacity:0}}
+.subterra-swim-bars{position:absolute;left:50%;top:58px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;width:min(230px,62%);text-shadow:0 1px 3px #000}
+.subterra-swim-bar{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:7px;width:100%;font:10px/1 var(--font-body);color:#d9f1ef;letter-spacing:.06em;text-transform:uppercase}
+.subterra-swim-bar b{text-align:right;font-weight:600}
+.subterra-swim-bar i{position:relative;display:block;height:7px;border:1px solid rgba(217,241,239,.45);background:rgba(3,20,26,.72)}
+.subterra-swim-bar i::after{content:'';position:absolute;inset:1px;transform-origin:left;transition:transform .5s linear}
+.subterra-swim-bar.is-air i::after{background:#8fe0dc;transform:scaleX(var(--swim-air,1))}
+.subterra-swim-bar.is-stamina i::after{background:#d9b163;transform:scaleX(var(--swim-stamina,1));transition-duration:.12s}
+.subterra-swim[data-water=swim] .is-air,.subterra-swim[data-stamina=no] .is-stamina{display:none}
+.subterra-swim-bars small{font:10px/1.2 var(--font-body);color:#bfe0de}
+@media (pointer:coarse){.subterra-swim-bars .is-key{display:none}}
+.subterra-swim[data-water=swim] .is-down,.subterra-swim[data-water=dive] .is-up{display:none}
+@media (prefers-reduced-motion:reduce){.subterra-swim-veil i{animation:none;display:none}}

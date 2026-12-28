@@ -96,6 +96,10 @@ import { descendWell,
   toggleChalkMark,
   turnParty,
   useBandageOutOfCombat,
+  tickDive,
+  toggleDive,
+  canExtinguishTorch,
+  canRelight,
 } from './game/engine';
 import { stepPonds } from './game/ponds';
 import {
@@ -110,6 +114,9 @@ import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
+import { swimming } from './game/swim';
+import { seasonOf, skyDate } from './game/sky';
+import { olomoucClock } from './game/titleAtmosphere';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
 import { readLinkedExpedition, startGardenLink, startResultHandover } from './game/scriptoriumLink';
 import { troughIndex } from './game/winterGarden';
@@ -372,6 +379,13 @@ function Game() {
     const timer=window.setInterval(()=>{const prev=stateRef.current,next=tickPonds(prev,.5);if(next!==prev)commit(prev,next);},500);
     return ()=>window.clearInterval(timer);
   },[waterRuns,commit]);
+  // The frost of winter covers the full ponds; the engine does not read the calendar itself
+  const frost=seasonOf(olomoucClock(skyDate(new Date(),window.location.search)).month)==='winter';
+  useEffect(()=>{
+    if(game.mode!=='playing'||Boolean(game.frost)===frost)return;
+    const prev=stateRef.current,next={...prev,frost};
+    commit(prev,next);
+  },[frost,game.mode,game.frost,commit]);
   const unlockAudio=useCallback(()=>{
     void audioRef.current?.unlock().then((ok)=>setAudioActive(ok&&!settingsRef.current.muted));
   },[]);
@@ -603,9 +617,33 @@ function Game() {
     const id=footstep(stateRef.current);
     audioRef.current?.emit([{id,gain:1.35,pan:-.18,near:true},{id,gain:1.15,pan:.18,delay:.06,near:true},{id:'bump',gain:.4,delay:.03,near:true}]);
   },[]);
-  /** A jump asked for by a button or, on the grid, by Space in front of a crack. */
+  /** Under the surface and back again. */
+  const handleDive=useCallback(()=>{
+    void audioRef.current?.unlock();
+    const prev=stateRef.current,next=toggleDive(prev);
+    if(next===prev)return;
+    commit(prev,next);
+    audioRef.current?.emit([{id:'stepWater',gain:1.3,near:true}]);
+  },[commit]);
+  // Breath runs out by the clock, not by steps; a book, a dialog or the pause stops it
+  const holdingBreath=game.mode==='playing'&&!!game.dive&&!book&&!catInfo&&!vigil&&!game.activeContainerId&&!game.activeInscription;
+  useEffect(()=>{
+    if(!holdingBreath)return;
+    let last=performance.now();
+    const timer=window.setInterval(()=>{
+      const now=performance.now(),dt=Math.min(1,(now-last)/1000);last=now;
+      if(document.hidden)return;
+      const prev=stateRef.current,next=tickDive(prev,dt);
+      if(next===prev)return;
+      if(next.dive){stateRef.current=next;setGame(next);}
+      else{commit(prev,next);audioRef.current?.emit([{id:'stepWater',gain:1.2,near:true}]);}
+    },500);
+    return ()=>window.clearInterval(timer);
+  },[holdingBreath,commit]);
+  /** A jump asked for by a button or, on the grid, by Space in front of a crack. In deep water it is the dive. */
   const handleJump=useCallback(()=>{
     void audioRef.current?.unlock();
+    if(swimming(stateRef.current)){handleDive();return;}
     const cfg=controlSettingsRef.current;
     if(cfg.combatMode==='realtime3d'||cfg.cameraMode==='free3d'){jumpRef.current?.();return;}
     const prev=stateRef.current;
@@ -1179,6 +1217,9 @@ function Game() {
       } else if (!free3D && (k === 'e' || k === 'd' || e.key === 'ArrowRight')) {
         e.preventDefault();
         handleTurn(1);
+      } else if (!isRt && e.key === ' ' && swimming(cur)) {
+        e.preventDefault();
+        if (!e.repeat) handleDive();
       } else if (!isRt && e.key === ' ' && crackAhead(cur)) {
         e.preventDefault();
         // in the free view the view itself jumps
@@ -1220,7 +1261,7 @@ function Game() {
     handleInteract,
     handleCombat,
     handleRelightTorch,handleSling,handleRangedWait,handleSpell,
-    handleExtinguish,handleSmokeOob,
+    handleExtinguish,handleSmokeOob,handleDive,
     handleChalk,
     handleOutOfCombatBandage,
     handleCloseContainer,
@@ -1327,6 +1368,7 @@ function Game() {
             jumpRef={jumpRef}
             onJumpStart={handleJumpStart}
             onLand={handleLand}
+            onDive={handleDive}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>
@@ -1363,6 +1405,13 @@ function Game() {
 
           {/* Top-right compact utility SVG icon buttons */}
           <div className="absolute top-3 right-3 flex items-center gap-1.5">
+            {/* With the dock out of sight the torch still has its button */}
+            {(controlSettings.hudLayout === 'compact' || controlSettings.hudDockCollapsed) && game.mode === 'playing' && !activeEnemy && (game.torchFuel > 0 ? canExtinguishTorch(game) : canRelight(game)) && (
+              <button type="button" tabIndex={-1} data-testid="torch-toggle" title={game.torchFuel > 0 ? 'Zhasnout louč [Z]' : 'Zapálit louč [T]'} aria-label={game.torchFuel > 0 ? 'Zhasnout louč' : 'Zapálit louč'} onClick={(e) => { e.currentTarget.blur(); (game.torchFuel > 0 ? handleExtinguish : handleRelightTorch)(); }}
+                className={`flex h-9 w-9 cursor-pointer items-center justify-center border bg-[#16110d]/85 hover:border-[#c5a059] ${game.torchFuel > 0 ? 'border-[#c5a059]' : 'border-[#c5a059]/35 opacity-75'}`}>
+                <ItemIcon name="torch" />
+              </button>
+            )}
             <button
               type="button"
               tabIndex={-1}
@@ -1470,7 +1519,7 @@ function Game() {
 
           {canInspectCat&&<FriendlyCatButton state={game} onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
-          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus||(game.mode==='playing'&&crackAhead(game))) && (
+          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus||(game.mode==='playing'&&(crackAhead(game)||swimming(game)))) && (
             <div
               className={`ap03-context absolute left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3 ${
                 controlSettings.combatMode === 'realtime3d' ? 'bottom-[114px]' : 'bottom-4'
@@ -1483,6 +1532,7 @@ function Game() {
               >
                 [F] {interactLabel}
               </button>}
+              {swimming(game)&&<button type="button" data-testid="dive" onClick={handleDive} className="font-display cursor-pointer border border-[#6fa7ad] bg-[#10242a]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#d9f1ef] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#19363f] whitespace-nowrap">[Space] {game.dive?'Vynořit se':'Potopit se'}</button>}
               {crackAhead(game)&&<button type="button" data-testid="jump-crack" onClick={handleJump} className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap">[Space] Přeskočit puklinu</button>}
               {atFoculus&&<button type="button" data-testid="end-expedition" className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2]" onClick={()=>{if(leaving)commit(stateRef.current,finishExpeditionReturn(stateRef.current));setLeavingAt(leaving?null:game.steps);}}>{leaving?'Opravdu ukončit výpravu?':'Ukončit výpravu · návrat živý'}</button>}
               {atFoculus&&leaving&&leftOutside(game).length>0&&<p className="store-warning" role="status">Bez uložení do truhly přijdou vniveč: {leftOutside(game).join(', ')}.</p>}

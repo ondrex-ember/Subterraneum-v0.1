@@ -315,10 +315,10 @@ export function unfoldPrecinct(s:unknown):unknown{
  if(precinct.gate===true)openMainGate(floor);
  // A beast that remembers places keeps its home and its wounds; what it last heard or meant to do is forgotten
  const memory=(m:any)=>{const home=at(m.homeX,m.homeY);return {homeX:home.x,homeY:home.y,...(m.retreatWound&&{retreatWound:true}),...(m.rangedWound&&{rangedWound:true})};};
- // Nobody comes back standing in deep water, whatever the save says
+ // Nothing loose comes back standing in deep water, whatever the save says; the party may be swimming there
  const sunk=(o:any)=>o?.floor===PRECINCT&&!!floor.tiles[o.y]?.[o.x]?.site?.startsWith('piscina');
  const place=(o:any)=>{if(current&&sunk(o))return {...o,...footing(floor,o.x,o.y)};if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
- return {...place(rest),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
+ return {...(current?rest:place(rest)),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
   ...(Array.isArray(rest.crates)&&{crates:rest.crates.map(place)}),...(rest.friendlyCat&&{friendlyCat:place(rest.friendlyCat)}),floors:{...v.floors,[PRECINCT]:floor}};
 }
 /** Writes into a copy of the one row, the shared map stays clean. */

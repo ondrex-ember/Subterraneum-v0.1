@@ -1,5 +1,6 @@
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
 import {CROUCH_EYE,SNEAK_PACE,type Gait} from '../game/gait';
+import {DIVE_PACE,SPENT_PACE,SWIM_PACE,maxBreath,swimming} from '../game/swim';
 import {crackAhead,crackBetween,crackDepth,intoCrack,jumpLength,JUMP_HEIGHT,JUMP_REST_SEC,JUMP_SEC} from '../game/cracks';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -18,6 +19,7 @@ import {
   FreeCameraPose,
   getTileEyeOffsetY,
   isFreeTileWalkable,
+  isPartyTileWalkable,
   isSanctuarySkin,
   normalizeAngle,
   PadGlide,
@@ -130,6 +132,8 @@ interface DungeonViewportProps {
   /** A jump from a button: the view does it, or a quick step when somebody is fighting. */
   jumpRef: React.MutableRefObject<(() => boolean) | null>;
   onJumpStart: () => void;
+  /** Under the surface and back: the jump key while swimming. */
+  onDive: () => void;
   onLand: () => void;
 }
 
@@ -194,7 +198,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   jumpRef,
   onJumpStart,
   onLand,
+  onDive,
 }) => {
+  const onDiveRef = useRef(onDive);
+  onDiveRef.current = onDive;
+  const swimHudRef = useRef<HTMLDivElement | null>(null);
   const [artStatus, setArtStatus] = useState<'loading' | 'ready' | 'degraded'>('loading');
   const [missing, setMissing] = useState<string[]>([]);
   const [dismissed, setDismissed] = useState(false);
@@ -382,6 +390,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const s = stateRef.current;
       if (settingsRef.current.combatMode !== 'realtime3d' || s.mode !== 'playing' || modalOpenRef.current || soulRef.current) return;
       if (s.activeContainerId || s.activeInscription || s.activeEnemyId) return;
+      // a swimmer has no hands free for anything but a formula
+      if (swimming(s) && !action.startsWith('spell_')) {
+        animRef.current.floatingText = { text: 'Ve vodě to nejde', tone: 'miss', life: 1 };
+        return;
+      }
       const rt = rtRef.current;
       if (rt.player.scribeCooldowns[action] > 0.05) return;
       const targetId = rt.focusedEnemyId;
@@ -479,7 +492,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const s = stateRef.current;
       const open = soulRef.current
         ? catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
-        : isFreeTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current);
+        : isPartyTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current);
       if (!open) return Boolean(soulRef.current);
       // over a crack the arrow is an ordinary step, which says why it does not go
       if (!soulRef.current && crackBetween(s.floor, { x: Math.floor(from.x), y: Math.floor(from.y) }, { x: Math.floor(glide.x), y: Math.floor(glide.y) })) return false;
@@ -494,7 +507,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const startJump = useCallback(() => {
     const s = stateRef.current;
     const p = rtRef.current.player;
-    if (!canControlFree3DNow() || soulRef.current || leapRef.current || leapRestRef.current > 0 || p.blocking || p.charging) return false;
+    if (!canControlFree3DNow() || soulRef.current || leapRef.current || leapRestRef.current > 0 || p.blocking || p.charging || swimming(s)) return false;
     const pose = freePoseRef.current;
     const keys = heldKeysRef.current;
     let ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -503,7 +516,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const size = Math.hypot(ahead, side);
     const dx = (Math.cos(pose.yaw) * ahead - Math.sin(pose.yaw) * side) / size;
     const dy = (Math.sin(pose.yaw) * ahead + Math.cos(pose.yaw) * side) / size;
-    const walkable = (tx: number, ty: number) => isFreeTileWalkable(s, tx, ty, chunkReadyRef.current);
+    const walkable = (tx: number, ty: number) => isPartyTileWalkable(s, tx, ty, chunkReadyRef.current);
     const len = jumpLength(pose.x, pose.y, dx, dy,
       (x, y) => collidesAt(x, y, FREE_PLAYER_RADIUS, walkable),
       (x, y) => crackDepth(s.floor, x, y, FREE_PLAYER_RADIUS) > 1e-9);
@@ -514,6 +527,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   }, [canControlFree3DNow, stateRef, chunkReadyRef]);
 
   const dodgeOrJump = useCallback(() => {
+    // In deep water the same key and button take the party under and back
+    if (!soulRef.current && swimming(stateRef.current)) {
+      if (!canControlFree3DNow()) return false;
+      onDiveRef.current();
+      return true;
+    }
     const rt = rtRef.current;
     if (settingsRef.current.combatMode !== 'realtime3d' || !rt.combatActive) return startJump();
     if (!canControlFree3DNow() || soulRef.current || leapRef.current) return false;
@@ -769,7 +788,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           e.preventDefault();
           if (rt.tacticalPaused) rt.tacticalPaused = false;
           // in a fight it is the quick step it has always been, otherwise a jump
-          if (!e.repeat || rt.combatActive) dodgeOrJump();
+          if (!e.repeat || (rt.combatActive && !swimming(s))) dodgeOrJump();
           return;
         }
       }
@@ -1023,8 +1042,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const turnPitch =
               (keys.has('KeyR') || keys.has('PageUp') ? 1 : 0) -
               (keys.has('KeyV') || keys.has('PageDown') ? 1 : 0);
-            const gait = soulRef.current ? 'walk' : gaitNowRef.current();
+            const swim = !soulRef.current && swimming(stateRef.current);
+            const gait = soulRef.current || swim ? 'walk' : gaitNowRef.current();
             const sprint = gait === 'run';
+            const swimPace = !swim ? 1
+              : (stateRef.current.dive ? DIVE_PACE : SWIM_PACE) * (curRt && rtRef.current.player.stamina < 1 ? SPENT_PACE : 1);
 
             if (turnYaw !== 0) {
               const dy = turnYaw * 2.05 * dt;
@@ -1038,18 +1060,19 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             }
 
             const soul = soulRef.current;
-            const walkHere = soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty)) : isWalkable;
+            const walkHere = soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty))
+              : (tx: number, ty: number) => isPartyTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current);
             if (forward || strafe || turnYaw) glideRef.current = null;
             const glideFrom = { x: pose.x, y: pose.y };
             const floorNow = stateRef.current.floor;
             // the cat steps over what stops a man
             const cracked = (fx: number, fy: number, tx: number, ty: number) =>
               !soul && intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS);
-            const pace = gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
+            const pace = swim ? swimPace : gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
             if (glideRef.current && !stepPadGlide(pose, glideRef.current, dt, walkHere, pace, cracked)) glideRef.current = null;
 
             const rt = rtRef.current;
-            const movementScale = (curRt && rt.player.blocking ? 0.58 : curRt && rt.player.charging ? 0.76 : 1.0) * (gait === 'sneak' ? SNEAK_PACE : 1);
+            const movementScale = (curRt && rt.player.blocking ? 0.58 : curRt && rt.player.charging ? 0.76 : 1.0) * (gait === 'sneak' ? SNEAK_PACE : 1) * swimPace;
             // In the air the legs do nothing: the jump goes where it was aimed
             if (soul) leapRef.current = null;
             const leap = leapRef.current;
@@ -1267,7 +1290,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           }
 
           const latestState = stateRef.current;
-          const targetEyeOffset = soulRef.current ? CAT_EYE_OFFSET : getTileEyeOffsetY(latestState, Math.floor(pose.x), Math.floor(pose.y))
+          // in the water the renderer alone says how high the eyes are
+          const targetEyeOffset = soulRef.current ? CAT_EYE_OFFSET : swimming(latestState) ? 0 : getTileEyeOffsetY(latestState, Math.floor(pose.x), Math.floor(pose.y))
             + (gaitNowRef.current() === 'sneak' ? CROUCH_EYE : 0);
           // the arc of a jump rides on top of the height the floor and the crouch give
           const eye = pose.eyeOffsetY - leapLiftRef.current;
@@ -1305,7 +1329,19 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         }
 
         anim.torchView = curSettings.torchView;
-        anim.weaponsAway = curSettings.weaponsAway;
+        const inWater = !soulRef.current && swimming(stateRef.current);
+        anim.weaponsAway = curSettings.weaponsAway || inWater;
+        const swimHud = swimHudRef.current;
+        if (swimHud) {
+          const now = stateRef.current;
+          const show = inWater && now.mode === 'playing' ? (now.dive ? 'dive' : 'swim') : 'no';
+          if (swimHud.dataset.water !== show) swimHud.dataset.water = show;
+          if (show !== 'no') {
+            swimHud.dataset.stamina = curRt ? 'yes' : 'no';
+            swimHud.style.setProperty('--swim-stamina', String(Math.max(0, Math.min(1, rtRef.current.player.stamina / rtRef.current.player.maxStamina))));
+            swimHud.style.setProperty('--swim-air', String(now.dive ? Math.max(0, Math.min(1, now.dive.air / maxBreath(now))) : 1));
+          }
+        }
         // Below 640 px the real-time panel spans the whole view, see RealtimeCombatHud.
         anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 164 / Math.max(1, container.clientHeight)) : 0;
         anim.panelBelow = curRt ? Math.min(0.4, 148 / Math.max(1, container.clientHeight)) : 0;
@@ -1534,6 +1570,17 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         aria-label="3D WebGL gotický pohled do podzemí kláštera"
         className="pixelated absolute inset-0 h-full w-full"
       />
+      {/* Water over the eyes and what the swim costs; filled in each frame, without re-rendering */}
+      <div ref={swimHudRef} className="subterra-swim" data-water="no" data-stamina="no" data-testid="swim-hud">
+        <div className="subterra-swim-veil" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>
+        <div className="subterra-swim-bars">
+          <span className="subterra-swim-bar is-air"><b>Dech</b><i /></span>
+          <span className="subterra-swim-bar is-stamina"><b>Výdrž</b><i /></span>
+          <small className="is-up">Plaveš<span className="is-key"> · mezerník potopit</span></small>
+          <small className="is-down">Pod hladinou<span className="is-key"> · mezerník vynořit</span></small>
+        </div>
+      </div>
+
       {/* Ultima Underworld-inspired brass center reticle in Free 3D Mode */}
       {showCrosshair && (
         <div

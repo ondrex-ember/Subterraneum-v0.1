@@ -4,6 +4,7 @@ import {bagCount,changeBag} from './inventory';
 import {chunkOf,caveChunk,CHUNK} from './world/coords';
 import {worldLayout,roomAnchor,isRoom} from './world/worldLayout';
 import {tileAt} from './world/worldStore';
+import {swimming} from './swim';
 
 /** Effective light stays at zero while banked. The old 0–100 fuel field is
  * intentionally kept as the lit percentage for all combat/AI/graphics. */
@@ -72,7 +73,8 @@ export function ignitionSource(s:GameState):Ignition|undefined{
 /** Automatic T reinstates the existing torch before selecting a fresh one.
  * An explicit item in the bag means replace the held torch. */
 export function torchBlocker(s:GameState,desired?:TorchItemId,fromBelt=false):string|null{
- if(s.mode!=='playing'||s.floor===-1)return 'Tady louč nezapálíš';
+ if(s.mode!=='playing')return 'Teď louč nezapálíš';
+ if(swimming(s))return 'Ve vodě louč nezapálíš';
  if(s.torchFuel>=95)return 'Louč ještě hoří';
  if(fromBelt&&!beltTorch(s))return 'Není na opasku';
  const saved=!desired&&torchReserve(s)>0;

@@ -46,6 +46,7 @@ import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import type { BookTab } from './PartyBook';
 import { hurtLevel } from '../game/hurt';
 import { GameState, PartyMember } from '../game/types';
+import { swimming } from '../game/swim';
 
 const portraits = {
   player: new URL('../assets/subterraneum/characters/portrait-scribe.png', import.meta.url).href,
@@ -352,16 +353,20 @@ export function DungeonHud({
               {moveButtons.map(({label,key,Icon,action})=><button key={label} type="button" title={`${label}${key?' ['+key+']':''}`} aria-label={label} disabled={combat} onClick={action} data-primary={key==='W'?'true':undefined}><Icon strokeWidth={1.7} size={19}/>{key&&<small>{key}</small>}</button>)}
             </div>
             <div className="ap03-tools">
-              <button type="button" disabled={combat||!canRelight(game)} onClick={onTorch} title={combat?'V boji jen z opasku':torchBlocker(game)??'Rozsvítit louč [T]'}><ItemIcon name="torch"/> {torchReserve(game)>0?'Rozžehnout':`Louč (${torchCount(game)})`}</button>
+              {game.torchFuel>0
+                ?<div className="subterra-torch-row">
+                  <button type="button" data-testid="torch-out" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout</button>
+                  {game.torchFuel<40&&!combat&&canRelight(game)&&<button type="button" data-testid="torch-new" onClick={onTorch} title="Louč dohořívá: zapálit další [T]">Nová</button>}
+                </div>
+                :<button type="button" data-testid="torch-light" disabled={combat||!canRelight(game)} onClick={onTorch} title={combat?'V boji jen z opasku':torchBlocker(game)??'Rozsvítit louč [T]'}><ItemIcon name="torch"/> {torchReserve(game)>0?'Rozžehnout':`Louč (${torchCount(game)})`}</button>}
               <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
               <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({bagCount(game,'bandage')})</button>
             </div>
             {!combat&&<div className="subterra-gait" role="group" aria-label="Tempo chůze a skok">
               {GAITS.map(g=><button key={g} type="button" data-testid={'gait-'+g} aria-pressed={pace===g} title={GAIT_HINTS[g]} onClick={()=>onPace(g)}>{GAIT_LABELS[g]}</button>)}
-              <button type="button" data-testid="jump" disabled={jumpOff} onClick={onJump} title="Skok; v boji úskok [Space]">Skok</button>
+              <button type="button" data-testid="jump" disabled={jumpOff&&!swimming(game)} onClick={onJump} title={swimming(game)?'Potopit se a vynořit [Space]':'Skok; v boji úskok [Space]'}>{!swimming(game)?'Skok':game.dive?'Vynořit':'Potopit'}</button>
             </div>}
             {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
-              <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
               <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
               {caveFireEnabled(game)&&<button type="button" data-testid="open-fire" onClick={()=>onBook('fire')}><ItemIcon name="torch"/> Oheň</button>}
               {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}

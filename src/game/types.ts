@@ -457,6 +457,12 @@ export interface GameState {
   ice?: {floor:number;cells:string[];left:number};
   /** Sluices and levels of the fish ponds; absent = all shut and full. */
   ponds?: import('./ponds').PondState;
+  /** Winter holds the full ponds under ice. Set from the season while the game runs. */
+  frost?: boolean;
+  /** Under water: seconds of breath left. Absent = at the surface. */
+  dive?: {air: number};
+  /** Finds already brought up from the bottom of the ponds. */
+  sunk?: string[];
   activeInscription: TileNote | null;
   logs: LogEntry[];
   nextLogId: number;

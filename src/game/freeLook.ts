@@ -7,6 +7,7 @@ import { getTileAt, isPassable } from './engine';
 import { crateAt } from './enemyCrates';
 import { DIR_TO_RAD } from './raycasterMath';
 import { Direction, GameState } from './types';
+import { deepAt } from './swim';
 
 export type CameraControlMode = 'grid' | 'free3d';
 export type CombatControlMode = 'realtime3d' | 'turn_based';
@@ -242,6 +243,11 @@ export function isFreeTileWalkable(
   if (state.floor === 3 && chunkReady && !chunkReady(tx, ty)) return false;
   const tile = getTileAt(state, state.floor, tx, ty);
   return isPassable(tile) && !crateAt(state, state.floor, tx, ty);
+}
+/** Where the party's own legs may take it: deep water is no wall to it, it swims (enemies and the cat stay out). */
+export function isPartyTileWalkable(state: GameState, tx: number, ty: number, chunkReady?: (tx: number, ty: number) => boolean): boolean {
+  if (isFreeTileWalkable(state, tx, ty, chunkReady)) return true;
+  return deepAt(state, tx, ty) && !crateAt(state, state.floor, tx, ty);
 }
 
 /** Checks circle-vs-grid collision against any non-walkable neighboring tile */
