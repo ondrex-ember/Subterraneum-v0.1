@@ -25,7 +25,7 @@ export class WraithModel{
  private readonly float=new THREE.Group();private readonly torso:THREE.Group;private readonly hood:THREE.Group;private readonly skirt:THREE.Group;private readonly rear:THREE.Group;
  private readonly arms:Limb[]=[];private readonly wrists:THREE.Group[]=[];private readonly shoes:THREE.Group[]=[];
  private readonly censer:THREE.Group;private readonly bowl:THREE.Group;private readonly eyeMat:THREE.MeshStandardMaterial;private readonly emberMat:THREE.MeshStandardMaterial;
- private readonly smokeMat:THREE.MeshBasicMaterial;private readonly motes:THREE.Mesh[]=[];private disposed=false;
+ private readonly smokeMat:THREE.MeshBasicMaterial;private readonly motes:THREE.Mesh[]=[];private dying?:{yaw:number;float:number};private disposed=false;
  constructor(source:THREE.Texture,id='wraith_censer'){
   this.root.name='Přízrak · hood, layered cloth and real censer';this.locomotion=new WraithLocomotion(id);
   this.atlas=new PaintAtlas(readPaint(source,336,390),SWATCHES,'Strážce · original cloth / bronze');const a=this.atlas;
@@ -152,6 +152,16 @@ export class WraithModel{
    m.position.set(Math.sin(q)*(.035+f*.08),-.04+f*(.29+cast*.24),Math.cos(q)*(.035+f*.08)+f*.10*cast);m.rotation.set(0,i,0);m.scale.setScalar((.58+f*.75)*(1+cast*.5));});
  }
  appearance(c:THREE.Color,e:THREE.Color,emission:number,opacity=1){tintMaterial(this.material,c,e,Math.max(.24,emission+.07),opacity);this.eyeMat.opacity=this.emberMat.opacity=opacity;for(const m of [this.eyeMat,this.emberMat]){const fade=opacity<.999;if(fade!==m.transparent){m.transparent=fade;m.depthWrite=!fade;m.needsUpdate=true;}}if(opacity<.999)this.smokeMat.opacity*=opacity;}
- fall(t:number){this.float.position.y=.10+t*.34;this.torso.rotation.x=.4*t;this.skirt.rotation.y=t*.32;this.rear.rotation.z=t*.22;this.motes.forEach(m=>{m.visible=false;});}
+ /** The death, `t` 0…1: it throws its head back and pours down into the floor. The
+  * world fades the figure out and draws what it leaves behind. */
+ fall(t:number){
+  const p=Math.max(0,Math.min(1,t)),ramp=(a:number,b:number)=>{const q=Math.max(0,Math.min(1,(p-a)/(b-a)));return q*q*(3-2*q);};
+  const d=this.dying??={yaw:this.root.rotation.y,float:this.float.position.y};
+  const jolt=ramp(0,.08)*(1-ramp(.1,.3)),sink=ramp(.2,.92);
+  this.root.rotation.set(0,d.yaw+.9*sink,0);this.root.scale.set(1+.22*sink,1-.46*sink,1+.22*sink);
+  this.root.position.y=-.6*sink;this.float.position.y=d.float*(1-sink)+.12*jolt;
+  this.torso.rotation.x=-.45*jolt+.4*sink;this.skirt.rotation.y=sink*.6;this.rear.rotation.z=sink*.3;
+  this.motes.forEach(m=>{m.visible=false;});
+ }
  dispose(){if(this.disposed)return;this.disposed=true;disposeActor(this.root,[this.material,this.eyeMat,this.emberMat,this.smokeMat],this.atlas);}
 }

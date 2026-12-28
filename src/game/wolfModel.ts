@@ -1,9 +1,10 @@
 /** Vlk z moravské nivy: solid, painted quadruped. Body and fur use the original
  * three-quarter painting's side colours; the mask uses the actual face pixels. */
 import * as THREE from 'three';
-import {PaintAtlas,readPaint,V,ringY,ringZ,loft,sample,mapGeo,solid,joint,paintedMaterial,limb,solveLimb,key,clamp,tintMaterial,disposeActor,softenOrganic,type Mapping,type Limb} from './enemyModelArt';
+import {PaintAtlas,readPaint,V,ringY,ringZ,loft,sample,mapGeo,solid,joint,paintedMaterial,limb,solveLimb,key,clamp,ease,tintMaterial,disposeActor,softenOrganic,type Mapping,type Limb} from './enemyModelArt';
 import {WolfLocomotion,WOLF_ANKLE,WOLF_PAWS,wolfStanding,type WolfGround} from './bestiaryLocomotion';
 import type {EnemyIntentKind} from './types';
+import {DEATH_TIMING} from './deathTiming';
 import {loadCreatureSkin,SkinRig} from './creatureSkin';
 const SWATCHES=[
  {key:'back',rect:[192,83,242,106] as [number,number,number,number],base:0x65594f,fur:true},
@@ -23,7 +24,7 @@ export class WolfModel{
  private readonly body=new THREE.Group();private readonly neck:THREE.Group;private readonly head:THREE.Group;private readonly jaw:THREE.Group;
  private readonly ears:THREE.Group[]=[];private readonly tail:THREE.Group;private readonly tip:THREE.Group;
  private readonly legs:Limb[]=[];private readonly paws:THREE.Group[]=[];
- private skin?:SkinRig;
+ private skin?:SkinRig;private dying?:{yaw:number;body:THREE.Vector3;neck:number;head:number;paws:THREE.Vector3[]};
  private readonly jawTeeth:THREE.Mesh[]=[];private readonly accent:THREE.MeshStandardMaterial;private readonly teeth:THREE.MeshStandardMaterial;private disposed=false;
  constructor(source:THREE.Texture,id='wolf_morava'){
   this.root.name='Vlk · four articulated paws / painted fur';this.locomotion=new WolfLocomotion(id);
@@ -148,7 +149,22 @@ export class WolfModel{
   this.skin?.sync(this.root,{time:a.time,attack:active?t:-1});
  }
  appearance(c:THREE.Color,e:THREE.Color,emission:number,opacity=1){this.skin?.tint(c,e,emission,opacity);tintMaterial(this.material,c,e,Math.max(.15,emission+.03),opacity);this.accent.opacity=this.teeth.opacity=opacity;for(const m of [this.accent,this.teeth]){const fade=opacity<.999;if(fade!==m.transparent){m.transparent=fade;m.depthWrite=!fade;m.needsUpdate=true;}}}
- fall(t:number){this.root.position.y=key(t,[[0,0],[.35,.10],[.8,-.25],[1,-.28]]);this.root.rotation.z=key(t,[[0,0],[.25,.25],[.8,1.42],[1,1.49]]);this.jaw.rotation.x=.28*(1-t);// The model is stockier than the built wolf: it lies on the floor, not in it.
-  if(this.skin){this.root.position.y=key(t,[[0,0],[.35,.2],[.8,.17],[1,.17]]);this.skin.sync(this.root,{curl:key(t,[[0,0],[.5,.6],[1,.6]])});}}
+ /** The death, `t` 0…1 over DEATH_TIMING.wolf: a jerk, the legs give and he goes
+  * over onto his side, turning so that the belly shows. `fall(1)` alone gives the same. */
+ fall(t:number){
+  const {impact,end}=DEATH_TIMING.wolf,s=clamp(t)*end,ramp=(v:number,a:number,b:number)=>ease((v-a)/(b-a));
+  const d=this.dying??={yaw:this.root.rotation.y,body:this.body.position.clone(),neck:this.neck.rotation.x,head:this.head.rotation.x,paws:this.paws.map(p=>p.position.clone())};
+  const hit=ramp(s,0,.1)*(1-ramp(s,.14,.34)),weak=ramp(s,.12,impact*.6),over=clamp((s-impact*.42)/(impact*.58));
+  const bounce=s>impact&&s<impact+.2?Math.sin((s-impact)/.2*Math.PI):0;
+  this.root.rotation.set(0,d.yaw-.85*over,1.47*over*over-.09*bounce);
+  // The model is stockier than the built wolf: it lies on the floor, not in it.
+  this.root.position.y=(this.skin?.17:.24)*over*over+.04*bounce;
+  this.body.position.set(d.body.x,d.body.y*(1-weak)-.13*weak*(1-over),d.body.z-.11*hit);
+  this.neck.rotation.x=d.neck*(1-weak)-.35*hit+.22*weak;this.head.rotation.x=d.head*(1-weak)-.3*hit+.14*weak;
+  this.jaw.rotation.x=.05+.3*Math.max(hit,weak*(1-.5*over));
+  this.paws.forEach((paw,i)=>{const from=d.paws[i];paw.position.copy(from).lerp(V(from.x*.82,from.y+.07,from.z*.86),over);
+   solveLimb(this.legs[i],paw.position.clone().sub(this.body.position),V((i%2?1:-1)*.09,0,i<2?-.9:1));});
+  this.skin?.sync(this.root,{curl:.6*ramp(s,.15,impact+.15),dead:ramp(s,.2,impact)});
+ }
  dispose(){if(this.disposed)return;this.disposed=true;this.skin?.dispose();this.skin=undefined;disposeActor(this.root,[this.material,this.accent,this.teeth],this.atlas);}
 }

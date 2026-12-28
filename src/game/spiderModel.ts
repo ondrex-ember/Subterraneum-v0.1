@@ -8,6 +8,7 @@ import {makeMatte} from './matteMaterial';
 import {loadCreatureSkin,SkinRig} from './creatureSkin';
 import type {ActorContact} from './bestiaryLocomotion';
 import type {EnemyIntentKind} from './types';
+import {DEATH_TIMING} from './deathTiming';
 const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const ease=(t:number)=>{t=clamp(t);return t*t*(3-2*t);};
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
@@ -99,7 +100,7 @@ export class SpiderModel{
  private readonly body=new THREE.Group();private readonly thorax=new THREE.Group();
  private readonly legs:Leg[]=[];private readonly legBatches:THREE.InstancedMesh[]=[];private readonly fangs:THREE.Group[]=[];private readonly palps:THREE.Group[]=[];
  private readonly materials:THREE.MeshStandardMaterial[]=[];private readonly materialColors=new Map<THREE.MeshStandardMaterial,THREE.Color>();private readonly geos=new Set<THREE.BufferGeometry>();private readonly maps:THREE.Texture[]=[];
- private ground?:SpiderGround;private dead=false;private fallStart?:THREE.Vector3[];
+ private ground?:SpiderGround;private dead=false;private dying?:{yaw:number;body:THREE.Vector3;legs:THREE.Vector3[][]};
  private skin?:SkinRig;private disposed=false;
  /** Where each foot is, and how its last segment has turned since standing. */
  private readonly tips:{foot:THREE.Object3D;rest:THREE.Vector3;along:THREE.Vector3}[]=[];
@@ -208,7 +209,7 @@ export class SpiderModel{
   if(typeof rig==='string'){console.warn('[spider] model from file not used: '+rig);return false;}
   this.skin?.dispose();this.skin=rig;rig.attach(this.root);rig.sync(this.root);return true;
  }
- advance(time:number,x:number,z:number,yaw:number,engaged=false,realtime=false){this.dead=false;this.fallStart=undefined;return this.ground=realtime?this.locomotion.updateContinuous(time,x,z,yaw):this.locomotion.update(time,x,z,yaw,engaged);}
+ advance(time:number,x:number,z:number,yaw:number,engaged=false,realtime=false){this.dead=false;this.dying=undefined;return this.ground=realtime?this.locomotion.updateContinuous(time,x,z,yaw):this.locomotion.update(time,x,z,yaw,engaged);}
  pose(p:SpiderPose){
   if(this.dead)return;
   const g=p.ground??this.ground??spiderStanding(0,0,0,this.scale),a=p.attackElapsed;
@@ -246,6 +247,29 @@ export class SpiderModel{
   this.skin?.tint(color,emissive,intensity,opacity);
   for(const m of this.materials){m.color.copy(this.materialColors.get(m)!).multiply(color);m.opacity=opacity;m.transparent=opacity<.999;m.depthWrite=opacity>=.999;}
  }
- fall(t:number){const parts=this.legs.flatMap(l=>[...l.joints,...l.segments]);this.fallStart??=parts.map(m=>m.position.clone());this.dead=true;this.root.rotation.z=t*.60;this.body.position.y=-t*.32;this.body.rotation.x=t*.43;parts.forEach((m,i)=>{const a=this.fallStart![i];m.position.copy(a);m.position.y=Math.max(.035,a.y*(1-t*.58));m.position.x*=1+t*.09;});this.syncLegs();this.skin?.sync(this.root,{curl:t});}
+ /** The death, `t` 0…1: a jerk, then over onto its back with the legs curled in. */
+ fall(t:number){
+  const {impact,end}=DEATH_TIMING[this.mother?'broodmother':'spider'],s=clamp(t)*end;
+  const ramp=(a:number,b:number)=>{const q=clamp((s-a)/(b-a));return q*q*(3-2*q);};
+  const d=this.dying??={yaw:this.root.rotation.y,body:this.body.position.clone(),
+   legs:this.legs.map((l,i)=>[...l.joints.map(j=>j.position.clone()),this.tips[i].foot.position.clone()])};
+  this.dead=true;
+  // The legs are drawn in while it turns, or the lower ones would pass through the floor.
+  const jolt=ramp(0,.08)*(1-ramp(.1,.24)),flip=clamp((s-.18)/(impact-.18)),curl=.85*ramp(.1,impact*.8)+.15*ramp(impact,end);
+  const bounce=s>impact&&s<impact+.18?Math.sin((s-impact)/.18*Math.PI):0;
+  this.root.rotation.set(0,d.yaw+.6*flip,2.95*flip*flip-.16*bounce);
+  this.root.position.set(0,((this.skin?.72:1)*flip*flip+.34*Math.sin(Math.PI*flip)+.06*bounce)*this.scale,0);
+  this.body.position.set(d.body.x,d.body.y+.07*jolt,d.body.z-.08*jolt);this.body.rotation.set(0,0,0);
+  const segment=(m:THREE.Mesh,from:THREE.Vector3,to:THREE.Vector3)=>{const along=to.clone().sub(from);m.position.copy(from).addScaledVector(along,.5);m.quaternion.setFromUnitVectors(UP,along.clone().normalize());m.scale.y=along.length()+.012;};
+  this.legs.forEach((l,i)=>{
+   const [hip,knee,ankle,foot]=d.legs[i];
+   // On its back, "up" is toward the figure's own floor: the legs fold below the belly.
+   const k=knee.clone().lerp(vec(knee.x*.8,.2,knee.z*.85),curl),a=ankle.clone().lerp(vec(ankle.x*.58,.02,ankle.z*.66),curl),f=foot.clone().lerp(vec(foot.x*.28,.12,foot.z*.45),curl);
+   a.y+=.18*jolt;f.y+=.3*jolt;
+   l.joints[1].position.copy(k);l.joints[2].position.copy(a);this.tips[i].foot.position.copy(f);
+   segment(l.segments[0],hip,k);segment(l.segments[1],k,a);segment(l.segments[2],a,f);
+  });
+  this.syncLegs();this.skin?.sync(this.root,{curl,fold:curl});
+ }
  dispose(){if(this.disposed)return;this.disposed=true;this.skin?.dispose();this.skin=undefined;this.legBatches.forEach(m=>m.dispose());this.geos.forEach(g=>g.dispose());this.maps.forEach(t=>t.dispose());this.materials.forEach(m=>m.dispose());this.root.removeFromParent();}
 }

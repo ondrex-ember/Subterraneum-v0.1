@@ -15,6 +15,7 @@ import {explorationSignals} from '../enemyRoaming';
 import type {VitFootfall} from '../vitLocomotion';
 import {modelApproachDelay,modelAudible,type ModelIds,type ActorContact} from '../bestiaryLocomotion';
 import {isIced} from '../spells';
+import {deathImpact} from '../deathTiming';
 export interface SoundPosition {x:number;y:number;z?:number;}
 /** Where a drop landed: the square the tap serves and the spot of the basin on its wall. */
 export interface DripSplash {tile:{x:number;y:number};at:{x:number;y:number};}
@@ -245,7 +246,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add(voices.step,{delay:.95,position,gain:.78});
       }else{
         add(voices.death,{delay:.27,position,gain:1.08,priority:2});
-        add(voices.fall,{delay:.56,position:{...position,z:.16},gain:1.14,priority:2});
+        add(voices.fall,{delay:deathImpact(foe),position:{...position,z:.16},gain:1.14,priority:2});
       }
     }else if(foeAfter&&foeAfter.hp<foe.hp&&foeAfter.moraleState!=='fleeing'){
       // A real injury (including a fire/sacred tactic or bleeding tick) not
@@ -283,7 +284,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       else if(foe){
         const voice=enemySounds(foe);
         add(foe.sprite==='fire_guardian'?'metalParryClose':foe.dnd.archetype==='undead'?'spiritClose':'bodyBluntClose',{position,delay:contact,gain:.87,priority:2});
-        if(now?.defeated){add(voice.death,{position,delay:contact+.085,gain:1.04,priority:2});add(voice.fall,{position:{...position,z:.18},delay:contact+.29,gain:1.05,priority:2});}
+        if(now?.defeated){add(voice.death,{position,delay:contact+.085,gain:1.04,priority:2});add(voice.fall,{position:{...position,z:.18},delay:Math.max(contact+.29,deathImpact(foe)),gain:1.05,priority:2});}
         else if(now&&now.hp<foe.hp)add(voice.pain,{position,delay:contact+.07,gain:.9,priority:2});
       }
     }
@@ -335,7 +336,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
           const voices=enemySounds(foe);
           if(foeAfter.defeated&&!foe.defeated&&!foeAfter.fled&&!foeAfter.spared){
             add(voices.death,{delay:.12,position,gain:1.08,priority:2});
-            add(voices.fall,{delay:.38,position:{...position,z:.16},gain:1.12,priority:2});
+            add(voices.fall,{delay:deathImpact(foe),position:{...position,z:.16},gain:1.12,priority:2});
           }else if(foeAfter.hp<foe.hp&&!foeAfter.fled&&foeAfter.moraleState!=='fleeing'){
             add(voices.pain,{delay:.10,position,gain:weight*1.12,priority:2});
           }
@@ -377,7 +378,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         if(foe&&foeAfter?.defeated&&!foe.defeated&&position){
           const voices=enemySounds(foe);
           add(voices.death,{delay:.14,position,gain:1.05,priority:2});
-          add(voices.fall,{delay:.40,position:{...position,z:.16},gain:1.1,priority:2});
+          add(voices.fall,{delay:deathImpact(foe),position:{...position,z:.16},gain:1.1,priority:2});
         }
       }else if(sa==='player_tactic'&&foe&&position){
         if(foe.dnd.archetype==='beast')add('torchFlourish',{...near(.21,2)});
@@ -391,7 +392,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
           const voices=enemySounds(foe);
           if(!foeAfter.fled&&!foeAfter.spared){
             add(voices.death,{delay:.14,position,gain:1.05,priority:2});
-            add(voices.fall,{delay:.40,position:{...position,z:.16},gain:1.1,priority:2});
+            add(voices.fall,{delay:deathImpact(foe),position:{...position,z:.16},gain:1.1,priority:2});
           }
         }
       }

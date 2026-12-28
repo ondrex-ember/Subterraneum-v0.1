@@ -1,3 +1,4 @@
+import {leaveRemains} from './remains';
 import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN } from './precinctData';
 import {crackBetween} from './cracks';
 import {hasGift} from './catBond';
@@ -1550,7 +1551,7 @@ function buildEnemyContainer(
 
   const titlePrefix =
     kind === 'ash_pile'
-      ? 'Popel: '
+      ? (enemy.sprite === 'wraith' ? 'Ektoplazma: ' : 'Popel: ')
       : kind === 'dropped_pack'
         ? 'Zanechaný vak: '
         : 'Tělo: ';
@@ -1588,6 +1589,7 @@ export function grantEnemyResolutionRewards(
   markDefeated(state,enemy);
   if (resolution === 'spared') enemy.spared = true;
   if (resolution === 'fled') enemy.fled = true;
+  if (resolution === 'killed') leaveRemains(state, enemy);
   enemy.empoweredNextAttack = false;
 
   state.activeEnemyId = null;

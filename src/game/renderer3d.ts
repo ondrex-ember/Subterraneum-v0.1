@@ -44,6 +44,8 @@ import {getTile,getLocationInfo,tileAt} from './world/worldStore';
 import * as THREE from 'three';
 import { makeMatte,matteTree,allowSubtleMetalReflection,applyPixelLightRamp } from './matteMaterial';
 import {CaveCreatureModel,isCaveModelArt} from './caveCreatureModel';
+import {remainsHere} from './remains';
+import {createDeath,disposeDeath,updateDeath,SETTLED,type Death} from './remainsView';
 import { FireGuardianFlames } from './fireGuardianVisual';
 import { enemySight, awarenessOf } from './enemyRoaming';
 import { SmugglerVitModel } from './smugglerVitModel';
@@ -145,6 +147,7 @@ interface EnemyBillboardNode {
   attackStartedAt: number;
   vitAttackKind?:EnemyIntentKind;
   deathStartedAt: number | null;
+  death?: Death;
   smoke: THREE.Mesh[];
   traces: THREE.Mesh;
   tell: THREE.Mesh;
@@ -227,6 +230,9 @@ export class Dungeon3DRenderer {
   private readonly camera: THREE.PerspectiveCamera;
   private chestGlance = 0;
   private lowGlance = 0;
+  /** Whose body, ectoplasm or ash is on screen; their loot needs no bundle of its own. */
+  private bodyIds = new Set<string>();
+  private sceneTime = 0;
 
   private readonly atlas: PixelAtlas;
   private readonly propMats: SharedPropMaterials;
@@ -1616,6 +1622,7 @@ export class Dungeon3DRenderer {
 
   private removeEnemyNode(id:string,node:EnemyBillboardNode):void {
     this.enemyGroup.remove(node.group);
+    if(node.death)disposeDeath(node.death);
     node.fire?.dispose();
     node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();node.caveModel?.dispose();
     node.bodyMesh.geometry.dispose();
@@ -1643,7 +1650,13 @@ export class Dungeon3DRenderer {
       const dx=(snap?snap.wx:e.x+.5)*CELL_SIZE-x,dz=(snap?snap.wz:e.y+.5)*CELL_SIZE-z,d=Math.hypot(dx,dz);
       return d<5&&(dx*Math.cos(angle)+dz*Math.sin(angle))>d*.72;
     });
-    const want=ahead?-(0.12+0.35*Math.min(0.4,rt?anim.panelBelow??0:0.15)):0;
+    // Also while someone ahead is going down, so the fall is not lost below the view.
+    const falling=[...this.enemyNodes.values()].some(n=>{
+      if(!n.death||this.sceneTime-n.death.start>2.4)return false;
+      const dx=n.group.position.x-x,dz=n.group.position.z-z,d=Math.hypot(dx,dz);
+      return d<5&&(dx*Math.cos(angle)+dz*Math.sin(angle))>d*.72;
+    });
+    const want=ahead?-(0.12+0.35*Math.min(0.4,rt?anim.panelBelow??0:0.15)):falling?-.14:0;
     this.lowGlance+=(want-this.lowGlance)*Math.min(1,dt*3.5);
     return this.lowGlance;
   }
@@ -1682,6 +1695,8 @@ export class Dungeon3DRenderer {
       if (enemy.defeated || enemy.floor !== state.floor || state.floor===3&&!this.caveRenderer?.ready(state,enemy.x,enemy.y)) continue;
       aliveIds.add(enemy.id);
       let node = this.enemyNodes.get(enemy.id);
+      // A fall cannot be undone, so one who stands again is drawn anew.
+      if(node&&node.deathStartedAt!==null){this.removeEnemyNode(enemy.id,node);node=undefined;}
       if (!node) {
         node = this.createEnemyNode(enemy);
         this.enemyNodes.set(enemy.id, node);
@@ -1689,15 +1704,6 @@ export class Dungeon3DRenderer {
       }
       const set = this.spriteSets[node.artId];
       const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel;
-      if (node.deathStartedAt !== null) {
-        node.deathStartedAt=null;
-        node.bodyMat.transparent=false;
-        node.bodyMat.opacity=1;
-        node.bodyMat.depthWrite=true;
-        (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=enemy.sprite==='wraith'?0.50:0.90;
-        node.bodyMat.needsUpdate=true;
-        node.attackStartedAt=-Infinity;model?.locomotion.resetVisual();
-      }
       const rtSnap = anim.realtimeView?.active ? anim.realtimeView.enemies.get(enemy.id) : undefined;
       const rtEngaged = Boolean(rtSnap && rtSnap.aiState !== 'idle');
       const isActive = enemy.id === state.activeEnemyId;
@@ -1876,45 +1882,37 @@ export class Dungeon3DRenderer {
       else this.guardianLight.removeFromParent();
     }
 
-    // Visual fade/fall only for a defeated enemy still on the same floor.
-    // It never blocks a tile or affects the already resolved reward.
-    for(const [id,node] of this.enemyNodes) {
-      if(aliveIds.has(id)) continue;
-      const enemy=state.enemies.find(e=>e.id===id);
-      if(enemy?.defeated && (enemy.fled||enemy.spared)){this.removeEnemyNode(id,node);continue;}
-      if(enemy?.defeated && enemy.floor===state.floor && (this.spriteSets[node.artId].authored||isAnimalEnemy(node.spriteId)||isSpider(node.spriteId))) {
-        if(node.deathStartedAt===null) {
-          node.smoke.forEach(o=>o.visible=false);node.tell.visible=false;node.traces.visible=false;node.windupRing.visible=false;
-          node.deathStartedAt=timeSec;
-          node.bodyMat.transparent=true;
-          node.bodyMat.depthWrite=false;
-          node.bodyMat.needsUpdate=true;
-        }
-        const t=Math.max(0,(timeSec-node.deathStartedAt)/(node.wolfModel?.68:node.wraithModel?.76:node.spiderModel?.72:node.caveModel?.72:node.vitModel?.70:.48));
-        if(t<1) {
-          // A cave creature is seen going down before it fades.
-          const left=node.caveModel?Math.min(1,(1-t)/.45):1-t;
-          node.bodyMat.opacity=left;
-          const deathSet=this.spriteSets[node.artId];
-          node.fire?.update(timeSec,node.artId,!!deathSet.authored,node.bodyMat.map===deathSet.colorFrames[1]?1:0,node.baseW,node.baseH,deathSet.footRatio,1-t);
-          node.bodyMesh.rotation.z=node.spriteId==='wraith'?0:-t*0.9;
-          node.bodyMesh.scale.y=1-t*(node.spriteId==='wraith'?0.12:0.55);
-          if(node.vitModel){
-            // A real fall and controlled fade rather than shrinking the illustration.
-            node.bodyMesh.scale.set(1,1,1);
-            node.bodyMesh.rotation.z=-t*1.35;node.bodyMesh.rotation.x=t*.24;
-            node.vitModel.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,1-t);
-          }
-          if(node.wolfModel||node.wraithModel||node.spiderModel||node.caveModel){
-            node.bodyMesh.scale.set(1,1,1);node.bodyMesh.rotation.set(0,0,0);
-            node.wolfModel?.fall(t);node.wraithModel?.fall(t);node.spiderModel?.fall(t);node.caveModel?.fall(t);
-            (node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel)?.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,left);
-          }else if(node.spriteId==='wraith') node.bodyMesh.position.y=0.15+t*0.18;
-          (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=left*0.55;
-          continue;
-        }
+    this.updateRemains(state,timeSec,aliveIds);
+    for(const [id,node] of this.enemyNodes)if(!aliveIds.has(id))this.removeEnemyNode(id,node);
+  }
+
+  /** The killed fall where they stood and stay there: bodies, ectoplasm, ash. */
+  private updateRemains(state:GameState,timeSec:number,shown:Set<string>):void {
+    this.bodyIds.clear();this.sceneTime=timeSec;
+    for(const r of remainsHere(state)){
+      if(shown.has(r.id)||Math.max(Math.abs(r.x-state.x),Math.abs(r.y-state.y))>10)continue;
+      if(state.floor===3&&!this.caveRenderer?.ready(state,r.x,r.y))continue;
+      let node=this.enemyNodes.get(r.id);
+      const fresh=!node;
+      if(!node){
+        node=this.createEnemyNode({id:r.id,sprite:r.sprite,look:r.look,floor:r.floor,x:r.x,y:r.y,intentIndex:0,intents:[],
+          dnd:{archetype:r.sprite==='wraith'?'undead':'beast'}} as unknown as DungeonEnemy);
+        this.enemyNodes.set(r.id,node);matteTree(node.group);this.enemyGroup.add(node.group);
       }
-      this.removeEnemyNode(id,node);
+      shown.add(r.id);
+      const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel;
+      // A painted stand-in (art still loading) cannot lie down.
+      if(!model){node.group.visible=false;continue;}
+      if(!node.death){
+        node.death=createDeath(node.group,r,fresh?SETTLED:timeSec,fresh?new THREE.Vector3((r.x+.5)*CELL_SIZE,0,(r.y+.5)*CELL_SIZE):node.group.position,
+          this.spriteSets[node.artId].authored?(r.sprite==='wraith'?.23:.135):1.05);
+        node.deathStartedAt=node.death.start;
+        if(fresh)model.root.rotation.y=r.yaw;
+        for(const o of [...node.smoke,node.tell,node.traces,node.windupRing])o.visible=false;
+        node.bodyMesh.position.set(0,0,0);node.bodyMesh.rotation.set(0,0,0);node.bodyMesh.scale.set(1,1,1);
+      }
+      this.bodyIds.add(r.id);
+      updateDeath(node.death,node.group,model,node.shadowMesh,timeSec);
     }
   }
 
@@ -2254,9 +2252,13 @@ export class Dungeon3DRenderer {
     }
 
     for (const c of visible) {
+      // Beside a body (or what is left of one) only the glint marks the loot.
+      const bare=c.kind!=='dropped_pack'&&c.sourceEnemyId!==undefined&&this.bodyIds.has(c.sourceEnemyId);
       let node = this.containerNodes.get(c.id);
+      if(node&&node.group.userData.bare!==bare){this.disposeContainerNode(node.group);this.containerGroup.remove(node.group);node=undefined;}
       if (!node) {
-        node = this.createContainerMesh(c);
+        node = bare?this.createLootGlint():this.createContainerMesh(c);
+        node.group.userData.bare=bare;
         node.group.position.set((c.x + 0.5) * CELL_SIZE, 0, (c.y + 0.5) * CELL_SIZE);
         matteTree(node.group);this.containerGroup.add(node.group);
         this.containerNodes.set(c.id, node);
@@ -2297,6 +2299,13 @@ export class Dungeon3DRenderer {
       const beat = (timeSec + c.x * 1.7 + c.y * 2.3) % 4.2;
       if (body) body.rotation.z = beat < 0.5 ? Math.sin(beat * 50) * 0.028 * (1 - beat / 0.5) : 0;
     }
+  }
+
+  private createLootGlint(): { group: THREE.Group; looted: boolean; glint: THREE.Object3D | null } {
+    const group=new THREE.Group(),mark=this.clutterAtlas.geometry(true,'spark_chip');
+    mark.scale(.085,.085,.085);
+    const glint=new THREE.Mesh(mark,this.clutterAtlas.lit);glint.position.set(.08,.46,.05);group.add(glint);
+    return {group,looted:false,glint};
   }
 
   private createContainerMesh(c: WorldContainer): { group: THREE.Group; looted: boolean; glint: THREE.Object3D | null } {

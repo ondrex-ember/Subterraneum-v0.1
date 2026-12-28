@@ -29,7 +29,11 @@ export interface WorldState {
   fires?:Record<string,CaveFire>;
   /** Sparse exploration positions, independent of generator version and combat RNG. */
   roaming?:Record<string,EnemyRoamDelta>;
+  /** Where the cave's dead lie, newest last; see remains.ts. */
+  remains?:CaveRemains[];
 }
+
+export interface CaveRemains { id:string; sprite:EnemySpriteId; x:number; y:number; yaw?:number; look?:EnemyLook; }
 
 export type TileKind =
   | 'floor'
@@ -174,6 +178,8 @@ export interface DungeonEnemy {
   /** Gives no experience and leaves nothing behind. */
   training?: true;
   spiderBrood?: SpiderBrood;
+  /** Which way the body lies, radians; set when it is killed. */
+  fallYaw?: number;
 }
 
 export type ContainerIconKind = 'corpse' | 'dropped_pack' | 'ash_pile';

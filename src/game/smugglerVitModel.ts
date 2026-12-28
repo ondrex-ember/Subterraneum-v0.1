@@ -10,6 +10,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeMatte} from './matteMaterial';
 import {VitLocomotion,vitStanding,VIT_ANKLE_HEIGHT,VIT_FEET,type VitGroundPose} from './vitLocomotion';
 import type {EnemyIntentKind} from './types';
+import {DEATH_TIMING} from './deathTiming';
+import {layDown,fromFigure,type Held} from './deathProps';
 
 const REF_W=336,REF_H=390,GROUND=384,CENTER=192,HEIGHT=1.82;
 const SCALE=HEIGHT/(GROUND-23);
@@ -184,6 +186,8 @@ const zeroPose:VitPose={time:0,attackElapsed:Infinity,blocked:false,windup:0,wou
 const ease=(t:number)=>{t=clip(t,0,1);return t*t*(3-2*t);};
 const ramp=(t:number,a:number,b:number)=>ease((t-a)/(b-a));
 const UP=V(0,1,0),DOWN=V(0,-1,0);
+/** How far Vít turns while falling, and when his hand opens (seconds). */
+const VIT_FALL_TURN=.85,VIT_FALL_SLIDE=.62,VIT_LETS_GO=.32;
 type Limb={upper:THREE.Group;lower:THREE.Group;upperRest:THREE.Vector3;lowerRest:THREE.Vector3;};
 function limb(upper:THREE.Group,lower:THREE.Group,root:THREE.Vector3,knee:THREE.Vector3,end:THREE.Vector3):Limb{
  return {upper,lower,upperRest:knee.clone().sub(root),lowerRest:end.clone().sub(knee)};
@@ -251,6 +255,8 @@ export class SmugglerVitModel {
  private readonly chainHead:THREE.Group;
  
  private disposed=false;
+ /** Where the death started from; set by the first fall(). */
+ private dying?:{yaw:number;pelvis:THREE.Vector3;feet:{at:THREE.Vector3;turn:THREE.Quaternion}[];flail?:Held;chain?:THREE.Quaternion};
  constructor(sourceTexture:THREE.Texture){
   this.root.name='Vít · articulated textured 3D actor';
   this.atlas=buildVitAtlas(sourcePixels(sourceTexture));
@@ -443,6 +449,59 @@ export class SmugglerVitModel {
    const direction=keyVec(t,[[0,V(0,1,0)],[.13,V(.10,.30,.95)],[.245,V(0,attack.low?-.22:.02,1)],[.40,V(0,-.15,1)],[.70,V(0,1,0)]]).normalize();
    this.dagger.quaternion.setFromUnitVectors(UP,direction.applyQuaternion(qArm(1).invert()).normalize());
   }
+ }
+ /** The death, `t` 0…1 over DEATH_TIMING.smuggler.end: the blow snaps him back, his
+  * knees give, the flail slips out of his hand and he goes down on his face beside
+  * it. `fall(1)` alone gives the same body lying, so a loaded game shows it too.
+  * Call it on a model that will not stand up again. */
+ fall(t:number){
+  const s=clip(t,0,1)*DEATH_TIMING.smuggler.end;
+  const d=this.dying??={yaw:this.root.rotation.y,pelvis:this.pelvis.position.clone(),feet:this.feet.map(f=>({at:f.position.clone(),turn:f.quaternion.clone()}))};
+  this.dagger.visible=false;
+  const hit=ramp(s,0,.11)*(1-ramp(s,.2,.52)),kneel=ramp(s,.17,.64);
+  // Gravity: the last part of the fall is the fastest, then one small bounce.
+  const drop=clip((s-.78)/.37,0,1),bounce=s>1.15&&s<1.38?Math.sin((s-1.15)/.23*Math.PI):0;
+  const angle=1.47*drop*drop-.065*bounce,sway=ramp(s,.55,.7)*(1-ramp(s,.78,.95));
+  // He turns as he sinks, so that the party sees him from the side and not end on.
+  const twist=VIT_FALL_TURN*ramp(s,.28,1.12),slide=VIT_FALL_SLIDE*ramp(s,.45,1.15),yaw=d.yaw+twist;
+  this.root.rotation.y=yaw;
+  this.root.position.set(-Math.sin(yaw)*slide,0,-Math.cos(yaw)*slide);
+  // Down onto the knees, then over them like a felled post.
+  const knee=V(0,.075,.08),lean=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),angle);
+  const sunk=d.pelvis.clone().lerp(V(0,-.29,-.02),kneel);sunk.z-=.09*hit;
+  this.pelvis.quaternion.copy(lean);
+  this.pelvis.position.copy(sunk.sub(knee).applyQuaternion(lean).add(knee));
+  const back=lean.clone().invert();
+  for(let i=0;i<2;i++){
+   const f=this.feet[i],from=d.feet[i];
+   f.position.copy(from.at).lerp(V(from.at.x*1.15,.105,-.12-.05*drop),kneel);
+   f.quaternion.copy(from.turn).slerp(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),1.12),kneel);
+   const side=i===0?-.10:.10,pole=V(side,0,1).lerp(V(side,-.42,1),kneel).normalize().applyQuaternion(back);
+   solve(this.legs[i],f.position.clone().sub(this.pelvis.position).applyQuaternion(back),pole);
+  }
+  this.chest.rotation.set(-.34*hit+.26*kneel*(1-drop)+.07*sway+.04*drop,.24*hit,.06*hit+.05*sway);
+  this.head.rotation.set(-.58*hit+.44*kneel*(1-drop)-.14*drop,-.12*hit-1.12*ramp(s,.95,1.3),.09*kneel);
+  this.coat.rotation.set(0,0,0);
+  for(let i=0;i<2;i++){
+   const l=this.arms[i],side=i===0?-1:1,hang=l.upperRest.clone().add(l.lowerRest);
+   const hand=keyVec(s,i===0
+    ?[[0,hang],[.12,V(-.27,-.11,.06)],[.34,V(-.18,-.34,.17)],[.72,V(-.07,-.43,.06)],[.98,V(-.17,.03,.40)],[1.16,V(-.21,.36,.19)]]
+    :[[0,hang],[.12,V(.25,-.04,.01)],[.46,V(.07,-.37,.15)],[.75,V(.05,-.43,.07)],[.98,V(.15,-.15,.37)],[1.16,V(.18,-.40,.17)]]);
+   solve(l,l.upper.position.clone().add(hand),V(side,-.1,-.4).lerp(V(side,0,-1),drop));
+   this.wrists[i].quaternion.identity();
+  }
+  if(s>=VIT_LETS_GO)this.dropFlail(s,d);
+ }
+ /** The flail leaves the hand and lies on the floor on its own, clear of the body. */
+ private dropFlail(s:number,d:NonNullable<SmugglerVitModel['dying']>){
+  const end=d.yaw+VIT_FALL_TURN,facing=new THREE.Quaternion().setFromAxisAngle(UP,end);
+  const lie=new THREE.Quaternion().setFromUnitVectors(V(-31,-36,-3).normalize(),V(-.55,0,.83).normalize());
+  const chain=new THREE.Quaternion().setFromUnitVectors(DOWN,V(-.92,-.09,.38).normalize().applyQuaternion(lie.clone().invert()));
+  const u=clip((s-VIT_LETS_GO)/.34,0,1),hop=s>VIT_LETS_GO+.34&&s<VIT_LETS_GO+.48?Math.sin((s-VIT_LETS_GO-.34)/.14*Math.PI):0;
+  d.chain??=this.chain.quaternion.clone();
+  d.flail=layDown(this.root,this.weaponGrip,d.flail,u,hop,fromFigure(V(-.50,.10,.72),end,VIT_FALL_SLIDE),facing.multiply(lie));
+  this.chain.quaternion.copy(d.chain).slerp(chain,u);
+  this.chainHead.rotation.set(0,0,0);
  }
  appearance(color:THREE.Color,emissive:THREE.Color,emission:number,opacity=1){
   this.material.color.copy(color);this.material.emissive.copy(emissive);this.material.emissiveIntensity=Math.max(.15,emission+.055);

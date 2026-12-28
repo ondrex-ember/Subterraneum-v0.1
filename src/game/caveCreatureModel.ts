@@ -7,6 +7,8 @@ import {loadCreatureSkin,SkinRig,type SkinJoint} from './creatureSkin';
 import type {EnemyArtId} from './authoredEnemies';
 import type {EnemyIntentKind} from './types';
 import type {ActorContact} from './bestiaryLocomotion';
+import {DEATH_TIMING,type DeathKind} from './deathTiming';
+import {layDown,fromFigure,type Held} from './deathProps';
 
 export const CAVE_MODEL_ARTS=['cave_dog','giant_rat','giant_snake','giant_toad','miner','miner_wraith','fire_guardian','fire_guardian_olda'] as const;
 export type CaveModelArt=typeof CAVE_MODEL_ARTS[number];
@@ -38,10 +40,15 @@ const SNAP:Curve=[[0,0],[.12,.75],[.23,.62],[.32,0],[.82,0]];
 const LEAP:Curve=[[0,0],[.14,0],[.28,1],[.46,1],[.70,0],[.82,0]];
 const FLIGHT:Curve=[[0,0],[.14,0],[.20,1],[.28,1],[.38,0],[.50,0],[.58,.6],[.70,0],[.82,0]];
 type Leg={rig:Limb;foot:THREE.Group;rest:THREE.Vector3;side:number;fore:boolean};
+/** Where a death started from. */
+type Dying={yaw:number;root:THREE.Vector3;body:THREE.Vector3;lean:THREE.Quaternion;head:number;arms:THREE.Euler[];forearms:number[];feet:{at:THREE.Vector3;turn:THREE.Quaternion}[];held?:Held;pieces:(Held|undefined)[]};
+/** How far the miner turns and slides while falling, and when his hand opens (seconds). */
+const HUMAN_TURN=.85,HUMAN_SLIDE=.66,HUMAN_LETS_GO=.32;
+const ramp=(v:number,a:number,b:number)=>ease((v-a)/(b-a));
 export class CaveCreatureModel{
  readonly root=new THREE.Group();readonly atlas:PaintAtlas;readonly material:THREE.MeshStandardMaterial;readonly locomotion:CreatureLocomotion;
  readonly shadow:[number,number];
- private skin?:SkinRig;private torso?:THREE.Mesh;
+ private skin?:SkinRig;private torso?:THREE.Mesh;private held?:THREE.Object3D;private hammer?:THREE.Object3D;private dying?:Dying;
  private body=new THREE.Group();private head?:THREE.Group;private jaw?:THREE.Group;private tail:THREE.Group[]=[];private legs:Leg[]=[];private arms:THREE.Group[]=[];private forearms:THREE.Group[]=[];private robes:THREE.Group[]=[];private flames:THREE.Mesh[]=[];private mats:THREE.Material[]=[];private flameMat?:THREE.MeshBasicMaterial;private snakeParts:THREE.Group[]=[];private disposed=false;private source:THREE.Texture;
  private type:'dog'|'rat'|'snake'|'toad'|'human'|'ghost'|'guardian';
  constructor(readonly art:CaveModelArt,source:THREE.Texture,id:string){
@@ -159,6 +166,7 @@ export class CaveCreatureModel{
    // colour, so it remains recognisable under the dim cave illumination.
    const visor=new THREE.MeshStandardMaterial({color:olda?0xff5420:0xc44a1b,emissive:olda?0xff6a16:0xd54d0a,emissiveIntensity:olda?1.25:.72,roughness:1});
    const core=new THREE.MeshStandardMaterial({color:0xffe6a0,emissive:0xffac37,emissiveIntensity:.9,roughness:1});this.mats.push(visor,core);
+   this.fires=[[visor,visor.emissiveIntensity],[core,core.emissiveIntensity]];
    const vbox=(x:number,y:number,z:number,w:number,h:number,depth:number,mat:THREE.Material)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,depth),mat);mesh.position.copy(V(x,y,z).sub(hp));this.head!.add(mesh);};
    vbox(0,1.63,.143,olda?.097:.074,olda?.16:.119,.026,visor);
    vbox(0,1.63,.161,.018,olda?.136:.088,.012,core);
@@ -186,7 +194,7 @@ export class CaveCreatureModel{
     const weapon=[rod(V(grip.x,.76,-.28),end,.032,.029,a,'extra',7)];
     if(guard)weapon.push(box(end.x,end.y,end.z,.24,.34,.24,a,'dark'),box(end.x,end.y,end.z+.13,.237,.29,.033,a,'accent'),box(end.x,end.y,end.z-.13,.237,.29,.033,a,'accent'));
     else weapon.push(rod(V(end.x,.55,end.z),V(end.x,.94,end.z),.037,.048,a,'dark',7),rod(V(end.x,.94,end.z),V(end.x,.91,end.z+.20),.048,.008,a,'accent',6),rod(V(end.x,.55,end.z),V(end.x,.48,end.z+.19),.035,.008,a,'dark',6));
-    this.sculpt(lower,guard?'forged hammer':'iron pickaxe',el,weapon,false);
+    const carried=this.sculpt(lower,guard?'forged hammer':'iron pickaxe',el,weapon,false);if(guard)this.hammer=carried;else this.held=carried;
    }
   }
   if(ghost)for(let i=0;i<9;i++){
@@ -289,28 +297,145 @@ export class CaveCreatureModel{
   this.skin?.sync(this.root,{time:a.time,attack:k});
  }
  appearance(c:THREE.Color,e:THREE.Color,emission:number,opacity=1){
-  tintMaterial(this.material,c,e,Math.max(this.type==='guardian'?.42:this.type==='ghost'?.27:.20,emission+.065),opacity);
-  this.skin?.tint(c,e,emission,opacity);
+  // A fallen guardian's iron cools: it darkens and stops glowing by itself.
+  const cold=this.cold,tone=cold?c.clone().multiplyScalar(1-.6*cold):c,lit=Math.max(this.type==='guardian'?.42:this.type==='ghost'?.27:.20,emission+.065);
+  tintMaterial(this.material,tone,e,THREE.MathUtils.lerp(lit,.06,cold),opacity);
+  this.skin?.tint(tone,e,emission*(1-cold),opacity);
+  for(const [m,full] of this.fires)m.emissiveIntensity=full*(1-.85*cold);
   for(const m of this.mats)if(m!==this.material){m.opacity=m===this.flameMat?opacity*.83:opacity;const fade=m.opacity<.999;if(m.transparent!==fade){m.transparent=fade;m.depthWrite=!fade;m.needsUpdate=true;}}
  }
- /** `t` 0…1 of the death: the body goes down in the first half, then lies and fades. */
+ /** The death, `t` 0…1 over DEATH_TIMING of the kind. People go to their knees and
+  * topple, animals buckle and roll over; a wraith and a guardian sink into what
+  * they leave (the world draws that, and fades the figure). `fall(1)` alone gives
+  * the same result, so a loaded game shows it too. Call it on a figure that will
+  * not stand up again. */
  fall(t:number){
-  const k=ease(t/.55),man=this.type==='human'||this.type==='guardian';
-  const lerp=THREE.MathUtils.lerp;
-  if(man){
-   // Over backwards, the arms thrown out and the weapon lying along the body.
-   this.root.rotation.x=-1.48*k;this.root.position.y=.15*k;
-   this.arms.forEach((arm,i)=>{arm.rotation.x=lerp(arm.rotation.x,0,k);arm.rotation.z=lerp(arm.rotation.z,(i?1:-1)*.55,k);this.forearms[i].rotation.x=lerp(this.forearms[i].rotation.x,i?1.5:0,k);});
-  }else if(this.type!=='snake'){
-   this.root.rotation.z=k*(this.type==='ghost'?.25:this.type==='toad'?1.2:1.42);
-   this.root.position.y=this.type==='ghost'?-.2*k:k*(this.type==='toad'?.2:.17)+.07*Math.sin(Math.PI*clamp(t/.3));
+  const kind:DeathKind=this.type==='human'?'miner':this.type==='ghost'?'wraith':this.type;
+  const end=DEATH_TIMING[kind].end,s=clamp(t)*end;
+  const d=this.dying??={yaw:this.root.rotation.y,root:this.root.position.clone(),body:this.body.position.clone(),
+   lean:this.body.quaternion.clone(),head:this.head?.rotation.x??0,arms:this.arms.map(a=>a.rotation.clone()),forearms:this.forearms.map(a=>a.rotation.x),
+   feet:this.legs.map(l=>({at:l.foot.position.clone(),turn:l.foot.quaternion.clone()})),pieces:[]};
+  if(this.type==='human'){this.topple(s,d);this.skin?.sync(this.root,{curl:.6*ramp(s,.2,.9)});}
+  else if(this.type==='guardian')this.collapse(s,d);
+  else if(this.type==='ghost'){this.crumble(clamp(t),d);this.skin?.sync(this.root,{curl:.6*ramp(t,0,.5)});}
+  else{this.buckle(s,DEATH_TIMING[kind].impact,d);this.skin?.sync(this.root,{curl:.6*ramp(s,.15,DEATH_TIMING[kind].impact+.15),dead:ramp(s,.2,DEATH_TIMING[kind].impact)});}
+ }
+ private legsTo(targets:THREE.Vector3[],pole:(l:Leg)=>THREE.Vector3){
+  const back=this.body.quaternion.clone().invert();
+  this.legs.forEach((l,i)=>solveLimb(l.rig,targets[i].clone().sub(this.body.position).applyQuaternion(back),pole(l).normalize().applyQuaternion(back)));
+ }
+ /** The miner: struck, down on his knees, the pick drops, then over on his face. */
+ private topple(s:number,d:Dying){
+  const hit=ramp(s,0,.11)*(1-ramp(s,.2,.52)),kneel=ramp(s,.17,.64);
+  const drop=clamp((s-.78)/.37),bounce=s>1.15&&s<1.38?Math.sin((s-1.15)/.23*Math.PI):0;
+  const angle=1.47*drop*drop-.065*bounce,sway=ramp(s,.55,.7)*(1-ramp(s,.78,.95));
+  const yaw=d.yaw+HUMAN_TURN*ramp(s,.28,1.12),slide=HUMAN_SLIDE*ramp(s,.45,1.15);
+  this.root.rotation.set(0,yaw,0);
+  this.root.position.copy(d.root).multiplyScalar(1-kneel).add(V(-Math.sin(yaw)*slide,0,-Math.cos(yaw)*slide));
+  const knee=V(0,.085,.12),lean=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),angle);
+  const stoop=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-.16*hit+.11*kneel*(1-drop)+.05*sway);
+  const sunk=d.body.clone().lerp(V(0,-.37,-.03),kneel);sunk.z-=.08*hit;
+  this.body.quaternion.copy(lean).multiply(d.lean.clone().slerp(new THREE.Quaternion(),kneel)).multiply(stoop);
+  this.body.position.copy(sunk.sub(knee).applyQuaternion(lean).add(knee));
+  const flat=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),1.12);
+  const targets=this.legs.map((l,i)=>{const from=d.feet[i];l.foot.position.copy(from.at).lerp(V(l.side*.155,.12,-.2-.05*drop),kneel);l.foot.quaternion.copy(from.turn).slerp(flat,kneel);return l.foot.position;});
+  this.legsTo(targets,l=>V(l.side*.12,0,1).lerp(V(l.side*.12,-.42,1),kneel));
+  this.head?.rotation.set(-.55*hit+.42*kneel*(1-drop)-.14*drop,-1.12*ramp(s,.95,1.3),.09*kneel);
+  if(this.jaw)this.jaw.rotation.x=.03+.2*hit+.14*drop;
+  this.arms.forEach((arm,i)=>{
+   const side=i?1:-1,from=d.arms[i];
+   // Which way the arm points (x) and how far it is held out, key by key.
+   const keys:[number,number,number][]=i
+    ?[[.12,-.5,.7],[.34,-.35,.36],[.72,-.1,.13],[.98,-1.25,.22],[1.16,-2.85,.32]]
+    :[[.12,-.4,.72],[.46,-.45,.15],[.75,-.15,.11],[.98,-1.1,.3],[1.16,-.1,.24]];
+   const at=(j:1|2,first:number)=>key(s,[[0,first],...keys.map(k=>[k[0],j===1?k[1]:k[2]*side] as [number,number])]);
+   arm.rotation.set(at(1,from.x),0,at(2,from.z));
+   this.forearms[i].rotation.x=key(s,[[0,d.forearms[i]],[.12,-.2],[.72,-.55],[1.16,i?-.12:-.25]]);
+  });
+  if(this.held&&s>=HUMAN_LETS_GO){
+   const u=clamp((s-HUMAN_LETS_GO)/.34),hop=s>HUMAN_LETS_GO+.34&&s<HUMAN_LETS_GO+.48?Math.sin((s-HUMAN_LETS_GO-.34)/.14*Math.PI):0;
+   // The haft lies along the floor with the pick head flat.
+   const turned=d.yaw+HUMAN_TURN,facing=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),turned);
+   const lie=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),.3).multiply(new THREE.Quaternion().setFromAxisAngle(V(0,0,1),Math.PI/2));
+   const q=facing.multiply(lie),middle=V(-.04,-.26,.2).applyQuaternion(q);
+   d.held=layDown(this.root,this.held,d.held,u,hop,fromFigure(V(.58,.045,.5),turned,HUMAN_SLIDE).sub(middle),q);
   }
-  // A snake stays coiled and only its neck comes down.
+ }
+ /** Animals: a jerk, the legs give, and they go over onto their side. */
+ private buckle(s:number,impact:number,d:Dying){
+  const snake=this.type==='snake',toad=this.type==='toad';
+  const hit=ramp(s,0,.1)*(1-ramp(s,.14,.34)),weak=ramp(s,.12,impact*.6);
+  const over=clamp((s-impact*.42)/(impact*.58)),bounce=s>impact&&s<impact+.2?Math.sin((s-impact)/.2*Math.PI):0;
+  // A dog or a rat lands on its side, a toad on its back; each turns as it goes,
+  // so that the party sees the belly and legs and not only the face.
+  const roll=over*over*(toad?2.9:1.42)-(snake?0:.09*bounce),turn=snake?0:(toad?-.55:-.85)*over;
+  this.root.rotation.set(0,d.yaw+turn,snake?0:roll);
+  const lift=toad?.86*over*over+.22*Math.sin(Math.PI*over):.17*over*over;
+  this.root.position.copy(d.root).multiplyScalar(1-weak).add(V(0,snake?0:lift+.04*bounce,0));
+  this.body.position.set(d.body.x,d.body.y*(1-weak)-(snake?0:.13*weak*(1-over)),d.body.z-.11*hit);
+  this.body.quaternion.copy(d.lean).slerp(new THREE.Quaternion(),weak);
+  if(this.legs.length){
+   // The paws are drawn in a little as it dies.
+   const targets=this.legs.map((l,i)=>{l.foot.position.copy(d.feet[i].at).lerp(V(d.feet[i].at.x*.82,d.feet[i].at.y+.07,d.feet[i].at.z*.86),over);return l.foot.position;});
+   this.legsTo(targets,l=>V(l.side*.12,0,l.fore?-1:1));
+  }
+  // A snake stays coiled: its neck rears once and drops.
   // (A model's neck is longer: it stops sooner, so the head rests on the coils in sight.)
-  if(this.head)this.head.rotation.x=this.type==='snake'?lerp(this.head.rotation.x,this.skin?1.15:1.45,k):.28*k;
-  if(this.jaw)this.jaw.rotation.x=.04+.3*k;
-  this.flames.forEach((f,i)=>f.visible=t<.7&&i%2===0);
-  this.skin?.sync(this.root,{curl:ease(t/.55)*.6});
+  if(this.head){
+   const flop=clamp((s-impact*.35)/(impact*.65));
+   this.head.rotation.x=snake?THREE.MathUtils.lerp(d.head,this.skin?1.15:1.45,flop*flop)-.6*hit-(this.skin?.08:.11)*bounce:d.head*(1-weak)-.34*hit+.28*weak;
+  }
+  if(this.jaw)this.jaw.rotation.x=.04+.3*Math.max(hit,weak);
+  this.tail.forEach((part,i)=>{part.rotation.y=.3*hit*Math.sin(i*1.4)+.12*weak;part.rotation.x=.1*weak;});
+  // On its side the sideways bend of a tail would stand up in the air: it is turned back to the floor.
+  if(!snake&&!toad&&this.tail.length)this.tail[0].rotation.z=-roll*.85;
+ }
+ /** A wraith pours into the floor. */
+ private crumble(p:number,d:Dying){
+  const jolt=ramp(p,0,.08)*(1-ramp(p,.1,.3)),sag=ramp(p,.08,.6),sink=ramp(p,.25,.92);
+  this.root.rotation.set(0,d.yaw+.9*sink,0);
+  this.root.position.copy(d.root).multiplyScalar(1-sag).add(V(0,-.72*sink,0));
+  this.root.scale.set(1+.22*sink,1-.46*sink,1+.22*sink);
+  this.body.position.set(d.body.x,d.body.y,d.body.z-.1*jolt);
+  this.body.quaternion.copy(d.lean).slerp(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),.34),sag);
+  if(this.legs.length)this.legsTo(this.legs.map((l,i)=>{l.foot.position.copy(d.feet[i].at);return l.foot.position;}),l=>V(l.side*.4,0,1));
+  if(this.head){this.head.rotation.x=-.5*jolt+.6*sag;this.head.rotation.z=.2*sag;}
+  if(this.jaw)this.jaw.rotation.x=.04+.3*sag;
+  this.arms.forEach((arm,i)=>{const side=i?1:-1,from=d.arms[i];arm.rotation.set(THREE.MathUtils.lerp(from.x,-1.1,sag),0,THREE.MathUtils.lerp(from.z,side*.8,sag)+side*.5*jolt);this.forearms[i].rotation.x=THREE.MathUtils.lerp(d.forearms[i],-.5,sag);});
+  this.robes.forEach(r=>{r.rotation.x=.55*sink;});
+ }
+ /** 0 while the guardian burns, 1 once his remains have cooled. */
+ private cold=0;
+ private fires:[THREE.MeshStandardMaterial,number][]=[];
+ /** A guardian's fire dies: the knees give, the helmet, the shoulder plates and
+  * the hammer drop where they will stay, and the rest sinks into the ash that
+  * the world draws under them. The pieces are his own, so each keeps its design. */
+ private collapse(s:number,d:Dying){
+  const {impact,end}=DEATH_TIMING.guardian;
+  const jolt=ramp(s,0,.12)*(1-ramp(s,.16,.42)),sag=ramp(s,.1,.62),sink=ramp(s,impact-.3,end-.25);
+  this.cold=ramp(s,impact-.1,end);
+  const yaw=d.yaw;
+  this.root.rotation.set(0,yaw,0);
+  this.root.position.copy(d.root).multiplyScalar(1-sag);
+  this.body.position.set(d.body.x,d.body.y-.36*sag-.62*sink,d.body.z-.1*jolt);
+  this.body.quaternion.copy(d.lean).slerp(new THREE.Quaternion().setFromAxisAngle(V(1,0,0),.42),sag);
+  if(this.legs.length)this.legsTo(this.legs.map((l,i)=>{l.foot.position.copy(d.feet[i].at);return l.foot.position;}),l=>V(l.side*.4,0,1));
+  this.torso!.scale.y=1-.8*sink;this.body.visible=sink<.98;
+  this.legs.forEach(l=>{l.foot.visible=sink<.6;});this.forearms.forEach(f=>{f.visible=sink<.35;});
+  this.flames.forEach((f,i)=>f.visible=s<impact&&i%2===0&&i/this.flames.length>s/impact-.3);
+  const facing=new THREE.Quaternion().setFromAxisAngle(V(0,1,0),yaw);
+  const turn=(x:number,y:number,z:number)=>facing.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,'YXZ')));
+  /** Lays `prop` so that its point `middle` comes to rest at `at` (figure space). */
+  const drop=(key:number,prop:THREE.Object3D,from:number,at:THREE.Vector3,q:THREE.Quaternion,middle:THREE.Vector3)=>{
+   if(s<from)return;
+   const land=impact+.05*key,u=clamp((s-from)/(land-from)),hop=s>land&&s<land+.16?Math.sin((s-land)/.16*Math.PI):0;
+   d.pieces[key]=layDown(this.root,prop,d.pieces[key],u,hop,fromFigure(at,yaw,0).sub(middle.clone().applyQuaternion(q)),q);
+  };
+  // The hammer first: it leaves the hand before the arm itself drops.
+  if(this.hammer)drop(0,this.hammer,.26,V(.56,.13,.28),turn(0,.55,Math.PI/2),V(-.04,-.26,.2));
+  this.arms.forEach((arm,i)=>{const side=i?1:-1;
+   drop(i+1,arm,.44+.06*i,V(side*.36,.17,i?-.16:.14),turn(-.25,side*.5,side*1.38),V(0,.03,0));});
+  if(this.head)drop(3,this.head,.38,V(-.02,.2,.3),turn(-.42,.3,.62),V(0,.2,0));
  }
  dispose(){if(this.disposed)return;this.disposed=true;const cached=artCache.get(this.source);if(cached&&--cached.refs===0){cached.atlas.texture.dispose();artCache.delete(this.source);}this.skin?.dispose();this.skin=undefined;disposeActor(this.root,this.mats,this.atlas,false);}
 }

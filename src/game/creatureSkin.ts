@@ -17,6 +17,8 @@ const files:Record<string,string>=(()=>{try{return import.meta.glob('../assets/s
 const loaded=new Map<string,Promise<THREE.Object3D|null>>();
 /** Animation clips that came with a loaded file. */
 const clipsOf=new WeakMap<THREE.Object3D,THREE.AnimationClip[]>();
+/** A closed, unlit eye. */
+const SHUT=new THREE.Color(0x1a1210);
 export const rememberClips=(scene:THREE.Object3D,clips:THREE.AnimationClip[])=>{clipsOf.set(scene,clips);};
 export function loadCreatureSkin(art:string):Promise<THREE.Object3D|null>{
  const url=files[`../assets/subterraneum/models/${art}.glb`];
@@ -30,8 +32,10 @@ export function loadCreatureSkin(art:string):Promise<THREE.Object3D|null>{
  * `lift` raises its rest pose (radians): the party looks down on the animals. */
 export type SkinJoint={bone:string;source:THREE.Object3D;required?:boolean;share?:number;lift?:number};
 export type SkinLeg={rest:THREE.Vector3;foot:THREE.Object3D};
-/** `attack` is the seconds into a blow (or below zero), `curl` draws the legs in after death. */
-export type SkinFrame={time?:number;attack?:number;curl?:number};
+/** `attack` is the seconds into a blow (or below zero), `curl` draws the legs in after death,
+ * `fold` turns the knees the other way, for a figure lying on its back,
+ * `dead` (0…1) puts out the light of the eyes. */
+export type SkinFrame={time?:number;attack?:number;curl?:number;fold?:number;dead?:number};
 type Driven={bone:THREE.Object3D;source:THREE.Object3D;bind:THREE.Quaternion;share:number;lift:number};
 type Chain={upper:THREE.Object3D;lower:THREE.Object3D;foot:THREE.Object3D;hip:THREE.Vector3;knee:THREE.Vector3;end:THREE.Vector3;tip:THREE.Vector3;footBind:THREE.Quaternion;upperRest:THREE.Quaternion;lowerRest:THREE.Quaternion;leg:SkinLeg};
 /** Rotation of a game joint relative to its figure (all joints rest unrotated). */
@@ -40,6 +44,7 @@ const turnOf=(o:THREE.Object3D,actor:THREE.Object3D,out=new THREE.Quaternion())=
 export class SkinRig{
  readonly container=new THREE.Group();
  private driven:Driven[]=[];private chains:Chain[]=[];private materials:THREE.MeshStandardMaterial[]=[];
+ private lifeless=0;
  private mixer?:THREE.AnimationMixer;private actions=new Map<string,THREE.AnimationAction>();private playing?:THREE.AnimationAction;
  private body!:{bone:THREE.Object3D;source:THREE.Object3D;at:THREE.Vector3};
  /** Matrix of a node in the skin's own space. */
@@ -111,6 +116,7 @@ export class SkinRig{
  /** Call after the built figure has been posed. */
  sync(actor:THREE.Object3D,frame:SkinFrame={}){
   const q=new THREE.Quaternion(),body=this.body,scale=actor.scale,curl=clamp(frame.curl??0),side=new THREE.Vector3(1,0,0);
+  this.lifeless=clamp(frame.dead??0);
   if(frame.attack!==undefined&&frame.attack>=0)this.play('Attack',frame.attack);else this.play('Idle',frame.time??0);
   for(const c of this.chains){c.upper.quaternion.copy(c.upperRest);c.lower.quaternion.copy(c.lowerRest);}
   for(const d of this.driven){
@@ -137,6 +143,7 @@ export class SkinRig{
    const axis=target.clone().sub(hip),distance=clamp(axis.length(),Math.abs(L1-L2)+.001,L1+L2-.0001);axis.normalize();
    // The knee keeps bending the way the sculpture was built.
    const line=c.end.clone().sub(c.hip).normalize(),out=c.knee.clone().sub(c.hip);out.addScaledVector(line,-out.dot(line)).applyQuaternion(lean);
+   if(frame.fold){const under=out.clone();under.y=-Math.abs(under.y);out.lerp(under,clamp(frame.fold));}
    out.addScaledVector(axis,-out.dot(axis));if(out.lengthSq()<1e-8)out.set(0,0,1).addScaledVector(axis,-axis.z);out.normalize();
    const along=(L1*L1-L2*L2+distance*distance)/(2*distance),knee=hip.clone().addScaledVector(axis,along).addScaledVector(out,Math.sqrt(Math.max(0,L1*L1-along*along)));
    this.aim(c.upper,c.lower,knee.clone().sub(hip));
@@ -161,7 +168,7 @@ export class SkinRig{
    const base=(m.userData.base??=m.color.clone()) as THREE.Color,own=base.clone().multiply(c);
    tintMaterial(m,own,e,Math.max(.17,emission+.065),opacity);
    // Lit eyes keep their own light whatever the figure is tinted.
-   if(m.userData.glow!==undefined){m.emissive.setHex(m.userData.glow);m.emissiveIntensity=.55;}
+   if(m.userData.glow!==undefined){m.emissive.setHex(m.userData.glow);m.emissiveIntensity=.55*(1-this.lifeless);m.color.lerp(SHUT,.92*this.lifeless);}
   }
  }
  /** Geometry and textures belong to the cached file and are reused. */
