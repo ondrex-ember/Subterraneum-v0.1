@@ -32,7 +32,13 @@ export function defaultHudLayout(): HudLayoutMode {
   return window.innerWidth < 1024 ? 'compact' : 'classic';
 }
 
+/** Frames and colours of the in-game interface. `classic` is the plain dark style. Presentation only. */
+export type UiSkin = 'classic' | 'iron' | 'wood' | 'stone' | 'paper';
+export const UI_SKINS: readonly UiSkin[] = ['classic', 'iron', 'wood', 'stone', 'paper'];
+export const UI_SKIN_LABELS: Record<UiSkin, string> = { classic: 'původní', iron: 'železo', wood: 'dřevo', stone: 'kámen', paper: 'papír' };
+
 export interface ControlSettings {
+  uiSkin: UiSkin;
   cameraMode: CameraControlMode;
   combatMode: CombatControlMode;
   hudLayout: HudLayoutMode;
@@ -48,6 +54,7 @@ export interface ControlSettings {
 }
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
+  uiSkin: 'classic',
   cameraMode: 'free3d',
   combatMode: 'realtime3d',
   hudLayout: 'classic',
@@ -311,7 +318,8 @@ export function readControlSettings(): ControlSettings {
         ? Math.max(0.3, Math.min(2.0, parsed.mouseSensitivity))
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
-    return { cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, weaponsAway: parsed.weaponsAway === true, mouseSensitivity, invertY };
+    const uiSkin: UiSkin = UI_SKINS.find((v) => v === parsed.uiSkin) ?? 'classic';
+    return { uiSkin, cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, weaponsAway: parsed.weaponsAway === true, mouseSensitivity, invertY };
   } catch {
     return baseDefaults;
   }

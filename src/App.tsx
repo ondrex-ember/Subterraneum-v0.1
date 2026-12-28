@@ -204,6 +204,12 @@ function Game() {
   const settingsRef=useRef(audioSettings);
   const controlSettingsRef = useRef(controlSettings);
   controlSettingsRef.current = controlSettings;
+  // The chosen look hangs on <html>, so it also reaches overlays; ui-skins.css does the rest.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (controlSettings.uiSkin === 'classic') delete root.dataset.uiSkin;
+    else root.dataset.uiSkin = controlSettings.uiSkin;
+  }, [controlSettings.uiSkin]);
   const [saveWarning,setSaveWarning]=useState<string|null>(null);
   const [leavingAt,setLeavingAt]=useState<number|null>(null);
   const [catInfo,setCatInfo]=useState(false);

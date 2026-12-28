@@ -1,0 +1,122 @@
+/*
+ * Selectable looks of the in-game interface (settings: "Vzhled rozhraní").
+ * Frames and colours only, over the unchanged layout. Without data-ui-skin on <html> nothing here applies.
+ * Each look = eight 9-slice pixel frames in assets/subterraneum/ui/ plus the colours below.
+ */
+:root[data-ui-skin='iron'] {
+  --sk-view:url('./assets/subterraneum/ui/iron-view.png'); --sk-panel:url('./assets/subterraneum/ui/iron-panel.png'); --sk-dock:url('./assets/subterraneum/ui/iron-dock.png'); --sk-edge:url('./assets/subterraneum/ui/iron-edge.png');
+  --sk-card:url('./assets/subterraneum/ui/iron-card.png'); --sk-btn:url('./assets/subterraneum/ui/iron-btn.png'); --sk-on:url('./assets/subterraneum/ui/iron-on.png'); --sk-tile:url('./assets/subterraneum/ui/iron-tile.png');
+  --sk-vs:32; --sk-vw:32px; --sk-ps:24; --sk-pw:24px; --sk-ds:28; --sk-dw:28px; --sk-es:24; --sk-ew:24px;
+  --sk-txt:#d5dade; --sk-str:#f3f6f8; --sk-acc:#e39a55; --sk-line:#5a636c; --sk-track:#0c0e11;
+  --sk-button-text:#e6eaed; --sk-on-text:#ffffff; --sk-shadow:0 1px 0 #0009;
+  --sk-warn:#f0a08c; --sk-good:#b3d99a; --sk-combo:#f4cf85; --sk-fight:#f6cfa6;
+}
+:root[data-ui-skin='wood'] {
+  --sk-view:url('./assets/subterraneum/ui/wood-view.png'); --sk-panel:url('./assets/subterraneum/ui/wood-panel.png'); --sk-dock:url('./assets/subterraneum/ui/wood-dock.png'); --sk-edge:url('./assets/subterraneum/ui/wood-edge.png');
+  --sk-card:url('./assets/subterraneum/ui/wood-card.png'); --sk-btn:url('./assets/subterraneum/ui/wood-btn.png'); --sk-on:url('./assets/subterraneum/ui/wood-on.png'); --sk-tile:url('./assets/subterraneum/ui/wood-tile.png');
+  --sk-vs:34; --sk-vw:34px; --sk-ps:24; --sk-pw:24px; --sk-ds:28; --sk-dw:28px; --sk-es:24; --sk-ew:24px;
+  --sk-txt:#ead7b4; --sk-str:#fff0cf; --sk-acc:#f0bd5c; --sk-line:#7a5130; --sk-track:#170c06;
+  --sk-button-text:#ffeccb; --sk-on-text:#fff8e2; --sk-shadow:0 1px 0 #000c;
+  --sk-warn:#f0a08c; --sk-good:#b3d99a; --sk-combo:#f4cf85; --sk-fight:#f6cfa6;
+}
+:root[data-ui-skin='stone'] {
+  --sk-view:url('./assets/subterraneum/ui/stone-view.png'); --sk-panel:url('./assets/subterraneum/ui/stone-panel.png'); --sk-dock:url('./assets/subterraneum/ui/stone-dock.png'); --sk-edge:url('./assets/subterraneum/ui/stone-edge.png');
+  --sk-card:url('./assets/subterraneum/ui/stone-card.png'); --sk-btn:url('./assets/subterraneum/ui/stone-btn.png'); --sk-on:url('./assets/subterraneum/ui/stone-on.png'); --sk-tile:url('./assets/subterraneum/ui/stone-tile.png');
+  --sk-vs:30; --sk-vw:30px; --sk-ps:28; --sk-pw:28px; --sk-ds:16; --sk-dw:16px; --sk-es:16; --sk-ew:16px;
+  --sk-txt:#e4dac6; --sk-str:#fff6e3; --sk-acc:#f1c36b; --sk-line:#7b6d57; --sk-track:#14110c;
+  --sk-button-text:#fff4dc; --sk-on-text:#231a10; --sk-shadow:0 1px 0 #000b;
+  --sk-warn:#f0a08c; --sk-good:#b3d99a; --sk-combo:#f4cf85; --sk-fight:#f6cfa6;
+}
+:root[data-ui-skin='paper'] {
+  --sk-view:url('./assets/subterraneum/ui/paper-view.png'); --sk-panel:url('./assets/subterraneum/ui/paper-panel.png'); --sk-dock:url('./assets/subterraneum/ui/paper-dock.png'); --sk-edge:url('./assets/subterraneum/ui/paper-edge.png');
+  --sk-card:url('./assets/subterraneum/ui/paper-card.png'); --sk-btn:url('./assets/subterraneum/ui/paper-btn.png'); --sk-on:url('./assets/subterraneum/ui/paper-on.png'); --sk-tile:url('./assets/subterraneum/ui/paper-tile.png');
+  --sk-vs:24; --sk-vw:24px; --sk-ps:24; --sk-pw:24px; --sk-ds:16; --sk-dw:16px; --sk-es:16; --sk-ew:16px;
+  --sk-txt:#3d2816; --sk-str:#22140a; --sk-acc:#8f2a1c; --sk-line:#9b7c55; --sk-track:#c4a87f;
+  --sk-button-text:#2f1d10; --sk-on-text:#7e2116; --sk-shadow:none;
+  --sk-warn:#8f2a1c; --sk-good:#3f6326; --sk-combo:#7a5200; --sk-fight:#8a4516;
+}
+
+/* ── Journal column (desktop) and bottom panel (phone) ─────────────────── */
+:root[data-ui-skin] .ap03-dock { background:var(--sk-tile) 0 0/128px; border-left:0; box-shadow:none; color:var(--sk-txt); image-rendering:pixelated; }
+:root[data-ui-skin] .ap03-dock::before { content:''; position:absolute; inset:0; z-index:0; pointer-events:none; border:1px solid transparent; border-image:var(--sk-dock) var(--sk-ds) / var(--sk-dw) / 0 repeat; }
+:root[data-ui-skin] :is(.ap03-dock, [data-testid='rt-combat-dock']) :where(*:not(svg):not(svg *):not(i)) { color:var(--sk-txt); text-shadow:var(--sk-shadow); }
+:root[data-ui-skin] .ap03-dock :is(strong, b, h2, h3), :root[data-ui-skin] .ap03-dock .ap03-sec-toggle *, :root[data-ui-skin] .ap03-dock [class*='font-display'] { color:var(--sk-str); }
+:root[data-ui-skin] .ap03-dock :is(small, kbd), :root[data-ui-skin] [data-testid='rt-combat-dock'] kbd { color:var(--sk-acc); }
+:root[data-ui-skin] .ap03-dock :is(section, header, div) { border-color:var(--sk-line); }
+:root[data-ui-skin] :is(.ap03-vital-track, .ap03-hp-track) { background:var(--sk-track); border-color:var(--sk-line); }
+:root[data-ui-skin] [data-testid='rt-combat-dock'] div[class*='h-2.5'] { background:var(--sk-track); border-color:var(--sk-line); }
+:root[data-ui-skin] .ap03-dock .ap03-vital[data-low='true'] b { color:var(--sk-warn); }
+:root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='warning'] :where(*), :root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='warning'] { color:var(--sk-warn); }
+:root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='loot'] :where(*), :root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='loot'] { color:var(--sk-good); }
+:root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='combo'] :where(*), :root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='combo'] { color:var(--sk-combo); }
+:root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='combat'] :where(*), :root[data-ui-skin] .ap03-dock .ap03-chronicle > div[data-kind='combat'] { color:var(--sk-fight); }
+
+/* The map stays a parchment sheet in every look. */
+:root[data-ui-skin] .ap03-dock .ap03-map-card { border-style:solid; border-color:transparent; border-image:var(--sk-edge) var(--sk-es) / var(--sk-ew) / 2px repeat; padding:16px; }
+:root[data-ui-skin] .ap03-dock .ap03-map-card :where(*) { color:#3d2816; text-shadow:none; }
+
+/* ── Frame of the 3D view and what lies on it ──────────────────────────── */
+:root[data-ui-skin] .ap05-viewport-edge { z-index:5; background:none; box-shadow:none; border:1px solid transparent; border-image:var(--sk-view) var(--sk-vs) / var(--sk-vw) / 0 repeat; image-rendering:pixelated; }
+:root[data-ui-skin] .ap03-location { translate:8px 6px; }
+:root[data-ui-skin] div:has(> [data-testid='camera-mode-toggle']) { translate:-6px 6px; }
+/* The key hint would run across the lower frame. */
+:root[data-ui-skin] [data-testid='free3d-hint'] { display:none; }
+:root[data-ui-skin] .felis-access { margin-left:6px; }
+
+/* ── Combat bar ────────────────────────────────────────────────────────── */
+:root[data-ui-skin] [data-testid='rt-combat-dock'] { bottom:15px; border-style:solid; border-color:transparent; border-image:var(--sk-panel) var(--sk-ps) fill / var(--sk-pw) / 7px repeat; background:none; box-shadow:none; image-rendering:pixelated; }
+
+/* ── Buttons, cards, side tabs ─────────────────────────────────────────── */
+:root[data-ui-skin] :is(.ap03-dock, [data-testid='rt-combat-dock'], .ap03-context) button:not(.ap03-sec-toggle):not(.ap03-vital):not(.ap03-member),
+:root[data-ui-skin] div:has(> [data-testid='camera-mode-toggle']) > button,
+:root[data-ui-skin] .vdraw-expanded .vdraw-close-btn,
+:root[data-ui-skin] .felis-access {
+  border-style:solid; border-color:transparent; border-image:var(--sk-btn) 8 fill / 8px / 0 repeat;
+  background:none; box-shadow:none; border-radius:0; color:var(--sk-button-text); image-rendering:pixelated;
+}
+:root[data-ui-skin] :is(.ap03-dock, [data-testid='rt-combat-dock'], .ap03-context) button:not(.ap03-sec-toggle):not(.ap03-vital):not(.ap03-member) :where(*:not(svg):not(svg *):not(kbd)),
+:root[data-ui-skin] .felis-access :where(*) { color:var(--sk-button-text); }
+:root[data-ui-skin] :is(.ap03-dock, [data-testid='rt-combat-dock'], .ap03-context) button:not(.ap03-sec-toggle):not(.ap03-member):enabled:hover { filter:brightness(1.12); }
+:root[data-ui-skin] :is(.ap03-dock, [data-testid='rt-combat-dock'], .ap03-context) button:not(.ap03-sec-toggle):not(.ap03-member):enabled:active { filter:brightness(.9); }
+:root[data-ui-skin] :is(.ap03-member, .ap05-loot-slot, .vdraw-tab, .vdraw-member-card) {
+  border-style:solid; border-color:transparent; border-image:var(--sk-card) 8 fill / 8px / 0 repeat;
+  background:none; box-shadow:none; border-radius:0; color:var(--sk-txt); image-rendering:pixelated;
+}
+:root[data-ui-skin] .vdraw-tab { border-width:8px 4px; }
+:root[data-ui-skin] .vdraw-tab :where(*:not(svg):not(svg *)) { color:var(--sk-txt); text-shadow:none; }
+
+/* Pressed, chosen and the step forward: the raised plate. */
+:root[data-ui-skin] :is(.ap03-dock, [data-testid='rt-combat-dock']) button:is([aria-pressed='true'], [data-selected='true']):not(.ap03-sec-toggle):not(.ap03-vital):not(.ap03-member),
+:root[data-ui-skin] .ap03-dock .ap03-moves button[data-primary]:not(.ap03-vital):not(.ap03-member) { border-image:var(--sk-on) 8 fill / 8px / 0 repeat; color:var(--sk-on-text); }
+:root[data-ui-skin] :is(.ap03-dock, [data-testid='rt-combat-dock']) button:is([aria-pressed='true'], [data-selected='true']):not(.ap03-sec-toggle):not(.ap03-vital):not(.ap03-member) :where(*:not(svg):not(svg *)),
+:root[data-ui-skin] .ap03-dock .ap03-moves button[data-primary]:not(.ap03-vital):not(.ap03-member) :where(*:not(svg):not(svg *)) { color:var(--sk-on-text); text-shadow:none; }
+
+/* Formulae keep their green ink; a blocked one stays readable on every ground. */
+:root[data-ui-skin] [data-testid='rt-combat-dock'] .formule-row button:not(.ap03-vital):not(.ap03-member) :where(*) { color:var(--sk-good); }
+:root[data-ui-skin] [data-testid='rt-combat-dock'] .formule-row button:is(:disabled, [data-blocked]) { opacity:.6; }
+
+/* ── Compact view: the drawer that slides over the 3D view ─────────────── */
+:root[data-ui-skin] .vdraw-expanded { background:var(--sk-tile) 0 0/128px; border-style:solid; border-color:transparent; border-image:var(--sk-edge) var(--sk-es) / var(--sk-ew) / 0 repeat; color:var(--sk-txt); image-rendering:pixelated; }
+:root[data-ui-skin] .vdraw-expanded :where(*:not(svg):not(svg *)) { color:var(--sk-txt); text-shadow:var(--sk-shadow); }
+
+/* Phone sheets (map, chronicle) that open over the view. */
+@media (max-width:1023px) {
+  :root[data-ui-skin] .ap03-dock .ap03-detail-open { background:var(--sk-tile) 0 0/128px; border-style:solid; border-color:transparent; border-image:var(--sk-edge) var(--sk-es) / var(--sk-ew) / 0 repeat; padding:2px; box-shadow:0 8px 32px #000b; image-rendering:pixelated; }
+}
+
+/* ── Backpack and party book: framed and tabbed in the look, pages stay parchment ── */
+:root[data-ui-skin] .pb09-book { border-style:solid; border-width:var(--sk-ew); border-color:transparent; border-image:var(--sk-edge) var(--sk-es) / var(--sk-ew) / 0 repeat; box-shadow:0 14px 44px #000d; }
+:root[data-ui-skin] .pb09-book header { background:var(--sk-tile) 0 0/128px; border-bottom-color:var(--sk-line); image-rendering:pixelated; }
+:root[data-ui-skin] .pb09-book header button { color:var(--sk-button-text); text-shadow:var(--sk-shadow); border-right-color:var(--sk-line); }
+:root[data-ui-skin] .pb09-book .pb09-tabs button[aria-selected='true'] { border-style:solid; border-color:transparent; border-image:var(--sk-on) 8 fill / 8px / 0 repeat; background:none; box-shadow:none; color:var(--sk-on-text); text-shadow:none; }
+@media (max-width:640px) {
+  :root[data-ui-skin] .pb09-book { border-width:calc(var(--sk-ew) / 2); border-image-width:calc(var(--sk-ew) / 2); }
+  /* The frame pushes the place name in; let it wrap before the corner buttons. */
+  :root[data-ui-skin] .ap03-location { translate:none; left:24px; top:18px; right:156px; }
+}
+
+/* ── Paper only: dark ink on light ─────────────────────────────────────── */
+:root[data-ui-skin='paper'] .ap03-dock svg { color:#3d2816; }
+:root[data-ui-skin='paper'] [data-testid='rt-quick-strike-btn'], :root[data-ui-skin='paper'] [data-testid='rt-quick-strike-btn'] :where(*) { color:#8f2a1c; }
+:root[data-ui-skin='paper'] :is(.ap03-dock, .vdraw-expanded, .vdraw-tab) .ap03-portrait-level { color:#f4ead3; text-shadow:none; }
+:root[data-ui-skin='paper'] .vdraw-tab .vdraw-mini-lvl { color:#f4ead3; }

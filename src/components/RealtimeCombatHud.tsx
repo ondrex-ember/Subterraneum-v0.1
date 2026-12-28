@@ -257,6 +257,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
             {hasShield && (
               <button
                 type="button"
+                aria-pressed={hud.blocking}
                 onPointerDown={() => onToggleBlock(true)}
                 onPointerUp={() => onToggleBlock(false)}
                 onPointerLeave={() => onToggleBlock(false)}
@@ -276,6 +277,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
             <button
               type="button"
               onClick={onToggleTacticalPause}
+              aria-pressed={hud.tacticalPaused}
               title="Taktická pauza [Tab]"
               className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[10px] whitespace-nowrap shrink-0 transition-colors ${
                 hud.tacticalPaused
@@ -301,6 +303,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
                   key={st}
                   type="button"
                   data-testid={`rt-stance-${st}`}
+                  aria-pressed={active}
                   title={spec.hint}
                   onClick={() => onSelectStyle(st)}
                   className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[11px] whitespace-nowrap shrink-0 transition-colors ${

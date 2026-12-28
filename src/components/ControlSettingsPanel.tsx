@@ -1,4 +1,4 @@
-import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout, TORCH_VIEW_LABELS, TORCH_VIEWS } from '../game/freeLook';
+import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout, TORCH_VIEW_LABELS, TORCH_VIEWS, UI_SKIN_LABELS, UI_SKINS } from '../game/freeLook';
 
 export function ControlSettingsPanel({
   settings,
@@ -139,6 +139,26 @@ export function ControlSettingsPanel({
           </button>
         </div>
 
+        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Vzhled rozhraní</div>
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5" role="group" aria-label="Vzhled rozhraní">
+          {UI_SKINS.map((skin) => (
+            <button
+              key={skin}
+              type="button"
+              data-testid={`ui-skin-${skin}`}
+              aria-pressed={settings.uiSkin === skin}
+              onClick={() => onChange({ ...settings, uiSkin: skin })}
+              className={`cursor-pointer border px-1 py-2 text-center text-[11px] transition-colors first-letter:uppercase ${
+                settings.uiSkin === skin
+                  ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                  : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+              }`}
+            >
+              {UI_SKIN_LABELS[skin]}
+            </button>
+          ))}
+        </div>
+
         <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Louč v ruce [L] · svítí ve všech polohách stejně</div>
         <div className="grid grid-cols-3 gap-1.5">
           {TORCH_VIEWS.map((view) => (
@@ -162,7 +182,7 @@ export function ControlSettingsPanel({
         <div className="ap07-audio-actions">
           <button
             type="button"
-            onClick={() => onChange({ ...DEFAULT_CONTROL_SETTINGS, hudLayout: defaultHudLayout() })}
+            onClick={() => onChange({ ...DEFAULT_CONTROL_SETTINGS, hudLayout: defaultHudLayout(), uiSkin: settings.uiSkin })}
           >
             Výchozí (UW2 3D)
           </button>
