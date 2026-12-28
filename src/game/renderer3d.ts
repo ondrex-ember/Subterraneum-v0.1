@@ -91,6 +91,8 @@ import { torchAppearance,torchFlicker } from './torchAppearance';
 import {TorchWetReflection} from './torchWetReflection';
 import {fireMotion,enemyVisualState} from './atmosphereStyle';
 import {combatSoundTrace} from './audio/combatTrace';
+import {cracksOn,crackSquares} from './cracks';
+import {createCrackAssets} from './crackMesh';
 import {enemyTracks} from './enemyTracks';
 import { FoliageBatch, FoliageKind, FoliagePlacement, FoliageSet, buildFoliageBatches, faceFoliage, loadCryptSurfaces, loadOutdoorSurfaces, loadFoliageSet, loadTwilightSky, waterOffsets } from './authoredEnvironment';
 import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createCrescentGeometry, createAbandonedPickaxe } from './environmentGeometry';
@@ -2082,6 +2084,23 @@ export class Dungeon3DRenderer {
   }
 
   /** The one stone basin of a built floor, on its wall, with the tap that drips into it. */
+  private crackArt: ReturnType<typeof createCrackAssets> | null = null;
+  private addCracks(group:THREE.Group,floorId:number,map:FloorMap):void{
+    for(const crack of cracksOn(floorId)){
+      // a map drawn differently (an old save, the editor) may have a wall here: no crack then
+      if(!crackSquares(crack).every(s=>{const t=map.tiles[s.y]?.[s.x];return t&&!isSolidRayWall(t);}))continue;
+      if(!this.crackArt){
+        this.crackArt=createCrackAssets(CELL_SIZE);
+        this.ownedTextures.push(this.crackArt.texture);this.ownedMaterials.push(this.crackArt.material);this.ownedGeometries.push(this.crackArt.geometry);
+      }
+      const card=new THREE.Mesh(this.crackArt.geometry,this.crackArt.material);
+      card.position.set((crack.x+(crack.side==='E'?1:.5))*CELL_SIZE,.016,(crack.y+(crack.side==='S'?1:.5))*CELL_SIZE);
+      if(crack.side==='S')card.rotation.y=Math.PI/2;
+      card.receiveShadow=!this.isSoftwareGl;card.name='floor-crack';
+      group.add(card);
+    }
+  }
+
   private addWashBasins(group:THREE.Group,floorId:number,map:FloorMap):void{
     for(const b of BASINS){
       if(b.floor!==floorId)continue;
@@ -2196,6 +2215,7 @@ export class Dungeon3DRenderer {
       this.scene.background = new THREE.Color(fogHex);
       this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.097);
       this.buildIndoorGothicDungeon(group, floorId, map);
+      this.addCracks(group, floorId, map);
       mergeStatic(group, CELL_SIZE * 4);
       this.addWashBasins(group, floorId, map);
       if(floorId===2){

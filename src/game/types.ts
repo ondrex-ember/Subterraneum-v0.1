@@ -367,6 +367,8 @@ export interface SurvivalState {hunger:number;fatigue:number;starvationTicks:num
 export interface Waterskin {raw:number;boiled:number;holy:number}
 
 export interface GameState {
+  /** How the party is walking; absent in older saves, which means walking. */
+  gait?: import('./gait').Gait;
   stateVersion: number;
   mode: GameMode;
   outcome: EndOutcome;

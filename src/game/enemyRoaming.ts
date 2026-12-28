@@ -1,4 +1,5 @@
 import {isSpider,sameBrood,inSpiderNest} from './spiderNest';
+import {crackBetween} from './cracks';
 import {effectiveLight} from './caveFire';
 import {crateAt,isCaged} from './enemyCrates';
 /** Deterministic map AI. No attack, damage, loot or RNG calls here.
@@ -65,7 +66,10 @@ export function heardDistance(state:GameState,from:Point,to:Point,limit:number):
 }
 export function partyNoiseRadius(state:GameState):number{
  const mail=state.party.player.gear.armor==='mail_shirt'||state.party.havel.gear.armor==='mail_shirt';
- return 1+(mail?2:0)+(tileAt(state,state.floor,state.x,state.y)?.kind==='water'&&!isIced(state,state.floor,state.x,state.y)?2:0);
+ const wet=tileAt(state,state.floor,state.x,state.y)?.kind==='water'&&!isIced(state,state.floor,state.x,state.y)?2:0;
+ // creeping makes no sound of its own, mail or not; water splashes all the same
+ if(state.gait==='sneak')return wet;
+ return 1+(mail?2:0)+wet+(state.gait==='run'?3:0);
 }
 export function smokeHidesParty(state:GameState):boolean{
  const s=state.explorationSmoke;
@@ -181,7 +185,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
   if(!shotTarget&&trigger!=='step'&&trigger!=='smoke'&&heardDistance(state,e,party,noiseFor(state,trigger))>noiseFor(state,trigger))continue;
   const radius=shotTarget||roam.aid||archetype==='humanoid'&&(a.level!=='unaware'||roam.retreatWound)?ENEMY_ROAM.chaseTerritory:radiusOf(e);
   const walk=walkFor(state,e,occupied,containers);
-  const choices=neighbors(e).filter(p=>dist(p,home)<=Math.max(radius,dist(e,home))&&walk(p));
+  const choices=neighbors(e).filter(p=>dist(p,home)<=Math.max(radius,dist(e,home))&&walk(p)&&!crackBetween(e.floor,e,p));
   const sensed=(to:Point,limit:number)=>routeDistance(e,to,limit,walk);
   const visible=!obscured&&(indoors?effectiveLight(state)>=50&&dist(e,party)<=5:dist(e,party)<=4&&facingParty(state,e))&&enemySight(state,e,party);
   const hears=heardDistance(state,e,party,noiseFor(state,trigger))<=noiseFor(state,trigger);
@@ -235,7 +239,8 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
     if(goal)move=choices.find(p=>dist(p,goal)===0)??bestStep(e,goal,10,choices,walk);
    }
   }else if(archetype==='beast'){
-   const range=e.sprite==='giant_snake'?2:e.sprite==='wolf'||e.sprite==='giant_rat'?Math.max(ENEMY_ROAM.beastSense,partyNoiseRadius(state)):ENEMY_ROAM.beastSense;
+   const nose=state.gait==='sneak'?ENEMY_ROAM.beastSense-1:ENEMY_ROAM.beastSense;
+   const range=e.sprite==='giant_snake'?2:e.sprite==='wolf'||e.sprite==='giant_rat'?Math.max(nose,partyNoiseRadius(state)):nose;
    const detected=sensed(party,range)<=range;
    const canWalk=e.sprite!=='giant_toad'||tileAt(state,e.floor,e.x,e.y)?.kind==='water'||state.steps%2===0;
    if(detected){

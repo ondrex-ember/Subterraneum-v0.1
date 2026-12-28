@@ -231,7 +231,9 @@ export function stepFree3DPosition(
   input: Pick<FreeMoveInput, 'forward' | 'strafe' | 'sprint'>,
   dt: number,
   isWalkable: (tx: number, ty: number) => boolean,
-  radius = FREE_PLAYER_RADIUS
+  radius = FREE_PLAYER_RADIUS,
+  /** Something in the floor that a step may not cross, e.g. a crack. */
+  barrier: (fromX: number, fromY: number, toX: number, toY: number) => boolean = () => false
 ): FreeStepResult {
   const clampedDt = Math.min(Math.max(dt, 0), 0.08);
   let f = input.forward;
@@ -265,14 +267,14 @@ export function stepFree3DPosition(
 
   for (let i = 0; i < steps; i++) {
     const tryX = nx + stepDx;
-    if (!collidesAt(tryX, ny, radius, isWalkable)) {
+    if (!collidesAt(tryX, ny, radius, isWalkable) && !barrier(nx, ny, tryX, ny)) {
       nx = tryX;
     } else {
       blocked = true;
     }
 
     const tryY = ny + stepDy;
-    if (!collidesAt(nx, tryY, radius, isWalkable)) {
+    if (!collidesAt(nx, tryY, radius, isWalkable) && !barrier(nx, ny, nx, tryY)) {
       ny = tryY;
     } else {
       blocked = true;
@@ -358,7 +360,8 @@ export function padGlide(pose: { x: number; y: number; yaw: number }, running: P
 }
 
 /** Moves the pose along the glide by one frame; false once it is over. */
-export function stepPadGlide(pose: FreeCameraPose, glide: PadGlide, dt: number, isWalkable: (tx: number, ty: number) => boolean): boolean {
+export function stepPadGlide(pose: FreeCameraPose, glide: PadGlide, dt: number, isWalkable: (tx: number, ty: number) => boolean,
+  pace = 1, barrier: (fromX: number, fromY: number, toX: number, toY: number) => boolean = () => false): boolean {
   glide.left -= dt;
   const turn = normalizeAngle(glide.yaw - pose.yaw);
   const yawStep = Math.sign(turn) * Math.min(Math.abs(turn), dt * 5.2);
@@ -366,12 +369,12 @@ export function stepPadGlide(pose: FreeCameraPose, glide: PadGlide, dt: number, 
   const dx = glide.x - pose.x;
   const dy = glide.y - pose.y;
   const dist = Math.hypot(dx, dy);
-  const step = Math.min(dist, dt * FREE_WALK_SPEED * 1.35);
+  const step = Math.min(dist, dt * FREE_WALK_SPEED * 1.35 * pace);
   if (dist > 1e-4) {
     const nx = pose.x + (dx / dist) * step;
     const ny = pose.y + (dy / dist) * step;
-    if (!collidesAt(nx, pose.y, FREE_PLAYER_RADIUS, isWalkable)) pose.x = nx;
-    if (!collidesAt(pose.x, ny, FREE_PLAYER_RADIUS, isWalkable)) pose.y = ny;
+    if (!collidesAt(nx, pose.y, FREE_PLAYER_RADIUS, isWalkable) && !barrier(pose.x, pose.y, nx, pose.y)) pose.x = nx;
+    if (!collidesAt(pose.x, ny, FREE_PLAYER_RADIUS, isWalkable) && !barrier(pose.x, pose.y, pose.x, ny)) pose.y = ny;
   }
   return glide.left > 0 && (dist - step > 0.02 || Math.abs(turn - yawStep) > 0.02);
 }

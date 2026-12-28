@@ -6,6 +6,7 @@ import type {EnemyCrate} from '../game/enemyCrates';
 import {FACILITIES,WING} from '../game/monasteryData';
 import {PRECINCT,SITES,onMap} from '../game/precinctData';
 import type {DungeonTile} from '../game/types';
+import {cracksOn,crackSquares} from '../game/cracks';
 
 interface AutomapProps {
   floor: MapView;
@@ -260,6 +261,13 @@ export const Automap: React.FC<AutomapProps> = ({
               );
             })
           )}
+
+          {!big && typeof floor.id==='number' && cracksOn(floor.id).filter(c=>crackSquares(c).every(s=>floor.explored[s.y]?.[s.x])).map(c=>{
+            const east=c.side==='E',x=pad+(c.x+(east?1:0))*cell-.5,y=pad+(c.y+(east?0:1))*cell-.5,s=cell/4;
+            return <g key={`crack-${c.x}-${c.y}`} data-testid="map-crack"><title>Puklina v podlaze · jen skokem</title>
+              <path d={east?`M${x} ${y} l2 ${s} l-3 ${s} l3 ${s} l-2 ${s}`:`M${x} ${y} l${s} 2 l${s} -3 l${s} 3 l${s} -2`} fill="none" stroke="#1c120b" strokeWidth="2.2" strokeLinejoin="bevel"/>
+            </g>;
+          })}
 
           {floor.id === -1 && (
             <g fill="#4a3520" fontSize="9.5" fontWeight="bold" textAnchor="middle">

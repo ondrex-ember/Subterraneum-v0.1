@@ -25,6 +25,7 @@ import { ItemIcon, ItemIconName } from './ItemIcon';
 import { getCalmModifiers } from '../game/dndRules';
 import { canRelight,canExtinguishTorch,canThrowExplorationSmoke } from '../game/engine';
 import {visibleEnemyIds,partyNoiseRadius} from '../game/enemyRoaming';
+import {GAITS,GAIT_LABELS,type Gait} from '../game/gait';
 import {
   DEFAULT_HUD_SECTIONS,
   TORCH_VIEW_LABELS,
@@ -68,6 +69,20 @@ interface HudProps {
   onChalk: () => void;
   onBandage: () => void;
   onBook: (tab: BookTab, member?: MemberId) => void;
+  /** The pace picked; a held Shift runs without changing it. */
+  pace: Gait;
+  onPace: (pace: Gait) => void;
+  onJump: () => void;
+  jumpOff?: boolean;
+}
+
+const GAIT_HINTS:Record<Gait,string>={sneak:'Přikrčeně, pomalu a tiše [2× Shift]',walk:'Běžná chůze',run:'Rychle a hlučně [držet Shift]'};
+
+/** The view counts in real distance, the turns in squares of a walked path. */
+function noiseText(game:GameState,pace:Gait,realtime:boolean):string{
+  if(realtime)return pace==='sneak'?'Krok: téměř neslyšný':`Krok slyšet na ${pace==='run'?'5 polí':'2 pole'}`;
+  const r=partyNoiseRadius({...game,gait:pace});
+  return r?`Hluk kroku: ${r} ${r<5?'pole':'polí'}`:'Krok: neslyšný';
 }
 
 function Portrait({ member }: { member: PartyMember }) {
@@ -170,6 +185,10 @@ export function DungeonHud({
   onChalk,
   onBandage,
   onBook,
+  pace,
+  onPace,
+  onJump,
+  jumpOff,
 }: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
@@ -308,12 +327,16 @@ export function DungeonHud({
               <button type="button" onClick={onChalk} title="Označit křídou [C]"><ItemIcon name="chalk"/> Křída</button>
               <button type="button" disabled={!canBandageOob} onClick={onBandage} title="Ošetřit družinu mimo boj [B]"><ItemIcon name="bandage"/> Obvaz ({bagCount(game,'bandage')})</button>
             </div>
+            {!combat&&<div className="subterra-gait" role="group" aria-label="Tempo chůze a skok">
+              {GAITS.map(g=><button key={g} type="button" data-testid={'gait-'+g} aria-pressed={pace===g} title={GAIT_HINTS[g]} onClick={()=>onPace(g)}>{GAIT_LABELS[g]}</button>)}
+              <button type="button" data-testid="jump" disabled={jumpOff} onClick={onJump} title="Skok; v boji úskok [Space]">Skok</button>
+            </div>}
             {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
               <button type="button" disabled={!canExtinguishTorch(game)} onClick={onExtinguish} title="Uhasit louč; palivo se uchová [Z]"><ItemIcon name="torch"/> Zhasnout <small>[Z]</small></button>
               <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
               {caveFireEnabled(game)&&<button type="button" data-testid="open-fire" onClick={()=>onBook('fire')}><ItemIcon name="torch"/> Oheň</button>}
               {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}
-              <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
+              <span className="subterra-noise-label" title="Jak daleko je slyšet krok zvoleným tempem">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}{noiseText(game,pace,Boolean(realtime))}</span>
             </div>}
             {!combat&&!realtime&&game.floor>0&&<div className="formule-row" role="group" aria-label={`Formule · ${SPELL_DEGREE}`}>
               {SPELL_IDS.map(id=><button key={id} type="button" data-testid={'spell-'+id} data-blocked={spellBlocker(game,id)?'true':undefined} title={spellBlocker(game,id)??SPELLS[id].hint} onClick={()=>onSpell(id)}>

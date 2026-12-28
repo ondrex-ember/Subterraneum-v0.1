@@ -4,6 +4,8 @@ import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,st
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
 import {catSees,catTouches,scoutRings} from './game/catWays';
 import type {PadMove} from './game/freeLook';
+import {shiftDown,shiftRuns,shiftUp,SHIFT_UP,type Gait,type ShiftKey} from './game/gait';
+import {crackAhead} from './game/cracks';
 import {CatVigil} from './components/CatVigil';
 import {moveIn,rememberHome} from './game/homeKeep';
 import {leftOutside,moveStock} from './game/stores';
@@ -41,7 +43,7 @@ import { hurtLevel, markHurtLogs, partyHurts } from './game/hurt';
 import { HurtOverlay, type HurtMoment } from './components/HurtOverlay';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
-import { AudioAction, actorContactCues, deriveAudioCues, deriveEnemyRetreatCues } from './game/audio/events';
+import { AudioAction, actorContactCues, deriveAudioCues, deriveEnemyRetreatCues, footstep } from './game/audio/events';
 import { combatSoundTrace } from './game/audio/combatTrace';
 import { modelApproachDelay, modelAudible } from './game/bestiaryLocomotion';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
@@ -465,6 +467,39 @@ function Game() {
     commit(stateRef.current,createInitialGameState(nextSeed, false));
   }, [commit]);
 
+  // The pace the party keeps. A held Shift runs, two taps of it start and end creeping.
+  const [pace,setPace]=useState<Gait>(game.gait==='sneak'?'sneak':'walk');
+  const paceRef=useRef(pace);paceRef.current=pace;
+  const shiftRef=useRef<ShiftKey>(SHIFT_UP);
+  const pickPace=useCallback((next:Gait)=>{
+    paceRef.current=next;setPace(next);
+    // the noise shown in the panel and the save go with the choice at once
+    setGame(p=>p.gait===next||p.mode!=='playing'?p:{...p,gait:next});
+  },[]);
+  useEffect(()=>{
+    const next:Gait=stateRef.current.gait==='sneak'?'sneak':'walk';
+    paceRef.current=next;setPace(next);
+  },[game.expeditionId,game.seed]);
+  const paceNow=useCallback(():Gait=>{
+    if(!shiftRuns(shiftRef.current,paceRef.current==='sneak',performance.now()))return paceRef.current;
+    // holding Shift while creeping stands the party up
+    if(paceRef.current==='sneak'){paceRef.current='walk';setPace('walk');}
+    return 'run';
+  },[]);
+  useEffect(()=>{
+    const down=(e:KeyboardEvent)=>{
+      if(e.key!=='Shift'||e.ctrlKey||e.metaKey||e.altKey||stateRef.current.mode!=='playing')return;
+      if(e.target instanceof HTMLElement&&e.target.closest('input, textarea, select'))return;
+      const {key,toggle}=shiftDown(shiftRef.current,performance.now());
+      shiftRef.current=key;
+      if(toggle)pickPace(paceRef.current==='sneak'?'walk':'sneak');
+    };
+    const up=(e:KeyboardEvent)=>{if(e.key==='Shift')shiftRef.current=shiftUp(shiftRef.current,performance.now());};
+    const clear=()=>{shiftRef.current=SHIFT_UP;};
+    window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',clear);
+    return ()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear);};
+  },[pickPace]);
+
   const handleTurn = useCallback((delta: -1 | 1) => {
     void audioRef.current?.unlock();
     if(padRef.current?.(delta>0?'turn_right':'turn_left'))return;
@@ -504,7 +539,7 @@ function Game() {
     void audioRef.current?.unlock();
     if(padRef.current?.(kind))return;
     const prev=stateRef.current;
-    const res = moveParty(prev,kind,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode==='realtime3d');
+    const res = moveParty({...prev,gait:paceNow()},kind,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode==='realtime3d');
     if (res.moved) {
       if(prev.floor!==res.state.floor){animRef.current.breach=null;animRef.current.turnPulse=0;}
       animRef.current.stepPulse = 1;
@@ -517,16 +552,38 @@ function Game() {
     }
     playFx(prev, res.state);
     commit(prev,res.state,{kind:'move',moved:res.moved,bumpReason:res.bumpReason});
-  },[commit,playFx]);
+  },[commit,playFx,paceNow]);
+
+  const jumpRef=useRef<(()=>boolean)|null>(null);
+  const handleJumpStart=useCallback(()=>{
+    void audioRef.current?.unlock();
+    audioRef.current?.emit([{id:footstep(stateRef.current),gain:.55,near:true}]);
+  },[]);
+  const handleLand=useCallback(()=>{
+    const id=footstep(stateRef.current);
+    audioRef.current?.emit([{id,gain:1.35,pan:-.18,near:true},{id,gain:1.15,pan:.18,delay:.06,near:true},{id:'bump',gain:.4,delay:.03,near:true}]);
+  },[]);
+  /** A jump asked for by a button or, on the grid, by Space in front of a crack. */
+  const handleJump=useCallback(()=>{
+    void audioRef.current?.unlock();
+    const cfg=controlSettingsRef.current;
+    if(cfg.combatMode==='realtime3d'||cfg.cameraMode==='free3d'){jumpRef.current?.();return;}
+    const prev=stateRef.current;
+    if(!crackAhead(prev))return;
+    const res=moveParty({...prev,gait:'walk'},'forward',undefined,chunkReadyRef.current,false,true);
+    if(res.moved){animRef.current.stepPulse=1;handleLand();}
+    playFx(prev,res.state);
+    commit(prev,res.state,{kind:'move',moved:res.moved,bumpReason:res.bumpReason,leap:true});
+  },[commit,playFx,handleLand]);
 
   const handleFreeStepTile = useCallback(
-    (dx: number, dy: number) => {
+    (dx: number, dy: number, leap = false) => {
       const prev = stateRef.current;
       const moveKind = deltaToMoveKind(prev.dir, dx, dy);
       if (!moveKind) return;
       void audioRef.current?.unlock();
       const isRt = controlSettingsRef.current.combatMode === 'realtime3d';
-      const res = moveParty(prev, moveKind, undefined, chunkReadyRef.current, isRt);
+      const res = moveParty({ ...prev, gait: paceNow() }, moveKind, undefined, chunkReadyRef.current, isRt, leap);
       if (res.moved) {
         if (prev.floor !== res.state.floor) {
           animRef.current.breach = null;
@@ -548,9 +605,9 @@ function Game() {
         animRef.current.shake = 6;
       }
       playFx(prev, res.state);
-      commit(prev, res.state, { kind: 'move', moved: res.moved, bumpReason: res.bumpReason });
+      commit(prev, res.state, { kind: 'move', moved: res.moved, bumpReason: res.bumpReason, leap });
     },
-    [commit, playFx]
+    [commit, playFx, paceNow]
   );
 
   const handleRealtimePlayerSwing = useCallback(
@@ -1055,6 +1112,10 @@ function Game() {
       } else if (!free3D && (k === 'e' || k === 'd' || e.key === 'ArrowRight')) {
         e.preventDefault();
         handleTurn(1);
+      } else if (!isRt && e.key === ' ' && crackAhead(cur)) {
+        e.preventDefault();
+        // in the free view the view itself jumps
+        if (!free3D) handleJump();
       } else if (k === 'f' || e.key === 'Enter' || (!isRt && e.key === ' ')) {
         e.preventDefault();
         handleInteract('default');
@@ -1097,6 +1158,7 @@ function Game() {
     handleOutOfCombatBandage,
     handleCloseContainer,
     handleTakeAll,
+    handleJump,
     book,catInfo,vigil,
     openBook,
     closeBook,
@@ -1189,6 +1251,10 @@ function Game() {
             onCatSees={handleCatSees}
             onCatReturn={handleCatReturn}
             padRef={padRef}
+            gaitNow={paceNow}
+            jumpRef={jumpRef}
+            onJumpStart={handleJumpStart}
+            onLand={handleLand}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>
@@ -1330,7 +1396,7 @@ function Game() {
 
           {canInspectCat&&<FriendlyCatButton state={game} onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
-          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus) && (
+          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus||(game.mode==='playing'&&crackAhead(game))) && (
             <div
               className={`ap03-context absolute left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3 ${
                 controlSettings.combatMode === 'realtime3d' ? 'bottom-[114px]' : 'bottom-4'
@@ -1343,6 +1409,7 @@ function Game() {
               >
                 [F] {interactLabel}
               </button>}
+              {crackAhead(game)&&<button type="button" data-testid="jump-crack" onClick={handleJump} className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap">[Space] Přeskočit puklinu</button>}
               {atFoculus&&<button type="button" data-testid="end-expedition" className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2]" onClick={()=>{if(leaving)commit(stateRef.current,finishExpeditionReturn(stateRef.current));setLeavingAt(leaving?null:game.steps);}}>{leaving?'Opravdu ukončit výpravu?':'Ukončit výpravu · návrat živý'}</button>}
               {atFoculus&&leaving&&leftOutside(game).length>0&&<p className="store-warning" role="status">Bez uložení do truhly přijdou vniveč: {leftOutside(game).join(', ')}.</p>}
               {canForceLockedDoor && (
@@ -1468,6 +1535,10 @@ function Game() {
         onSpell={handleSpell}
         realtime={controlSettings.combatMode === 'realtime3d'}
         onBook={openBook}
+        pace={pace}
+        onPace={pickPace}
+        onJump={handleJump}
+        jumpOff={!(controlSettings.combatMode==='realtime3d'||controlSettings.cameraMode==='free3d'||crackAhead(game))}
       />
 
       {vigil&&game.catBond&&<CatVigil level={vigil} name={game.catBond.name} coat={game.catBond.coat} onClose={()=>setVigil(null)}/>}

@@ -654,6 +654,13 @@
 .subterra-stealth-controls button:enabled:hover{background:#493624;border-color:#c49c62}
 .subterra-stealth-controls button:disabled{opacity:.42;cursor:default}
 .subterra-noise-label{grid-column:1/-1;font:10px/1.1 var(--font-body);color:#ab9678;text-align:right}
+/* pace of the party, and the jump next to it */
+.subterra-gait{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,.85fr);gap:4px}
+.subterra-gait button{min-width:0;min-height:29px;padding:3px;border:1px solid #6c5134;background:#2c2118;color:#dec59c;font:11px/1.1 var(--font-body);cursor:pointer}
+.subterra-gait button[aria-pressed=true]{background:#654424;border-color:#c49c62;color:#f6e1ba}
+.subterra-gait button[data-testid=jump]{border-style:dashed}
+.subterra-gait button:enabled:hover{border-color:#c49c62}
+.subterra-gait button:disabled{opacity:.42;cursor:default}
 
 /* Ignis — a small recipe inside the existing party book, not another menu. */
 .ignis-recipe{display:flex;align-items:center;justify-content:center;gap:clamp(4px,1.8vw,14px);margin:8px 0;color:#684326}

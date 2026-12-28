@@ -18,7 +18,7 @@ import {isIced} from '../spells';
 export interface SoundPosition {x:number;y:number;z?:number;}
 export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;lowpass?:number;}
 export type AudioAction=
-  | {kind:'move';moved:boolean;bumpReason?:string}
+  | {kind:'move';moved:boolean;bumpReason?:string;leap?:boolean}
   | {kind:'turn'}
   | {kind:'interact';result:'none'|'door'|'secret'|'stairs'|'loot'|'fail'}
   | {kind:'combat';action:CombatActionId;result:'hit'|'crit'|'miss'|'combo'|'heal'|'retreat'}
@@ -117,7 +117,14 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   const trace=combatSoundTrace(after);
   if(action.kind==='move'){
     if(action.moved){
-      add(footstep(after),{pan:after.steps%2?.13:-.13});
+      // in the air there is no step to hear; the landing sounds by itself
+      if(!action.leap){
+        const id=footstep(after),pan=after.steps%2?.13:-.13,gait=after.gait??'walk';
+        // creeping is all but silent, only water still splashes
+        if(gait==='sneak')add(id,{pan,gain:id==='stepWater'?.6:.16});
+        else if(gait==='run'){add(id,{pan,gain:1.25});add(id,{pan:-pan,gain:1,delay:.17});}
+        else add(id,{pan});
+      }
       if(cell(after)?.kind==='gas')add('cough',{delay:.18,gain:.62,pan:-.08});
     }else if(action.bumpReason && action.bumpReason!=='combat_start'&&action.bumpReason!=='chunk_loading'){
       add('bump',{pan:0,gain:.75});

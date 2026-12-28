@@ -1,4 +1,6 @@
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
+import {CROUCH_EYE,SNEAK_PACE,type Gait} from '../game/gait';
+import {crackAhead,crackBetween,crackDepth,intoCrack,jumpLength,JUMP_HEIGHT,JUMP_REST_SEC,JUMP_SEC} from '../game/cracks';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   RealtimeMeleeHitResult,
@@ -12,6 +14,7 @@ import {
   ControlSettings,
   createFreeCameraFromState,
   FREE_PLAYER_RADIUS,
+  FREE_SPRINT_MULT,
   FreeCameraPose,
   getTileEyeOffsetY,
   isFreeTileWalkable,
@@ -87,7 +90,7 @@ interface DungeonViewportProps {
   onCatInteract: () => void;
   /** Puts the weapon and the shield away, or takes them out. */
   onWeaponsAway: (away: boolean) => void;
-  onFreeStepTile: (dx: number, dy: number) => void;
+  onFreeStepTile: (dx: number, dy: number, leap?: boolean) => void;
   onFreeSetDir: (dir: Direction) => void;
   actorIdsRef: React.MutableRefObject<ReadonlySet<string>>;
   onActorContacts: (falls: ActorContact[]) => void;
@@ -117,6 +120,12 @@ interface DungeonViewportProps {
   onCatReturn: (touched: boolean) => void;
   /** The arrows of the panel: true when the free view takes the move over. */
   padRef: React.MutableRefObject<((move: PadMove) => boolean) | null>;
+  /** The pace right now, the held Shift included. */
+  gaitNow: () => Gait;
+  /** A jump from a button: the view does it, or a quick step when somebody is fighting. */
+  jumpRef: React.MutableRefObject<(() => boolean) | null>;
+  onJumpStart: () => void;
+  onLand: () => void;
 }
 
 const TONE_COLORS: Record<NonNullable<ViewportAnimState['floatingText']>['tone'], string> = {
@@ -143,8 +152,6 @@ const FREE_KEYS = new Set([
   'ArrowRight',
   'PageUp',
   'PageDown',
-  'ShiftLeft',
-  'ShiftRight',
 ]);
 
 const STRIKE_ORDER: RealtimeStrikeStyle[] = ['slash', 'bash', 'thrust'];
@@ -177,6 +184,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatSees,
   onCatReturn,
   padRef,
+  gaitNow,
+  jumpRef,
+  onJumpStart,
+  onLand,
 }) => {
   const [artStatus, setArtStatus] = useState<'loading' | 'ready' | 'degraded'>('loading');
   const [missing, setMissing] = useState<string[]>([]);
@@ -204,6 +215,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   freeStepRef.current = onFreeStepTile;
   const freeDirRef = useRef(onFreeSetDir);
   freeDirRef.current = onFreeSetDir;
+  const gaitNowRef = useRef(gaitNow);
+  gaitNowRef.current = gaitNow;
+  const jumpStartRef = useRef(onJumpStart);
+  jumpStartRef.current = onJumpStart;
+  const landRef = useRef(onLand);
+  landRef.current = onLand;
+  /** The jump in the air, the breath after it, and how high it has lifted the eye. */
+  const leapRef = useRef<{ t: number; x: number; y: number; dx: number; dy: number; len: number } | null>(null);
+  const leapRestRef = useRef(0);
+  const leapLiftRef = useRef(0);
   const settingsRef = useRef(controlSettings);
   settingsRef.current = controlSettings;
   const modalOpenRef = useRef(modalOpen);
@@ -442,6 +463,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         ? catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
         : isFreeTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current);
       if (!open) return Boolean(soulRef.current);
+      // over a crack the arrow is an ordinary step, which says why it does not go
+      if (!soulRef.current && crackBetween(s.floor, { x: Math.floor(from.x), y: Math.floor(from.y) }, { x: Math.floor(glide.x), y: Math.floor(glide.y) })) return false;
       glideRef.current = glide;
       return true;
     };
@@ -449,6 +472,49 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       padRef.current = null;
     };
   }, [padRef, stateRef, chunkReadyRef, canControlFree3DNow]);
+
+  const startJump = useCallback(() => {
+    const s = stateRef.current;
+    const p = rtRef.current.player;
+    if (!canControlFree3DNow() || soulRef.current || leapRef.current || leapRestRef.current > 0 || p.blocking || p.charging) return false;
+    const pose = freePoseRef.current;
+    const keys = heldKeysRef.current;
+    let ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    if (!ahead && !side) ahead = 1;
+    const size = Math.hypot(ahead, side);
+    const dx = (Math.cos(pose.yaw) * ahead - Math.sin(pose.yaw) * side) / size;
+    const dy = (Math.sin(pose.yaw) * ahead + Math.cos(pose.yaw) * side) / size;
+    const walkable = (tx: number, ty: number) => isFreeTileWalkable(s, tx, ty, chunkReadyRef.current);
+    const len = jumpLength(pose.x, pose.y, dx, dy,
+      (x, y) => collidesAt(x, y, FREE_PLAYER_RADIUS, walkable),
+      (x, y) => crackDepth(s.floor, x, y, FREE_PLAYER_RADIUS) > 1e-9);
+    glideRef.current = null;
+    leapRef.current = { t: 0, x: pose.x, y: pose.y, dx, dy, len };
+    jumpStartRef.current();
+    return true;
+  }, [canControlFree3DNow, stateRef, chunkReadyRef]);
+
+  const dodgeOrJump = useCallback(() => {
+    const rt = rtRef.current;
+    if (settingsRef.current.combatMode !== 'realtime3d' || !rt.combatActive) return startJump();
+    if (!canControlFree3DNow() || soulRef.current || leapRef.current) return false;
+    rt.tacticalPaused = false;
+    const keys = heldKeysRef.current;
+    const forward = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    if (!triggerDodgeStep(rt, freePoseRef.current.yaw, forward, strafe)) return false;
+    animRef.current.stepPulse = 0.7;
+    pushHudNow();
+    return true;
+  }, [startJump, canControlFree3DNow, pushHudNow, animRef]);
+
+  useEffect(() => {
+    jumpRef.current = dodgeOrJump;
+    return () => {
+      jumpRef.current = null;
+    };
+  }, [jumpRef, dodgeOrJump]);
 
   const handleToggleTacticalPause = useCallback(() => {
     if (settingsRef.current.combatMode !== 'realtime3d') return;
@@ -684,17 +750,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         if (e.code === 'Space') {
           e.preventDefault();
           if (rt.tacticalPaused) rt.tacticalPaused = false;
-          const keys = heldKeysRef.current;
-          const forward =
-            (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
-            (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-          const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-          if (triggerDodgeStep(rt, freePoseRef.current.yaw, forward, strafe)) {
-            animRef.current.stepPulse = 0.7;
-            pushHudNow();
-          }
+          // in a fight it is the quick step it has always been, otherwise a jump
+          if (!e.repeat || rt.combatActive) dodgeOrJump();
           return;
         }
+      }
+
+      if (!isRt && e.code === 'Space' && !e.repeat && crackAhead(s)) {
+        e.preventDefault();
+        startJump();
+        return;
       }
 
       if (FREE_KEYS.has(e.code)) {
@@ -885,6 +950,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           if (soulRef.current && (teleported || curState.mode === 'gameover' || curState.activeEnemyId || !curRt)) leaveCatRef.current(false);
           if (teleported) {
             glideRef.current = null;
+            leapRef.current = null;
+            leapLiftRef.current = 0;
             const fresh = createFreeCameraFromState(curState);
             pose.x = fresh.x;
             pose.y = fresh.y;
@@ -915,6 +982,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
             }
             heldKeysRef.current.clear();
+            // whatever stops the party also ends a jump; it must not resume later
+            leapRef.current = null;
             const k = 1 - Math.exp(-9 * dt);
             if (!curRt) {
               pose.x += (curState.x + 0.5 - pose.x) * k;
@@ -936,7 +1005,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const turnPitch =
               (keys.has('KeyR') || keys.has('PageUp') ? 1 : 0) -
               (keys.has('KeyV') || keys.has('PageDown') ? 1 : 0);
-            const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+            const gait = soulRef.current ? 'walk' : gaitNowRef.current();
+            const sprint = gait === 'run';
 
             if (turnYaw !== 0) {
               const dy = turnYaw * 2.05 * dt;
@@ -953,25 +1023,52 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const walkHere = soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty)) : isWalkable;
             if (forward || strafe || turnYaw) glideRef.current = null;
             const glideFrom = { x: pose.x, y: pose.y };
-            if (glideRef.current && !stepPadGlide(pose, glideRef.current, dt, walkHere)) glideRef.current = null;
+            const floorNow = stateRef.current.floor;
+            // the cat steps over what stops a man
+            const cracked = (fx: number, fy: number, tx: number, ty: number) =>
+              !soul && intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS);
+            const pace = gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
+            if (glideRef.current && !stepPadGlide(pose, glideRef.current, dt, walkHere, pace, cracked)) glideRef.current = null;
 
             const rt = rtRef.current;
-            const movementScale = curRt && rt.player.blocking ? 0.58 : curRt && rt.player.charging ? 0.76 : 1.0;
+            const movementScale = (curRt && rt.player.blocking ? 0.58 : curRt && rt.player.charging ? 0.76 : 1.0) * (gait === 'sneak' ? SNEAK_PACE : 1);
+            // In the air the legs do nothing: the jump goes where it was aimed
+            if (soul) leapRef.current = null;
+            const leap = leapRef.current;
+            leapRestRef.current = Math.max(0, leapRestRef.current - dt);
 
             const moved = stepFree3DPosition(
               pose.x,
               pose.y,
               pose.yaw,
               {
-                forward: forward * movementScale,
-                strafe: strafe * movementScale,
+                forward: leap ? 0 : forward * movementScale,
+                strafe: leap ? 0 : strafe * movementScale,
                 sprint: sprint && (!curRt || (!rt.player.blocking && !rt.player.charging)),
               },
               soul ? dt * 1.3 : dt,
-              walkHere
+              walkHere,
+              FREE_PLAYER_RADIUS,
+              cracked
             );
             pose.x = moved.x;
             pose.y = moved.y;
+            if (leap) {
+              leap.t += dt;
+              const done = Math.min(1, leap.t / JUMP_SEC);
+              pose.x = leap.x + leap.dx * leap.len * done;
+              pose.y = leap.y + leap.dy * leap.len * done;
+              if (done >= 1) {
+                leapRef.current = null;
+                leapRestRef.current = JUMP_REST_SEC;
+                rt.landing = 0.35;
+                animRef.current.stepPulse = 0.9;
+                landRef.current();
+              }
+            }
+            // Standing still makes no running noise, whatever pace is picked
+            const stirring = moved.movedDistance > 1e-5 || Math.hypot(pose.x - glideFrom.x, pose.y - glideFrom.y) > 1e-5;
+            rt.gait = gait === 'run' && !stirring ? 'walk' : gait;
             if (soul) threadHole(stateRef.current, pose, forward, dt);
             // What the enemies and the party's own blows know about is the body, wherever the eyes are
             const body = soul ?? pose;
@@ -1048,17 +1145,17 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               // Apply quick-step dodge displacement with wall-sliding collision
               if (Math.abs(stepOut.dodgeDx) > 1e-4 || Math.abs(stepOut.dodgeDy) > 1e-4) {
                 const tryX = pose.x + stepOut.dodgeDx;
-                if (!collidesAt(tryX, pose.y, FREE_PLAYER_RADIUS, isWalkable)) pose.x = tryX;
+                if (!collidesAt(tryX, pose.y, FREE_PLAYER_RADIUS, isWalkable) && !cracked(pose.x, pose.y, tryX, pose.y)) pose.x = tryX;
                 const tryY = pose.y + stepOut.dodgeDy;
-                if (!collidesAt(pose.x, tryY, FREE_PLAYER_RADIUS, isWalkable)) pose.y = tryY;
+                if (!collidesAt(pose.x, tryY, FREE_PLAYER_RADIUS, isWalkable) && !cracked(pose.x, pose.y, pose.x, tryY)) pose.y = tryY;
               }
             }
 
             const speed = dt > 0.0001 ? Math.max(moved.movedDistance, Math.hypot(pose.x - glideFrom.x, pose.y - glideFrom.y)) / dt : 0;
-            const targetBob = Math.min(1, speed / 1.45);
+            const targetBob = leap ? 0 : Math.min(1, speed / 1.45) * (gait === 'sneak' ? 0.6 : 1);
             pose.bobAmp += (targetBob - pose.bobAmp) * (1 - Math.exp(-10 * dt));
             if (speed > 0.05) {
-              pose.bobPhase += dt * (sprint ? 11.2 : 8.4);
+              pose.bobPhase += dt * (sprint ? 11.2 : gait === 'sneak' ? 6.2 : 8.4);
             }
 
             const stateBeforeTile = stateRef.current;
@@ -1070,9 +1167,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               const dx = Math.sign(curTx - stateBeforeTile.x);
               const dy = Math.sign(curTy - stateBeforeTile.y);
               if (dx !== 0) {
-                freeStepRef.current(dx, 0);
+                freeStepRef.current(dx, 0, Boolean(leap));
               } else if (dy !== 0) {
-                freeStepRef.current(0, dy);
+                freeStepRef.current(0, dy, Boolean(leap));
               }
 
               const afterStep = stateRef.current;
@@ -1152,8 +1249,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           }
 
           const latestState = stateRef.current;
-          const targetEyeOffset = soulRef.current ? CAT_EYE_OFFSET : getTileEyeOffsetY(latestState, Math.floor(pose.x), Math.floor(pose.y));
-          pose.eyeOffsetY += (targetEyeOffset - pose.eyeOffsetY) * (1 - Math.exp(-8 * dt));
+          const targetEyeOffset = soulRef.current ? CAT_EYE_OFFSET : getTileEyeOffsetY(latestState, Math.floor(pose.x), Math.floor(pose.y))
+            + (gaitNowRef.current() === 'sneak' ? CROUCH_EYE : 0);
+          // the arc of a jump rides on top of the height the floor and the crouch give
+          const eye = pose.eyeOffsetY - leapLiftRef.current;
+          leapLiftRef.current = leapRef.current ? JUMP_HEIGHT * Math.sin(Math.PI * Math.min(1, leapRef.current.t / JUMP_SEC)) : 0;
+          pose.eyeOffsetY = eye + (targetEyeOffset - eye) * (1 - Math.exp(-8 * dt)) + leapLiftRef.current;
           const swayDecay = Math.exp(-11 * dt);
           pose.swayYaw *= swayDecay;
           pose.swayPitch *= swayDecay;
@@ -1474,7 +1575,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           }`}
         >
           {isRealtime3D
-            ? '3D Real-Time (UW2) · Klik zamkne myš · LMB/J rozmach · RMB štít · Space úskok · 1–3 styl · 4–7 Písař · 8 kočka · G zbraň · F akce'
+            ? '3D Real-Time (UW2) · Klik zamkne myš · LMB/J rozmach · RMB štít · Space skok, v boji úskok · Shift běh, 2× Shift plížení · 1–3 styl · 4–7 Písař · 8 kočka · G zbraň · F akce'
             : 'Volný 3D · Klik zamkne myš nebo táhni pohled · WASD pohyb · R/V nahoru/dolů · F akce'}
         </div>
       )}

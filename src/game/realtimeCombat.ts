@@ -6,6 +6,7 @@
 
 import {
   getEnemyCurrentIntent,
+  getTileAt,
   RealtimeMeleeTarget,
   RealtimeScribeActionId,
   RealtimeStrikeStyle,
@@ -13,6 +14,10 @@ import {
 import { collidesAt, FREE_PLAYER_RADIUS, normalizeAngle } from './freeLook';
 import { isCaged } from './enemyCrates';
 import { itemDef } from './itemCatalog';
+import { Gait, HEAR, hearRadius, SNEAK_SIGHT } from './gait';
+import { intoCrack } from './cracks';
+import { heardDistance } from './enemyRoaming';
+import { isIced } from './spells';
 import { DungeonEnemy, EnemyCondition, GameState } from './types';
 
 export type EnemyAiState =
@@ -87,6 +92,10 @@ export interface RealtimeCombatRuntime {
   guard: { x: number; y: number; held: string[] } | null;
   /** Tiles by which a creature that does not hunt yet notices the party later. */
   stealth: number;
+  /** The party's pace, set by the view each frame. */
+  gait: Gait;
+  /** Seconds for which the thud of a landing can still be heard. */
+  landing: number;
 }
 
 export interface StrikeStyleSpec {
@@ -250,6 +259,8 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
     tacticalPaused: false,
     guard: null,
     stealth: 0,
+    gait: 'walk',
+    landing: 0,
   };
   syncEnemiesToRuntime(rt, state);
   return rt;
@@ -265,6 +276,8 @@ export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState
     rt.combatActive = false;
     rt.guard = null;
     rt.stealth = 0;
+    rt.gait = 'walk';
+    rt.landing = 0;
     rt.player.charging = false;
     rt.player.chargeTime = 0;
     rt.player.chargeRatio = 0;
@@ -690,6 +703,11 @@ export function stepRealtimeCombat(
   const isWalkableForFoe = guard
     ? (tx: number, ty: number) => isWalkable(tx, ty) && !(tx === Math.floor(guard.x) && ty === Math.floor(guard.y))
     : isWalkable;
+  // How far this pace is heard, and how well a crouching party is seen
+  const under = getTileAt(state, state.floor, Math.floor(playerX), Math.floor(playerY));
+  const wet = under?.kind === 'water' && !isIced(state, state.floor, Math.floor(playerX), Math.floor(playerY));
+  const heardAt = hearRadius(rt.gait, wet, rt.landing > 0);
+  if (rt.landing > 0) rt.landing = Math.max(0, rt.landing - dt);
   // Beasts see and bite through an open gate of the abbey, but do not walk through it
   const footing = state.floors[state.floor]?.tiles;
   const walksHere = (tx: number, ty: number) => isWalkableForFoe(tx, ty) && !footing?.[ty]?.[tx]?.gate;
@@ -789,7 +807,11 @@ export function stepRealtimeCombat(
     const step = dt * pace;
 
     if (actor.aiState === 'idle') {
-      if (canSee || dist <= 2.3) {
+      const seen = canSee && (rt.gait !== 'sneak' || lured || dist <= sight * SNEAK_SIGHT);
+      // close by, a sound goes through anything; farther off it has to come round through the passages
+      const heard = dist <= heardAt && (heardAt <= HEAR.walk ||
+        heardDistance(state, { x: Math.floor(actor.wx), y: Math.floor(actor.wz) }, { x: Math.floor(playerX), y: Math.floor(playerY) }, Math.ceil(heardAt)) <= Math.ceil(heardAt));
+      if (seen || heard) {
         actor.aiState = 'chase';
         actor.facingYaw = angleToPlayer;
       }
@@ -964,11 +986,11 @@ function moveActorWithCollision(
   }
 
   const tryX = actor.wx + dx + sepX;
-  if (!collidesAt(tryX, actor.wz, actor.radius, isWalkable)) {
+  if (!collidesAt(tryX, actor.wz, actor.radius, isWalkable) && !intoCrack(actor.floor, actor.wx, actor.wz, tryX, actor.wz, actor.radius)) {
     actor.wx = tryX;
   }
   const tryZ = actor.wz + dz + sepZ;
-  if (!collidesAt(actor.wx, tryZ, actor.radius, isWalkable)) {
+  if (!collidesAt(actor.wx, tryZ, actor.radius, isWalkable) && !intoCrack(actor.floor, actor.wx, actor.wz, actor.wx, tryZ, actor.radius)) {
     actor.wz = tryZ;
   }
 

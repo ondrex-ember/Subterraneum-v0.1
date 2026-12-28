@@ -1,4 +1,5 @@
 import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN } from './precinctData';
+import {crackBetween} from './cracks';
 import {hasGift} from './catBond';
 import {holeWords} from './catWays';
 import {burstCrate,cagedBehind,crateAt,crateLabel,crateSensing,isCaged,type EnemyCrate} from './enemyCrates';
@@ -269,7 +270,7 @@ function findContainerInReach(state: GameState, ownPack: boolean): WorldContaine
   const front = getFrontCoords(state);
   return [
     getContainerAt(state, state.floor, state.x, state.y),
-    getContainerAt(state, state.floor, front.x, front.y),
+    crackBetween(state.floor, state, front) ? undefined : getContainerAt(state, state.floor, front.x, front.y),
   ].find((c) => c && !c.looted && c.id.startsWith(DROPPED_PACK_PREFIX) === ownPack);
 }
 
@@ -397,9 +398,9 @@ export function setPartyDirection(state: GameState, dir: Direction): GameState {
 }
 
 export function moveParty(
-  state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean, realtimeMode=false
+  state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean, realtimeMode=false, leap=false
 ):ReturnType<typeof movePartyCore>{
-  const result=movePartyCore(state,moveKind,customRoll,chunkReady,realtimeMode);
+  const result=movePartyCore(state,moveKind,customRoll,chunkReady,realtimeMode,leap);
   return result.state===state?result:{...result,state:reconcileFriendlyCat(result.state,state)};
 }
 function movePartyCore(
@@ -407,7 +408,8 @@ function movePartyCore(
   moveKind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right',
   customRoll?: RollFn,
   chunkReady?: (x:number,y:number)=>boolean,
-  realtimeMode = false
+  realtimeMode = false,
+  leap = false
 ): { state: GameState; moved: boolean; bumpReason?: string; steppedWater?: boolean } {
   if (state.mode !== 'playing' || state.activeEnemyId) {
     return { state, moved: false };
@@ -441,6 +443,12 @@ function movePartyCore(
         : targetTile?.kind === 'sealed_deep'
         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
         : 'Cesta je zablokovaná.';
+    if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
+    return { state: next, moved: false, bumpReason: reason };
+  }
+
+  if (!leap && crackBetween(state.floor, state, { x: tx, y: ty })) {
+    const reason = 'V podlaze zeje puklina. Přes ni jen skokem.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
     return { state: next, moved: false, bumpReason: reason };
   }
@@ -743,7 +751,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (front?.site) return `Prohlédnout: ${front.note?.title}`;
   if (front?.catHole) return 'Nahlédnout do díry u podlahy';
   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
-  if (front?.kind === 'alcove' && front.loot && !front.loot.collected) return front.loot.id===CAVE_PICKAXE.lootId?'Sebrat pohozený krumpáč':'Dosáhnout do výklenku';
+  if (front?.kind === 'alcove' && front.loot && !front.loot.collected && !crackBetween(state.floor, state, frontPos)) return front.loot.id===CAVE_PICKAXE.lootId?'Sebrat pohozený krumpáč':'Dosáhnout do výklenku';
   if (front?.kind === 'inscription') return front.note?.book ? 'Otevřít knihu zvířat' : 'Přečíst nápis na stěně';
   if(front?.kind==='breachable_wall')return hasPickaxe(state)?'Prorazit krumpáčem':'Prorazit silou · SIL DC 14';
   if(front?.kind==='breach'||front?.kind==='breach_return')return 'Projít průlomem (krok vpřed)';
@@ -1314,6 +1322,10 @@ function interactDungeonCore(
   }
 
   if (front?.loot && !front.loot.collected) {
+    if (crackBetween(next.floor, next, frontPos)) {
+      appendLog(next, 'warning', 'Přes puklinu tam nedosáhneš. Nejdřív ji přeskoč.');
+      return { state: next, sound: 'fail' };
+    }
     return { state: next, sound: collectLoot(next, front,frontPos.x,frontPos.y) ? 'loot' : 'fail' };
   }
 
