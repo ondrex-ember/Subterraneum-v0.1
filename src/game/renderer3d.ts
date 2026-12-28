@@ -194,6 +194,8 @@ function hashTile(x: number, y: number, salt: number): number {
 /** Pre-allocated scratch vectors (zero per-frame GC allocations!) */
 const _vBody=new THREE.Vector3();
 const _vLook = new THREE.Vector3();
+/** Creatures that stand about knee high. */
+const LOW_FOES: ReadonlySet<string> = new Set(['giant_rat','giant_toad','giant_snake','spiderling','spider_mother','wolf']);
 const _sconceTint=new THREE.Color(0xffc17b);
 const _vPos = new THREE.Vector3();
 const _vLightSort: { anchor: WorldLightAnchor; distSq: number }[] = [];
@@ -218,6 +220,7 @@ export class Dungeon3DRenderer {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private chestGlance = 0;
+  private lowGlance = 0;
 
   private readonly atlas: PixelAtlas;
   private readonly propMats: SharedPropMaterials;
@@ -1036,12 +1039,14 @@ export class Dungeon3DRenderer {
       lookSwayX = freePose.swayYaw;
       lookSwayY = freePose.swayPitch;
 
+      const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,freePose.yaw,dt);
       const walkBobY = Math.sin(bobPhase) * 0.048 * bobAmp;
       const eyeY = 1.46 + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(
-        freePose.pitch,
+        // Only while the player is looking level; their own aim always wins.
+        freePose.pitch + glance * Math.max(0, 1 - Math.abs(freePose.pitch) / 0.35),
         -freePose.yaw - Math.PI * 0.5,
         -freePose.swayYaw * 0.14
       );
@@ -1063,7 +1068,8 @@ export class Dungeon3DRenderer {
       // The chest stands at the feet: the view bends down to it
       const atChest=!!state.monastery.chest?.places&&state.floor===-1&&getTile(state,state.x,state.y)?.wallFacility?.facility==='chest'&&getTile(state,state.x,state.y)?.wallFacility?.face===state.dir;
       this.chestGlance+=((atChest?1:0)-this.chestGlance)*Math.min(1,dt*5);
-      _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7, worldZ + dirZ * 4);
+      const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,lookAngle,dt);
+      _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7 + Math.tan(glance) * 4, worldZ + dirZ * 4);
       this.camera.lookAt(_vLook);
     }
 
@@ -1617,6 +1623,24 @@ export class Dungeon3DRenderer {
 
   /** Only instantiated, living volumetric actors own contact audio. Sprites
    * (including generated cave enemies) retain the existing fallback cues. */
+  /** Eases the view a little down while a low animal is fighting just ahead,
+   * so it is not hidden behind the combat panel. A picture only: the player's
+   * own pitch and the fight are untouched. */
+  private glanceAtLowFoe(state:GameState,anim:ViewportAnimState,x:number,z:number,angle:number,dt:number):number{
+    const rt=anim.realtimeView?.active?anim.realtimeView:undefined;
+    const ahead=state.enemies.some(e=>{
+      if(e.defeated||e.floor!==state.floor||!LOW_FOES.has(e.sprite))return false;
+      const snap=rt?.enemies.get(e.id);
+      const fighting=rt?Boolean(snap&&['chase','windup','strike','recover','staggered','orbit'].includes(snap.aiState)):e.id===state.activeEnemyId;
+      if(!fighting)return false;
+      const dx=(snap?snap.wx:e.x+.5)*CELL_SIZE-x,dz=(snap?snap.wz:e.y+.5)*CELL_SIZE-z,d=Math.hypot(dx,dz);
+      return d<5&&(dx*Math.cos(angle)+dz*Math.sin(angle))>d*.72;
+    });
+    const want=ahead?-(0.12+0.35*Math.min(0.4,rt?anim.panelBelow??0:0.15)):0;
+    this.lowGlance+=(want-this.lowGlance)*Math.min(1,dt*3.5);
+    return this.lowGlance;
+  }
+
   public activeActorIds():ReadonlySet<string>{
     return new Set([...this.enemyNodes.values()].filter(n=>(n.vitModel||n.wolfModel||n.wraithModel||n.spiderModel||n.caveModel)&&n.deathStartedAt===null).map(n=>n.id));
   }
@@ -1674,7 +1698,8 @@ export class Dungeon3DRenderer {
       // In real-time 3D mode, entering 'strike' triggers the articulated 3D model's attack animation!
       if (rtSnap) {
         if (rtSnap.aiState === 'strike' && node.lastRtState !== 'strike') {
-          node.attackStartedAt = timeSec;
+          // The wind-up has already been shown while it charged: cave creatures strike at once.
+          node.attackStartedAt = node.caveModel ? timeSec - .12 : timeSec;
           node.blocked = false;
           node.vitAttackKind = enemy.intents[enemy.intentIndex % enemy.intents.length]?.kind ?? 'heavy';
         }
@@ -1764,13 +1789,16 @@ export class Dungeon3DRenderer {
         // No camera-facing plane or fake sprite-scale motion on a solid actor.
         node.bodyMesh.rotation.set(0,0,0);node.bodyMesh.scale.set(1,1,1);
         const pose={time:timeSec,attackElapsed:timeSec-node.attackStartedAt,
-          attackKind:node.vitAttackKind,blocked:node.blocked,windup:preparation,wounded:visual.wounded,
+          attackKind:node.vitAttackKind,nextKind:enemy.intents[enemy.intentIndex % enemy.intents.length]?.kind,room:dist,
+          blocked:node.blocked,windup:preparation,wounded:visual.wounded,
           unbalanced:isStaggered,hit:measuredHit};
         node.vitModel?.pose({...pose,ground:vitGround});
         node.wolfModel?.pose({...pose,ground:wolfGround});
         node.wraithModel?.pose({...pose,ground:wraithGround});
         node.spiderModel?.pose({...pose,ground:spiderGround,angry:!!enemy.roam?.spiderAngry||rtEngaged});
         node.caveModel?.pose({...pose,ground:caveGround});
+        // The contact shadow stays under a leaping body.
+        if(node.caveModel)node.shadowMesh.position.set(node.caveModel.root.position.x,.016,node.caveModel.root.position.z);
         if(wolfGround||spiderGround||caveGround)node.shadowMesh.rotation.y=(wolfGround??spiderGround??caveGround)!.yaw;
       }
       // Real-time 3D ground telegraph ring (contracts from amber -> crimson during wind-up; cyan when staggered)
@@ -1853,9 +1881,11 @@ export class Dungeon3DRenderer {
           node.bodyMat.depthWrite=false;
           node.bodyMat.needsUpdate=true;
         }
-        const t=Math.max(0,(timeSec-node.deathStartedAt)/(node.wolfModel?.68:node.wraithModel?.76:node.spiderModel?.72:.48));
+        const t=Math.max(0,(timeSec-node.deathStartedAt)/(node.wolfModel?.68:node.wraithModel?.76:node.spiderModel?.72:node.caveModel?.72:node.vitModel?.70:.48));
         if(t<1) {
-          node.bodyMat.opacity=1-t;
+          // A cave creature is seen going down before it fades.
+          const left=node.caveModel?Math.min(1,(1-t)/.45):1-t;
+          node.bodyMat.opacity=left;
           const deathSet=this.spriteSets[node.artId];
           node.fire?.update(timeSec,node.artId,!!deathSet.authored,node.bodyMat.map===deathSet.colorFrames[1]?1:0,node.baseW,node.baseH,deathSet.footRatio,1-t);
           node.bodyMesh.rotation.z=node.spriteId==='wraith'?0:-t*0.9;
@@ -1869,9 +1899,9 @@ export class Dungeon3DRenderer {
           if(node.wolfModel||node.wraithModel||node.spiderModel||node.caveModel){
             node.bodyMesh.scale.set(1,1,1);node.bodyMesh.rotation.set(0,0,0);
             node.wolfModel?.fall(t);node.wraithModel?.fall(t);node.spiderModel?.fall(t);node.caveModel?.fall(t);
-            (node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel)?.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,1-t);
+            (node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel)?.appearance(node.bodyMat.color,node.bodyMat.emissive,node.bodyMat.emissiveIntensity,left);
           }else if(node.spriteId==='wraith') node.bodyMesh.position.y=0.15+t*0.18;
-          (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=(1-t)*0.55;
+          (node.shadowMesh.material as THREE.MeshBasicMaterial).opacity=left*0.55;
           continue;
         }
       }

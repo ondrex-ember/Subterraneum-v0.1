@@ -25,3 +25,15 @@ Rozbal ZIP přímo do kořene repozitáře a přepiš soubory. Alternativně v k
 3. Projdi jeskyní s loučí i bez louče, zkontroluj čitelnost velkých nepřátel a drobných krys/žab/hadů.
 4. V editoru vyzkoušej existující typy nepřátel a obě varianty ohnivého strážce při jejich obvyklé konfiguraci.
 5. Poslechni hlasitost kroků za rohem, ústupu, zásahu, minutí a blokace. Změř mobilní FPS v hustém chunku.
+
+## Pohyb a útoky (28. 12. 2026)
+- Krysa a pes mají tlapy ukotvené na zemi, ropucha skáče (přikrčí se, letí, dopadne). Mění se jen obraz; polohy, zásahy a poškození počítá hra jako dřív.
+- Rychlý a těžký útok vypadají různě a liší se už nápřahem. Těžký útok zvířete je výskok dopředu a zpět.
+- Zásah, klidové dýchání a pád (asi 0,7 s) u všech jeskynních modelů.
+- V souboji s nízkým zvířetem před sebou se pohled mírně skloní, pokud hráč sám nekouká nahoru nebo dolů.
+
+## Model ze souboru
+Soubor `src/assets/subterraneum/models/<art>.glb` nahradí stavěný model. Jména: `giant_rat`, `giant_toad`, `cave_dog`, `miner`, `miner_wraith`, `fire_guardian`, `fire_guardian_olda` (had zatím ne).
+- Y nahoru, čelem +Z, počátek na podlaze, velikost v metrech jako dnešní model.
+- Kostra s pojmenovanými kostmi. Zvířata: `body`, `head`, `upper_/lower_/foot_` + `FL FR BL BR`; volitelně `jaw`, `tail1`–`tail4`. Lidé: `body`, `head`, `upper_/lower_/foot_` + `L R`, `arm_L/R`; volitelně `forearm_L/R`.
+- Bez `jaw` se tlama neotevře. Když soubor chybí, nenačte se nebo v něm chybí povinná kost, zůstane dnešní model a v konzoli je důvod.

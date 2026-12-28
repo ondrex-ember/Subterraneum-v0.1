@@ -1,8 +1,9 @@
 /** Subterra bestiary: genuine sculpted volumes, articulated joints and the
  * original authored sprite pixels, not camera-facing silhouettes. */
 import * as THREE from 'three';
-import {PaintAtlas,readPaint,V,ringY,ringZ,loft,sample,solid,joint,rod,mapGeo,paintedMaterial,softenOrganic,tintMaterial,disposeActor,limb,solveLimb,clamp,key,type Mapping,type Swatch,type Limb} from './enemyModelArt';
-import {CreatureLocomotion,standing,type CreatureGround} from './creatureLocomotion';
+import {PaintAtlas,readPaint,V,ringY,ringZ,loft,sample,solid,joint,rod,mapGeo,paintedMaterial,softenOrganic,tintMaterial,disposeActor,limb,solveLimb,clamp,ease,key,type Mapping,type Swatch,type Limb} from './enemyModelArt';
+import {CreatureLocomotion,standing,type CreatureGround,type GaitStyle} from './creatureLocomotion';
+import {loadCreatureSkin,SkinRig} from './creatureSkin';
 import type {EnemyArtId} from './authoredEnemies';
 import type {EnemyIntentKind} from './types';
 import type {ActorContact} from './bestiaryLocomotion';
@@ -24,11 +25,23 @@ const DESIGNS:Record<CaveModelArt,Design>={
 };
 const artCache=new WeakMap<THREE.Texture,{atlas:PaintAtlas;refs:number}>();
 const box=(x:number,y:number,z:number,w:number,h:number,d:number,a:PaintAtlas,k:string)=>{const g=mapGeo(new THREE.BoxGeometry(w,h,d),a,k);g.translate(x,y,z);return g;};
-type Pose={time:number;ground?:CreatureGround;attackElapsed:number;attackKind?:EnemyIntentKind;blocked:boolean;windup:number;wounded:boolean;unbalanced:boolean;hit:number};
+/** `nextKind` is the blow being wound up, `room` the distance to the party in metres. */
+type Pose={time:number;ground?:CreatureGround;attackElapsed:number;attackKind?:EnemyIntentKind;nextKind?:EnemyIntentKind;room?:number;blocked:boolean;windup:number;wounded:boolean;unbalanced:boolean;hit:number};
+// Seconds since the blow started → how far the pose has gone.
+type Curve=readonly [number,number][];
+const BLOW:{quick:{wind:Curve;strike:Curve};heavy:{wind:Curve;strike:Curve}}={
+ quick:{wind:[[0,0],[.12,.7],[.2,0],[.82,0]],strike:[[0,0],[.14,0],[.23,1],[.31,.85],[.54,0],[.82,0]]},
+ heavy:{wind:[[0,0],[.13,1],[.24,0],[.82,0]],strike:[[0,0],[.13,0],[.27,1],[.44,.9],[.82,0]]},
+};
+const SNAP:Curve=[[0,0],[.12,.75],[.23,.62],[.32,0],[.82,0]];
+/** A heavy animal attack: leap forward and hop back. */
+const LEAP:Curve=[[0,0],[.14,0],[.28,1],[.46,1],[.70,0],[.82,0]];
+const FLIGHT:Curve=[[0,0],[.14,0],[.20,1],[.28,1],[.38,0],[.50,0],[.58,.6],[.70,0],[.82,0]];
 type Leg={rig:Limb;foot:THREE.Group;rest:THREE.Vector3;side:number;fore:boolean};
 export class CaveCreatureModel{
  readonly root=new THREE.Group();readonly atlas:PaintAtlas;readonly material:THREE.MeshStandardMaterial;readonly locomotion:CreatureLocomotion;
  readonly shadow:[number,number];
+ private skin?:SkinRig;private torso?:THREE.Mesh;
  private body=new THREE.Group();private head?:THREE.Group;private jaw?:THREE.Group;private tail:THREE.Group[]=[];private legs:Leg[]=[];private arms:THREE.Group[]=[];private forearms:THREE.Group[]=[];private robes:THREE.Group[]=[];private flames:THREE.Mesh[]=[];private mats:THREE.Material[]=[];private flameMat?:THREE.MeshBasicMaterial;private snakeParts:THREE.Group[]=[];private disposed=false;private source:THREE.Texture;
  private type:'dog'|'rat'|'snake'|'toad'|'human'|'ghost'|'guardian';
  constructor(readonly art:CaveModelArt,source:THREE.Texture,id:string){
@@ -40,12 +53,33 @@ export class CaveCreatureModel{
   this.material=paintedMaterial(this.atlas,this.type==='guardian'?.42:this.type==='ghost'?.27:.20);this.mats.push(this.material);
   this.root.name=art+' · sculpted pixel 3D';this.body.name='body / centre of mass';this.root.add(this.body);
   const c:ActorContact['kind']=this.type==='rat'?'rat':this.type==='dog'?'paw':this.type==='snake'?'snake':this.type==='toad'?'toad':this.type==='ghost'?'glide':'boot';
-  this.locomotion=new CreatureLocomotion(id,c,this.type==='snake'?.55:this.type==='toad'?.78:this.type==='rat'?.34:this.type==='dog'?.40:.53,this.type==='ghost'?2.15:2.9);
   this.shadow=this.type==='snake'?[1.65,1.8]:this.type==='toad'?[1.6,1.25]:this.type==='dog'?[.95,1.95]:this.type==='rat'?[1.05,1.52]:[.97,.78];
   if(this.type==='snake')this.buildSnake(d);
   else if(this.type==='dog'||this.type==='rat'||this.type==='toad')this.buildBeast(d);
   else this.buildHumanoid(d);
+  const gait:GaitStyle|undefined=this.type==='toad'?{kind:'hop',length:.9,height:.3}
+   :this.type==='rat'||this.type==='dog'?{kind:'paws',rest:this.legs.map(l=>[l.rest.x*this.root.scale.x,l.rest.z*this.root.scale.z] as [number,number]),step:this.type==='rat'?.17:.23,maxStep:this.type==='rat'?.32:.44,lift:this.type==='rat'?.07:.10}
+   :undefined;
+  this.locomotion=new CreatureLocomotion(id,c,this.type==='snake'?.55:this.type==='rat'?.34:this.type==='dog'?.40:.53,this.type==='ghost'?2.15:2.9,gait);
+  this.root.rotation.order='YXZ';
   this.pose({time:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0});
+  // A sculpted model from a file replaces the built figure once it has loaded.
+  void loadCreatureSkin(art).then(scene=>{if(scene&&!this.disposed)this.adoptSkin(scene);});
+ }
+ /** Returns false (and keeps the built figure) when the file has no usable skeleton. */
+ adoptSkin(scene:THREE.Object3D){
+  const four=this.legs.length===4;
+  const joints:{bone:string;source:THREE.Object3D;required?:boolean}[]=[{bone:'body',source:this.body,required:true}];
+  if(this.head)joints.push({bone:'head',source:this.head,required:true});
+  if(this.jaw)joints.push({bone:'jaw',source:this.jaw});
+  this.tail.slice(0,4).forEach((t,i)=>joints.push({bone:'tail'+(i+1),source:t}));
+  this.arms.forEach((a,i)=>joints.push({bone:'arm_'+(i?'L':'R'),source:a,required:true},{bone:'forearm_'+(i?'L':'R'),source:this.forearms[i]}));
+  // The snake is a chain of loose coils; it has no skeleton mapping yet.
+  const rig=this.type==='snake'?'no skeleton mapping for the snake yet':SkinRig.bind(scene,joints,four?['FL','FR','BL','BR']:['L','R'],this.legs);
+  if(typeof rig==='string'){console.warn('['+this.art+'] model from file not used: '+rig);return false;}
+  this.root.traverse(o=>{if((o as THREE.Mesh).isMesh&&!this.flames.includes(o as THREE.Mesh))o.visible=false;});
+  this.skin?.dispose();this.skin=rig;rig.container.scale.set(1/this.root.scale.x,1/this.root.scale.y,1/this.root.scale.z);
+  this.root.add(rig.container);rig.sync(this.root);return true;
  }
  private sculpt(parent:THREE.Object3D,n:string,p:THREE.Vector3,g:THREE.BufferGeometry[],organic=true){return solid(parent,n,this.material,p,organic?g.map(softenOrganic):g);}
  private patch(r:Rect,axis:'front'|'side',minX:number,maxX:number,minY:number,maxY:number,k:string):Mapping{
@@ -61,7 +95,7 @@ export class CaveCreatureModel{
   const w=toad?.53:rat?.35:.23,h=toad?.62:rat?.63:.72,z=toad?.45:rat?.43:.59;
   const bodyMap=this.patch(d.body,'side',-z,z,h-.31,h+.37,'body');
   if(rat){this.root.scale.y=.84;this.root.scale.x=1.12;}
-  this.sculpt(this.body,'ribcage, flank, tapered haunch',V(),[loft([ringZ(-z,0,h,w*.66,.17),ringZ(-z*.65,0,h,w,.29),ringZ(0,0,h,w*(rat?1.13:1),toad?.34:rat?.37:.25),ringZ(z*.67,0,h-.02,w*.88,.26),ringZ(z,0,h-.015,w*.56,.18)],bodyMap,14)]);
+  this.torso=this.sculpt(this.body,'ribcage, flank, tapered haunch',V(),[loft([ringZ(-z,0,h,w*.66,.17),ringZ(-z*.65,0,h,w,.29),ringZ(0,0,h,w*(rat?1.13:1),toad?.34:rat?.37:.25),ringZ(z*.67,0,h-.02,w*.88,.26),ringZ(z,0,h-.015,w*.56,.18)],bodyMap,14)]);
   const hp=V(0,toad?.65:rat?.59:.77,z*.72);this.head=joint(this.body,hp,V(),'head');const hh=hp.y,zz=hp.z;
   const headMap=this.patch(d.head,'side',-zz-.5,-zz+.25,hh-.22,hh+.27,'head');
   this.sculpt(this.head,'face, cheekbones and muzzle',hp,[loft([ringZ(zz-.16,0,hh,w*.53,.16),ringZ(zz+.05,0,hh+.04,w*(toad?.89:.69),toad?.24:.20),ringZ(zz+.23,0,hh,w*(toad?.85:.57),.15),ringZ(zz+.40,0,hh-.07,w*(toad?.74:.28),.075)],headMap,12),
@@ -112,7 +146,7 @@ export class CaveCreatureModel{
  private buildHumanoid(d:Design){
   const a=this.atlas,ghost=this.type==='ghost',guard=this.type==='guardian',olda=this.art==='fire_guardian_olda',wide=guard?.29:.23;
   const torso=this.patch(d.body,'front',-wide,wide,.74,1.43,'body');
-  this.sculpt(this.body,'layered torso and belt',V(),[loft([ringY(.76,0,0,wide*.74,.15),ringY(.94,0,0,wide,.17),ringY(1.10,0,0,wide*.92,.17),ringY(1.32,0,0,wide,.19),ringY(1.43,0,0,wide*.78,.15)],torso,12),loft([ringY(.86,0,0,wide*1.02,.185),ringY(.94,0,0,wide*1.03,.185)],sample(a,'dark'),10)],!guard);
+  this.torso=this.sculpt(this.body,'layered torso and belt',V(),[loft([ringY(.76,0,0,wide*.74,.15),ringY(.94,0,0,wide,.17),ringY(1.10,0,0,wide*.92,.17),ringY(1.32,0,0,wide,.19),ringY(1.43,0,0,wide*.78,.15)],torso,12),loft([ringY(.86,0,0,wide*1.02,.185),ringY(.94,0,0,wide*1.03,.185)],sample(a,'dark'),10)],!guard);
   const hp=V(0,1.43,0);this.head=joint(this.body,hp,V(),'head / helmet');this.sculpt(this.head,guard?'horned helmet':ghost?'weathered hood':'hood and human face',hp,[loft([ringY(1.43,0,0,.12,.11),ringY(1.54,0,.015,.15,.13),ringY(1.71,0,0,.16,.135),ringY(1.80,0,-.015,.11,.10),ringY(1.845,0,-.02,.047,.05)],this.patch(d.head,'front',-.16,.16,1.44,1.84,'head'),12)],!guard);
   if(!guard&&!ghost){
    this.sculpt(this.head,'facial relief and nose',hp,[loft([ringY(1.48,0,.103,.071,.036),ringY(1.55,0,.121,.092,.050),ringY(1.65,0,.127,.097,.043),ringY(1.72,0,.105,.087,.028)],
@@ -169,34 +203,111 @@ export class CaveCreatureModel{
  advance(t:number,x:number,z:number,yaw:number,engaged=false,realtime=false){return this.locomotion.update(t,x,z,yaw,engaged,realtime);}
  pose(a:Pose){
   const g=a.ground??standing(),phase=g.phase*Math.PI*2,pace=g.pace,move=g.motion!=='idle';
-  const t=a.attackElapsed,k=Number.isFinite(t)&&t>=0&&t<.82?t:-1,wind=a.windup+(k>=0?key(k,[[0,0],[.13,1],[.24,0],[.82,0]]):0),strike=k>=0?key(k,[[0,0],[.13,0],[.26,1],[.38,.8],[.82,0]])*(a.blocked?.52:1):0;
-  const beast=this.type==='rat'||this.type==='dog'||this.type==='toad',frog=this.type==='toad';
-  const hop=frog&&move?Math.pow(Math.max(0,Math.sin(phase)),1.4)*.24*pace:0;
-  this.root.rotation.set(0,g.yaw,0);this.root.position.y=0;
-  this.body.position.set(Math.sin(phase)*.012*pace,hop+(beast?.027:.036)*Math.abs(Math.sin(phase))*pace-(a.wounded?.06:0)-(a.unbalanced?.04:0)+((frog?.16:.035)*strike),.29*strike-.07*wind-.10*a.hit);
-  this.body.rotation.set((beast?-.12:.12)*strike+.08*wind,0,(a.unbalanced?.10:0));
-  if(this.head)this.head.rotation.set(-.18*strike+.07*wind+(a.wounded?.12:0),Math.sin(a.time*2)*.034,0);
-  if(this.jaw)this.jaw.rotation.x=.025+.035*Math.sin(a.time*3)+.58*strike;
+  const t=a.attackElapsed,k=Number.isFinite(t)&&t>=0&&t<.82?t:-1;
+  const beast=this.type==='rat'||this.type==='dog'||this.type==='toad',frog=this.type==='toad',rat=this.type==='rat',snake=this.type==='snake',man=!beast&&!snake;
+  const kind=(k>=0?a.attackKind:a.nextKind??a.attackKind)??'heavy';
+  const quick=kind==='quick',cry=kind==='howl',spell=kind==='drain_light'||kind==='curse',heavy=!quick&&!cry&&!spell,blow=quick?BLOW.quick:BLOW.heavy;
+  const power=a.blocked?.52:1,hit=clamp(a.hit);
+  const wind=Math.min(1.2,a.windup+(k>=0?key(k,blow.wind):0)),strike=k>=0?key(k,blow.strike)*power:0;
+  const lunge=cry||spell?0:strike;
+  // Standing still: breathing, looking about, the rat sniffing.
+  const calm=move||k>=0||a.windup>.05?0:1,breath=Math.sin(a.time*(frog?4.2:rat?6:2.4));
+  if(this.torso)this.torso.scale.set(1+.016*breath*calm,1+.026*breath*calm,1);
+  // Heavy animal blows are a leap; the leap never carries the animal into the party.
+  const leaping=beast&&heavy&&k>=0,room=Math.max(0,(a.room??9)-1.25);
+  const travel=leaping?Math.min(rat?.75:.9,room)*key(k,LEAP)*power:0,flight=leaping?key(k,FLIGHT)*power:0;
+  const hop=g.hop,air=hop?Math.sin(hop.u*Math.PI):0,load=hop?.load??0;
+  const lift=(hop?.height??0)+flight*(frog?.42:.28);
+  const sin=Math.sin(g.yaw),cos=Math.cos(g.yaw);
+  this.root.rotation.set(0,g.yaw,0);this.root.position.set(sin*travel,lift,cos*travel);
+  // Nose up on the way up, nose down on the way down.
+  const tip=hop&&hop.u>0&&hop.u<1?-.30*Math.cos(hop.u*Math.PI)*Math.min(1,4*hop.u*(1-hop.u)):0;
+  const bob=Math.abs(Math.sin(g.feet?g.phase*Math.PI:phase))*pace*(beast?g.feet?.022:.027:.036);
+  const crouch=(a.wounded?.06:0)+(a.unbalanced?.04:0)+load*.08+(beast&&heavy?.10*wind:0)+.03*hit;
+  const reach=quick&&beast?.23:.29;
+  this.body.position.set(Math.sin(phase)*.012*(g.feet||hop?0:pace),(hop?0:bob)-crouch+((frog?.10:.035)*lunge)+.006*breath*calm+(this.type==='ghost'?.035*Math.sin(a.time*1.7):0),
+   reach*lunge-.08*wind-.10*hit-(tip?(frog?.62:.55)*Math.sin(tip):0));
+  const lean=man?(heavy?-.14*wind*(1-strike)+.28*strike:spell?.14*Math.max(wind,strike):.14*lunge):(beast?-.12:.12)*lunge+.09*wind;
+  this.body.rotation.set(lean+tip-.16*hit,0,(a.unbalanced?.10:0)+.10*hit*Math.sin(a.time*38));
+  const sniff=rat?calm*Math.pow(Math.max(0,Math.sin(a.time*1.25)),6):0;
+  if(this.head){
+   const nod=snake?(heavy?-.55*wind+.55*strike:-.14*wind+.42*strike)
+    :cry?-.75*strike-.3*wind
+    :-.18*lunge+(beast?.14:.07)*wind+(load*.14);
+   this.head.rotation.set(nod+(a.wounded?.12:0)-.34*hit+sniff*(.16+.05*Math.sin(a.time*23)),
+    Math.sin(a.time*2)*.034+calm*.13*Math.sin(a.time*.73)*Math.sin(a.time*.31),
+    .20*hit+(this.type==='dog'&&quick?.24*strike*Math.sin(a.time*42):0));
+  }
+  if(this.jaw){
+   const open=k<0?.16*wind:quick?key(k,SNAP)*power:cry?.6*strike:(snake?.95:.78)*strike;
+   this.jaw.rotation.x=.025+.035*Math.sin(a.time*3)*(snake?1:calm)+open+.22*hit;
+  }
   for(let i=0;i<this.legs.length;i++){
-   const l=this.legs[i],p=phase+(l.side>0?Math.PI:0)+(beast&&!l.fore?Math.PI:0);
+   const l=this.legs[i];
+   const p=phase+(l.side>0?Math.PI:0)+(beast&&!l.fore?Math.PI:0);
    const stride=g.motion==='turn'?.12:beast?.20:.26;
-   const swing=Math.sin(p)*pace*(move?1:.4),lift=Math.max(0,Math.cos(p))*pace*(beast?.14:.18);
-   const target=l.rest.clone().add(V(g.motion==='turn'?swing*.08:0,lift+hop*.70+(frog&&strike>0?.15*strike:0),swing*stride+(beast&&l.fore?.32*strike:0)));
-   l.foot.position.copy(target);l.foot.rotation.set(-swing*.22,0,0);
+   const swing=g.feet||hop?0:Math.sin(p)*pace*(move?1:.4),up=g.feet||hop?0:Math.max(0,Math.cos(p))*pace*(beast?.14:.18);
+   const target=l.rest.clone().add(V(g.motion==='turn'?swing*.08:0,up,swing*stride));
+   const planted=g.feet?.[i];
+   if(planted){
+    // World-space paw → this figure's own space, so a standing paw does not slide.
+    const dx=planted.x-g.x,dz=planted.z-g.z;
+    target.set((dx*cos-dz*sin)/this.root.scale.x,l.rest.y+planted.lift/this.root.scale.y,(dx*sin+dz*cos)/this.root.scale.z);
+   }
+   // The forepaws step into a bite.
+   if(beast&&l.fore){target.z+=.24*lunge;target.y+=.06*Math.sin(Math.PI*clamp(lunge));}
+   if(flight>0||air>0){
+    // Off the floor the legs stretch: hind legs trail, forelegs reach for the landing.
+    const off=Math.max(flight,hop?Math.min(1,air*2.5):0);
+    const tuck=l.rest.clone().add(V(0,.05,l.fore?.10*(hop?hop.u:1):-.15*(hop?1-hop.u*.7:1)));
+    target.lerp(tuck,off);
+   }
+   l.foot.position.copy(target);l.foot.rotation.set(g.feet?(planted?.pitch??0):-swing*.22,0,0);
    solveLimb(l.rig,target.clone().sub(this.body.position).applyQuaternion(this.body.quaternion.clone().invert()),V(l.side*.12,0,beast?(l.fore?-1:1):1));
   }
-  this.tail.forEach((g,i)=>{g.rotation.y=Math.sin(a.time*(move?8:3)+i*.5)*(.17+.14*pace);g.rotation.x=.07*Math.sin(a.time*3+i)-.12*strike+(a.wounded?.06:0);});
-  this.arms.forEach((arm,i)=>{const weapon=i===1;arm.rotation.set((weapon?1: -1)*Math.sin(phase)*.36*pace+(weapon?(-.85*wind-1.10*strike):.23*strike),weapon?.17*wind-.23*strike:0,(i?1:-1)*.07);this.forearms[i].rotation.x=weapon?-.35-.55*wind+.50*strike:-.20-.16*strike;});
-  this.robes.forEach((r,i)=>{r.rotation.x=.09*Math.sin(a.time*3+i*.72)+.19*pace-.23*strike;r.rotation.z=.07*Math.sin(a.time*2+i);});
-  this.snakeParts.forEach((s,i)=>{const u=i/(this.snakeParts.length-1),angle=(u-1)*Math.PI*3.1,r=.45+.13*Math.sin(u*Math.PI);const curlX=Math.sin(angle)*r,curlZ=Math.cos(angle)*r-.18;
-   s.position.set(THREE.MathUtils.lerp(curlX,Math.sin(u*8-phase)*Math.sin(u*Math.PI)*.21,pace),.14+Math.max(0,Math.sin(angle))* .13*(1-pace),THREE.MathUtils.lerp(curlZ,.24-(1-u)*1.8,pace));s.rotation.y=THREE.MathUtils.lerp(angle+Math.PI/2,Math.cos(u*8-phase)*.52,pace);
+  this.tail.forEach((s,i)=>{s.rotation.y=Math.sin(a.time*(move?8:3)+i*.5)*(.17+.14*pace)*(1-.6*wind);s.rotation.x=.07*Math.sin(a.time*3+i)-.12*strike+.07*wind+(a.wounded?.06:0)+.12*hit+.05*flight;});
+  this.arms.forEach((arm,i)=>{
+   const weapon=i===1,sway=(weapon?1:-1)*Math.sin(phase)*.36*pace;
+   let x:number,fore:number,spread=(i?1:-1)*(.07+.28*hit);
+   if(spell){const raise=Math.max(wind,strike);x=sway-1.45*raise;fore=-.2-.25*raise;spread+=(i?1:-1)*.22*raise;}
+   else if(quick){x=sway+(weapon?.45*wind-1.35*strike:.23*strike);fore=weapon?-.35-.25*wind+1.6*strike:-.2-.16*strike;}
+   else{
+    // Heavy: up over the head, then down.
+    const raised=wind*(1-strike);
+    x=sway+(weapon?-2.5*raised-.55*strike:-1.1*raised+.3*strike);
+    fore=weapon?-.35-.45*raised+1.15*strike:-.2-.5*raised;
+   }
+   arm.rotation.set(x,weapon&&!heavy?.1*wind:0,spread);this.forearms[i].rotation.x=fore;
+  });
+  this.robes.forEach((r,i)=>{r.rotation.x=.09*Math.sin(a.time*3+i*.72)+.19*pace-.23*strike-.3*(spell?strike:0);r.rotation.z=.07*Math.sin(a.time*2+i);});
+  this.snakeParts.forEach((s,i)=>{const u=i/(this.snakeParts.length-1),angle=(u-1)*Math.PI*3.1,r=(.45+.13*Math.sin(u*Math.PI))*(1-.12*wind);const curlX=Math.sin(angle)*r,curlZ=Math.cos(angle)*r-.18;
+   s.position.set(THREE.MathUtils.lerp(curlX,Math.sin(u*8-phase)*Math.sin(u*Math.PI)*.21,pace),.14+Math.max(0,Math.sin(angle))* .13*(1-pace)+.006*breath*calm*u,THREE.MathUtils.lerp(curlZ,.24-(1-u)*1.8,pace));s.rotation.y=THREE.MathUtils.lerp(angle+Math.PI/2,Math.cos(u*8-phase)*.52,pace);
   });
   this.flames.forEach((f,i)=>{const {j,y}=f.userData;const p=((a.time*(1.9+(i%4)*.18)+i*.37)%1);f.position.set(Math.sin(a.time*9+i)*.052,y+p*.35,Math.cos(a.time*7+i)*.056);f.scale.set(1-p*.65,.75+(1-p)*1.4,1-p*.6);f.rotation.z=Math.sin(a.time*7+i)*.24;f.visible=p<.89;});
+  this.skin?.sync(this.root);
  }
  appearance(c:THREE.Color,e:THREE.Color,emission:number,opacity=1){
   tintMaterial(this.material,c,e,Math.max(this.type==='guardian'?.42:this.type==='ghost'?.27:.20,emission+.065),opacity);
+  this.skin?.tint(c,e,emission,opacity);
   for(const m of this.mats)if(m!==this.material){m.opacity=m===this.flameMat?opacity*.83:opacity;const fade=m.opacity<.999;if(m.transparent!==fade){m.transparent=fade;m.depthWrite=!fade;m.needsUpdate=true;}}
  }
- fall(t:number){this.root.rotation.z=t*(this.type==='ghost'?.25:1.32);this.root.position.y=-t*(this.type==='ghost'?.14:.24);this.flames.forEach((f,i)=>f.visible=t<.7&&i%2===0);}
- dispose(){if(this.disposed)return;this.disposed=true;const cached=artCache.get(this.source);if(cached&&--cached.refs===0){cached.atlas.texture.dispose();artCache.delete(this.source);}disposeActor(this.root,this.mats,this.atlas,false);}
+ /** `t` 0…1 of the death: the body goes down in the first half, then lies and fades. */
+ fall(t:number){
+  const k=ease(t/.55),man=this.type==='human'||this.type==='guardian';
+  const lerp=THREE.MathUtils.lerp;
+  if(man){
+   // Over backwards, the arms thrown out and the weapon lying along the body.
+   this.root.rotation.x=-1.48*k;this.root.position.y=.15*k;
+   this.arms.forEach((arm,i)=>{arm.rotation.x=lerp(arm.rotation.x,0,k);arm.rotation.z=lerp(arm.rotation.z,(i?1:-1)*.55,k);this.forearms[i].rotation.x=lerp(this.forearms[i].rotation.x,i?1.5:0,k);});
+  }else if(this.type!=='snake'){
+   this.root.rotation.z=k*(this.type==='ghost'?.25:this.type==='toad'?1.2:1.42);
+   this.root.position.y=this.type==='ghost'?-.2*k:k*(this.type==='toad'?.2:.17)+.07*Math.sin(Math.PI*clamp(t/.3));
+  }
+  // A snake stays coiled and only its neck comes down.
+  if(this.head)this.head.rotation.x=this.type==='snake'?lerp(this.head.rotation.x,1.45,k):.28*k;
+  if(this.jaw)this.jaw.rotation.x=.04+.3*k;
+  this.flames.forEach((f,i)=>f.visible=t<.7&&i%2===0);
+  this.skin?.sync(this.root);
+ }
+ dispose(){if(this.disposed)return;this.disposed=true;const cached=artCache.get(this.source);if(cached&&--cached.refs===0){cached.atlas.texture.dispose();artCache.delete(this.source);}this.skin?.dispose();this.skin=undefined;disposeActor(this.root,this.mats,this.atlas,false);}
 }
