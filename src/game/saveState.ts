@@ -5,13 +5,14 @@ import {validCrate} from './enemyCrates';
 import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
 import {installPassage} from './wellPassage';
+import {installSanctum} from './sanctum';
 import {validCatBond,validStock} from './catBond';
 import {validWinterGarden} from './winterGarden';
 import {canPrepareSling,rangedOpponent} from './slingSystem';
 import {STARVATION_INTERVAL} from './survival';
 import {FIRE_LIMIT,FIRE_RULES,fireKey} from './caveFire';
 import type { GameState,WorldState } from './types';
-import {createWorld,installBreachWall,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin} from './world/worldStore';
+import {createWorld,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin} from './world/worldStore';
 import {isTorch} from './torchSystem';
 import {ITEM_IDS} from './itemCatalog';
 import {isSupportedGeneratorVersion} from './world/generateChunk';
@@ -176,7 +177,7 @@ function upgradeWorld(parsed:unknown,version:5|6):GameState{
  if(guard){guard.guardsObjective='carbunculus';guard.guardian=true;}
  for(const e of s.enemies)if(e.guardian)e.guardsObjective='carbunculus';
  s.expeditionId??=newExpeditionId();
- installBreachWall(s);return s;
+ installCavePickaxe(s);installSanctum(s);return s;
 }
 export function migrateV5(parsed:unknown):GameState{return upgradeWorld(parsed,5);}
 const isPreWorldV6=(s:unknown)=>record(s)&&s.stateVersion===6&&!Object.hasOwn(s,'world')&&typeof s.expeditionId==='string'&&record(s.startedWith)&&validBase(s,6,true);
@@ -263,7 +264,7 @@ export function loadExpeditionState():GameState|null{
   }
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installSanctum(s);}
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;delete s.catBond?.shining;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
  }catch(e){issue='Uloženou výpravu nelze načíst. Novou můžeš začít hned, stará zůstane odložená v prohlížeči. '+(e instanceof Error?e.message:'');return null;}

@@ -6,6 +6,7 @@ import {GALLERY,GALLERY_BLUEPRINT,GALLERY_PLAN,installGallery} from './galleryDa
 import {buildFloorFromBlueprint} from './mapBlueprints';
 import {readExpedition,serializeExpedition} from './saveState';
 import {PASSAGE,installPassage,passageShift} from './wellPassage';
+import {installSanctum} from './sanctum';
 import type {Direction,DungeonTile,FloorMap,GameState} from './types';
 
 const {crypt,gallery,shift,grate}=PASSAGE;
@@ -25,7 +26,7 @@ test('Passage: the two floors hold one straight corridor under the same plan col
  assert.deepEqual([f[2].width,f[2].height,g.width,g.height],[crypt.width,crypt.height,gallery.width,gallery.height]);
  for(let y:number=crypt.y0;y<=crypt.y1;y++){
   assert.equal(f[2].tiles[y][crypt.x].kind,'floor');
-  // no other corridor meets it: rock on both sides (the cracked wall of the cave stands beside the first square)
+  // no other corridor meets it: rock on both sides (the split wall of the statue's chamber stands beside it)
   for(const x of [crypt.x-1,crypt.x+1])assert.ok(['wall','breachable_wall'].includes(f[2].tiles[y][x].kind),`${x},${y}`);
  }
  for(let y:number=gallery.y0;y<=gallery.y1;y++){
@@ -71,14 +72,11 @@ test('Passage: the eye moves along with the squares, other changes of floor are 
  assert.equal(passageShift({floor:2,x:5,y:9},{floor:2,x:5,y:10},0,1),null);
 });
 
-test('Passage: the cracked wall beside it is broken only from the north',()=>{
+test('Passage: the split wall beside it is struck from the passage; the old one by the gate is walled up',()=>{
  const s=party(crypt.floor,5,8,1);
- assert.equal(s.floors[2].tiles[8][6].kind,'breachable_wall');
- assert.equal(getContextualInteractLabel(s),null);
- assert.equal(interactDungeon(s,'default',roll).state.breachAttempts,s.breachAttempts);
- s.world.breached=true;s.floors[2].tiles[8][6]={kind:'breach'};
- const r=moveParty(s,'forward',roll);
- assert.deepEqual([r.moved,r.state.floor],[false,2]);
+ assert.equal(s.floors[2].tiles[8][6].kind,'wall');assert.equal(getContextualInteractLabel(s),null);
+ s.y=11;assert.equal(getContextualInteractLabel(s),'Prohlédnout puklinu');
+ s.bag.worn_iron_pickaxe=1;assert.equal(getContextualInteractLabel(s),'Prorazit krumpáčem');
 });
 
 test('Passage: an expedition saved before it gets it on both floors, and nothing else changes',()=>{
@@ -90,6 +88,7 @@ test('Passage: an expedition saved before it gets it on both floors, and nothing
  const before={floors:{...s.floors,2:old2,4:old4}};
  const snapshot=JSON.stringify(before.floors);
  const patched={floors:before.floors};installPassage(patched);
+ const rest={enemies:[],containers:[],world:s.world};installSanctum({...rest,floors:patched.floors});
  assert.deepEqual(patched.floors[2].tiles,s.floors[2].tiles);
  assert.deepEqual(patched.floors[GALLERY].tiles,s.floors[GALLERY].tiles);
  assert.equal(patched.floors[2].height,crypt.height);

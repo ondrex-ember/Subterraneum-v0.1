@@ -44,13 +44,14 @@ import {
 import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
 import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
-import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installBreachWall, canCollectWorldLoot,rememberEnemyRoam} from './world/worldStore';
-import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
+import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installCavePickaxe, canCollectWorldLoot,rememberEnemyRoam} from './world/worldStore';
+import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './world/caveData';
+import {facesStatue,installSanctum,PORTAL_TILE} from './sanctum';
 import {forageInReach,forageDuration} from './world/caveForage';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
-import {isBreachSide,passageCrossing} from './wellPassage';
+import {passageCrossing} from './wellPassage';
 import {fillBlocker,fillSkin,sips,waterSource,SKIN_SIPS,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
@@ -231,7 +232,8 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
   };
 
   state.startedWith={items:carriedItems(state),grose:state.grose};
-  installBreachWall(state);
+  installCavePickaxe(state);
+  installSanctum(state);
   refreshMember(state.party.player);
   refreshMember(state.party.havel);
   revealAround(state, 1, 3, 8);
@@ -430,7 +432,7 @@ function movePartyCore(
   next.activeInscription = null;
   next.activeContainerId = null;
 
-  if (!isPassable(targetTile) || crateAt(state, state.floor, tx, ty) || isBreachSide(state.floor,state.x,tx,ty)) {
+  if (!isPassable(targetTile) || crateAt(state, state.floor, tx, ty)) {
     const reason =
       crateAt(state, state.floor, tx, ty)
         ? 'V cestě stojí zatlučená bedna. Něco se v ní hýbe [F].'
@@ -438,8 +440,10 @@ function movePartyCore(
         ? targetTile.doorUnlocked?'Mříž je přivřená. Otevři ji [F].':targetTile.barred?targetTile.barFrom===undefined?'Mříž se ani nehne. Zevnitř ji drží závora.':'Mříž se ani nehne. Drží ji závora.':targetTile.lockKey?'Mříž se ani nehne. Tenhle zámek chce svůj klíč.':'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
         : targetTile?.kind === 'secret_wall'
         ? 'Zeď vypadá pevně, ale spára kolem kamene se lehce drolí… zkus ji prohledat [F].'
-        : targetTile?.kind === 'breachable_wall' && !isBreachSide(state.floor,state.x,tx,ty)
-        ? 'Rozpraskaný vápenec. Proraz stěnu [F].'
+        : targetTile?.kind === 'breachable_wall'
+        ? 'Zeď s puklinou. Rozbij ji krumpáčem [F].'
+        : facesStatue(state,{x:tx,y:ty})
+        ? 'Za soškou je jen slepá zeď. Pokloň se jí [F].'
         : targetTile?.kind === 'sealed_deep'
         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
         : 'Cesta je zablokovaná.';
@@ -471,13 +475,13 @@ function movePartyCore(
   if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
     delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=arrivalDirection(next,CAVE_ENTRY.dir);
     syncWorldEnemies(next);revealAround(next,3,next.x,next.y);
-    appendLog(next,'narrative','Prošel jsi průlomem do obrovské přírodní jeskyně. Za třemi průchody pokračuje nekonečná Subterra.');
+    appendLog(next,'narrative','Prošel jsi portálem a stojíš v obrovské přírodní jeskyni. Za třemi průchody pokračuje nekonečná Subterra.');
     return {state:next,moved:true};
   }
   if(next.floor===3&&targetTile?.kind==='breach_return'){
     delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;next.floor=2;next.x=BREACH.returnX;next.y=BREACH.returnY;next.dir=arrivalDirection(next,BREACH.returnDir);
     syncWorldEnemies(next);revealAround(next,2,next.x,next.y);
-    appendLog(next,'narrative','Prolezl jsi zpět do Zatopené krypty.');
+    appendLog(next,'narrative','Prošel jsi portálem zpět do komory se soškou.');
     return {state:next,moved:true};
   }
   if(next.floor===3)syncWorldEnemies(next);
@@ -693,7 +697,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (state.activeEnemyId || state.activeContainerId) return null;
   const here = getTileAt(state, state.floor, state.x, state.y);
   const frontPos = getFrontCoords(state);
-  const front = isBreachSide(state.floor,state.x,frontPos.x,frontPos.y) ? undefined : getTileAt(state, state.floor, frontPos.x, frontPos.y);
+  const front = getTileAt(state, state.floor, frontPos.x, frontPos.y);
 
   // Deadbody box / dropped pack on current tile or directly ahead
   const body = findContainerInReach(state, false);
@@ -753,8 +757,9 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (front?.kind === 'secret_wall') return 'Prozkoumat uvolněnou cihlu (Postřeh DUV)';
   if (front?.kind === 'alcove' && front.loot && !front.loot.collected && !crackBetween(state.floor, state, frontPos)) return front.loot.id===CAVE_PICKAXE.lootId?'Sebrat pohozený krumpáč':'Dosáhnout do výklenku';
   if (front?.kind === 'inscription') return front.note?.book ? 'Otevřít knihu zvířat' : 'Přečíst nápis na stěně';
-  if(front?.kind==='breachable_wall')return hasPickaxe(state)?'Prorazit krumpáčem':'Prorazit silou · SIL DC 14';
-  if(front?.kind==='breach'||front?.kind==='breach_return')return 'Projít průlomem (krok vpřed)';
+  if(front?.kind==='breachable_wall')return hasPickaxe(state)?'Prorazit krumpáčem':'Prohlédnout puklinu';
+  if(facesStatue(state,frontPos))return 'Odevzdat se bohům';
+  if(front?.kind==='breach'||front?.kind==='breach_return')return 'Projít portálem (krok vpřed)';
   if (front?.kind === 'sealed_deep') return 'Prohlédnout zapečetěnou bránu (Patro III)';
   if (front?.kind === 'hatch_up') return 'Přistoupit k žebříku nahoru';
   if (front?.kind === 'stairs_down') return 'Přistoupit ke schodům dolů';
@@ -1013,7 +1018,7 @@ function interactDungeonCore(
   const roll = resolveRollFn(next, customRoll);
   const here = getTileAt(next, next.floor, next.x, next.y);
   const frontPos = getFrontCoords(next);
-  const front = isBreachSide(next.floor,next.x,frontPos.x,frontPos.y) ? undefined : getTileAt(next, next.floor, frontPos.x, frontPos.y);
+  const front = getTileAt(next, next.floor, frontPos.x, frontPos.y);
 
   // 0. Open nearby unlooted Deadbody Box / Dropped Pack first!
   const body = findContainerInReach(next, false);
@@ -1023,7 +1028,16 @@ function interactDungeonCore(
     return { state: next, sound: 'none' };
   }
 
-  // Clicking the already opened breach is equivalent to taking a step.
+  // The rite before the statue: once, and the portal behind it stands open for good
+  if(facesStatue(next,frontPos)){
+    next.world.devoted=true;
+    patchTile(next,frontPos.x,frontPos.y,PORTAL_TILE());
+    next.activeInscription={title:'Soška v portále',latin:'QUI INTRAT, SE DAT.',body:'Poklekl jsi a odevzdal se bohům, jejichž jména kámen neříká. Modré světlo zesílilo a slepá zeď za soškou se rozestoupila. Cesta dolů je volná.'};
+    appendLog(next,'combo','Odevzdal ses bohům. Portál do hlubin se otevřel.');
+    return {state:next,sound:'secret'};
+  }
+
+  // Clicking an open portal is equivalent to taking a step.
   if(front?.kind==='breach'||front?.kind==='breach_return'){
     const r=moveParty(state,'forward',customRoll,chunkReady,realtimeMode);
     return {state:r.state,sound:r.moved?'stairs':'none'};
@@ -1329,31 +1343,25 @@ function interactDungeonCore(
     return { state: next, sound: collectLoot(next, front,frontPos.x,frontPos.y) ? 'loot' : 'fail' };
   }
 
-  if(front?.kind==='breachable_wall'&&next.floor===2&&frontPos.x===BREACH.x&&frontPos.y===BREACH.y){
-    next.breachAttempts=Math.min(3,next.breachAttempts+1);
-    const pickaxe=hasPickaxe(next),mod=next.party.havel.stats.sil;
-    const d20=pickaxe||next.breachAttempts===3?0:roll(20);
-    const ok=pickaxe||next.breachAttempts===3||d20+mod>=14;
-    if(ok){
-      patchTile(next,frontPos.x,frontPos.y,{kind:'breach',note:{title:'Průlom do Subterry',body:'Vstup je volný; vejdi do průlomu.'}});
-      next.world.breached=true;
-      appendLog(next,'combo','Vápenec povolil! Za zdí se otevřel průlom do jeskyně.',pickaxe?'Krumpáč':next.breachAttempts===3?'Třetí pokus':`SIL d20: ${d20}+${mod} vs DC 14`);
-      advanceMap(next,'breach_noise',roll,undefined,realtimeMode);ageExplorationSmoke(next);
-      return {state:next,sound:'secret'};
+  if(front?.kind==='breachable_wall'&&next.floor===SANCTUM.floor&&frontPos.x===BREACH.x&&frontPos.y===BREACH.y){
+    if(!hasPickaxe(next)){
+      next.activeInscription=front.note??null;
+      appendLog(next,'warning','Holýma rukama zeď nepovolí. Chce to krumpáč.');
+      return {state:next,sound:'fail'};
     }
-    next.torchFuel=Math.max(0,next.torchFuel-4);
-    appendLog(next,'warning','Stěna drží. Úder se rozezněl kryptou (-4 % louč).',`SIL d20: ${d20}+${mod} vs DC 14`);
-    const noise=roll(20)+next.party.player.stats.duv;
+    // The count only tells the screen that a blow fell
+    next.breachAttempts=Math.min(3,next.breachAttempts+1);
+    patchTile(next,frontPos.x,frontPos.y,{kind:'floor',note:undefined});
+    next.world.breached=true;
+    appendLog(next,'combo','Vápenec povolil! Za zdí je tichá komora a v ní modré světlo.','Krumpáč');
     advanceMap(next,'breach_noise',roll,undefined,realtimeMode);ageExplorationSmoke(next);
-    if(noise<12&&!next.activeEnemyId){next.calm=Math.max(0,next.calm-3);appendLog(next,'warning','Ozvěna úderu zneklidnila družinu (-3 Klid).',`Hluk DUV ${noise} vs DC 12`);}
-    else if(noise>=12&&!next.activeEnemyId)appendLog(next,'roll','Družina zachovala klid navzdory ozvěně.',`Hluk DUV ${noise} vs DC 12`);
-    return {state:next,sound:'fail'};
+    return {state:next,sound:'secret'};
   }
   if(front?.kind==='sealed_deep'&&front.note){
-    next.activeInscription=front.note;
+    next.activeInscription={...front.note,shortcut:'foculus'};
     if(objectiveCleared(next)){
       next.objectiveReached=true;
-      appendLog(next,'combo','Cíl výpravy dosažen. Vrať se žebříkem do Foculu a výpravu tam uzavři.');
+      appendLog(next,'combo','Cíl výpravy dosažen. Vrať se do Foculu, žebříkem nebo přes bránu, a výpravu tam uzavři.');
     }else appendLog(next,'warning','Strážce cíle ještě nebyl překonán.');
     return {state:next,sound:'none'};
   }
@@ -2476,6 +2484,20 @@ export function objectiveCleared(state:GameState):boolean{
  const guards=state.enemies.filter(e=>e.guardsObjective==='carbunculus'||e.guardian===true);
  return guards.length>0&&guards.every(e=>e.defeated);
 }
+/** The short way home by the sealed gate. For now anybody may take it; later it is to cost a formula. */
+export function returnByGate(state:GameState):GameState{
+  if(state.mode!=='playing'||state.activeEnemyId||state.party.player.hp<=0)return state;
+  const at=getFrontCoords(state);
+  if(getTileAt(state,state.floor,at.x,at.y)?.kind!=='sealed_deep')return state;
+  const next=cloneState(state),dest=HOME_POS.preview;
+  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;
+  next.floor=MONASTERY_FLOOR;next.x=dest.x;next.y=dest.y;next.dir=arrivalDirection(next,dest.dir);
+  next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
+  syncWorldEnemies(next);revealAround(next,next.floor,dest.x,dest.y);
+  appendLog(next,'narrative','Kříž na bráně tě hřál do dlaně. Když jsi ji odtáhl, stál jsi ve Foculu.');
+  return next;
+}
+
 export function finishExpeditionReturn(state:GameState):GameState{
  if(state.mode!=='playing'||state.floor!==MONASTERY_FLOOR||!state.expeditionStarted||state.activeEnemyId||state.party.player.hp<=0)return state;
  const next=cloneState(state);next.mode='gameover';

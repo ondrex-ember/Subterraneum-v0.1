@@ -43,7 +43,7 @@ import { hurtLevel, markHurtLogs, partyHurts } from './game/hurt';
 import { HurtOverlay, type HurtMoment } from './components/HurtOverlay';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
-import { AudioAction, actorContactCues, deriveAudioCues, deriveEnemyRetreatCues, footstep } from './game/audio/events';
+import { AudioAction, actorContactCues, dripCues, deriveAudioCues, deriveEnemyRetreatCues, footstep } from './game/audio/events';
 import { combatSoundTrace } from './game/audio/combatTrace';
 import { modelApproachDelay, modelAudible } from './game/bestiaryLocomotion';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
@@ -77,6 +77,7 @@ import { descendWell,
   resolveRealtimeEnemyStrike,
   resolveRealtimeMeleeStrike,
   resolveRealtimeScribeAction,
+  returnByGate,
   setPartyDirection,
   syncRealtimeEnemyTile,
   throwExplorationSmoke,
@@ -983,6 +984,16 @@ function Game() {
     commit(before,after,what==='descend'?{kind:'interact',result:'stairs'}:{kind:'gear'});
   },[commit]);
 
+  /** The cross on the fortified gate takes the party home. */
+  const handleGate=useCallback(()=>{
+    void audioRef.current?.unlock();
+    const before=stateRef.current,after=returnByGate(before);
+    if(after===before)return;
+    animRef.current.breach=null;animRef.current.turnPulse=0;animRef.current.stepPulse=1;animRef.current.floatingText=null;
+    animRef.current.weaponSwing=null;animRef.current.impact=null;animRef.current.dice=null;animRef.current.hitStop=0;
+    commit(before,after,{kind:'interact',result:'stairs'});
+  },[commit]);
+
   const toggleMute = useCallback(() => {
     changeAudioSettings({...settingsRef.current,muted:!settingsRef.current.muted});
   },[changeAudioSettings]);
@@ -1229,6 +1240,7 @@ function Game() {
             chunkReadyRef={chunkReadyRef}
             actorIdsRef={actorIdsRef}
             onActorContacts={(falls) => audioRef.current?.emit(actorContactCues(stateRef.current, falls))}
+            onSplashes={(splashes) => audioRef.current?.emit(dripCues(stateRef.current, splashes))}
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}
@@ -1464,6 +1476,9 @@ function Game() {
               <p className="mt-2 text-xs leading-relaxed text-[#3a2c1e]">
                 {game.activeInscription.body}
               </p>
+              {game.activeInscription.shortcut==='foculus'&&frontTile?.kind==='sealed_deep'&&<div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" data-testid="gate-home" onClick={handleGate} className="cursor-pointer border border-[#6e5232] bg-[#3b2415] px-3 py-1.5 text-xs font-semibold text-[#f4e6ca] hover:bg-[#53341f]">✚ Přenést se do Foculu</button>
+              </div>}
               {game.activeInscription.well&&<div className="mt-3 flex flex-wrap gap-2" data-testid="well-actions">
                 <button type="button" data-testid="well-fill" disabled={!!fillBlocker(game)} onClick={()=>handleWell('fill')} className="cursor-pointer border border-[#6e5232] bg-[#e4d2ac] px-3 py-1.5 text-xs font-semibold text-[#3b2415] hover:bg-[#d8c193] disabled:cursor-default disabled:opacity-50">Naplnit měch ({sips(game)}/{SKIN_SIPS})</button>
                 {game.activeInscription.well==='garden'&&<button type="button" data-testid="well-descend" onClick={()=>handleWell('descend')} className="cursor-pointer border border-[#6e5232] bg-[#3b2415] px-3 py-1.5 text-xs font-semibold text-[#f4e6ca] hover:bg-[#53341f]">Slézt do studny</button>}

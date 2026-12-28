@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {SCRUB,onMap} from './precinctData';
 import * as THREE from 'three';
 import {createInitialGameState,interactDungeon,moveParty,getFrontCoords,isPassable,arrivalDirection} from './engine';
-import {BREACH,CAVE_ENTRY} from './world/caveData';
+import {BREACH,CAVE_ENTRY,SANCTUM} from './world/caveData';
 import {getTile} from './world/worldStore';
 import {HOME_POS} from './monasteryData';
 import {createBreachVisual,breachBlocks,fracturePose,BREACH_COLLAPSE_SECONDS} from './breachVisual';
@@ -18,13 +18,14 @@ function forwardWalkable(s:GameState){
  assert.ok(isPassable(t??null),JSON.stringify({floor:s.floor,p,t,dir:s.dir}));
  assert.ok(!['breach','breach_return','stairs_up','stairs_down','hatch_up','hatch_down','monastery_up','monastery_down','foculus_up'].includes(t!.kind));
 }
-test('Porta: breach collapses on success only; return faces west into crypt and allows forward movement',()=>{
- let s=fresh(2,BREACH.returnX,BREACH.returnY,BREACH.approachDir),a=interactDungeon(s,'default',()=>1);
+test('Porta: the split wall falls to the pickaxe only; the way back comes out in the chamber, facing into it',()=>{
+ let s=fresh(2,BREACH.fromX,BREACH.fromY,BREACH.approachDir),a=interactDungeon(s,'default',()=>20);
  assert.equal(a.state.world.breached,false);assert.equal(a.sound,'fail');
  s.bag.worn_iron_pickaxe=1;const open=interactDungeon(s);assert.equal(open.state.world.breached,true);
  const cues=deriveAudioCues(s,open.state,{kind:'interact',result:open.sound});assert.ok(cues.filter(c=>c.id==='bump').length>=2);
- s=moveParty(open.state,'forward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[3,CAVE_ENTRY.x,CAVE_ENTRY.y,CAVE_ENTRY.dir]);forwardWalkable(s);
- s=moveParty(s,'backward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[2,BREACH.returnX,BREACH.returnY,3]);forwardWalkable(s);
+ s=open.state;s.x=SANCTUM.portal.x;s.y=SANCTUM.portal.y-1;s.dir=2;
+ s=moveParty(interactDungeon(s).state,'forward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[3,CAVE_ENTRY.x,CAVE_ENTRY.y,CAVE_ENTRY.dir]);forwardWalkable(s);
+ s=moveParty(s,'backward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[2,BREACH.returnX,BREACH.returnY,BREACH.returnDir]);forwardWalkable(s);
  assert.equal(moveParty(s,'forward').moved,true);
 });
 test('Porta: all authored portals face playable interior, including a serialized old cellar stair direction',()=>{
@@ -44,7 +45,7 @@ test('Porta: breach same bricks evolve from intact wall to settled debris and pr
  const blocks=breachBlocks(),loose=blocks.filter(b=>b.loose);assert.equal(blocks.length,24);assert.equal(loose.length,10);
  for(const b of loose){const a=fracturePose(b,0),z=fracturePose(b,1);assert.equal(a.x,b.x);assert.equal(a.y,b.y);assert.ok(z.y<.3&&z.z<1&&z.z>b.z);}
  const m=new THREE.MeshStandardMaterial(),closed=createBreachVisual(false,m,null),open=createBreachVisual(true,m,null);
- assert.equal(closed.root.position.z,BREACH.y*3);assert.equal(closed.root.rotation.y,Math.PI);
+ assert.equal(closed.root.position.x,BREACH.x*3);assert.equal(closed.root.rotation.y,-Math.PI/2);
  assert.ok(closed.root.children.some(v=>v.name==='Padající a usazené kameny'));
  const movable=open.root.getObjectByName('Padající a usazené kameny') as THREE.InstancedMesh;
  const before=new THREE.Matrix4(),after=new THREE.Matrix4(),restored=new THREE.Matrix4();

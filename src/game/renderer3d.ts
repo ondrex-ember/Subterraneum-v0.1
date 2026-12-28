@@ -11,13 +11,16 @@ import {HandTorch} from './handTorch';
 import {mergeStatic} from './mergeStatic';
 import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP_BOTTOM,DROP_TOP} from './waterProps';
 import {BASINS} from './water';
+import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
 import {PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {WING} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
-import {CAVE_PICKAXE,BREACH} from './world/caveData';
+import {CAVE_PICKAXE,BREACH,SANCTUM} from './world/caveData';
+import {hasSanctum} from './sanctum';
+import {createSanctumVisual} from './sanctumVisual';
 import {createBreachVisual} from './breachVisual';
 import {createMonasteryExterior,exteriorRoofMaterial,monasteryFootprint,monasteryTreeClearance,MONASTERY_EXTERIOR} from './monasteryExterior';
 import {isSlingReady} from './slingSystem';
@@ -107,7 +110,7 @@ import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
 import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
-import { isBreachSide, passageTwin } from './wellPassage';
+import { passageTwin } from './wellPassage';
 import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
 
 interface WorldLightAnchor {
@@ -211,6 +214,7 @@ export class Dungeon3DRenderer {
   private precinctVisual: PrecinctVisual | null = null;
   private foculusHatch: THREE.Group | null = null;
   private breachVisual:ReturnType<typeof createBreachVisual>|null=null;
+  private sanctumVisual:ReturnType<typeof createSanctumVisual>|null=null;
   private readonly exteriorRoof=exteriorRoofMaterial();
   private hatchRaycaster = new THREE.Raycaster();
   private readonly catModel=new FriendlyCatModel();
@@ -327,7 +331,8 @@ export class Dungeon3DRenderer {
   private readonly crateNodes = new Map<string, THREE.Group>();
   private worldLights: WorldLightAnchor[] = [];
   private mistRibbons: MistRibbon[] = [];
-  private drips:{mesh:THREE.Mesh;phase:number}[]=[];
+  private drips:{mesh:THREE.Mesh;phase:number;splash:DripSplash;cycle?:number}[]=[];
+  private splashes:DripSplash[]=[];
   private iceGroup:THREE.Group|null=null;
   private iceSignature='';
   private iceAssets:{geo:THREE.PlaneGeometry;mat:THREE.MeshStandardMaterial}|null=null;
@@ -992,7 +997,7 @@ export class Dungeon3DRenderer {
     const floorMap = getLocationInfo(state);
       if(state.floor===3){
       if(!this.caveRenderer){
-        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;
+        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];this.drips=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
@@ -1011,7 +1016,7 @@ export class Dungeon3DRenderer {
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,!!getTile(state,state.x,state.y)?.silva&&silvaWeather(state.steps)==='rain',!!getTile(state,state.x,state.y)?.silva);
     {const here=getTile(state,state.x,state.y)?.silva;this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,!!here&&silvaWeather(state.steps)==='rain',!!here,floorMap as FloorMap);}
     if(this.skyline){this.skyline.position.set(this.camera.position.x,0,this.camera.position.z);}
-    if(state.floor===2)this.breachVisual?.update(anim.breach);
+    if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
 
     // 2. Smooth 3D grid camera glide or Free 3D Look pose
     const stepDip = Math.sin(anim.stepPulse * Math.PI) * 0.035;
@@ -1646,6 +1651,8 @@ export class Dungeon3DRenderer {
   public activeActorIds():ReadonlySet<string>{
     return new Set([...this.enemyNodes.values()].filter(n=>(n.vitModel||n.wolfModel||n.wraithModel||n.spiderModel||n.caveModel)&&n.deathStartedAt===null).map(n=>n.id));
   }
+  public drainSplashes():DripSplash[]{return this.splashes.splice(0);}
+
   public drainActorContacts():ActorContact[]{
     const out:ActorContact[]=[];
     for(const n of this.enemyNodes.values()){
@@ -2111,7 +2118,7 @@ export class Dungeon3DRenderer {
       const {root,drop}=createWashBasin(this.propMats.stoneCarved,this.propMats.forgedIron,water);
       const x=(b.x+.5+dx*.47)*CELL_SIZE,z=(b.y+.5+dy*.47)*CELL_SIZE;
       root.position.set(x,BASIN_LIFT,z);root.rotation.y=-b.dir*Math.PI/2;group.add(root);
-      this.drips.push({mesh:drop,phase:b.x*.37+b.y*.11});
+      this.drips.push({mesh:drop,phase:b.x*.37+b.y*.11,splash:{tile:{x:b.x,y:b.y},at:{x:b.x+dx*.47,y:b.y+dy*.47}}});
       this.worldLights.push({x:x-dx*.5,y:1.75,z:z-dy*.5,color:0x8fc4d8,baseIntensity:.85,distance:3.6,phase:b.x+b.y,kind:'sconce'});
     }
   }
@@ -2120,7 +2127,10 @@ export class Dungeon3DRenderer {
   private syncWater(state:GameState,timeSec:number):void{
     for(const d of this.drips){
       // A slow swelling at the spout, then a quick fall
-      const k=((timeSec*.55+d.phase)%1+1)%1,fall=Math.max(0,(k-.7)/.3);
+      const turn=timeSec*.55+d.phase,cycle=Math.floor(turn),k=turn-cycle,fall=Math.max(0,(k-.7)/.3);
+      // a new cycle: the drop has just struck the water
+      if(d.cycle!==undefined&&cycle===d.cycle+1)this.splashes.push(d.splash);
+      d.cycle=cycle;
       d.mesh.position.y=DROP_TOP+(DROP_BOTTOM-DROP_TOP)*fall*fall;
       const size=k<.7?.45+.55*k/.7:1;
       d.mesh.scale.set(size,size*1.6,size);
@@ -2143,7 +2153,7 @@ export class Dungeon3DRenderer {
     this.silvaVisual=null;
     this.monasteryVisual = null;
     this.foculusHatch = null;
-    this.breachVisual=null;
+    this.breachVisual=null;this.sanctumVisual=null;
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
@@ -2218,11 +2228,11 @@ export class Dungeon3DRenderer {
       this.addCracks(group, floorId, map);
       mergeStatic(group, CELL_SIZE * 4);
       this.addWashBasins(group, floorId, map);
-      if(floorId===2){
-        const kind=map.tiles[BREACH.y]?.[BREACH.x]?.kind;
-        if(kind==='breach'||kind==='breachable_wall'){
-          this.breachVisual=createBreachVisual(kind==='breach',this.cryptWallMats[0],this.mistTex);group.add(this.breachVisual.root);
-        }
+      if(floorId===SANCTUM.floor&&hasSanctum(map)){
+        this.breachVisual=createBreachVisual(map.tiles[BREACH.y][BREACH.x].kind==='floor',this.cryptWallMats[0],this.mistTex);
+        this.sanctumVisual=createSanctumVisual(map.tiles[SANCTUM.portal.y][SANCTUM.portal.x].kind==='breach',this.cryptWallMats[0],this.mistTex);
+        group.add(this.breachVisual.root,this.sanctumVisual.root);
+        this.worldLights.push(...this.breachVisual.lights,...this.sanctumVisual.lights);
       }
     }
 
@@ -2516,12 +2526,13 @@ export class Dungeon3DRenderer {
         for (let si = 0; si < wallSides.length; si++) {
           const side = wallSides[si];
           const nTile = getTile(side.nx, side.ny);
-          const beside = isBreachSide(floorId, tx, side.nx, side.ny);
-          if (!isSolidRayWall(nTile) && !beside) continue;
-          if(tile.kind==='breach'&&side.ny===BREACH.y+1)continue;
+          if (!isSolidRayWall(nTile)) continue;
+          // The portal's face carries its own stone arch: nothing else is hung there, and the chamber has no torches
+          const shrineFace = floorId===SANCTUM.floor&&side.nx===SANCTUM.portal.x&&side.ny===SANCTUM.portal.y;
+          const chamber = floorId===SANCTUM.floor&&tx>=SANCTUM.room.x0&&tx<=SANCTUM.room.x1&&ty>=SANCTUM.room.y0&&ty<=SANCTUM.room.y1;
 
           let wMat = wallMats[Math.floor(hashAt(side.nx, side.ny, 97 + si * 13) * wallMats.length) % wallMats.length];
-          if (nTile?.kind === 'secret_wall'||(nTile?.kind==='breachable_wall'&&!beside)) wMat = isCrypt?this.secretWallMat:this.cellarSecretWallMat;
+          if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = isCrypt?this.secretWallMat:this.cellarSecretWallMat;
           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
 
           useVertexColor(wMat);
@@ -2537,7 +2548,7 @@ export class Dungeon3DRenderer {
           }
           // The way up opens in this wall: the stair brings its own face with the arch.
           const stairFace = stairUp && (stairs as number) === [0, 2, 3, 1][si];
-          if((nTile?.kind!=='breachable_wall' || beside) && !stairFace){
+          if(nTile?.kind!=='breachable_wall' && !stairFace){
             const wallMesh = new THREE.Mesh(mouth ? this.catWallGeo : this.aoWallGeo, wMat);
             wallMesh.position.set(side.px, WALL_HEIGHT * 0.5, side.pz);
             wallMesh.rotation.y = side.rotY;
@@ -2555,6 +2566,7 @@ export class Dungeon3DRenderer {
           spandrel.position.set(side.px, WALL_HEIGHT + VAULT_RISE * 0.5 + 0.05, side.pz);
           spandrel.rotation.y = side.rotY;
           root.add(spandrel);
+          if(shrineFace)continue;
 
           // Dusty triangular webs high on ordinary masonry. Non-interactive decals, never collision.
           if (!stairFace && nTile?.kind === 'wall' && this.authoredProps.ready &&
@@ -2664,7 +2676,7 @@ export class Dungeon3DRenderer {
 
           // Mount warm flickering forged-iron wall sconces along corridor bays!
           if (
-            !BASINS.some(b=>b.floor===floorId&&b.x===tx&&b.y===ty&&side.nx-tx===[0,1,0,-1][b.dir]&&side.ny-ty===[-1,0,1,0][b.dir]) &&
+            !chamber && !BASINS.some(b=>b.floor===floorId&&b.x===tx&&b.y===ty&&side.nx-tx===[0,1,0,-1][b.dir]&&side.ny-ty===[-1,0,1,0][b.dir]) &&
             nTile?.kind === 'wall' &&
             tile.kind === 'floor' &&
             ((tx + ty * 2 + si) % 4 === 0) &&

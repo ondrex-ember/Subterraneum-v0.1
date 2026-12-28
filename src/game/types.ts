@@ -18,6 +18,8 @@ export type CaveFire={x:number;y:number;stage:'fire'|'hearth'|'camp';burnUntil:n
 
 export interface WorldState {
   seed:number; generatorVersion:number; breached:boolean;
+  /** The rite before the statue was done; the portal to Subterra stands open. */
+  devoted?:boolean;
   changes:Record<string,Record<number,Partial<DungeonTile>>>;
   explored:Record<string,string>;
   defeated:string[];
@@ -220,6 +222,8 @@ export interface TileNote {
   /** A well: the plaque offers to fill the waterskin, the garden one also to climb down. */
   well?: 'garden' | 'yard';
   facility?: FacilityId;
+  /** The sealed gate: the plaque offers the short way home. */
+  shortcut?: 'foculus';
 }
 
 export interface TileLoot {

@@ -498,7 +498,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  box(chest,iron,.24,.22,.05,0,.60,1.05);ring(chest,copper,.055,.014,0,.55,1.085);
  for(const s of [-1,1]){const r=ring(chest,iron,.09,.018,s*.83,.42,.62);r.rotation.y=Math.PI/2;}
  // Wall lights have actual world positions; warm at masonry, cool window backfill.
- for(const a of [[3.09,7.5,Math.PI/2],[17.91,7.5,-Math.PI/2],[3.09,11.3,Math.PI/2],[17.91,15.9,-Math.PI/2],[21.09,7.5,Math.PI/2],[35.91,7.5,-Math.PI/2],[21.09,16.3,Math.PI/2],[35.91,16.3,-Math.PI/2],[7.15,17.89,Math.PI],[13.88,17.89,Math.PI],[24,17.89,Math.PI]]){
+ // Every lamp needs something behind it: the two by the north door hang on the columns of its frame.
+ for(const a of [[3.09,7.5,Math.PI/2],[3.09,11.3,Math.PI/2],[17.91,15.9,-Math.PI/2],[35.91,7.5,-Math.PI/2],[21.09,16.3,Math.PI/2],[35.91,16.3,-Math.PI/2],[7.15,17.89,Math.PI],[13.88,17.89,Math.PI],[22.5,17.89,Math.PI],...(northDoor?[[18.1,6.30,0],[20.9,6.30,0]]:[])]){
    const p=station(a[0],a[1],a[2]);sconce(p,0,2.18,.10);
  }
  // Suspended iron candle coronae — the raised nave can be lit without a carried torch.

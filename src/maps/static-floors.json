@@ -369,10 +369,10 @@
         "#..##..X###",
         "#####.#####",
         "#####.#####",
-        "#####.#####",
-        "#####.#####",
-        "#####.#####",
-        "#####.#####",
+        "#####.#...#",
+        "#####.B...#",
+        "#####.#...#",
+        "#####.#...#",
         "#####.#####",
         "#####.#####",
         "#####.#####",
@@ -395,9 +395,11 @@
         "G": "gas",
         "I": "inscription",
         "F": "alcove",
-        "X": "sealed_deep"
+        "X": "sealed_deep",
+        "B": "breachable_wall"
       },
       "tileProps": {
+        "6,11": {"note": {"title": "Stěna s puklinou", "body": "Puklinou prosvítá namodralé světlo a táhne odtud kouř. Holýma rukama zeď nepovolí, chtělo by to krumpáč."}},
         "1,1": {
           "note": {
             "title": "Schody zpět do starých sklepů",

@@ -1,4 +1,3 @@
-import {BREACH} from './world/caveData';
 import type {Direction,DungeonTile,FloorMap,GameState} from './types';
 
 /** The passage between the sealed room of the crypt and the Well Galleries: straight south, 22 squares, at the same
@@ -46,11 +45,6 @@ export function passageTwin(floor:number,x:number,y:number):{floor:number;dx:num
  const {crypt,gallery,shift}=PASSAGE;
  return floor===gallery.floor&&Math.abs(x-gallery.x)<=1&&y<=gallery.y1
   ?{floor:crypt.floor,dx:crypt.x-gallery.x,dy:shift}:{floor,dx:0,dy:0};
-}
-
-/** The cracked wall of the cave is broken from the north only; seen from the passage it is plain masonry. */
-export function isBreachSide(floor:number,fromX:number,x:number,y:number):boolean{
- return floor===2&&x===BREACH.x&&y===BREACH.y&&fromX!==BREACH.x;
 }
 
 /** Digs the passage into an expedition saved before it existed. Nothing else in the save moves. Safe to run again. */

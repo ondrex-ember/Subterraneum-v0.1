@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync,readdirSync } from 'node:fs';
 import { CLIP_NAMES, SOUND_CATALOG, DEFAULT_AUDIO_SETTINGS, normalizeSettings } from './audio/catalog';
-import { deriveAudioCues, footstep } from './audio/events';
+import { deriveAudioCues, dripCues, footstep } from './audio/events';
+import { BASINS } from './water';
 import { createInitialGameState, moveParty, turnParty, interactDungeon, performCombatAction, relightTorch, toggleChalkMark } from './engine';
 const fresh=()=>createInitialGameState(1465,true);
 const ids=(c:ReturnType<typeof deriveAudioCues>)=>c.map(x=>x.id);
-test('sound bank contains 151 valid, nonempty wav assets and only physical sound names',()=>{
+test('sound bank contains 154 valid, nonempty wav assets and only physical sound names',()=>{
   const base=new URL('../assets/subterraneum/audio/',import.meta.url);
-  assert.equal(CLIP_NAMES.length,151);
+  assert.equal(CLIP_NAMES.length,154);
   assert.deepEqual(readdirSync(base).filter(x=>x.endsWith('.wav')).sort(),CLIP_NAMES.map(x=>x+'.wav').sort());
   for(const name of CLIP_NAMES){
     const wav=readFileSync(new URL(name+'.wav',base));
@@ -296,4 +297,14 @@ test('new wolf growls and bandage are substantially longer than the previous sam
   assert.ok(duration('bandage-wrap-long-a')>1.8);
   assert.ok(SOUND_CATALOG.wolfThreat.rate[1]<.94);
   assert.ok(SOUND_CATALOG.flailBodyHit.gain>SOUND_CATALOG.flailImpact.gain);
+});
+test('a drop is heard at every tap of the built floors, close by only',()=>{
+  for(const b of BASINS){
+    const s=fresh();s.floor=b.floor;s.x=b.x;s.y=b.y;
+    const splash={tile:{x:b.x,y:b.y},at:{x:b.x,y:b.y}};
+    const near=dripCues(s,[splash]);
+    assert.deepEqual(ids(near),['dripBasin'],'floor '+b.floor);assert.ok(near[0].gain!>.9);
+    assert.deepEqual(dripCues(s,[{tile:splash.tile,at:{x:b.x+5,y:b.y}}]),[]);
+    s.mode='paused';assert.deepEqual(dripCues(s,[splash]),[]);
+  }
 });

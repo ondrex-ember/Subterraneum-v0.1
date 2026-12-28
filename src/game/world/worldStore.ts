@@ -3,7 +3,7 @@ import type { DungeonEnemy,DungeonTile,EnemyInvestigation,EnemyRoamMemory,FloorM
 import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
 import {address,chunkOf,chunkKey,CHUNK} from './coords';
 import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
-import {BREACH,CAVE_PICKAXE} from './caveData';
+import {CAVE_PICKAXE} from './caveData';
 
 export const WORLD_LOCATION=3 as const;
 export const CACHE_LIMIT=64;
@@ -137,10 +137,4 @@ export function installCavePickaxe(state:GameState){
  const tile=state.floors[2]?.tiles[CAVE_PICKAXE.y]?.[CAVE_PICKAXE.x];
  if(tile?.kind!=='floor'||tile.loot)return;
  Object.assign(tile,{kind:'alcove',loot:{id:CAVE_PICKAXE.lootId,label:'Pohozený krumpáč',items:[{item:'worn_iron_pickaxe',amount:1}],collected:false}} satisfies Partial<DungeonTile>);
-}
-/** v5 maps do not yet have the separate breakable wall; preserve every other tile. */
-export function installBreachWall(state:GameState){
- installCavePickaxe(state);
- const tile=state.floors[2]?.tiles[BREACH.y]?.[BREACH.x];
- if(tile?.kind==='wall')state.floors[2].tiles[BREACH.y][BREACH.x]={kind:'breachable_wall',note:{title:'Rozpraskaná vápencová stěna',body:'Za kamenem se ozývá vzduch z hluboké jeskyně. Krumpáč nebo tři pokusy silou otevřou průlom.'}};
 }

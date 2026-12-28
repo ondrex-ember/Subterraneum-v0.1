@@ -45,6 +45,7 @@ import { DIR_TO_RAD } from '../game/raycasterMath';
 import { Dungeon3DRenderer } from '../game/renderer3d';
 import { Direction, EnemyCondition, GameState } from '../game/types';
 import type { ActorContact } from '../game/bestiaryLocomotion';
+import type { DripSplash } from '../game/audio/events';
 import { RealtimeEnemyRenderSnapshot, ViewportAnimState } from '../game/viewportAnimState';
 import { RealtimeCombatHud } from './RealtimeCombatHud';
 import {
@@ -94,6 +95,7 @@ interface DungeonViewportProps {
   onFreeSetDir: (dir: Direction) => void;
   actorIdsRef: React.MutableRefObject<ReadonlySet<string>>;
   onActorContacts: (falls: ActorContact[]) => void;
+  onSplashes: (splashes: DripSplash[]) => void;
   onRealtimePlayerSwing: (
     style: RealtimeStrikeStyle,
     chargeRatio: number,
@@ -171,6 +173,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onFreeSetDir,
   actorIdsRef,
   onActorContacts,
+  onSplashes,
   onRealtimePlayerSwing,
   onRealtimeEnemyStrike,
   onRealtimeScribeAction,
@@ -204,6 +207,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const rendererRef = useRef<Dungeon3DRenderer | null>(null);
   const actorAudioRef = useRef(onActorContacts);
   actorAudioRef.current = onActorContacts;
+  const splashAudioRef = useRef(onSplashes);
+  splashAudioRef.current = onSplashes;
 
   const interactRef = useRef(onCanvasInteract);
   interactRef.current = onCanvasInteract;
@@ -1286,6 +1291,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         actorIdsRef.current = renderer.activeActorIds();
         const falls = renderer.drainActorContacts();
         if (falls.length && stateRef.current.mode === 'playing') actorAudioRef.current(falls);
+        const splashes = renderer.drainSplashes();
+        if (splashes.length && stateRef.current.mode === 'playing') splashAudioRef.current(splashes);
       }
 
       cancelNext = renderer.scheduleNextFrame(tick);

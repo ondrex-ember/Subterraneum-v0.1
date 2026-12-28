@@ -73,6 +73,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 |---|---|---|
 | 28. 12. 2026 | Přidáno podzemí pod zahradou a rajským dvorem (Studniční chodby) se vchodem ze zahradní studny. Na povrchu se nic nepohnulo. | autor |
 | 28. 12. 2026 | Rovná chodba z krypty (od zapečetěné brány) 22 polí na jih do východní komory Studničních chodeb, plán x = 9, y 3 až 24, v hloubce krypty. U komory je mříž se závorou, poprvé jde otevřít jen od studny. Na povrchu se nic nepohnulo. | autor |
+| 28. 12. 2026 | Průlom do Subterry se přesunul: komora se soškou a portálem (3 × 4 pole) za stěnou s puklinou v chodbě z krypty; starý průlom je zazděný. V hloubce krypty, na povrchu se nic nepohnulo. | autor |
 
 ## Seznam míst
 

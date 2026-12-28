@@ -7,7 +7,7 @@ import {callCat} from './homeKeep';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {FriendlyCatModel} from './friendlyCatModel';
 import {HOME_POS} from './monasteryData';
-import {BREACH,CAVE_ENTRY} from './world/caveData';
+import {BREACH,CAVE_ENTRY,SANCTUM} from './world/caveData';
 import {serializeExpedition} from './saveState';
 import type {GameState} from './types';
 const catNear=(s:GameState)=>{
@@ -42,8 +42,9 @@ test('Felis travels all portals and follows a breach round-trip, without crossin
  s.x=6;s.y=3;s.dir=0;s=interactDungeon(s).state;assert.ok(s.floor===-1&&s.x>=45);catNear(s);
  s.x=46;s.y=5;s.dir=3;s=interactDungeon(s).state;assert.equal(s.floor,-2);catNear(s);s.dir=1;
  s=interactDungeon(s).state;assert.equal(s.floor,-1);catNear(s);
- s.floor=2;s.x=BREACH.returnX;s.y=BREACH.returnY;s.dir=BREACH.approachDir;s.bag.worn_iron_pickaxe=1;
+ s.floor=2;s.x=BREACH.fromX;s.y=BREACH.fromY;s.dir=BREACH.approachDir;s.bag.worn_iron_pickaxe=1;
  s=reconcileFriendlyCat(s);s=interactDungeon(s).state;assert.equal(s.world.breached,true);
+ s.x=SANCTUM.portal.x;s.y=SANCTUM.portal.y-1;s.dir=2;s=reconcileFriendlyCat(s);s=interactDungeon(s).state;
  s=moveParty(s,'forward').state;assert.equal(s.floor,3);assert.equal(s.x,CAVE_ENTRY.x);catNear(s);
  s=moveParty(s,'backward').state;assert.equal(s.floor,2);catNear(s);
 });

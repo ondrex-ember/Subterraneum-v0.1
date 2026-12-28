@@ -16,6 +16,8 @@ import type {VitFootfall} from '../vitLocomotion';
 import {modelApproachDelay,modelAudible,type ModelIds,type ActorContact} from '../bestiaryLocomotion';
 import {isIced} from '../spells';
 export interface SoundPosition {x:number;y:number;z?:number;}
+/** Where a drop landed: the square the tap serves and the spot of the basin on its wall. */
+export interface DripSplash {tile:{x:number;y:number};at:{x:number;y:number};}
 export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;lowpass?:number;}
 export type AudioAction=
   | {kind:'move';moved:boolean;bumpReason?:string;leap?:boolean}
@@ -437,7 +439,20 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   return cues;
 }
 
- /** Confirmed ground contact / spectral movement pulse. Sources follow real
+ /** Drops that have just struck the water under a tap. Heard close by, muffled round a corner. */
+export function dripCues(state:GameState,splashes:readonly DripSplash[]):SoundCue[]{
+ if(state.mode!=='playing')return [];
+ const out:SoundCue[]=[];
+ for(const d of splashes){
+  const dist=Math.hypot(d.at.x-state.x,d.at.y-state.y);if(dist>4)continue;
+  const walls=acousticObstruction(state,d.tile);if(walls>1)continue;
+  const o=occlusionProfile(walls);
+  out.push({id:'dripBasin',position:{x:d.at.x,y:d.at.y,z:.35},gain:(1-dist/5)*o.gain,lowpass:o.lowpass,priority:0});
+ }
+ return out;
+}
+
+/** Confirmed ground contact / spectral movement pulse. Sources follow real
  * fractional world position, while obstruction uses the corresponding map tile. */
 export function actorContactCues(state:GameState,contacts:readonly ActorContact[]):SoundCue[]{
  if(state.mode!=='playing')return [];

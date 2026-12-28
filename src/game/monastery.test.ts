@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState,createMonasteryVisit,interactDungeon,moveParty,performHomeAction,turnParty,relightTorch,getContextualInteractLabel} from './engine';
-import {FACILITIES,HOME_FUEL_MAX,HOME_POS,JOB_DEFS} from './monasteryData';
+import {createMonasteryFloor,FACILITIES,HOME_FUEL_MAX,HOME_POS,JOB_DEFS} from './monasteryData';
+import * as THREE from 'three';
+import {buildMonasteryLevel} from './monasteryGeometry';
 test('The new upper floor preserves the original underground start and all three existing floors',()=>{
  const s=createInitialGameState(1465,true);assert.equal(s.floor,1);assert.deepEqual([s.x,s.y],[3,8]);
  assert.deepEqual(Object.keys(s.floors).sort(),['-1','-2','0','1','2']);
@@ -83,4 +85,15 @@ test('Garden casement is on the south wall of the requested walkable square; its
  s=performHomeAction(s,{kind:'window'});assert.equal(s.monastery.gardenWindowOpen,true);
  s=turnParty(s,1);assert.notEqual(getContextualInteractLabel(s),FACILITIES.gardenWindow.label);
  assert.equal(performHomeAction(s,{kind:'window'}),s);
+});
+test('No wall lamp of the house hangs in the air',()=>{
+ const map=createMonasteryFloor(),home=buildMonasteryLevel(new THREE.Group(),map,null,()=>null);
+ const lamps=home.lights.filter(l=>l.color===0xffc28c);assert.ok(lamps.length>10);
+ const solid=map.tiles.flatMap((row,y)=>row.flatMap((t,x)=>t.kind==='wall'?[[x*3,y*3] as const]:[]));
+ for(const l of lamps){
+  // the bracket holds the flame half a metre out, the door columns another third from the wall behind them
+  const gap=Math.min(...solid.map(([x,z])=>Math.hypot(Math.max(x-l.x,0,l.x-x-3),Math.max(z-l.z,0,l.z-z-3))));
+  assert.ok(gap<=.85,`lamp at ${l.x.toFixed(2)}, ${l.z.toFixed(2)} is ${gap.toFixed(2)} m from any wall`);
+ }
+ home.dispose();
 });

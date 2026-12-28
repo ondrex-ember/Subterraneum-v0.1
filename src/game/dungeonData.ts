@@ -1,5 +1,6 @@
 import { installPrecinct, outOfScrub } from './precinctData';
-import { BREACH, CAVE_PICKAXE } from './world/caveData';
+import { BREACH, CAVE_PICKAXE, SANCTUM } from './world/caveData';
+import { roomSquares } from './sanctum';
 import { ANTIMONY_LIMIT } from './expeditionResult';
 import {
   buildFloorFromBlueprint,
@@ -190,8 +191,8 @@ export function installCatWays(state: Pick<GameState, 'floors' | 'seed'>): boole
     const mine = new Set(CAT_WAYS[id]);
     const at = (x: number, y: number): DungeonTile | undefined => old.tiles[y]?.[x];
     const shape = (t: DungeonTile | undefined) => (t ? CLOSED[t.kind] ?? t.kind : 'wall');
-    // The breach and the pickaxe are put into the crypt at every start, on top of its map
-    const added = id === 2 ? [BREACH, CAVE_PICKAXE] : [];
+    // The pickaxe and the statue's chamber came to the crypt later; older saves get them by their own installers
+    const added = id === 2 ? [BREACH, CAVE_PICKAXE, SANCTUM.old, ...roomSquares()] : [];
     const fits = fresh.tiles.every((row, y) =>
       row.every((t, x) => added.some((p) => p.x === x && p.y === y) || (mine.has(x + ',' + y) ? shape(at(x, y)) === 'wall' && !at(x, y)?.catHole : shape(at(x, y)) === shape(t)))
     );

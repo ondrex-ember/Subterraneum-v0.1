@@ -4,10 +4,12 @@ import {BREACH} from './world/caveData';
 import {makeMatte} from './matteMaterial';
 import type {ViewportAnimState} from './viewportAnimState';
 
-/** A cosmetic wall on the real north-facing boundary of the breakable tile.
- * Deterministic masonry, falling fragments and dust; no simulation/RNG/loot. */
+/** A cosmetic wall on the west face of the breakable square, the side it is struck from.
+ * Deterministic masonry, falling fragments and dust; while it stands, blue light and smoke seep
+ * through a crack in it. No simulation/RNG/loot. */
 export const BREACH_COLLAPSE_SECONDS=1.35;
 export const BREACH_HIT_SECONDS=.42;
+const SLIT_LIGHT=3.4;
 type Block={x:number;y:number;w:number;h:number;d:number;loose:boolean;index:number;z:number};
 const rand=(i:number)=>{const a=Math.sin(i*91.73+37.1)*43758.5453;return a-Math.floor(a);};
 export function breachBlocks():Block[]{
@@ -42,8 +44,8 @@ export function fracturePose(b:Block,phase:number){
 }
 export function createBreachVisual(opened:boolean,stone:THREE.Material,dustMap:THREE.Texture|null){
  const root=new THREE.Group();root.name=opened?'Průlom — rozvalená stěna':'Průlom — rozpukané zdivo';
- root.position.set((BREACH.x+.5)*CELL_SIZE,0,BREACH.y*CELL_SIZE);
- root.rotation.y=Math.PI; // local +Z faces the crypt, not the cave
+ root.position.set(BREACH.x*CELL_SIZE,0,(BREACH.y+.5)*CELL_SIZE);
+ root.rotation.y=-Math.PI/2; // local +Z faces the passage
  const blocks=breachBlocks(),fixed=blocks.filter(b=>!b.loose),loose=blocks.filter(b=>b.loose);
  const geo=new THREE.BoxGeometry(1,1,1);
  // Sample one patch of the shared masonry rather than miniature repeated walls.
@@ -66,19 +68,62 @@ export function createBreachVisual(opened:boolean,stone:THREE.Material,dustMap:T
   }
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));g.computeVertexNormals();
   const fracture=new THREE.Mesh(g,edgeMat);fracture.name='Rozvětvená puklina';root.add(fracture);
- }else{
-  edgeMat.dispose();
-  // A short, view-only rocky throat beyond the last static tile. The real
-  // level transition remains on the original gate; the view now opens into dark.
-  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(2.26,2.35),new THREE.MeshBasicMaterial({color:0x080d12}));
-  shadow.position.set(0,1.12,-5.15);root.add(shadow);
-  for(const sign of [-1,1]){
-   const side=new THREE.Mesh(new THREE.BoxGeometry(.53,2.65,2.55),blockMat);
-   side.position.set(sign*1.14,1.28,-4.13);side.rotation.y=sign*.15;root.add(side);
+ }else edgeMat.dispose();
+ // What shows through while the wall stands: a lit crack, thin gaps in the mortar, a haze and a little smoke
+ const lights:{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'}[]=[];
+ let halo:THREE.Sprite|null=null;
+ const smoke:THREE.Sprite[]=[];
+ if(!opened){
+  // A crack, not a painted line: a ragged core that swells and pinches, a dark broken lip and a faint spill
+  const core:number[]=[],spill:number[]=[],lip:number[]=[];
+  const quad=(out:number[],ax:number,ay:number,bx:number,by:number,w0:number,w1:number,z:number)=>{
+   const len=Math.hypot(bx-ax,by-ay)||1,nx=-(by-ay)/len,ny=(bx-ax)/len;
+   out.push(ax-nx*w0,ay-ny*w0,z,bx-nx*w1,by-ny*w1,z,bx+nx*w1,by+ny*w1,z,ax-nx*w0,ay-ny*w0,z,bx+nx*w1,by+ny*w1,z,ax+nx*w0,ay+ny*w0,z);
+  };
+  let n=500;
+  const crack=(ax:number,ay:number,bx:number,by:number,w:number,steps:number)=>{
+   const len=Math.hypot(bx-ax,by-ay)||1,nx=-(by-ay)/len,ny=(bx-ax)/len;
+   let px=ax,py=ay,pw=w*.25;
+   for(let i=1;i<=steps;i++){
+    n+=3;
+    const t=i/steps,jag=i===steps?0:(rand(n)-.5)*.075;
+    const x=ax+(bx-ax)*t+nx*jag,y=ay+(by-ay)*t+ny*jag,width=i===steps?w*.2:w*(.3+rand(n+1)*1.05);
+    quad(lip,px,py,x,y,pw*2.1+.006,width*2.1+.006,.214);
+    quad(spill,px,py,x,y,pw*3.6,width*3.6,.2165);
+    quad(core,px,py,x,y,pw,width,.218);
+    px=x;py=y;pw=width;
+   }
+  };
+  crack(-.31,2.04,-.11,1.76,.006,5);crack(-.11,1.76,-.42,1.38,.012,7);crack(-.42,1.38,-.20,1.10,.011,5);crack(-.20,1.10,-.33,.75,.007,5);
+  crack(-.30,1.56,-.12,1.50,.004,3);crack(-.28,1.19,-.50,1.04,.004,3);
+  // light in the open joints between the stones
+  crack(.20,1.325,.66,1.325,.004,5);crack(-.66,.884,-.40,.884,.003,3);crack(.30,1.767,.48,1.767,.003,2);
+  const layer=(name:string,coords:number[],material:THREE.Material)=>{
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));g.computeVertexNormals();
+   const mesh=new THREE.Mesh(g,material);mesh.name=name;root.add(mesh);
+  };
+  layer('Lom kolem spáry',lip,new THREE.MeshBasicMaterial({color:0x0b0d12}));
+  layer('Přesvit spáry',spill,new THREE.MeshBasicMaterial({color:0x2b6fd0,transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending}));
+  layer('Svit ve spáře',core,new THREE.MeshBasicMaterial({color:0x9fd2ff}));
+  if(dustMap){
+   const sprite=(color:number,opacity:number,add:boolean)=>new THREE.Sprite(new THREE.SpriteMaterial({map:dustMap,color,transparent:true,opacity,depthWrite:false,...(add&&{blending:THREE.AdditiveBlending})}));
+   halo=sprite(0x3d8dff,.5,true);halo.position.set(-.24,1.4,.30);halo.scale.set(1.1,1.7,1);root.add(halo);
+   for(let i=0;i<7;i++){const sp=sprite(0xb4cbe0,0,false);sp.name='Kouř ze spáry';smoke.push(sp);root.add(sp);}
   }
-  const top=new THREE.Mesh(new THREE.BoxGeometry(2.78,.53,2.50),blockMat);top.position.set(0,2.52,-4.11);top.rotation.x=.12;root.add(top);
-  const bottom=new THREE.Mesh(new THREE.BoxGeometry(2.8,.14,2.45),blockMat);bottom.position.set(0,-.061,-4.08);root.add(bottom);
+  lights.push({x:BREACH.x*CELL_SIZE-.42,y:1.35,z:(BREACH.y+.5)*CELL_SIZE,color:0x4f9dff,baseIntensity:SLIT_LIGHT,distance:4.6,phase:0,kind:'moon'});
  }
+ const breathe=(time:number)=>{
+  if(opened)return;
+  const b=.86+Math.sin(time*1.1)*.11+Math.sin(time*3.7)*.04;
+  lights[0].baseIntensity=SLIT_LIGHT*b;
+  if(halo)halo.material.opacity=.5*b;
+  smoke.forEach((sp,i)=>{
+   const t=(time/7.5+i/smoke.length+rand(i+200)*.09)%1,r=rand(i+301);
+   sp.position.set(-.26+(r-.5)*.35+Math.sin(time*.6+i)*.07*t,1.18+rand(i+411)*.45+t*.55,.24+t*(.9+r*.5));
+   sp.material.opacity=Math.sin(Math.PI*t)*.20;
+   const size=.22+t*(.65+r*.35);sp.scale.set(size*1.35,size,1);
+  });
+ };
  const frame=new THREE.InstancedMesh(geo,blockMat,fixed.length),moving=new THREE.InstancedMesh(geo,blockMat,loose.length);
  frame.name='Pevné kamenné ostění';moving.name='Padající a usazené kameny';
  frame.frustumCulled=false;moving.frustumCulled=false;
@@ -98,7 +143,8 @@ export function createBreachVisual(opened:boolean,stone:THREE.Material,dustMap:T
   const sp=new THREE.Sprite(m);sp.visible=false;dust.add(sp);cloud.push(sp);
  }
  let prevKey='';
- const update=(fx?:ViewportAnimState['breach'])=>{
+ const update=(fx?:ViewportAnimState['breach'],time=0)=>{
+  breathe(time);
   const collapse=opened&&fx?.kind==='collapse',strike=!opened&&fx?.kind==='impact';
   const p=collapse?Math.min(1,Math.max(0,1-fx!.life/BREACH_COLLAPSE_SECONDS)):opened?1:0;
   const q=strike?Math.min(1,Math.max(0,1-fx!.life/BREACH_HIT_SECONDS)):0;
@@ -119,5 +165,5 @@ export function createBreachVisual(opened:boolean,stone:THREE.Material,dustMap:T
    sp.scale.set(scale*1.45,scale,1);
   });
  };
- update();return {root,update};
+ update();return {root,update,lights};
 }

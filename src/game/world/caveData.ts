@@ -7,7 +7,11 @@ export const CAVE_EDGES:Readonly<Record<string,number>>=Object.freeze({
 });
 export const CAVE_ENTRY={x:7,y:26,dir:0 as const};
 export const CAVE_RETURN={x:7,y:27};
-export const BREACH={x:6,y:8,returnX:6,returnY:7,approachDir:2 as const,returnDir:3 as const};
+/** The split wall in the passage under the crypt, struck from the west. `return` is where the way back from Subterra
+ * comes out: in the chamber, in front of the portal. */
+export const BREACH={x:6,y:11,fromX:5,fromY:11,returnX:8,returnY:13,approachDir:1 as const,returnDir:0 as const};
+/** The chamber behind the wall, the portal in its south wall, and the square of the split wall it replaced. */
+export const SANCTUM={floor:2,room:{x0:7,y0:10,x1:9,y1:13},portal:{x:8,y:14},old:{x:6,y:8}} as const;
 // An abandoned, one-time expedition tool on the fixed entrance corridor of Floor II.
 export const CAVE_PICKAXE={x:3,y:1,lootId:'crypt_abandoned_pickaxe'} as const;
 export const LANDMARKS=[

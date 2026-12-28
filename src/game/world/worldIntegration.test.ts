@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState,interactDungeon,moveParty,finishExpeditionReturn,finishExpeditionVictory,objectiveCleared,toggleChalkMark,performCombatAction,getContextualInteractLabel,turnParty} from '../engine';
-import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './caveData';
+import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './caveData';
 import {address,CHUNK,chunkOf} from './coords';
 import {createWorld,clearChunkCache,chunkCacheSize,getChunk,getTile,patchTile,reveal,isExplored,syncWorldEnemies,markDefeated,getMapView} from './worldStore';
 import {migrateV5,saveExpeditionState,loadExpeditionState,serializeExpedition,STORAGE_KEY,SET_ASIDE_KEY,PREVIOUS_KEY,BACKUP_KEY,RESULTS_KEY,getSaveIssue} from '../saveState';
@@ -9,23 +9,29 @@ import {applyLinkedLaunch,buildExpeditionResult} from '../expeditionResult';
 import {CaveChunkRenderer} from './caveChunkRenderer';
 import type {GameState} from '../types';
 const readyBreach=()=>{
- const s=createInitialGameState(1465,true);s.floor=2;s.x=BREACH.returnX;s.y=BREACH.returnY;s.dir=BREACH.approachDir;
+ const s=createInitialGameState(1465,true);s.floor=2;s.x=BREACH.fromX;s.y=BREACH.fromY;s.dir=BREACH.approachDir;
  s.enemies.find(e=>e.guardsObjective)!.defeated=true;return s;
 };
+/** Through the broken wall to the statue, the rite, and down the portal. */
+const down=(from:GameState):GameState=>{
+ let s=from;s.x=SANCTUM.portal.x;s.y=SANCTUM.portal.y-1;s.dir=2;
+ s=interactDungeon(s).state;assert.equal(s.world.devoted,true);return moveParty(s,'forward').state;
+};
 const cave=()=>{
- let s=readyBreach();s.bag.iron_pickaxe=1;s=interactDungeon(s).state;return moveParty(s,'forward').state;
+ let s=readyBreach();s.bag.iron_pickaxe=1;s=interactDungeon(s).state;return down(s);
 };
 function fakeStorage(fn:(store:Map<string,string>)=>void){
  const store=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)}};
  try{fn(store);}finally{delete (globalThis as any).window;}
 }
-test('three attempts, deterministic noise penalties, wall separate from sealed gate and walking round trip',()=>{
+test('only a pickaxe opens the split wall; the portal waits for the rite; walking round trip',()=>{
  let s=readyBreach();const fuel=s.torchFuel;
  assert.equal(s.floors[2].tiles[7][7].kind,'sealed_deep');
- for(let i=0;i<2;i++){s=interactDungeon(s,'default',()=>1).state;assert.equal(s.breachAttempts,i+1);assert.equal(s.world.breached,false);}
- assert.equal(s.torchFuel,fuel-8);s=interactDungeon(s,'default',()=>1).state;
- assert.equal(s.breachAttempts,3);assert.equal(s.world.breached,true);assert.equal(getTile(s,BREACH.x,BREACH.y)?.kind,'breach');
- s=moveParty(s,'forward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[3,CAVE_ENTRY.x,CAVE_ENTRY.y,CAVE_ENTRY.dir]);
+ for(let i=0;i<4;i++){s=interactDungeon(s,'default',()=>20).state;assert.equal(s.world.breached,false);}
+ assert.equal(s.torchFuel,fuel);assert.equal(s.breachAttempts,0);
+ s.bag.iron_pickaxe=1;s=interactDungeon(s,'default',()=>1).state;
+ assert.equal(s.breachAttempts,1);assert.equal(s.world.breached,true);assert.equal(getTile(s,BREACH.x,BREACH.y)?.kind,'floor');
+ s=down(s);assert.deepEqual([s.floor,s.x,s.y,s.dir],[3,CAVE_ENTRY.x,CAVE_ENTRY.y,CAVE_ENTRY.dir]);
  s=moveParty(s,'backward').state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[2,BREACH.returnX,BREACH.returnY,BREACH.returnDir]);
 });
 test('imported Scriptorium tool opens immediately, no simulation RNG consumed',()=>{
@@ -139,10 +145,10 @@ test('abandoned pick is accessible just after entering floor II, grants no XP an
  s.enemies.find(e=>e.guardsObjective)!.defeated=true;
  const walk=(n:number)=>{for(let i=0;i<n;i++){const r=moveParty(s,'forward');assert.equal(r.moved,true);s=r.state;}};
  const turn=(d:-1|1)=>{s=turnParty(s,d);};
- walk(1);turn(1);walk(2);turn(-1);walk(3);turn(1);walk(2);turn(1);walk(1);turn(-1);walk(2);turn(-1);walk(1);turn(1);
- assert.deepEqual([s.x,s.y,s.dir],[BREACH.returnX,BREACH.returnY,BREACH.approachDir]);
+ walk(1);turn(1);walk(2);turn(-1);walk(3);turn(1);walk(2);turn(1);walk(1);turn(-1);walk(6);turn(-1);
+ assert.deepEqual([s.x,s.y,s.dir],[BREACH.fromX,BREACH.fromY,BREACH.approachDir]);
  s=interactDungeon(s).state;assert.equal(s.world.breached,true);assert.equal(s.breachAttempts,1);
- assert.equal(moveParty(s,'forward').state.floor,3);
+ assert.equal(down(s).floor,3);
 });
 test('existing v6 save gains the tool, and collected tool stays gone after reload',()=>{
  fakeStorage(()=>{
