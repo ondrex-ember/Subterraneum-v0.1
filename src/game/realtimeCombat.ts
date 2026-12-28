@@ -1,4 +1,3 @@
-import {isStoneGiant,isDormantStoneGiant,GIANT_WAKE_SECONDS,GIANT_RADIUS_TILES} from './stoneGiant';
 /**
  * Ultima Underworld II-Inspired Real-Time 3D D&D 5e Combat Simulation
  * Pure TypeScript spatial AI, melee charge/stance geometry, active parry/dodge physics,
@@ -35,7 +34,6 @@ export type EnemyAiState =
   | 'surrendering';
 
 export interface RealtimeEnemyActor {
-  anchored?:boolean; giantAwake?:boolean; giantWakeLeft?:number;
   id: string;
   floor: number;
   /** Continuous tile-space coordinates (tile center = x + 0.5, y + 0.5) */
@@ -186,7 +184,6 @@ export interface EnemyArchetypeSpeed {
 
 export function getEnemyMobility(enemy: DungeonEnemy): EnemyArchetypeSpeed {
   switch (enemy.sprite) {
-    case 'stone_giant':return {moveSpeed:0,meleeRange:1.75,strikeReach:2.05,radius:GIANT_RADIUS_TILES,detectRange:6.5};
     case 'wolf':
       return { moveSpeed: 1.55, meleeRange: 1.05, strikeReach: 1.55, radius: 0.31, detectRange: 6.8 };
     case 'giant_rat':
@@ -211,7 +208,6 @@ export function getEnemyMobility(enemy: DungeonEnemy): EnemyArchetypeSpeed {
 
 export function getEnemyWindupDuration(enemy: DungeonEnemy): number {
   const intent = getEnemyCurrentIntent(enemy);
-  if(isStoneGiant(enemy))return 1.48;
   let base = 0.84;
   if (intent.kind === 'quick') base = 0.62;
   else if (intent.kind === 'heavy') base = 1.08;
@@ -308,7 +304,6 @@ export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState
         vx: 0,
         vz: 0,
         radius: mob.radius,
-        anchored:isStoneGiant(e),giantAwake:isStoneGiant(e)&&!!e.roam?.giantProvoked,
         facingYaw: 0,
         aiState: e.moraleState === 'surrendering' ? 'surrendering' : e.moraleState === 'fleeing' ? 'fleeing' : 'idle',
         stateTimer: 0,
@@ -487,7 +482,7 @@ export function findMeleeTargets(
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
-    if (dist > spec.reachTiles + actor.radius * (actor.anchored?1:0.5)) continue;
+    if (dist > spec.reachTiles + actor.radius * 0.5) continue;
     const angleToEnemy = Math.atan2(dy, dx);
     const angleDiff = Math.abs(normalizeAngle(angleToEnemy - playerYaw));
     if (angleDiff > spec.halfConeRad) continue;
@@ -562,7 +557,7 @@ export function staggerRuntimeEnemy(
   actor.lungeAmount = 0;
   actor.hitRecoil = 1;
 
-  if (!actor.anchored&&knockbackTiles > 0.01) {
+  if (knockbackTiles > 0.01) {
     const dx = actor.wx - playerX;
     const dz = actor.wz - playerY;
     const dist = Math.hypot(dx, dz) || 1;
@@ -588,7 +583,7 @@ export function registerEnemyHitFeedback(
   if (actor.aiState === 'idle') {
     actor.aiState = 'chase';
   }
-  if (!actor.anchored&&knockbackTiles > 0.01) {
+  if (knockbackTiles > 0.01) {
     const dx = actor.wx - playerX;
     const dz = actor.wz - playerY;
     const dist = Math.hypot(dx, dz) || 1;
@@ -600,7 +595,6 @@ export function registerEnemyHitFeedback(
 }
 
 export interface RealtimeCombatStepCallbacks {
-  onGiantWindup?:(x:number,y:number)=>void;
   onPlayerSwingImpact: (style: RealtimeStrikeStyle, chargeRatio: number, targets: RealtimeMeleeTarget[]) => void;
   onEnemyStrikeImpact: (
     enemyId: string,
@@ -768,12 +762,6 @@ export function stepRealtimeCombat(
       }
     }
 
-    if(isStoneGiant(enemy)){
-      actor.wx=enemy.x+.5;actor.wz=enemy.y+.5;actor.vx=actor.vz=0;
-      if(isDormantStoneGiant(enemy)){actor.aiState='idle';actor.windupProgress=actor.lungeAmount=0;continue;}
-      if(!actor.giantAwake){actor.giantAwake=true;actor.giantWakeLeft=GIANT_WAKE_SECONDS;}
-      if((actor.giantWakeLeft??0)>0){actor.giantWakeLeft=Math.max(0,actor.giantWakeLeft!-dt);actor.aiState='idle';actor.windupProgress=0;continue;}
-    }
     const mob = getEnemyMobility(enemy);
     // The one held by the great cat goes for her, everybody else for the party
     const lured = guard !== null && guard.held.includes(actor.id);
@@ -887,7 +875,6 @@ export function stepRealtimeCombat(
           actor.orbitDir = (enemy.aiTurns ?? 0) % 2 === 0 ? 1 : -1;
         } else {
           enterWindup(actor, enemy);
-          if(isStoneGiant(enemy))callbacks.onGiantWindup?.(enemy.x,enemy.y);
         }
       }
     } else if (actor.aiState === 'orbit') {
@@ -950,7 +937,7 @@ export function stepRealtimeCombat(
       actor.lungeAmount = Math.max(0, actor.stateTimer / Math.max(0.05, actor.stateDuration));
       if (actor.stateTimer <= 0) {
         actor.aiState = 'recover';
-        actor.stateDuration = isStoneGiant(enemy)?1.35:enemy.sprite === 'wolf' || enemy.sprite === 'giant_rat' ? 0.68 : 0.92;
+        actor.stateDuration = enemy.sprite === 'wolf' || enemy.sprite === 'giant_rat' ? 0.68 : 0.92;
         actor.stateTimer = actor.stateDuration;
         actor.lungeAmount = 0;
       }
@@ -992,7 +979,6 @@ function moveActorWithCollision(
   allActors: RealtimeEnemyActor[],
   isWalkable: (tx: number, ty: number) => boolean
 ): boolean {
-  if(actor.anchored)return false;
   const prevX = actor.wx;
   const prevZ = actor.wz;
 
@@ -1059,7 +1045,6 @@ export interface RealtimeHudSnapshot {
     aiState: EnemyAiState;
     windupProgress: number;
     intentLabel: string;
-    neutral?:boolean;
     intentKind: string;
     intentDisruptable: boolean;
     moraleState: DungeonEnemy['moraleState'];
@@ -1093,12 +1078,11 @@ export function buildRealtimeHudSnapshot(
         aiState: actor.aiState,
         windupProgress: actor.windupProgress,
         intentLabel: intent.label,
-        neutral:isDormantStoneGiant(enemy),
         intentKind: intent.kind,
         intentDisruptable: Boolean(intent.disruptable),
         moraleState: enemy.moraleState,
         conditions: [...enemy.conditions],
-        inMeleeReach: distTiles <= STRIKE_SPECS[p.style].reachTiles + actor.radius * (actor.anchored?1:0.5),
+        inMeleeReach: distTiles <= STRIKE_SPECS[p.style].reachTiles + actor.radius * 0.5,
       };
     }
   }

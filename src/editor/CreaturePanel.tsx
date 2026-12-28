@@ -10,7 +10,7 @@ const PLACES: { as: CreatureBrush['as']; label: string }[] = [
 ];
 
 export function SpeciesOptions() {
-  return <>{ENEMY_SPECIES.filter(id=>id!=='stone_giant').map((id) => <option key={id} value={id}>{speciesOf(id).label}</option>)}</>;
+  return <>{ENEMY_SPECIES.map((id) => <option key={id} value={id}>{speciesOf(id).label}</option>)}</>;
 }
 
 function CrateFields({ value, onChange }: { value: Pick<EnemyCrate, 'count' | 'trigger'>; onChange: (patch: Partial<Pick<EnemyCrate, 'count' | 'trigger'>>) => void }) {
@@ -57,7 +57,7 @@ export function CreaturePanel({ brush, onBrush }: { brush: CreatureBrush; onBrus
       {brush.as === 'crate' && <CrateFields value={brush} onChange={set} />}
       <TrainingBox checked={brush.training} onChange={(training) => set({ training })} />
       <div className="space-y-1">
-        {ENEMY_SPECIES.filter(id=>id!=='stone_giant').map((id) => {
+        {ENEMY_SPECIES.map((id) => {
           const s = speciesOf(id), n = speciesStrength(id);
           return (
             <button key={id} type="button" aria-pressed={brush.species === id} data-testid={`creature-${id}`} onClick={() => set({ species: id })}

@@ -28,7 +28,7 @@ const springHeard=(s:GameState):number=>{
   if(s.floor!==3||s.mode==='title'||Math.hypot(s.x-SPRING_AT.x,s.y-SPRING_AT.y)>16)return 0;
   return occlusionProfile(acousticObstruction(s,{x:Math.round(SPRING_AT.x),y:Math.round(SPRING_AT.y)})).gain;
 };
-const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'subterraBed',4:'cryptBed'};
+const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed',4:'cryptBed'};
 const MUSIC_PREF='scriptorium.subterraneum.musica.v1';
 const TRACK_PREF='scriptorium.subterraneum.musica.track';
 const REPEAT_PREF='scriptorium.subterraneum.musica.repeat';

@@ -1,6 +1,6 @@
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
-import {onLevel,LEVELS} from './world/caveLevels';
+import {onLevel} from './world/caveLevels';
 import {CAVE_POOL} from './world/caveRelief';
 import {computeSky,skyDate,lightning,type Sky} from './sky';
 import {createFallingWeather,fogDensity,outdoorDressing,outdoorLight,paintSkyDome,skyDirection} from './outdoorSky';
@@ -12,7 +12,7 @@ import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
 import {HandTorch} from './handTorch';
-import {frozenPond,swimming} from './swim';
+import {swimming} from './swim';
 import {mergeStatic} from './mergeStatic';
 import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP_BOTTOM,DROP_TOP} from './waterProps';
 import {BASINS} from './water';
@@ -20,7 +20,9 @@ import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
 import {PLAN,PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {PONDS,groundAt,pondAt,slope} from './ponds';
-import {isIced} from './spells';
+import {terrainHeight} from './ground';
+import {yardSolids} from './physicsYard';
+import {buildPhysicsYard} from './physicsYardVisual';
 import {WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
@@ -59,7 +61,6 @@ import {createDeath,disposeDeath,updateDeath,SETTLED,type Death} from './remains
 import { FireGuardianFlames } from './fireGuardianVisual';
 import { enemySight, awarenessOf } from './enemyRoaming';
 import { SmugglerVitModel } from './smugglerVitModel';
-import {StoneGiantModel} from './stoneGiantModel';
 import {WolfModel} from './wolfModel';
 import {WraithModel} from './wraithModel';
 import {namedModel,type ActorContact} from './bestiaryLocomotion';
@@ -155,7 +156,7 @@ interface EnemyBillboardNode {
   wolfModel?: WolfModel;
   wraithModel?: WraithModel;
   spiderModel?: SpiderModel;
-  caveModel?: CaveCreatureModel; giantModel?:StoneGiantModel;
+  caveModel?: CaveCreatureModel;
   lastIntentIndex: number;
   attackStartedAt: number;
   vitAttackKind?:EnemyIntentKind;
@@ -228,6 +229,7 @@ export class Dungeon3DRenderer {
 
   private monasteryArt: MonasteryArt | null = null;
   private monasteryVisual: HomeVisual | null = null;
+  private yardGroup:THREE.Group|null=null;
   private cellaViews:{inside:THREE.Object3D[];outside:THREE.Object3D[]}|null=null;
   private views:THREE.Group[]=[];
   private skyAt:{from:TitleAtmosphere|undefined;minute:number;sky:Sky}|null=null;
@@ -679,7 +681,6 @@ export class Dungeon3DRenderer {
       giant_rat: this.buildSpriteFrameSet(buildNativeGiantRatSprite(),true),
       giant_snake: this.buildSpriteFrameSet(buildNativeGiantSnakeSprite(),true),
       giant_toad: this.buildSpriteFrameSet(buildNativeGiantToadSprite(),true),
-      stone_giant: this.buildSpriteFrameSet(buildNativeFireGuardianSprite(),false),
     };
     this.spriteSets={...nativeSprites,miner:nativeSprites.smuggler,cave_dog:nativeSprites.wolf,miner_wraith:nativeSprites.wraith,fire_guardian_olda:nativeSprites.fire_guardian};
 
@@ -971,10 +972,7 @@ export class Dungeon3DRenderer {
   public petCat():void{this.catModel.pet();}
   /** How high the ground under the eye lies. A step off a bank is a fall, however short; the way up is climbed. */
   private underfoot(state:GameState,x:number,z:number,dt:number,time:number):number{
-   let to=state.floor===PRECINCT?groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):0;
    const at=state.floor===PRECINCT?pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):null;
-   // The bottom of the pit and the top of the overhang are ground of their own
-   const level=onLevel(state);if(level)to=LEVELS[level].height;
    // The pool past the Průlom: sinking in from the bank, floating, or down among the drains
    if(state.floor===3&&swimming(state)){
      const want=poolEye(x,z,!!state.dive,time)-1.46;
@@ -982,9 +980,7 @@ export class Dungeon3DRenderer {
      this.groundFloor=state.floor;this.groundFall=0;
      return this.groundY;
    }
-   // On the ice of winter or of Glacies one stands on the water instead of wading in it.
-   if(at&&((state.frost&&frozenPond(state.ponds,at.index))||isIced(state,PRECINCT,Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE))))
-     to=Math.max(to,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
+   const to=terrainHeight(state,x,z);
    // Swimming: the eyes ride just over the water, or well under it; neither falls nor climbs, it floats there
    const pond=state.floor===PRECINCT&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5)??at:null;
    if(pond&&state.floor===this.groundFloor){
@@ -1407,6 +1403,7 @@ export class Dungeon3DRenderer {
     }
 
     if(state.floor===PRECINCT)this.standInPonds(state);else this.catLift.position.y=0;
+    this.standYard(yardSolids(state).length>0);
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
@@ -1793,7 +1790,7 @@ export class Dungeon3DRenderer {
     this.enemyGroup.remove(node.group);
     if(node.death)disposeDeath(node.death);
     node.fire?.dispose();
-    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();node.caveModel?.dispose();node.giantModel?.dispose();
+    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();node.caveModel?.dispose();
     node.bodyMesh.geometry.dispose();
     node.bodyMat.dispose();
     node.shadowMesh.geometry.dispose();
@@ -1874,20 +1871,6 @@ export class Dungeon3DRenderer {
       const set = this.spriteSets[node.artId];
       const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel;
       const rtSnap = anim.realtimeView?.active ? anim.realtimeView.enemies.get(enemy.id) : undefined;
-      if(node.giantModel){
-        const x=rtSnap?rtSnap.wx*CELL_SIZE:(enemy.x+.5)*CELL_SIZE,z=rtSnap?rtSnap.wz*CELL_SIZE:(enemy.y+.5)*CELL_SIZE;
-        node.group.position.set(x,0,z);
-        const attack=primaryAttack?.enemy.id===enemy.id;
-        if(rtSnap?.aiState==='strike'&&node.lastRtState!=='strike'||!rtSnap&&attack&&node.lastFxId!==state.nextLogId){
-         node.attackStartedAt=timeSec;node.lastFxId=state.nextLogId;
-        }
-        node.lastRtState=rtSnap?.aiState;
-        const yaw=Math.atan2(camPos.x-x,camPos.z-z);
-        node.giantModel.pose(timeSec,!!enemy.roam?.giantProvoked,yaw,rtSnap?.windupProgress??0,node.attackStartedAt,rtSnap?.hitRecoil??0);
-        node.windupRing.visible=!!rtSnap&&rtSnap.windupProgress>0;
-        if(node.windupRing.visible){node.windupRing.scale.setScalar(1.15-rtSnap!.windupProgress*.35);node.windupRingMat.color.setHex(rtSnap!.windupProgress>.7?0xff4c38:0xe8a840);}
-        continue;
-      }
       const rtEngaged = Boolean(rtSnap && rtSnap.aiState !== 'idle');
       const isActive = enemy.id === state.activeEnemyId;
       const supportIndex=trace.spiderSupport?.findIndex(e=>e.enemy.id===enemy.id)??-1;
@@ -2098,12 +2081,6 @@ export class Dungeon3DRenderer {
       }
       shown.add(r.id);
       const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel;
-      if(node.giantModel){
-        if(node.deathStartedAt===null)node.deathStartedAt=fresh?timeSec-4:timeSec;
-        node.group.position.set((r.x+.5)*CELL_SIZE,0,(r.y+.5)*CELL_SIZE);
-        node.giantModel.death(timeSec-node.deathStartedAt,r.yaw);node.windupRing.visible=false;
-        this.bodyIds.add(r.id);continue;
-      }
       // A painted stand-in (art still loading) cannot lie down.
       if(!model){node.group.visible=false;continue;}
       if(!node.death){
@@ -2122,8 +2099,8 @@ export class Dungeon3DRenderer {
   private createEnemyNode(enemy: DungeonEnemy): EnemyBillboardNode {
     const artId=enemyArtId(enemy),set=this.spriteSets[artId];
     // Physically realistic heights relative to 2.65m Gothic wall height!
-    const baseH = enemy.sprite==='stone_giant'?6.6:(enemy.sprite==='spider_mother'?1.1:enemy.sprite==='spiderling'?.52:enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
-    const baseW = enemy.sprite==="stone_giant"?4.86:baseH * set.aspect;
+    const baseH = (enemy.sprite==='spider_mother'?1.1:enemy.sprite==='spiderling'?.52:enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
+    const baseW = baseH * set.aspect;
 
     // Shift geometry up so local y = 0 sits EXACTLY at footBottomY (zero floating!)
     const footPadFraction = 1 - set.footRatio;
@@ -2145,8 +2122,6 @@ export class Dungeon3DRenderer {
     const bodyMesh = new THREE.Mesh(geo, bodyMat);
     bodyMesh.castShadow = !this.isSoftwareGl;
     let vitModel:SmugglerVitModel|undefined,wolfModel:WolfModel|undefined,wraithModel:WraithModel|undefined,spiderModel:SpiderModel|undefined,caveModel:CaveCreatureModel|undefined;
-    const giantModel=enemy.sprite==='stone_giant'?new StoneGiantModel():undefined;
-    if(giantModel){bodyMat.visible=false;bodyMesh.castShadow=false;bodyMesh.add(giantModel.root);}
     const kind=namedModel(enemy,!!set.authored);
     if(kind||isSpider(enemy.sprite)||set.authored){
       try{
@@ -2168,8 +2143,8 @@ export class Dungeon3DRenderer {
     }
 
     // Soft radial contact shadow disc pinned directly on floor at y = 0.016
-    const shW = giantModel?4.6:caveModel?caveModel.shadow[0]:spiderModel?2.16*spiderModel.scale:wolfModel ? .95 : vitModel ? 1.0 : (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.96 : baseW * 0.95;
-    const shD = giantModel?3.5:caveModel?caveModel.shadow[1]:spiderModel?1.95*spiderModel.scale:wolfModel ? 2.0 : vitModel ? .72 : enemy.sprite === 'wolf' ? 1.0 : 0.94;
+    const shW = caveModel?caveModel.shadow[0]:spiderModel?2.16*spiderModel.scale:wolfModel ? .95 : vitModel ? 1.0 : (enemy.sprite === 'wolf'||isAnimalEnemy(enemy.sprite)) ? baseW * 0.96 : baseW * 0.95;
+    const shD = caveModel?caveModel.shadow[1]:spiderModel?1.95*spiderModel.scale:wolfModel ? 2.0 : vitModel ? .72 : enemy.sprite === 'wolf' ? 1.0 : 0.94;
     const shGeo = new THREE.PlaneGeometry(shW, shD);
     shGeo.rotateX(-Math.PI / 2);
     const shMat = new THREE.MeshBasicMaterial({
@@ -2191,7 +2166,7 @@ export class Dungeon3DRenderer {
     const traces=card(enemy.dnd.archetype==='undead'?'ectoplasm_trace':'blood_trace');
     const tell=card('spark_chip',true);
 
-    const ringRadius = giantModel?2.45:Math.max(0.56, Math.min(1.05, Math.max(shW, shD) * 0.56));
+    const ringRadius = Math.max(0.56, Math.min(1.05, Math.max(shW, shD) * 0.56));
     const windupRingGeo = new THREE.RingGeometry(ringRadius * 0.78, ringRadius, 28);
     windupRingGeo.rotateX(-Math.PI / 2);
     const windupRingMat = new THREE.MeshBasicMaterial({
@@ -2208,7 +2183,7 @@ export class Dungeon3DRenderer {
 
     const x=(enemy.x+.5)*CELL_SIZE,z=(enemy.y+.5)*CELL_SIZE;
     return { id: enemy.id, spriteId: enemy.sprite, artId, walkFromX:x,walkFromZ:z,walkToX:x,walkToZ:z,walkStartedAt:-Infinity,
-      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel,spiderModel,caveModel,giantModel, smoke,traces,tell,windupRing,windupRingMat,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
+      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel,spiderModel,caveModel, smoke,traces,tell,windupRing,windupRingMat,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
   }
 
   /** Builds 4-frame crisp pixel-art DataTextures + emissive eye-glint DataTextures */
@@ -2453,6 +2428,13 @@ export class Dungeon3DRenderer {
 
     matteTree(group);
     this.scene.add(group);
+  }
+
+  /** The movement yard comes and goes without the grounds being built again. */
+  private standYard(on:boolean):void{
+    if(on===!!this.yardGroup)return;
+    if(on){this.yardGroup=buildPhysicsYard();this.scene.add(this.yardGroup);}
+    else{this.disposeLevelGroup(this.yardGroup!);this.scene.remove(this.yardGroup!);this.yardGroup=null;}
   }
 
   /** Sync grounded 3D Deadbody Box / Dropped Pack / Ash Pile props on the active floor */
@@ -3583,6 +3565,7 @@ export class Dungeon3DRenderer {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
     }
+    this.standYard(false);
     this.guardianLight.removeFromParent();
     for(const peg of this.questPegs.values()){this.scene.remove(peg.root);peg.dispose();}
     this.questPegs.clear();

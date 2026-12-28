@@ -1337,7 +1337,7 @@ function Game() {
   const activeContainer = game.activeContainerId
     ? game.containers.find((c) => c.id === game.activeContainerId) ?? null
     : null;
-  const interactLabel = getContextualInteractLabel(game,controlSettings.combatMode==='realtime3d');
+  const interactLabel = getContextualInteractLabel(game);
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
   const cat=localFriendlyCat(game);
@@ -1378,10 +1378,6 @@ function Game() {
             onFreeStepTile={handleFreeStepTile}
             onFreeSetDir={handleFreeSetDir}
             onRealtimePlayerSwing={handleRealtimePlayerSwing}
-            onGiantWindup={(x,y)=>audioRef.current?.emit([
-              {id:'giantSweep',position:{x,y,z:2},gain:.92,priority:2},
-              {id:'giantStomp',position:{x,y,z:.2},delay:.07,gain:.68,priority:1},
-            ])}
             onRealtimeEnemyStrike={handleRealtimeEnemyStrike}
             onRealtimeScribeAction={handleRealtimeScribeAction}
             onRealtimeBleed={handleRealtimeBleed}

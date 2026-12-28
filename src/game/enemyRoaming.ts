@@ -5,7 +5,6 @@ import {crateAt,isCaged} from './enemyCrates';
 /** Deterministic map AI. No attack, damage, loot or RNG calls here.
  * Only real exploration turns and the explicitly queued aid tick move actors. */
 import type {AwarenessLevel,Direction,DungeonEnemy,EnemyAwareness,EnemyRoam,GameState} from './types';
-import {isStoneGiant,isDormantStoneGiant} from './stoneGiant';
 import {getLocationInfo,tileAt,rememberEnemyRoam,generatedEnemyOrigin} from './world/worldStore';
 import {hash32,VECTORS,chunkOf,CHUNK,caveChunk} from './world/coords';
 import {worldLayout,roomAnchor} from './world/worldLayout';
@@ -134,13 +133,7 @@ export function openingSurprise(state:GameState,e:DungeonEnemy,partyApproached:b
  const dim=!getLocationInfo(state).isOutdoors&&effectiveLight(state)<=25;
  return (dim||smokeHidesParty(state))&&partyNoiseRadius(state)<=2?'party':null;
 }
-/** Only deliberate attack paths call this; light, sound and contact never do. */
-export function provokeStoneGiant(state:GameState,e:DungeonEnemy):boolean{
- if(!isDormantStoneGiant(e))return false;
- const roam=memory(e,state);roam.giantProvoked=true;persist(state,e,roam);markEnemyEngaged(state,e);return true;
-}
 export function markEnemyEngaged(state:GameState,e:DungeonEnemy):void{
- if(isDormantStoneGiant(e))return;
  const roam=memory(e,state),a=roam.awareness!;
  a.level='alerted';a.last={x:state.x,y:state.y};a.warning=0;a.lost=0;a.facing=face(e,state);
  delete roam.investigation;delete roam.retreat;delete roam.aid;persist(state,e,roam);
@@ -177,7 +170,6 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
  const breachTarget=trigger==='breach_noise'?candidates.filter(e=>kindOf(e)==='humanoid'&&heardDistance(state,e,party,ENEMY_ROAM.breachNoise)<=ENEMY_ROAM.breachNoise)
    .sort((a,b)=>heardDistance(state,a,party,7)-heardDistance(state,b,party,7)||a.id.localeCompare(b.id))[0]?.id:undefined;
  for(const e of candidates){
-  if(isStoneGiant(e)){if(!isDormantStoneGiant(e)&&dist(e,party)===1&&!result.approaching)result.approaching=e;continue;}
   const archetype=kindOf(e),roam=memory(e,state),a=roam.awareness!,home={x:roam.homeX,y:roam.homeY};
   const shotTarget=(trigger==='shot'||trigger==='step')&&e.id===shotTargetId;
   if(isSpider(e.sprite)){
@@ -364,7 +356,7 @@ export function campThreats(state:GameState):CampThreat[]{
  const active=localEnemies(state),occupied=new Set(active.map(key)),containers=containerKeys(state);
  const results:CampThreat[]=[];
  for(const e of active){
-  if(isStoneGiant(e)||dist(e,state)>6||e.sprite==='spider_mother'&&dist(e,state)!==1)continue;
+  if(dist(e,state)>6||e.sprite==='spider_mother'&&dist(e,state)!==1)continue;
   const home=homeOf(e),walk=walkFor(state,e,occupied,containers);
   const seen=new Set([key(e)]),queue:{p:Point;path:Point[]}[]=[{p:e,path:[]}];
   for(let i=0;i<queue.length;i++){

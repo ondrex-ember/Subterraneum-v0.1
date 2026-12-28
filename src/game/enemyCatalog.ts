@@ -6,7 +6,7 @@ import type {DungeonEnemy,EnemyIntent,EnemyLook,EnemySpriteId,FloorId,LootEntry}
  * and its book all read it from here. Named foes of the static floors (Vít, the wolf of the Morava, the censer
  * wraith) are people of their own and keep their numbers in static-floors.json.
  * `depth` is the distance from the authored cave; it matters only to species that live down there. */
-export type SpeciesId='giant_rat'|'giant_snake'|'giant_toad'|'spiderling'|'spider_mother'|'wolf'|'cave_dog'|'smuggler'|'miner'|'wraith'|'miner_wraith'|'fire_guardian'|'fire_guardian_olda'|'stone_giant';
+export type SpeciesId='giant_rat'|'giant_snake'|'giant_toad'|'spiderling'|'spider_mother'|'wolf'|'cave_dog'|'smuggler'|'miner'|'wraith'|'miner_wraith'|'fire_guardian'|'fire_guardian_olda';
 type Strength=Pick<DungeonEnemy,'name'|'subtitle'|'hp'|'ac'|'atkBonus'|'xpReward'|'loot'|'dnd'|'intents'>;
 export interface Species{
  id:SpeciesId;
@@ -84,10 +84,6 @@ const LIST:Species[]=[
  {id:'miner_wraith',label:'Přízrak horníka',sprite:'wraith',look:'miner_wraith',badge:'N',color:'#8fa6c9',lore:'Ze světla se stáhne, ve tmě jde po tobě.',strength:caveGuard('undead','Přízrak horníka','Neklidný obyvatel hlubin')},
  {id:'fire_guardian',label:'Ohnivý strážce',sprite:'fire_guardian',badge:'O',color:'#e8663a',lore:'Prázdné brnění z opuštěné kovárny. Oheň ho neraní, těžký úder jde přerušit.',strength:fireGuardian},
  {id:'fire_guardian_olda',label:'Ohnivý strážce (Olda)',sprite:'fire_guardian',look:'fire_guardian_olda',badge:'Q',color:'#c9502c',lore:'Strážce první kovárny, jak ho nakreslil Olda.',strength:fireGuardian},
- {id:'stone_giant',label:'Kamenný obr',sprite:'stone_giant',badge:'G',color:'#9b917c',lore:'Prastarý kamenný obyvatel vysokých dómů. Neútočí, dokud jej nenapadneš. Neopouští svou skalní síň.',
-  strength:fixed({name:'Kamenný obr',subtitle:'Prastarý strážce skal',hp:80,ac:15,atkBonus:6,xpReward:85,loot:[],
-   dnd:{archetype:'undead',abilities:{sil:22,obr:6,odo:20,int:8,mou:13,cha:6},moraleDc:20,fleeHpRatio:0,resistances:[],vulnerabilities:[],traitLabel:'Neutrální · brání se až po útoku'},
-   intents:[heavy('Kamenná pěst',[8,13],'Pomalý mohutný nápřah'),heavy('Úder oběma pažemi',[10,16],'Ustup z dosahu')]})},
 ];
 export const ENEMY_SPECIES:readonly SpeciesId[]=LIST.map(s=>s.id);
 const BY_ID=Object.fromEntries(LIST.map(s=>[s.id,s])) as Record<SpeciesId,Species>;

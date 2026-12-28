@@ -59,7 +59,7 @@ export type CatEvent=
  |{kind:'end';power:CatAct['kind']};
 
 /** Ghosts and the guardian have no eyes to scratch and no flesh to stop. */
-export const isUncanny=(e:DungeonEnemy)=>e.sprite==='wraith'||e.sprite==='fire_guardian'||e.sprite==='stone_giant';
+export const isUncanny=(e:DungeonEnemy)=>e.sprite==='wraith'||e.sprite==='fire_guardian';
 interface Foe {actor:RealtimeEnemyActor;enemy:DungeonEnemy;dist:number}
 type Walk=(x:number,y:number)=>boolean;
 function foesNear(rt:RealtimeCombatRuntime,s:GameState,px:number,py:number,range:number,walk:Walk):Foe[]{

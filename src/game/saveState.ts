@@ -69,7 +69,7 @@ function validMemory(v:Record<string,any>,origin:{x:number;y:number}):boolean{
   if(!record(a)||!['unaware','suspicious','alerted'].includes(a.level)||![0,1,2,3].includes(a.facing)||!int(a.warning)||a.warning<0||a.warning>2||!int(a.lost)||a.lost<0||a.lost>4||a.last!==undefined&&!near(a.last,origin,17))return false;
  }
  if(v.aid!==undefined&&(!near(v.aid,origin,14)||!int(v.aid.remaining)||v.aid.remaining<0||v.aid.remaining>2))return false;
- if(v.calledForAid!==undefined&&v.calledForAid!==true||v.retreatWound!==undefined&&v.retreatWound!==true||v.rangedWound!==undefined&&v.rangedWound!==true||v.spiderAngry!==undefined&&v.spiderAngry!==true||v.giantProvoked!==undefined&&v.giantProvoked!==true)return false;
+ if(v.calledForAid!==undefined&&v.calledForAid!==true||v.retreatWound!==undefined&&v.retreatWound!==true||v.rangedWound!==undefined&&v.rangedWound!==true||v.spiderAngry!==undefined&&v.spiderAngry!==true)return false;
  return v.retreat===undefined||near(v.retreat,origin,6);
 }
 function validRoam(v:unknown):boolean{
@@ -84,10 +84,10 @@ function validWorld(w:unknown):w is WorldState{
   if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{
    const origin=generatedEnemyOrigin(id);
    return !!origin&&record(m)&&int(m.x)&&int(m.y)&&Math.abs(m.x-origin.x)+Math.abs(m.y-origin.y)<=6&&validMemory(m,origin)&&
-    (m.hp===undefined||(m.retreatWound===true||m.rangedWound===true||m.giantProvoked===true||id.startsWith('s:'))&&int(m.hp)&&m.hp>0&&m.hp<=10000);
+    (m.hp===undefined||(m.retreatWound===true||m.rangedWound===true||id.startsWith('s:'))&&int(m.hp)&&m.hp>0&&m.hp<=10000);
   }))return false;
  }
- if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wafsg]:-?\d+,-?\d+:\d+$/.test(id)))return false;
+ if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wafs]:-?\d+,-?\d+:\d+$/.test(id)))return false;
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
 function validBase(s:unknown,version:number,preWorld=false):s is GameState{
@@ -139,7 +139,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
 export function settleRoaming<T>(input:T):T{
  const s=input as Record<string,any>;
  if(!record(s)||!Array.isArray(s.enemies))return input;
- const wounds=(m:Record<string,any>)=>Object.fromEntries(['calledForAid','retreatWound','rangedWound','spiderAngry','giantProvoked'].filter(k=>m[k]===true).map(k=>[k,true]));
+ const wounds=(m:Record<string,any>)=>Object.fromEntries(['calledForAid','retreatWound','rangedWound','spiderAngry'].filter(k=>m[k]===true).map(k=>[k,true]));
  const far=(a:{x:number;y:number},x:number,y:number)=>Math.abs(a.x-x)+Math.abs(a.y-y)>6;
  let moved=false;
  const taken=new Set<string>([s.floor+':'+s.x+','+s.y]);

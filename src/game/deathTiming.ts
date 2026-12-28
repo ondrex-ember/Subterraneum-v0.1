@@ -4,19 +4,18 @@ import {enemyArtId} from './authoredEnemies';
 import {isSpider} from './spiderNest';
 import type {DungeonEnemy} from './types';
 
-export type DeathKind='smuggler'|'miner'|'dog'|'wolf'|'rat'|'toad'|'snake'|'spider'|'broodmother'|'wraith'|'guardian'|'giant';
+export type DeathKind='smuggler'|'miner'|'dog'|'wolf'|'rat'|'toad'|'snake'|'spider'|'broodmother'|'wraith'|'guardian';
 /** `impact`: the body hits the floor. `end`: it lies still (or has turned into what is left). */
 export const DEATH_TIMING:Record<DeathKind,{impact:number;end:number}>={
  smuggler:{impact:1.15,end:1.6},miner:{impact:1.15,end:1.6},
  dog:{impact:.68,end:1.05},wolf:{impact:.68,end:1.05},rat:{impact:.55,end:.9},toad:{impact:.66,end:1},snake:{impact:.75,end:1.15},
  spider:{impact:.55,end:.95},broodmother:{impact:.7,end:1.2},
- giant:{impact:1.75,end:3.03},wraith:{impact:.85,end:1.5},guardian:{impact:.9,end:1.6},
+ wraith:{impact:.85,end:1.5},guardian:{impact:.9,end:1.6},
 };
 export type Dying=Pick<DungeonEnemy,'id'|'sprite'|'floor'>&Partial<Pick<DungeonEnemy,'look'>>;
 export function deathKind(enemy:Dying):DeathKind{
  if(isSpider(enemy.sprite))return enemy.sprite==='spider_mother'?'broodmother':'spider';
  switch(enemyArtId(enemy)){
-  case 'stone_giant':return 'giant';
   case 'smuggler':return 'smuggler';
   case 'miner':return 'miner';
   case 'wolf':return 'wolf';

@@ -48,10 +48,10 @@ test('version 2 habitats preserve previous enemy archetypes and add animals with
   assert.deepEqual(e,chunkEnemies(seed,2,x,y,c.tiles));
   if(!caveChunk(x,y)&&worldLayout(seed,x,y)==='chapel')assert.equal(e.length,0);
   if(!caveChunk(x,y)&&worldLayout(seed,x,y)==='camp')camp+=e.length;
-  for(const enemy of e){sprites.add(enemy.sprite);if(enemy.sprite==='fire_guardian'){assert.equal(worldLayout(seed,x,y),'forge');assert.deepEqual(enemy.loot,[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}]);}else assert.deepEqual(enemy.loot,generatedAnimalLoot(enemy.sprite));assert.match(enemy.id,/^[wafsg]:-?\d+,-?\d+:\d+$/);if(enemy.id.startsWith('a:')||enemy.id.startsWith('s:'))assert.equal(enemy.xpReward,0);assert.equal(enemy.floor,3);}
+  for(const enemy of e){sprites.add(enemy.sprite);if(enemy.sprite==='fire_guardian'){assert.equal(worldLayout(seed,x,y),'forge');assert.deepEqual(enemy.loot,[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}]);}else assert.deepEqual(enemy.loot,generatedAnimalLoot(enemy.sprite));assert.match(enemy.id,/^[wafs]:-?\d+,-?\d+:\d+$/);if(enemy.id.startsWith('a:')||enemy.id.startsWith('s:'))assert.equal(enemy.xpReward,0);assert.equal(enemy.floor,3);}
   for(const t of c.tiles)if(t.loot)for(const item of t.loot.items)assert.ok(['torch_resin','bandage','bread'].includes(item.item));
  }
- assert.deepEqual([...sprites].sort(),['fire_guardian','giant_rat','giant_snake','giant_toad','smuggler','spider_mother','spiderling','stone_giant','wolf','wraith']);assert.ok(camp>0);assert.equal(WORLD_LOOT_CAP,8);
+ assert.deepEqual([...sprites].sort(),['fire_guardian','giant_rat','giant_snake','giant_toad','smuggler','spider_mother','spiderling','wolf','wraith']);assert.ok(camp>0);assert.equal(WORLD_LOOT_CAP,8);
 });
 test('old version 1 saves stay version 1 with sparse patches, defeated enemy and exact map after reload; v2 persists too',()=>{
  const store=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)}};

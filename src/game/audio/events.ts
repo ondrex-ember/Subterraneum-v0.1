@@ -56,17 +56,9 @@ export function footstep(s:GameState):SoundId {
 }
 type AddCue=(id:SoundId,opts?:Omit<SoundCue,'id'>)=>void;
 const near=(pan=0,priority=3):Omit<SoundCue,'id'>=>({near:true,pan,priority});
-function enemyAttackCues(add:AddCue,attack:EnemyAttackSoundEvent,offset:number,alreadyAlerted=false,animated=false,realtime=false){
+function enemyAttackCues(add:AddCue,attack:EnemyAttackSoundEvent,offset:number,alreadyAlerted=false,animated=false){
   const position={x:attack.enemy.x,y:attack.enemy.y,z:.85};
   const voice=enemySounds(attack.enemy);
-  if(attack.enemy.sprite==='stone_giant'){
-    if(!realtime){add('giantSweep',{position:{...position,z:2},delay:offset,gain:.92,priority:2});
-    add('giantStomp',{position:{...position,z:.2},delay:offset+.07,gain:.68,priority:1});}
-    if(attack.guarded)add('shieldBlock',{...near(-.12),delay:offset+(realtime?.025:.245),gain:1.04});
-    else if(attack.hit)add('giantImpact',{...near(-.04),delay:offset+(realtime?.025:.245),gain:1.04,priority:3});
-    else add('nearMissClose',{...near(.06,2),delay:offset+(realtime?.025:.245),gain:.87});
-    return;
-  }
   const heavy=attack.intent==='heavy';
   const power=heavy?1.12:1;
   const targetPan=attack.target==='havel'?-.13:.04;
@@ -298,7 +290,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       if(action.result==='miss')add('bump',{position:{...position,z:.2},delay:contact,gain:.57});
       else if(foe){
         const voice=enemySounds(foe);
-        add(foe.sprite==='stone_giant'?'giantHit':foe.sprite==='fire_guardian'?'metalParryClose':foe.dnd.archetype==='undead'?'spiritClose':'bodyBluntClose',{position,delay:contact,gain:.87,priority:2});
+        add(foe.sprite==='fire_guardian'?'metalParryClose':foe.dnd.archetype==='undead'?'spiritClose':'bodyBluntClose',{position,delay:contact,gain:.87,priority:2});
         if(now?.defeated){add(voice.death,{position,delay:contact+.085,gain:1.04,priority:2});add(voice.fall,{position:{...position,z:.18},delay:Math.max(contact+.29,deathImpact(foe)),gain:1.05,priority:2});}
         else if(now&&now.hp<foe.hp)add(voice.pain,{position,delay:contact+.07,gain:.9,priority:2});
       }
@@ -362,7 +354,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add('nearMissClose',{...near(.06,2),delay:.08,gain:.78});
       }
     }else if(action.sub==='enemy_strike'){
-      if(foe&&position&&foe.sprite!=='stone_giant'&&(action.result==='parried'||action.result==='dodged')){
+      if(foe&&position&&(action.result==='parried'||action.result==='dodged')){
         const voice=enemySounds(foe),intent=foe.intents[foe.intentIndex%foe.intents.length]?.kind??'heavy';
         add(voice.attack,{position,gain:1.02,priority:2});add(voice.lunge,{position:{...position,z:.16},gain:.72,priority:1});
         const swing=enemyWeaponSwing(foe,intent);if(swing)add(swing,{position,delay:.035,gain:.86});
@@ -374,7 +366,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       }else if(action.result==='dodged'){
         add('nearMissClose',{...near(.04,2),gain:.96});
       }else if(trace.enemyAttack){
-        enemyAttackCues(add,trace.enemyAttack,0,false,modelAudible(visualActors,trace.enemyAttack.enemy.id),true);
+        enemyAttackCues(add,trace.enemyAttack,0,false,modelAudible(visualActors,trace.enemyAttack.enemy.id));
       }
     }else if(action.sub==='scribe_action'){
       const sa=action.scribeAction;
@@ -431,13 +423,10 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     ?after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy:undefined;
   if(newcomer&&newcomer.floor===after.floor){
     const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;
-    if(newcomer.sprite!=='stone_giant')add(enemySounds(newcomer).alert,{delay:offset,position:{x:newcomer.x,y:newcomer.y},gain:1.12,priority:2});
+    add(enemySounds(newcomer).alert,{delay:offset,position:{x:newcomer.x,y:newcomer.y},gain:1.12,priority:2});
     if(trace.enemyAttack)enemyAttackCues(add,trace.enemyAttack,offset+.28+modelApproachDelay(before,after,trace.enemyAttack.enemy.id,visualActors),true,modelAudible(visualActors,trace.enemyAttack.enemy.id));
   }
   if(before.floor===after.floor){
-    for(const giant of after.enemies)if(giant.sprite==='stone_giant'&&giant.floor===after.floor&&giant.roam?.giantProvoked&&before.enemies.some(e=>e.id===giant.id&&!e.roam?.giantProvoked)){
-      add('giantWake',{position:{x:giant.x,y:giant.y,z:1.8},gain:1,priority:3});
-    }
     for(const e of explorationSignals(after)){
       const foe=after.enemies.find(o=>o.id===e.enemyId);
       if(!foe||e.enemyId===newcomer?.id||Math.abs(e.x-after.x)+Math.abs(e.y-after.y)>8)continue;
