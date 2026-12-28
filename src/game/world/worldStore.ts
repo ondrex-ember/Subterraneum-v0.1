@@ -7,6 +7,8 @@ import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
 import {CAVE_PICKAXE} from './caveData';
 import {withCaveRelief,reliefAt} from './caveRelief';
 import {VECTORS} from './coords';
+import {localDay} from '../day';
+import {RECIPE_VERSION,recipeName,recipeOf} from './recipe';
 
 export const WORLD_LOCATION=3 as const;
 export const CACHE_LIMIT=64;
@@ -22,7 +24,14 @@ export function getChunk(world:WorldState,cx:number,cy:number):GeneratedChunk{
 export function clearChunkCache(){cache.clear();}
 export const chunkCacheSize=()=>cache.size;
 export const WORLD_INFO={id:3 as const,name:'Subterra · Za průlomem',subtitle:'Přirozené vápencové podzemí',era:'Hlubiny pod Olomoucí',isOutdoors:false};
-export function getLocationInfo(state:GameState,location=state.floor){return location===3?WORLD_INFO:state.floors[location];}
+let named:{seed:number;info:typeof WORLD_INFO}|undefined;
+/** The deep goes by the name of the world that lies there now. */
+function worldInfo({seed,generatorVersion}:WorldState):typeof WORLD_INFO{
+ if(generatorVersion!==RECIPE_VERSION)return WORLD_INFO;
+ if(named?.seed!==seed)named={seed,info:{...WORLD_INFO,subtitle:recipeName(recipeOf(seed,generatorVersion))}};
+ return named!.info;
+}
+export function getLocationInfo(state:GameState,location=state.floor){return location===3?worldInfo(state.world):state.floors[location];}
 export function tileAt(state:GameState,location:LocationId,x:number,y:number):DungeonTile|undefined{
  if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return;
  if(location!==3)return state.floors[location]?.tiles[y]?.[x];
@@ -162,7 +171,10 @@ export function syncWorldEnemies(state:GameState):void{
 }
 export function markDefeated(state:GameState,enemy:DungeonEnemy){
  if(enemy.floor===3){
-  if(!state.world.defeated.includes(enemy.id))state.world.defeated.push(enemy.id);
+  if(!state.world.defeated.includes(enemy.id)){
+   if(state.spoils&&isDeepFoe(enemy.id))state.spoils={...today(state),foes:deepFoesToday(state)+1};
+   state.world.defeated.push(enemy.id);
+  }
   if(state.world.roaming)delete state.world.roaming[enemy.id];
  }
 }
@@ -170,7 +182,19 @@ export function worldLootClaims(state:GameState):number{
  let n=0;for(const chunk of Object.values(state.world.changes))for(const patch of Object.values(chunk))if(patch.loot?.collected)n++;
  return n;
 }
-export const canCollectWorldLoot=(state:GameState)=>state.floor!==3||worldLootClaims(state)<WORLD_LOOT_CAP;
+/** The deep gives supplies and experience by the real day, whichever world they come from: opening new worlds
+ * brings nothing extra. A save without the count goes by what was taken from its world. */
+export const DEEP_FOES_WITH_XP=12;
+const isDeepFoe=(id:string)=>id.startsWith('w:')||id.startsWith('f:');
+function today(state:GameState,day=localDay()):NonNullable<GameState['spoils']>{
+ const s=state.spoils;
+ return s?s.day===day?s:{day,loot:0,foes:0}:{day,loot:worldLootClaims(state),foes:state.world.defeated.filter(isDeepFoe).length};
+}
+export const deepFoesToday=(state:GameState)=>today(state).foes;
+export function noteDeepLoot(state:GameState):void{const t=today(state);state.spoils={...t,loot:t.loot+1};}
+/** Starts the count on a save that has none yet. */
+export function countSpoils(state:GameState):void{state.spoils??=today(state);}
+export const canCollectWorldLoot=(state:GameState)=>state.floor!==3||today(state).loot<WORLD_LOOT_CAP;
 /** No full generated map is persisted; this is a transient 21x21 view for the HUD. */
 export type MapView=Omit<FloorMap,'id'>&{id:LocationId;originX?:number;originY?:number};
 export function getMapView(state:GameState):MapView{

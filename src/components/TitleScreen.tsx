@@ -47,6 +47,8 @@ interface TitleScreenProps {
   onRerollSeed: () => void;
   musicPlayer: React.ReactNode;
   archive: React.ReactNode;
+  /** The worlds behind the Průlom of the saved game. */
+  worlds?: React.ReactNode;
   /** Download and upload of the saved game. */
   saveFile?: React.ReactNode;
 }
@@ -84,6 +86,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onRerollSeed,
   musicPlayer,
   archive,
+  worlds,
   saveFile,
 }) => {
   // A new run overwrites the saved one, so it takes a second press.
@@ -298,6 +301,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </button>
             </div>
 
+            {worlds}
             <button
               type="button"
               className="ap05-title-seed"

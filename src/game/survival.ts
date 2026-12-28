@@ -2,7 +2,7 @@ import type {GameState,SurvivalState} from './types';
 
 /** Shared expedition needs, in percentage points of accumulated need.
  * Pure turn-based simulation: no timers, no random rolls, no changes to base stats. */
-export const survivalEnabled=(s:GameState)=>s.floor===3&&s.world.generatorVersion===2;
+export const survivalEnabled=(s:GameState)=>s.floor===3&&s.world.generatorVersion>=2;
 export const freshSurvival=():SurvivalState=>({hunger:0,fatigue:0,starvationTicks:0});
 export const survivalStatus=(s:GameState):Readonly<SurvivalState>=>s.survival??freshSurvival();
 export const survivalNeeded=(s:GameState)=>{const a=survivalStatus(s);return a.hunger>0||a.fatigue>0||(a.thirst??0)>0;};

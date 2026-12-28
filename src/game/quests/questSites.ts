@@ -75,7 +75,7 @@ export function analyzeChunk(state:GameState,cx:number,cy:number,reserved:Readon
     const x=cx*N+i%N,y=cy*N+(i/N|0);
     return exploredAt(explored,i)||busy.has(`${x},${y}`)||reserved.has(`${x},${y}`)||fires[fireKey(x,y)]!==undefined;
   });
-  return {cx,cy,ring:ringOf(cx,cy),layout:worldLayout(seed,cx,cy),hasWater:read.hasWater,foes,
+  return {cx,cy,ring:ringOf(cx,cy),layout:worldLayout(seed,cx,cy,generatorVersion),hasWater:read.hasWater,foes,
     clean:read.clean.map(c=>({x:cx*N+c.index%N,y:cy*N+(c.index/N|0),fromPortal:c.fromPortal}))};
 }
 
@@ -148,7 +148,7 @@ export function findChunk(state:GameState,surveyor:Surveyor,random:()=>number,wa
   const may=(cx:number,cy:number,layout:WorldLayout)=>(!wanted.layouts||wanted.layouts.includes(layout))&&(wanted.where?.(cx,cy,layout)??true);
   while(from<=farthest){
     const ranked=ringChunks(from,Math.min(to,farthest))
-      .filter(c=>!fullyExplored(state.world.explored[chunkKey(c.cx,c.cy)])&&may(c.cx,c.cy,worldLayout(seed,c.cx,c.cy)))
+      .filter(c=>!fullyExplored(state.world.explored[chunkKey(c.cx,c.cy)])&&may(c.cx,c.cy,worldLayout(seed,c.cx,c.cy,state.world.generatorVersion)))
       .map(c=>({...c,worth:(wanted.prefer?.(c.cx,c.cy)??0)+random()})).sort((a,b)=>b.worth-a.worth);
     for(const {cx,cy} of ranked){
       const found=surveyor.chunk(cx,cy);

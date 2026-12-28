@@ -9,6 +9,7 @@ import {holeWords} from './catWays';
 import {burstCrate,cagedBehind,crateAt,crateLabel,crateSensing,isCaged,type EnemyCrate} from './enemyCrates';
 import {isSpider,sameBrood} from './spiderNest';
 import {silkOf} from './spiderSilk';
+import {descend,leaveWorld} from './worlds';
 import {drinkTonic,installTonicBrick,TONIC,TONIC_DROP,tonicSource,tonicTarget} from './tonic';
 import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabel,type WinterGarden} from './winterGarden';
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
@@ -56,7 +57,7 @@ import {YARD_ENTRY} from './physicsYard';
 import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
 import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
-import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installCavePickaxe, canCollectWorldLoot,rememberEnemyRoam} from './world/worldStore';
+import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnemies, markDefeated, installCavePickaxe, canCollectWorldLoot,rememberEnemyRoam,noteDeepLoot,deepFoesToday,DEEP_FOES_WITH_XP} from './world/worldStore';
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './world/caveData';
 import {facesStatue,installSanctum,PORTAL_TILE} from './sanctum';
 import {forageInReach,forageDuration} from './world/caveForage';
@@ -118,7 +119,10 @@ export function cloneState(state: GameState): GameState {
   const grounds = state.floors[PRECINCT];
   if (!grounds) return structuredClone(state);
   const { [PRECINCT]: _shared, ...floors } = state.floors;
-  const next = structuredClone({ ...state, floors }) as GameState;
+  // Worlds the party is not in are only ever replaced, see worlds.ts
+  const { worlds, ...rest } = state;
+  const next = structuredClone({ ...rest, floors }) as GameState;
+  if (worlds) next.worlds = worlds;
   next.floors[PRECINCT] = { ...grounds };
   return next;
 }
@@ -528,6 +532,7 @@ function movePartyCore(
   if(next.ice&&--next.ice.left<=0)delete next.ice;
   next.visionCloudedTurns = 0;
   if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
+    descend(next);
     delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=arrivalDirection(next,CAVE_ENTRY.dir);
     syncWorldEnemies(next);revealAround(next,3,next.x,next.y);
     appendLog(next,'narrative','Prošel jsi portálem a stojíš v obrovské přírodní jeskyni. Za třemi průchody pokračuje nekonečná Subterra.');
@@ -540,6 +545,7 @@ function movePartyCore(
     return {state:next,moved:true};
   }
   if(next.floor===3)syncWorldEnemies(next);
+  else if(next.floor===MONASTERY_FLOOR||getLocationInfo(next).isOutdoors)leaveWorld(next);
   revealAround(next, next.floor, tx, ty);
 
   // Torch consumption indoors (Foculus is safe and runs local room clock)
@@ -1007,11 +1013,12 @@ const BAG_FULL = 'Batoh je plný. Něco sněz, nasaď nebo odlož [I].';
 /** Returns false (and leaves the loot in place) when it would not fit in the bag. */
 function collectLoot(state: GameState, tile: DungeonTile, x:number,y:number): boolean {
   if (!tile.loot || tile.loot.collected) return false;
-  if(!canCollectWorldLoot(state)){appendLog(state,'warning','Zásobní limit této výpravy již byl vyčerpán.');return false;}
+  if(!canCollectWorldLoot(state)){appendLog(state,'warning','Hlubiny už ti dnes zásob daly dost. Další pustí až zítra.');return false;}
   if (!fitsInBag(state, tile.loot.items)) {
     appendLog(state, 'warning', BAG_FULL);
     return false;
   }
+  if(state.floor===3)noteDeepLoot(state);
   patchTile(state,x,y,{loot:{...tile.loot,collected:true}});
   gainItems(state, tile.loot.items);
   if(tile.loot.id===CAVE_PICKAXE.lootId){
@@ -1087,7 +1094,7 @@ export function restParty(
   const next = cloneState(state);
   const p = next.party.player;
   const h = next.party.havel;
-  const restoreNeeds=state.floor===MONASTERY_FLOOR&&state.world.generatorVersion===2&&survivalNeeded(state);
+  const restoreNeeds=state.floor===MONASTERY_FLOOR&&state.world.generatorVersion>=2&&survivalNeeded(state);
   if (!needsRest(state)&&!restoreNeeds) return state;
   if(restoreNeeds)next.survival=freshSurvival();
 
@@ -1851,7 +1858,7 @@ export function grantEnemyResolutionRewards(
   // Spawn interactable Deadbody Box / Dropped Pack / Ash Pile on the enemy's tile!
   const fireLoot=enemy.floor===3&&enemy.sprite==='fire_guardian'&&resolution==='killed';
   // Use the current loot policy even when resuming an old in-progress battle.
-  const animal=enemy.floor===3&&state.world.generatorVersion===2&&resolution==='killed'?generatedAnimalLoot(enemy.sprite):[];
+  const animal=enemy.floor===3&&state.world.generatorVersion>=2&&resolution==='killed'?generatedAnimalLoot(enemy.sprite):[];
   const animalLoot=animal.length>0;
   // A vial of tonic now and then; the die is thrown only for the two who can have one.
   const source=resolution==='killed'?tonicSource(enemy):null;
@@ -1875,7 +1882,7 @@ export function grantEnemyResolutionRewards(
       `${enemy.name} mizí v podzemí. Bez odměny.`);
     return;
   }
-  const xp = enemy.floor===3&&state.world.defeated.filter(id=>id.startsWith('w:')||id.startsWith('f:')).length>12?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
+  const xp = enemy.floor===3&&deepFoesToday(state)>DEEP_FOES_WITH_XP?0:resolution === 'fled' ? Math.round(enemy.xpReward * 0.8) : enemy.xpReward;
   grantXp(state, xp);
 
   if (resolution === 'killed') {
@@ -2773,6 +2780,7 @@ export function returnToDesk(state:GameState):GameState{
   delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.yard;delete next.ice;
   next.floor=MONASTERY_FLOOR;next.x=CELLA_DESK.x;next.y=CELLA_DESK.y;next.dir=CELLA_DESK.dir;
   next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
+  leaveWorld(next);
   syncWorldEnemies(next);revealAround(next,next.floor,next.x,next.y);
   appendLog(next,'narrative','Zase sedíš u stolu ve své cele.');
   return reconcileFriendlyCat(next,state);
@@ -2934,6 +2942,7 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       if (fixture !== 'desk' || next.party.player.hp <= 0) return state;
       // The portal stands behind the split wall: setting out opens it, so the way back cannot trap anyone
       next.world.breached = true;
+      descend(next);
       const wall = next.floors[SANCTUM.floor]?.tiles[BREACH.y]?.[BREACH.x];
       if (wall?.kind === 'breachable_wall') next.floors[SANCTUM.floor].tiles[BREACH.y][BREACH.x] = { kind: 'floor' };
       delete next.explorationSmoke;

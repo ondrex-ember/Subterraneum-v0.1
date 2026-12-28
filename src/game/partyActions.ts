@@ -158,7 +158,7 @@ export function craftTorch(state:GameState):GameState{
 /** Atomic recipes; capacity is assessed after consumption, never lose inputs. */
 export function survivalRecipeBlocker(state:GameState,id:SurvivalRecipeId):string|null{
  if(!quiet(state))return 'Výroba jen mimo boj';
- if(state.floor!==3||state.world.generatorVersion!==2)return 'Výroba v dynamické jeskyni';
+ if(state.floor!==3||state.world.generatorVersion<2)return 'Výroba v dynamické jeskyni';
  const recipe=SURVIVAL_RECIPES[id];
  if(!recipe)return 'Neznámý recept';
  const missing=recipe.ingredients.filter(i=>bagCount(state,i.item)<i.amount);

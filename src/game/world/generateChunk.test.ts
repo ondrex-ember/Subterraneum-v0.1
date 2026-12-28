@@ -28,7 +28,7 @@ test('order independence, version pin and distinct seeds',()=>{
  generateChunk(35,1,1,0);generateChunk(386,1,1,-4);generateChunk(386,1,-30,90);
  assert.deepEqual(generateChunk(386,1,-7,8),first);
  assert.notDeepEqual(generateChunk(987,1,-7,8).tiles,first.tiles);
- assert.throws(()=>generateChunk(386,3,-7,8),/Unsupported/);
+ assert.throws(()=>generateChunk(386,4,-7,8),/Unsupported/);
  assert.ok(Object.isFrozen(first.tiles[0]));
 });
 test('10,000 chunks: seams, complete connectivity, target density and authored boundary contracts',()=>{

@@ -20,6 +20,8 @@ import {CaveLifeRenderer,type LifeAnchor,type LifeNode} from './caveLife';
 import {ecologyAnchors} from './caveEcology';
 import {chunkForage,forageGrowth} from './caveForage';
 import {CaveEcologyRenderer,type EcologyNode} from './caveEcologyRenderer';
+import {recipeOf} from './recipe';
+import {recipeLights} from './recipeLights';
 import {CAVE_SKYLIGHT,CAVE_HIGH_DOOR,skylightShape,createCaveDaylight,type CaveDaylightNode} from './caveDaylight';
 import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01,caveContactShade} from './caveAppearance';
 import {decorateRelief} from './caveReliefDecor';
@@ -311,7 +313,7 @@ export class CaveChunkRenderer{
  private build(state:GameState,cx:number,cy:number,sig:string):Node{
   const group=new THREE.Group();group.name='Cave '+chunkKey(cx,cy);group.position.set(cx*CHUNK*S,0,cy*CHUNK*S);
   const seed=state.world.seed,version=state.world.generatorVersion,style=visualStyle(seed,cx,cy,version),profile=CAVE_VISUAL_PROFILES[style],authored=caveChunk(cx,cy);
-  const layout=version===2&&!authored?worldLayout(seed,cx,cy):null;
+  const layout=version>=2&&!authored?worldLayout(seed,cx,cy,version):null;
   const anchor=layout&&isRoom(layout)?roomAnchor(layout):null;
   group.userData.visualStyle=style;group.userData.visualLabel=layout?LAYOUT_NAMES[layout]:caveStyleName[style];group.userData.layout=layout;
   const surface=()=>({positions:[] as number[],colors:[] as number[],uv:[] as number[],wet:[] as number[]});
@@ -336,8 +338,9 @@ export class CaveChunkRenderer{
   const cutouts=karst.filter(f=>f.kind==='basin');
   // Only the two fixed upper halls. Old saves and either generation version
   // receive the same landmark; edited/blocked cells safely retain ordinary rock.
-  const shaft=cx===CAVE_SKYLIGHT.cx&&cy===CAVE_SKYLIGHT.cy&&
-   open(CAVE_SKYLIGHT.tx,CAVE_SKYLIGHT.ty)?skylightShape(roof):undefined;
+  const recipe=recipeOf(seed,version),lit=recipeLights(seed,version,cx,cy,base,roof);
+  const shaftAt=authored?(cx===CAVE_SKYLIGHT.cx&&cy===CAVE_SKYLIGHT.cy?CAVE_SKYLIGHT:undefined):lit.skylight;
+  const shaft=shaftAt&&open(shaftAt.tx,shaftAt.ty)?skylightShape(roof,shaftAt):undefined;
   const door=cx===CAVE_HIGH_DOOR.cx&&cy===CAVE_HIGH_DOOR.cy&&
    open(CAVE_HIGH_DOOR.tx,CAVE_HIGH_DOOR.ty)&&!open(CAVE_HIGH_DOOR.tx,CAVE_HIGH_DOOR.ty-1)&&
    [0,.5,1].every(k=>roof((CAVE_HIGH_DOOR.tx+k)*S,CAVE_HIGH_DOOR.ty*S)>CAVE_HIGH_DOOR.top+.22);
@@ -483,7 +486,7 @@ export class CaveChunkRenderer{
    if(layout==='cistern'&&tile.kind==='water')for(const [dx,dy] of VECTORS)if(tileAt(tx+dx,ty+dy)?.kind!=='water'){
     const angle=dx!==0?Math.PI/2:0;box(chalk,mx+dx*1.41,.10,mz+dy*1.41,2.95,.20,.20,angle);
    }
-   const shaftHere=shaft&&tx===CAVE_SKYLIGHT.tx&&ty===CAVE_SKYLIGHT.ty;
+   const shaftHere=shaft&&tx===shaftAt!.tx&&ty===shaftAt!.ty;
    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
     const a=x0+i*S/2,b=z0+j*S/2,c=a+S/2,d=b+S/2;
     if(!isCaveExcavation(tile.kind)&&!basinAt(cutouts,a,b))face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
@@ -710,6 +713,12 @@ export class CaveChunkRenderer{
    const floraMesh=new THREE.Mesh(karstGeometry,this.karstFloraMats);floraMesh.name='CARSUS skylight growth';group.add(floraMesh);
   }
 
+  for(const l of lit.lanterns){
+   if(!open(l.tx,l.ty)||open(l.tx+l.dx,l.ty+l.dy))continue;
+   const x=(l.tx+.5+l.dx*.40)*S,z=(l.ty+.5+l.dy*.40)*S,h=Math.min(2.15,roof(x,z)-.5);
+   beam(iron,[x+l.dx*.32,h+.42,z+l.dy*.32],[x,h+.30,z],.05);beam(iron,[x,h+.30,z],[x,h+.10,z],.035);
+   lamp(x,h,z,9,13,l.phase);
+  }
   decorateRelief(relief.map(r=>r.kind),{timber,iron,rubble,bones,mineral,fungus,fabric,box,beam,cloth,place,lamp,shadow:groundShadow,
    glow:(x,y,z,color,power,range,phase)=>lights.push({x,y,z,color,baseIntensity:power,distance:range,phase,kind:'sconce'})});
   const spring=relief.some(r=>r.kind==='cave_pool')?createCaveSpring([ox,0,oz]):undefined;
@@ -782,12 +791,14 @@ export class CaveChunkRenderer{
    return t?.kind==='floor'&&growth>0?[{...a,growth}]:[];
   });
   const flora=ecologyAnchors(seed,version,cx,cy,tileAt,roof).filter(a=>!sourceCells.has(a.tx+','+a.ty));
+  // Where fungi glow all over a world, they give a little light of their own
+  if(recipe.light==='glow')for(const a of flora.filter(a=>a.kind==='glow_mushroom'))lights.push({x:a.x+ox,y:.55,z:a.z+oz,color:0x63e0c4,baseIntensity:5.5,distance:9,phase:a.phase,kind:'sconce'});
   const ecology=this.ecologyRenderer.create(group,flora,sources);
   group.userData.forage=sources.map(a=>({kind:a.kind,tx:a.tx,ty:a.ty,growth:a.growth}));
   group.userData.ecology=flora.map(a=>a.kind);
   group.userData.waterVertices=waterCount;
   group.userData.gallery=authored&&(style==='entry'||style==='hall');
-  const brood=version===2&&!authored?chunkEnemies(seed,version,cx,cy,getChunk(state.world,cx,cy).tiles).find(e=>e.sprite==='spider_mother')?.spiderBrood:undefined;
+  const brood=version>=2&&!authored?chunkEnemies(seed,version,cx,cy,getChunk(state.world,cx,cy).tiles).find(e=>e.sprite==='spider_mother')?.spiderBrood:undefined;
   const spiderWeb=brood?createSpiderWeb(brood,tileAt,ox,oz):undefined;
   if(spiderWeb){group.add(spiderWeb.group);group.userData.spiderNest=brood;}
   const daylight=shaft||door?createCaveDaylight(shaft?'natural_skylight':'high_door',[ox,0,oz],

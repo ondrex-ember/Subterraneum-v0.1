@@ -62,3 +62,13 @@ Závazná zbývající akceptace před merge: deset minut chůze na skutečném 
 - U každé vody se stiskem F družina napije dosyta a měch se doplní (`useSource` ve `water.ts`). Tůň v jeskyni stojí 5 Klidu, studna a kohoutek nic. Kohoutek slouží z celého svého pole a z pole před ním.
 - **Pravidlo autora:** když se v jeskyni objeví kohoutky, musí také dávat vodu. Stačí je zapsat do `BASINS`.
 - Stav družiny skládá `src/game/condition.ts`: tělo, mysl, co právě působí, neduhy. Deník a batoh ho jen ukazují. Neduhy zatím žádné nejsou; až přijdou, mají převzít id a model z Valetudo ve Scriptoriu (`src/data/health.js`: příčina, rada, léčba).
+
+## Za Průlomem vždy jiný svět: generátor v3, 1. etapa (29. 12. 2026)
+
+- **Recept** (`src/game/world/recipe.ts`): tvar, voda, světlo, život a hornina. Je zapsaný v horních bitech seedu, proto je svět dál čistá funkce seedu a neukládá se nic navíc. **Pořadí voleb se nesmí měnit**, nové se přidávají jen na konec; jinak by se přestavěly světy, kde už hráči byli. Bity 13–15 jsou volné pro zdivo (2. etapa).
+- **Losování**: živé počasí Olomouce a roční období jen naklánějí váhy. Dva světy po sobě se liší aspoň ve dvou vrstvách, z toho v jedné viditelné. Hlídá `worlds.test.ts`.
+- **Kdy se mění** (`src/game/worlds.ts`): po návratu do kláštera nebo ven otevře další sestup nový svět. Přijatá zakázka vede zpátky do svého světa. Posledních 5 světů se pamatuje, podržené se nevytlačí. Z úvodní obrazovky se dá jít do kteréhokoli z nich nebo do nového, se stejnou uloženou hrou.
+- **Společné**: jeskyně 1 a 2 se vším, co se v nich stalo, postava, zásoby, deník, klášter, proražený Průlom a hodiny jeskyně (ohně, sběr).
+- **Stropy** 8 zásob a XP za 12 hlubinných nepřátel platí na skutečný den, ne na svět.
+- **Verze 1 a 2 zůstávají beze změny**; všechny větve v3 visí na `made` v `generateV2.ts`. Výprava ze Scriptoria nemá menu světů; svět se jí vylosuje při prvním sestupu a po návratu do kláštera se mění stejně.
+- Další: 2. etapa zdivo ze sklepa a krypty a příhody z Chroniconu, 3. etapa výšky.

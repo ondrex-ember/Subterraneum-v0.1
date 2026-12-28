@@ -324,7 +324,7 @@ function campPoint(state:GameState,e:DungeonEnemy):Point|undefined{
  if(e.floor!==3)return;
  const cx=chunkOf(e.x),cy=chunkOf(e.y);
  if(caveChunk(cx,cy)){const p={x:6,y:24};return dist(p,e)<=6?p:undefined;}
- if(worldLayout(state.world.seed,cx,cy)!=='camp')return;
+ if(worldLayout(state.world.seed,cx,cy,state.world.generatorVersion)!=='camp')return;
  const [x,y]=roomAnchor('camp');return {x:cx*CHUNK+x,y:cy*CHUNK+y};
 }
 /** A morale-driven retreat is not a kill or reward. Reserve a safe two-step

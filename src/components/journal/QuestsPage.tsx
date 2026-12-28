@@ -23,7 +23,7 @@ const signed=(n:number)=>n>0?`+${n}`:n<0?`−${-n}`:'0';
 /** Who asks, and whether this carries on from something the party did. */
 function Client({state,quest}:{state:GameState;quest:Quest}){
   if(quest.source==='field')return <span className="jr-who">Nález v terénu</span>;
-  const actor=actorById(state.world.seed,quest.actorId);
+  const actor=actorById(state.seed,quest.actorId);
   return <span className="jr-who">
     {actor?`${capital(actor.name.nom)} · `:''}{quest.faction?FACTION_NAMES[quest.faction]:''}
     {quest.storyletId&&<em> · navazuje na tvé činy</em>}
@@ -100,7 +100,7 @@ export function QuestsPage({state,locked,actions,onMap}:{state:GameState;locked:
     {journal.done.length>0&&<>
       <button type="button" className="jr-fold" data-testid="quest-done-toggle" aria-expanded={showDone} onClick={()=>setShowDone(v=>!v)}>Hotové <span>{journal.done.length} {showDone?'▾':'▸'}</span></button>
       {showDone&&journal.done.map(q=>{
-        const actor=actorById(state.world.seed,q.actorId);
+        const actor=actorById(state.seed,q.actorId);
         return <article key={q.id} className="jr-card" data-testid="quest-done">
           <strong>{q.title}</strong>
           <span className="jr-who">{[actor&&capital(actor.name.nom),q.faction&&FACTION_NAMES[q.faction]].filter(Boolean).join(' · ')||'Nález v terénu'}</span>

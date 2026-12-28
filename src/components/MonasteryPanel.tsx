@@ -11,7 +11,7 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:Ga
  const garden=home.garden,trough=id==='trough'?garden?.troughs[troughIndex(state.x,state.y)??-1]:undefined;
  const now=gardenTime(home),stage=trough&&troughStage(trough,now),grown=!trough||stage==='empty'||stage==='dry'?0:Math.round(100-troughReadyIn(trough,now)/troughGrow(trough)*100);
  const unbuilt=garden?.linked&&!garden.built,prep=garden?.prep,kept=HERB_IDS.filter(k=>garden?.herbs[k]);
- const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100||state.world.generatorVersion===2&&survivalNeeded(state);
+ const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100||state.world.generatorVersion>=2&&survivalNeeded(state);
  return <div className="fc08-panel" role="dialog" aria-label={f.label} data-testid="facility-panel">
    <div className="fc08-panel-head"><div><small>{f.latin}</small><strong>{f.label}</strong></div><button type="button" onClick={onClose} className="fc08-close" aria-label="Zavřít">×</button></div>
    {id==='chest'&&!home.chest?.places?<p>Dlažba je tu světlejší, jako by na ní léta stála truhla. {state.launch?'Nová přibude, až si ve Scriptoriu vyrobíš Malou truhlu (Výroba: ingot, kování, 6 fošen, 2 kůže, 2 provazy) nebo koupíš Velkou.':'Teď je tu prázdno.'}</p>:<p>{f.description}</p>}

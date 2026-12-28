@@ -13,7 +13,7 @@ export const reward=(r:{xp:number;grose:number;items:Quest['reward']['items']})=
 export function questPlaceName(state:GameState,quest:Quest):string{
  if(quest.status!=='active')return '';
  const objective=currentNode(quest).objective;
- if(objective.kind==='defeat')return LAYOUT_NAMES[worldLayout(state.world.seed,objective.originChunk.cx,objective.originChunk.cy)];
+ if(objective.kind==='defeat')return LAYOUT_NAMES[worldLayout(state.world.seed,objective.originChunk.cx,objective.originChunk.cy,state.world.generatorVersion)];
  return 'site' in objective&&objective.site?LAYOUT_NAMES[objective.site.layout]:'';
 }
 

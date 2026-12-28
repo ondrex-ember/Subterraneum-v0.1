@@ -50,8 +50,8 @@ export function nearWorldFlame(s:GameState):boolean{
   if(s.floor===3){
    if(x===6&&y===24)return true; // camp in the authored cave
    const cx=chunkOf(x),cy=chunkOf(y);
-   if(s.world.generatorVersion===2&&!caveChunk(cx,cy)){
-    const layout=worldLayout(s.world.seed,cx,cy);
+   if(s.world.generatorVersion>=2&&!caveChunk(cx,cy)){
+    const layout=worldLayout(s.world.seed,cx,cy,s.world.generatorVersion);
     if(isRoom(layout)){
      const [lx,ly]=roomAnchor(layout);
      if(x===cx*CHUNK+lx&&y===cy*CHUNK+ly)return true;

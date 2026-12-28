@@ -2,6 +2,7 @@
 import {cloneState,appendLog} from './engine';
 import {bagCount,changeBag} from './inventory';
 import {placesUsed} from './stores';
+import {localDay} from './day';
 import type {DungeonEnemy,GameState,PartyMember} from './types';
 
 export const TONIC='stamina_tonic' as const;
@@ -44,7 +45,6 @@ export function installTonicBrick(s:Pick<GameState,'floors'>):void{
 
 /** When the last daily vial was put into the chest; kept by this browser across expeditions. */
 export const TONIC_DAY_KEY='subterraneum_tonic_day';
-export const localDay=(d=new Date()):string=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 type DayStore=Pick<Storage,'getItem'|'setItem'>;
 const browserStore=():DayStore|undefined=>{try{return window.localStorage;}catch{return undefined;}};
 

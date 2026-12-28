@@ -29,6 +29,10 @@ export interface WorldState {
   fires?:Record<string,CaveFire>;
   /** Sparse exploration positions, independent of generator version and combat RNG. */
   roaming?:Record<string,EnemyRoamDelta>;
+  /** The party has been up since: the next descent opens another world, see worlds.ts. */
+  left?:true;
+  /** The sky over Olomouc when this world opened. */
+  omen?:import('./world/recipe').Omen;
   /** Where the cave's dead lie, newest last; see remains.ts. */
   remains?:CaveRemains[];
 }
@@ -392,6 +396,16 @@ export interface GameState {
   seed: number;
   rngState: number;
   world: WorldState;
+  /** Worlds behind the Průlom the party is not in, newest first. Shared between copies, never written into. */
+  worlds?:import('./worlds').KeptWorld[];
+  /** The present world is held on file. */
+  worldHeld?:true;
+  /** How many worlds this expedition has opened. */
+  worldsOpened?:number;
+  /** Today's sky over Olomouc, told by the screen; it leans on the draw of the next world. */
+  omen?:import('./world/recipe').Omen;
+  /** What the deep has given on this real day, in all worlds together. Absent in older saves. */
+  spoils?:{day:string;loot:number;foes:number};
   breachAttempts:number;
   objectiveReached:boolean;
   expeditionStarted:boolean;

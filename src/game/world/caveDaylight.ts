@@ -17,8 +17,8 @@ export type CaveDaylightKind=typeof CAVE_SKYLIGHT.kind|typeof CAVE_HIGH_DOOR.kin
 /** Eight boundary points are identical to the surrounding 1.5m roof subdivision.
  * The shaft narrows irregularly and bends upward into the rock. It is not a
  * decal, a hole through an entire tile, or a transparent patched roof. */
-export function skylightShape(roof:(x:number,z:number)=>number){
- const x0=CAVE_SKYLIGHT.tx*S,z0=CAVE_SKYLIGHT.ty*S,mx=x0+S*.5,mz=z0+S*.5;
+export function skylightShape(roof:(x:number,z:number)=>number,at:{tx:number;ty:number}=CAVE_SKYLIGHT){
+ const x0=at.tx*S,z0=at.ty*S,mx=x0+S*.5,mz=z0+S*.5;
  const perimeter:CavePoint[]=[[0,0,0],[1.5,0,0],[3,0,0],[3,0,1.5],[3,0,3],[1.5,0,3],[0,0,3],[0,0,1.5]];
  const outer=perimeter.map(([x,_,z]):CavePoint=>[x0+x,roof(x0+x,z0+z),z0+z]);
  const offsets=[.68,.37,.61,.41,.69,.36,.53,.44];

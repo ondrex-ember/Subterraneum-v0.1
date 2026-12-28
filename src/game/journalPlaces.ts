@@ -45,10 +45,10 @@ function caveLayouts(state:GameState):WorldLayout[]{
   const found=new Set<WorldLayout>();
   for(const [key,bits] of Object.entries(state.world.explored)){
     const [cx,cy]=key.split(',').map(Number);
-    if(Number.isFinite(cx)&&Number.isFinite(cy)&&ones(bits)>=SEEN_SQUARES)found.add(worldLayout(state.world.seed,cx,cy));
+    if(Number.isFinite(cx)&&Number.isFinite(cy)&&ones(bits)>=SEEN_SQUARES)found.add(worldLayout(state.world.seed,cx,cy,state.world.generatorVersion));
   }
   // The room the party stands in counts at once.
-  if(state.floor===3)found.add(worldLayout(state.world.seed,chunkOf(state.x),chunkOf(state.y)));
+  if(state.floor===3)found.add(worldLayout(state.world.seed,chunkOf(state.x),chunkOf(state.y),state.world.generatorVersion));
   return [...found];
 }
 

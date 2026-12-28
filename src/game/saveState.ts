@@ -22,6 +22,7 @@ import {isSupportedGeneratorVersion} from './world/generateChunk';
 import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './expeditionResult';
 import {validQuests} from './quests/questSave';
 import {validJournal} from './journalStore';
+import {KEPT_WORLDS,type KeptWorld} from './worlds';
 export const GAME_STATE_VERSION=6;
 export const STORAGE_KEY='subterraneum_expedition_v6';
 export const PREVIOUS_KEY='subterraneum_expedition_v5';
@@ -77,8 +78,9 @@ function validRoam(v:unknown):boolean{
 }
 function validWorld(w:unknown):w is WorldState{
  if(!record(w)||!int(w.seed)||w.seed<0||w.seed>0xffffffff||!isSupportedGeneratorVersion(w.generatorVersion)||typeof w.breached!=='boolean'||!record(w.changes)||!record(w.explored)||!Array.isArray(w.defeated))return false;
+ if(w.left!==undefined&&w.left!==true||w.omen!==undefined&&!validOmen(w.omen))return false;
  if(w.forageClock!==undefined&&(!int(w.forageClock)||w.forageClock<0))return false;
- if(w.fires!==undefined&&(!record(w.fires)||w.generatorVersion!==2||Object.keys(w.fires).length>FIRE_LIMIT||!Object.entries(w.fires).every(([k,f])=>record(f)&&int(f.x)&&int(f.y)&&k===fireKey(f.x,f.y)&&['fire','hearth','camp'].includes(f.stage)&&int(f.burnUntil)&&f.burnUntil>=0&&f.burnUntil<=(w.forageClock??0)+FIRE_RULES.hearth.capacity)))return false;
+ if(w.fires!==undefined&&(!record(w.fires)||w.generatorVersion<2||Object.keys(w.fires).length>FIRE_LIMIT||!Object.entries(w.fires).every(([k,f])=>record(f)&&int(f.x)&&int(f.y)&&k===fireKey(f.x,f.y)&&['fire','hearth','camp'].includes(f.stage)&&int(f.burnUntil)&&f.burnUntil>=0&&f.burnUntil<=(w.forageClock??0)+FIRE_RULES.hearth.capacity)))return false;
  if(!Object.entries(w.explored).every(([k,v])=>coordKey.test(k)&&typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)))return false;
  if(w.roaming!==undefined){
   if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{
@@ -89,6 +91,18 @@ function validWorld(w:unknown):w is WorldState{
  }
  if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wafsg]:-?\d+,-?\d+:\d+$/.test(id)))return false;
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
+}
+const WEATHERS=new Set(['clear','cloudy','fog','rain','snow','storm']),SEASONS=new Set(['spring','summer','autumn','winter']);
+const validOmen=(o:unknown)=>record(o)&&WEATHERS.has(o.weather)&&SEASONS.has(o.season);
+const validContainer=(c:unknown)=>record(c)&&typeof c.id==='string'&&int(c.x)&&int(c.y)&&Array.isArray(c.items);
+/** Worlds on file. One that cannot be read is left out; the expedition loads without it. */
+function keptWorlds(v:unknown):KeptWorld[]{
+ if(!Array.isArray(v))return [];
+ return v.filter(k=>record(k)&&validWorld(k.world)&&Array.isArray(k.containers)&&k.containers.every(validContainer)&&(k.crates===undefined||Array.isArray(k.crates)&&k.crates.every(validCrate))).slice(0,KEPT_WORLDS).map(k=>{
+  const q=k.quests===undefined?undefined:validQuests({...k.quests,version:1});
+  return {world:k.world,containers:k.containers,...(k.crates&&{crates:k.crates}),...(k.held===true&&{held:true as const}),
+   ...(q&&{quests:{offers:q.offers,active:q.active,visited:q.visited,fieldCooldownChunks:q.fieldCooldownChunks}})};
+ });
 }
 function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  fault='';
@@ -219,11 +233,16 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
  const state={...mended,
   ...(mended.quests!==undefined&&{quests:validQuests(mended.quests)}),
   ...(mended.journal!==undefined&&{journal:validJournal(mended.journal)}),
+  ...(mended.worlds!==undefined&&{worlds:keptWorlds(mended.worlds)}),
   ...(mended.ponds!==undefined&&{ponds:readPonds(mended.ponds)}),
   ...(mended.frost!==undefined&&{frost:mended.frost===true}),
   ...(mended.sunk!==undefined&&{sunk:Array.isArray(mended.sunk)?mended.sunk.filter(id=>typeof id==='string'):[]})};
  // A game is always taken up at the surface
  delete state.dive;
+ if(state.omen!==undefined&&!validOmen(state.omen))delete state.omen;
+ if(state.worldHeld!==undefined&&state.worldHeld!==true)delete state.worldHeld;
+ if(state.worldsOpened!==undefined&&!(int(state.worldsOpened)&&state.worldsOpened>=0))delete state.worldsOpened;
+ if(state.spoils!==undefined&&!(record(state.spoils)&&typeof state.spoils.day==='string'&&int(state.spoils.loot)&&int(state.spoils.foes)))delete state.spoils;
  return {state,preWorld:false};
 }
 function saveResult(state:GameState,storage:Storage){

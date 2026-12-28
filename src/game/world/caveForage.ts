@@ -20,8 +20,8 @@ const solid=(t:DungeonTile|undefined)=>!t||t.kind==='wall'||t.kind==='fixture';
 /** A separate content stream: immutable original tiles, not simulation RNG,
  * roof sampling, chalk, health, loot changes, or visit order. */
 export function forageAnchors(seed:number,version:number,cx:number,cy:number,tiles:readonly DungeonTile[]):ForageAnchor[]{
- if(version!==2||caveChunk(cx,cy))return [];
- const layout=worldLayout(seed,cx,cy),entry=firstEntry(cx,cy);
+ if(version<2||caveChunk(cx,cy))return [];
+ const layout=worldLayout(seed,cx,cy,version),entry=firstEntry(cx,cy);
  if(['chapel','forge','camp','ossuary'].includes(layout))return [];
  const wet=layout==='cistern'||layout==='fissure';
  const dist=new Int16Array(CHUNK*CHUNK).fill(-1);
@@ -67,7 +67,7 @@ export function forageAnchors(seed:number,version:number,cx:number,cy:number,til
 }
 const anchorsCache=new WeakMap<GeneratedChunk,ForageAnchor[]>();
 export function chunkForage(state:GameState,cx:number,cy:number):ForageAnchor[]{
- if(state.floor!==3||state.world.generatorVersion!==2||caveChunk(cx,cy))return [];
+ if(state.floor!==3||state.world.generatorVersion<2||caveChunk(cx,cy))return [];
  const chunk=getChunk(state.world,cx,cy);
  let anchors=anchorsCache.get(chunk);
  if(!anchors){anchors=forageAnchors(state.world.seed,state.world.generatorVersion,cx,cy,chunk.tiles);anchorsCache.set(chunk,anchors);}
@@ -88,7 +88,7 @@ export function forageGrowth(state:GameState,kind:ForageKind,tile:DungeonTile|Pa
  return remaining<=0?1:remaining<=duration/2?.45:0;
 }
 export function forageAt(state:GameState,x:number,y:number):ForageAnchor|undefined{
- if(state.floor!==3||state.world.generatorVersion!==2)return;
+ if(state.floor!==3||state.world.generatorVersion<2)return;
  const {cx,cy,index}=address(x,y);
  const node=chunkForage(state,cx,cy).find(a=>a.index===index);
  if(!node)return;
@@ -97,7 +97,7 @@ export function forageAt(state:GameState,x:number,y:number):ForageAnchor|undefin
 }
 /** Directly ahead first so the button matches what the player faces. */
 export function forageInReach(state:GameState,front:{x:number;y:number}):ForageAnchor|undefined{
- if(state.floor!==3||state.world.generatorVersion!==2)return;
+ if(state.floor!==3||state.world.generatorVersion<2)return;
  const occupied=state.enemies.some(e=>e.floor===3&&!e.defeated&&e.x===front.x&&e.y===front.y);
  return (occupied?undefined:forageAt(state,front.x,front.y))??forageAt(state,state.x,state.y);
 }

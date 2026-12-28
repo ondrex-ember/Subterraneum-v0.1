@@ -12,7 +12,7 @@ import {worldLayout,isRoom,roomAnchor} from './world/worldLayout';
 export const FIRE_INTERACT_LABEL='Oheň a ohniště';
 export const FIRE_RULES={fire:{initial:60,refuel:30,capacity:90,radius:2},hearth:{initial:100,refuel:45,capacity:140,radius:3},camp:{initial:100,refuel:45,capacity:140,radius:3}} as const;
 export const FIRE_LIMIT=128;
-export const caveFireEnabled=(s:GameState)=>s.floor===3&&s.world.generatorVersion===2;
+export const caveFireEnabled=(s:GameState)=>s.floor===3&&s.world.generatorVersion>=2;
 export const fireKey=(x:number,y:number)=>x+','+y;
 export const fireRemaining=(s:GameState,f:CaveFire)=>Math.max(0,f.burnUntil-(s.world.forageClock??0));
 export const firesInChunk=(s:GameState,cx:number,cy:number)=>Object.values(s.world.fires??{}).filter(f=>chunkOf(f.x)===cx&&chunkOf(f.y)===cy);
@@ -33,7 +33,7 @@ export function firePlacementBlocker(s:GameState):string|null{
  if(fireInReach(s))return 'V dosahu už máš ohniště';
  if(s.enemies.some(e=>e.floor===3&&!e.defeated&&e.x===x&&e.y===y)||s.containers.some(c=>c.floor===3&&c.x===x&&c.y===y))return 'Pole je obsazené';
  if(chunkForage(s,cx,cy).some(a=>a.tx===x&&a.ty===y))return 'Nezakládej oheň na místě sběru surovin';
- const layout=worldLayout(s.world.seed,cx,cy);
+ const layout=worldLayout(s.world.seed,cx,cy,s.world.generatorVersion);
  if(isRoom(layout)){const [lx,ly]=roomAnchor(layout);if(x===cx*CHUNK+lx&&y===cy*CHUNK+ly)return 'Na tomto místě už je vybavení jeskyně';}
  if(Object.keys(s.world.fires??{}).length>=FIRE_LIMIT)return 'Dosažen limit ohňů v této výpravě';
  if(firesInChunk(s,cx,cy).length>=2)return 'V této části už jsou dva ohně';
@@ -104,7 +104,7 @@ export function shortCaveRestBlocker(s:GameState):string|null{
 /** The camp by the pool under the overhang is found with its fire laid and burning. After that it is a fire like any
  * other: it burns down with the steps taken below and takes wood again. */
 export function installCaveCamp(s:GameState):void{
- if(s.world.generatorVersion!==2)return;
+ if(s.world.generatorVersion<2)return;
  const key=fireKey(CAVE_CAMP.x,CAVE_CAMP.y),fires=s.world.fires??{};
  if(fires[key]||Object.keys(fires).length>=FIRE_LIMIT)return;
  s.world.fires={...fires,[key]:{...CAVE_CAMP,stage:'camp',burnUntil:(s.world.forageClock??0)+FIRE_RULES.hearth.capacity}};

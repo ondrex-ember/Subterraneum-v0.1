@@ -88,7 +88,7 @@ export const STORYLETS:readonly Storylet[]=[
 /** Retells a plain quest as the storylet's chapter. */
 function tell(board:Board,story:Storylet,fact:QuestFact|boolean,serial:number){
   return (plan:Plan)=>{
-    const {quest,names}=plan,words=STORIES[story.id],actor=actorFor(board.state.world.seed,story.faction,serial);
+    const {quest,names}=plan,words=STORIES[story.id],actor=actorFor(board.state.seed,story.faction,serial);
     names.actor=actor.name;
     story.shape?.(quest);
     quest.storyletId=story.id;quest.motif=story.id;

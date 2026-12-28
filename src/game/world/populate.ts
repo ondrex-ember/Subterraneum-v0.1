@@ -4,6 +4,7 @@ import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
 import {worldLayout,isRoom,roomSpiderNest} from './worldLayout';
 import {speciesStrength} from '../enemyCatalog';
 import {makeRoofSampler} from './caveAppearance';
+import {NORM,recipeOf,type Recipe} from './recipe';
 const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
 /** Fixed reward pool: generated rooms cannot contain antimony or unique equipment. */
 export const WORLD_LOOT_CAP=8;
@@ -19,20 +20,21 @@ export function populateChunk(seed:number,version:number,cx:number,cy:number,til
 }
 export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tiles:readonly DungeonTile[]):DungeonEnemy[]{
  if(caveChunk(cx,cy))return [];
- if(version===2){
-  const existing=chunkEnemiesV2(seed,cx,cy,tiles);
-  const all=[...existing,...chunkAnimals(seed,cx,cy,tiles,existing),...chunkFireGuardian(seed,cx,cy,tiles,existing)];
-  const layout=worldLayout(seed,cx,cy),draft=isRoom(layout)?roomSpiderNest(layout):undefined;
+ if(version>=2){
+  const {life}=recipeOf(seed,version);
+  const existing=chunkEnemiesV2(seed,cx,cy,tiles,version,life);
+  const all=[...existing,...chunkAnimals(seed,cx,cy,tiles,existing,version,life),...chunkFireGuardian(seed,cx,cy,tiles,existing,version)];
+  const layout=worldLayout(seed,cx,cy,version),draft=isRoom(layout)?roomSpiderNest(layout):undefined;
   const nestSeed=hash32(seed,2,cx,cy,0x6172616e);
-  const first=cx===0&&cy===-1;
+  const first=version===2&&cx===0&&cy===-1;
   if(draft){
    // An explicitly authored nest has priority over generic random guards on
    // these exact cells, never over the room's inscription or water.
    const nest=nestEnemies(nestSeed,cx,cy,tiles,[],draft);
    return [...all.filter(e=>!nest.some(n=>n.x===e.x&&n.y===e.y)),...nest];
   }
-  if(first||!isRoom(layout)&&nestSeed%7===0)all.push(...nestEnemies(nestSeed,cx,cy,tiles,all));
-  all.push(...chunkStoneGiant(seed,cx,cy,tiles,all));
+  if(first||!isRoom(layout)&&nestSeed%(life==='spiders'?2:7)===0)all.push(...nestEnemies(nestSeed,cx,cy,tiles,all));
+  all.push(...chunkStoneGiant(seed,cx,cy,tiles,all,version));
   return all;
  }
  const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
@@ -58,10 +60,10 @@ export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tile
 /** Version 2 uses the existing combat archetypes and art, with habitat-based placement.
  * The version-1 routine above is deliberately unchanged, including IDs and RNG order.
  */
-function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[]):DungeonEnemy[]{
- const layout=worldLayout(seed,cx,cy),depth=distance(cx,cy),rng=rng32(hash32(seed,2,cx,cy,0x656e656d));
+function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],version=2,life:Recipe['life']=NORM.life):DungeonEnemy[]{
+ const layout=worldLayout(seed,cx,cy,version),lean=GUARDS[life],depth=distance(cx,cy),rng=rng32(hash32(seed,2,cx,cy,0x656e656d));
  if(layout==='chapel')return []; // a quiet room, not every landmark is an encounter
- const chance=layout==='camp'||layout==='ossuary'?1:layout==='cistern'?.5:layout==='mine'||layout==='forge'?.72:.62;
+ const chance=layout==='camp'||layout==='ossuary'?1:layout==='cistern'?.5:layout==='mine'||layout==='forge'?.72:lean?.chance??.62;
  if(rng()>=chance)return [];
  // Wide pockets only; never occupy a portal, an inscription or the only exit from a room.
  const candidates=tiles.flatMap((t,i)=>{
@@ -73,8 +75,8 @@ function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTi
  const count=Math.min(candidates.length,(layout==='camp'&&depth>=3||depth>=5&&rng()<.34)?2:1);
  for(let j=0;j<count;j++){
   const i=candidates.splice(Math.floor(rng()*candidates.length),1)[0];
-  const beast=layout==='fissure'||layout==='cistern'||(layout==='labyrinth'&&rng()<.32);
-  const undead=!beast&&(layout==='ossuary'||depth>=3&&layout!=='camp'&&layout!=='forge'&&rng()<.49);
+  const beast=lean?layout!=='camp'&&layout!=='forge'&&layout!=='ossuary'&&rng()<lean.beast:layout==='fissure'||layout==='cistern'||(layout==='labyrinth'&&rng()<.32);
+  const undead=!beast&&(layout==='ossuary'||depth>=(lean?2:3)&&layout!=='camp'&&layout!=='forge'&&rng()<(lean?.undead??.49));
   const p=speciesStrength(beast?'cave_dog':undead?'miner_wraith':'miner',depth);
   const name=beast?'Zdivočelý podzemní pes':undead?(layout==='ossuary'?'Strážce kostnice':'Přízrak horníka'):(layout==='camp'?'Strážce tábora':layout==='forge'?'Zbloudilý tovaryš':'Zbloudilý kopáč');
   results.push({
@@ -88,14 +90,26 @@ function chunkEnemiesV2(seed:number,cx:number,cy:number,tiles:readonly DungeonTi
  return results;
 }
 
+/** Who keeps watch where a kind of life prevails: how often a plain chunk is guarded, and by whom. */
+const GUARDS:Readonly<Partial<Record<Recipe['life'],{chance:number;beast:number;undead:number}>>>={
+ spiders:{chance:.40,beast:.25,undead:.2},cold:{chance:.38,beast:.3,undead:.2},pack:{chance:.82,beast:.86,undead:.1},
+ smugglers:{chance:.84,beast:.06,undead:.05},wraiths:{chance:.74,beast:.05,undead:.85},green:{chance:.45,beast:.6,undead:.05},
+};
+/** The same for the small beasts: how often, and how they split between rat, snake and toad. */
+const BEASTS:Readonly<Partial<Record<Recipe['life'],{chance:number;rat:number;snake:number}>>>={
+ spiders:{chance:.2,rat:.8,snake:.1},cold:{chance:.92,rat:0,snake:.5},pack:{chance:.7,rat:1,snake:0},
+ smugglers:{chance:.25,rat:.9,snake:.1},wraiths:{chance:.12,rat:1,snake:0},green:{chance:.7,rat:.2,snake:.45},
+};
+
 /** Independent spawn stream: previous v2 guards, tiles and their identities remain unchanged. */
-function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[]):DungeonEnemy[]{
- const layout=worldLayout(seed,cx,cy);
+function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[],version=2,life:Recipe['life']=NORM.life):DungeonEnemy[]{
+ const layout=worldLayout(seed,cx,cy,version),lean=BEASTS[life];
  if(caveChunk(cx,cy)||layout==='chapel'||layout==='camp'||layout==='forge')return [];
  const rng=rng32(hash32(seed,2,cx,cy,0x616e696d));
- const chance=layout==='cistern'||layout==='fissure'?.7:layout==='mine'||layout==='ossuary'?.46:.34;
+ const chance=lean?lean.chance:layout==='cistern'||layout==='fissure'?.7:layout==='mine'||layout==='ossuary'?.46:.34;
  if(rng()>=chance)return [];
- const type:AnimalEnemySpriteId=layout==='cistern'?'giant_toad':layout==='fissure'?(rng()<.58?'giant_snake':'giant_toad'):layout==='mine'||layout==='ossuary'?'giant_rat':rng()<.55?'giant_rat':'giant_snake';
+ const kin=lean?rng():0;
+ const type:AnimalEnemySpriteId=lean?(kin<lean.rat?'giant_rat':kin<lean.rat+lean.snake?'giant_snake':'giant_toad'):layout==='cistern'?'giant_toad':layout==='fissure'?(rng()<.58?'giant_snake':'giant_toad'):layout==='mine'||layout==='ossuary'?'giant_rat':rng()<.55?'giant_rat':'giant_snake';
  const p=speciesStrength(type,distance(cx,cy));
  const candidates=tiles.flatMap((t,i)=>{
   const x=i%CHUNK,y=i/CHUNK|0;
@@ -115,8 +129,8 @@ function chunkAnimals(seed:number,cx:number,cy:number,tiles:readonly DungeonTile
 
 /** Ignis: independently seeded guardian in the abandoned forges. Existing spawns,
  * tile topology, animal populations and legacy generator v1 are untouched. */
-function chunkFireGuardian(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[]):DungeonEnemy[]{
- if(worldLayout(seed,cx,cy)!=='forge')return [];
+function chunkFireGuardian(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[],version=2):DungeonEnemy[]{
+ if(worldLayout(seed,cx,cy,version)!=='forge')return [];
  const rng=rng32(hash32(seed,2,cx,cy,0x69676e69));
  const candidates=tiles.flatMap((t,i)=>{
   const x=i%CHUNK,y=i/CHUNK|0;
@@ -130,16 +144,18 @@ function chunkFireGuardian(seed:number,cx:number,cy:number,tiles:readonly Dungeo
  return [{id:`f:${cx},${cy}:${i}`,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),
   name:p.name,subtitle:p.subtitle,sprite:'fire_guardian',hp:p.hp,maxHp:p.hp,ac:p.ac,atkBonus:p.atkBonus,
   xpReward:p.xpReward,loot:p.loot,moraleState:'steady',dnd:p.dnd,
+  // Olda works in the forge closest to the halls; older worlds know him by the place
+  ...(version>2&&distance(cx,cy)<=2?{look:'fire_guardian_olda' as const}:{}),
   conditions:[],intentIndex:0,intents:p.intents,defeated:false}];
 }
 
 /** A separate, deterministic population stream. Never change existing tile or enemy IDs.
  * A 6.60 m actor only fits in a tall dome with a clear 5x5 floor.
  */
-export function chunkStoneGiant(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[]):DungeonEnemy[]{
- if(worldLayout(seed,cx,cy)!=='dome'||(!(cx===0&&cy===-1)&&hash32(seed,2,cx,cy,0x6769616e)%5!==0))return [];
+export function chunkStoneGiant(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[],version=2):DungeonEnemy[]{
+ if(worldLayout(seed,cx,cy,version)!=='dome'||(!(version===2&&cx===0&&cy===-1)&&hash32(seed,2,cx,cy,0x6769616e)%5!==0))return [];
  const ox=cx*CHUNK,oy=cy*CHUNK;
- const roof=makeRoofSampler(seed,(x,y)=>{const a=x-ox,b=y-oy;return a>=0&&a<CHUNK&&b>=0&&b<CHUNK&&!['wall','fixture'].includes(tiles[tileIndex(a,b)]?.kind??'wall');},2);
+ const roof=makeRoofSampler(seed,(x,y)=>{const a=x-ox,b=y-oy;return a>=0&&a<CHUNK&&b>=0&&b<CHUNK&&!['wall','fixture'].includes(tiles[tileIndex(a,b)]?.kind??'wall');},version);
  const candidates:number[]=[];
  for(let y=4;y<=11;y++)for(let x=4;x<=11;x++){
   let clear=true;

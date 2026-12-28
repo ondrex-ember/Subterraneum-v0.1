@@ -23,7 +23,7 @@ export const questsAvailable=(state:GameState)=>state.world.generatorVersion>=2;
 export type Tier='near'|'deep'|'story';
 
 const pickOne=<T>(list:readonly T[],random:()=>number):T=>list[Math.floor(random()*list.length)];
-const layoutAt=(state:GameState,x:number,y:number)=>worldLayout(state.world.seed,chunkOf(x),chunkOf(y));
+const layoutAt=(state:GameState,x:number,y:number)=>worldLayout(state.world.seed,chunkOf(x),chunkOf(y),state.world.generatorVersion);
 const at=(state:GameState,p:{x:number;y:number}):QuestSite=>({x:p.x,y:p.y,layout:layoutAt(state,p.x,p.y),level:0});
 const dirTo=(p:{x:number;y:number})=>directionWords(p.x-REFUGE.x,p.y-REFUGE.y);
 /** Which way a chunk lies from the refuge, as an angle. */
@@ -64,7 +64,7 @@ const WILD:readonly WorldLayout[]=['dome','fissure','mine','labyrinth','ossuary'
 const step=(id:string,text:string,objective:QuestNode['objective'],more:Partial<QuestNode>={}):QuestNode=>({id,text,objective,...more});
 const chain=(nodes:QuestNode[])=>Object.fromEntries(nodes.map((n,i)=>[n.id,i<nodes.length-1&&n.objective.kind!=='choose'?{...n,nextNodeId:nodes[i+1].id}:n]));
 function draft(d:Draw,core:CoreId,faction:FactionId,names:Record<string,CzNoun|string>,texts:{title:string;intro:string;outro:string},nodes:QuestNode[],facts?:string[]):Quest{
-  const actor=actorFor(d.board.state.world.seed,faction,d.serial),say=(t:string)=>renderTemplate(t,names);
+  const actor=actorFor(d.board.state.seed,faction,d.serial),say=(t:string)=>renderTemplate(t,names);
   names.actor=actor.name;
   return {id:d.id,core,motif:core,source:'board',faction,actorId:actor.id,title:say(texts.title),intro:say(texts.intro),outro:say(texts.outro),
     startNodeId:nodes[0].id,currentNodeId:nodes[0].id,nodes:chain(nodes),tokens:[],...(facts?{facts}:{}),status:'offered',reward:{xp:15,grose:2,items:[]}};

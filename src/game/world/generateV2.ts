@@ -5,12 +5,16 @@ import {worldLayout,isRoom,roomMask,roomAnchor,roomSpiderNest,ROOM_NOTES} from '
 import {caveTile} from './caveData';
 import {populateChunk} from './populate';
 import type {GeneratedChunk} from './generateChunk';
+import {OPEN,carveShape,hubOf,shapeAt,wetAt} from './recipeGround';
 
 const N=CHUNK,TOTAL=N*N,inside=(x:number,y:number)=>x>=1&&y>=1&&x<N-1&&y<N-1;
-const CENTER=tileIndex(7,7);
-export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Record<Dir,number>>,freezeTile:(t:DungeonTile)=>DungeonTile):GeneratedChunk{
+/** Versions 2 and 3 share the way a chunk is put together. Every branch of version 3 hangs on `made`,
+ * so a version-2 world stays the same to the last square. */
+export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Record<Dir,number>>,freezeTile:(t:DungeonTile)=>DungeonTile,version:2|3=2):GeneratedChunk{
  if(caveChunk(cx,cy))return Object.freeze({cx,cy,tiles:Object.freeze(Array.from({length:TOTAL},(_,i)=>freezeTile(caveTile(cx*N+i%N,cy*N+(i/N|0))))),portals:Object.freeze(portals)});
- const layout=worldLayout(seed,cx,cy),random=rng32(hash32(seed,2,cx,cy,0x67656f));
+ const made=version===3,layout=worldLayout(seed,cx,cy,version),shape=made?shapeAt(seed,cx,cy):null;
+ const hub:readonly [number,number]=made&&!isRoom(layout)?hubOf(seed,cx,cy):[7,7],[hx,hy]=hub,CENTER=tileIndex(hx,hy);
+ const random=rng32(hash32(seed,2,cx,cy,0x67656f));
  const a=isRoom(layout)?roomMask(layout):new Uint8Array(TOTAL),protect=new Uint8Array(TOTAL);
  const dig=(x:number,y:number,keep=false)=>{if(inside(x,y)){const i=tileIndex(x,y);a[i]=1;if(keep)protect[i]=1;}};
  const rect=(x0:number,y0:number,x1:number,y1:number)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)dig(x,y);};
@@ -22,7 +26,8 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
    brush(x,y,width,keep);
   }
  };
- if(layout==='dome'){
+ if(shape)carveShape(shape,seed,hub,{random,rect,path,dig:(x,y)=>dig(x,y),fill:(x,y)=>{if(inside(x,y))a[tileIndex(x,y)]=0;}});
+ else if(layout==='dome'){
   const rx=5.75+random()*.68,ry=5.25+random()*.85,px=7.1+random()*.8,py=7.1+random()*.8;
   for(let y=1;y<15;y++)for(let x=1;x<15;x++){
    if(((x-px)/rx)**2+((y-py)/ry)**2<1+(random()-.5)*.24)dig(x,y);
@@ -47,7 +52,7 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
    path(x,y,7,7,1,false,true);
   }
  }
- brush(7,7,3,true);
+ brush(hx,hy,shape==='tight'?1:3,true);
  for(const d of DIRS){
   const p=portals[d];if(p===undefined)continue;
   for(let i=p-1;i<=p+1;i++){
@@ -56,11 +61,11 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
   }
   const [x,y]=edgeTile(d,p,2);
   // A second bend reduces the familiar central cross, and allows side rooms to feel distinct.
-  const width=layout==='fissure'||layout==='labyrinth'?1:2;
+  const width=shape?(shape==='tight'||shape==='rifts'?1:2):layout==='fissure'||layout==='labyrinth'?1:2;
   const midpointX=d===0||d===2?Math.max(3,Math.min(12,p+(random()<.5?-2:2))):d===1?11:4;
   const midpointY=d===1||d===3?Math.max(3,Math.min(12,p+(random()<.5?-2:2))):d===0?4:11;
   path(x,y,midpointX,midpointY,width,true,layout!=='mine');
-  path(midpointX,midpointY,7,7,width,true,layout!=='mine');
+  path(midpointX,midpointY,hx,hy,width,true,layout!=='mine');
  }
  const flood=(start:number)=>{
   const seen=new Uint8Array(TOTAL),q=[start];seen[start]=1;
@@ -70,7 +75,7 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
  };
  // Connect every authored chamber/pocket instead of deleting the distinctive spaces.
  let seen=flood(CENTER).seen;
- for(let i=0;i<TOTAL;i++)if(a[i]&&!seen[i]){path(i%N,i/N|0,7,7,1,false,layout!=='mine');seen=flood(CENTER).seen;}
+ for(let i=0;i<TOTAL;i++)if(a[i]&&!seen[i]){path(i%N,i/N|0,hx,hy,1,false,layout!=='mine');seen=flood(CENTER).seen;}
  if(isRoom(layout)){const [x,y]=roomAnchor(layout);dig(x,y,true);for(const [dx,dy] of VECTORS)dig(x+dx,y+dy,true);}
  if(isRoom(layout)){
   const draft=roomSpiderNest(layout);
@@ -83,7 +88,7 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
  const order=Array.from({length:TOTAL},(_,i)=>i).map(i=>({i,h:hash32(seed,2,cx,cy,i,0x62616c)})).sort((a,b)=>a.h-b.h||a.i-b.i).map(o=>o.i);
  let count=a.reduce((s,v)=>s+v,0);
  const adjacent=(i:number)=>VECTORS.reduce((s,[dx,dy])=>s+a[tileIndex(i%N+dx,(i/N|0)+dy)],0);
- const minimum=layout==='fissure'?104:layout==='labyrinth'?108:layout==='dome'?124:layout==='mine'?118:115;
+ const most=shape?OPEN[shape][1]:153,minimum=shape?OPEN[shape][0]:layout==='fissure'?104:layout==='labyrinth'?108:layout==='dome'?124:layout==='mine'?118:115;
  // Grow compact pockets in the wide rooms; favor continuity, not isolated single cells.
  while(count<minimum){
   let changed=false;
@@ -91,10 +96,10 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
   if(!changed)break;
  }
  // Protect all portal paths and anchors. Trim only cells whose removal preserves connectivity.
- while(count>153){
+ while(count>most){
   let changed=false;
   for(const i of order){if(!a[i]||protect[i]||!inside(i%N,i/N|0)||adjacent(i)===4)continue;
-   a[i]=0;if(flood(CENTER).q.length===count-1){count--;changed=true;if(count<=153)break;}else a[i]=1;
+   a[i]=0;if(flood(CENTER).q.length===count-1){count--;changed=true;if(count<=most)break;}else a[i]=1;
   }if(!changed)break;
  }
  const tiles:DungeonTile[]=Array.from(a,v=>({kind:v?'floor':'wall',procedural:true}));
@@ -104,6 +109,7 @@ export function generateV2(seed:number,cx:number,cy:number,portals:Partial<Recor
    const i=tileIndex(xx,yy);if(tiles[i].kind==='floor')tiles[i]={kind:'water',procedural:true};
   }
  }
+ if(made)for(let i=0;i<TOTAL;i++)if(tiles[i].kind==='floor'&&layout!=='forge'&&layout!=='camp'&&wetAt(seed,cx*N+i%N,cy*N+(i/N|0)))tiles[i]={kind:'water',procedural:true};
  populateChunk(seed,2,cx,cy,tiles,protect);
  return Object.freeze({cx,cy,tiles:Object.freeze(tiles.map(freezeTile)),portals:Object.freeze(portals)});
 }

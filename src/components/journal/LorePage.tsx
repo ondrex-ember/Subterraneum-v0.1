@@ -23,7 +23,7 @@ const PAGES:SpeciesId[][]=Object.values(ENEMY_SPECIES.reduce<Record<string,Speci
 
 function People({state}:{state:GameState}){
   const journal=journalOf(state),quests=questsOf(state);
-  return <>{actorsOf(state.world.seed).map(actor=>{
+  return <>{actorsOf(state.seed).map(actor=>{
     const known=journal.people.includes(actor.id);
     const taken=quests.active.filter(q=>q.actorId===actor.id).map(q=>q.title);
     const finished=journal.done.filter(q=>q.actorId===actor.id).map(q=>q.title);

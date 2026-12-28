@@ -4,14 +4,15 @@ import type {DungeonTile} from '../types';
 import {CHUNK,TILE_METERS,caveChunk,hash32,VECTORS} from './coords';
 import {visualStyle} from './caveAppearance';
 import {worldLayout} from './worldLayout';
+import {recipeOf} from './recipe';
 export type EcologyKind='mushroom'|'glow_mushroom'|'root'|'flower'|'moss'|'lichen'|'firefly'|'frog'|'snake'|'spider'|'beetle'|'centipede';
 export interface EcologyAnchor{kind:EcologyKind;x:number;y:number;z:number;phase:number;angle:number;tx:number;ty:number}
 const S=TILE_METERS;
 type Candidate=EcologyAnchor&{rank:number};
 const kinds:EcologyKind[]=['root','mushroom','glow_mushroom','flower','moss','lichen','firefly','frog','snake','spider','beetle','centipede'];
 export function ecologyAnchors(seed:number,version:number,cx:number,cy:number,tileAt:(x:number,y:number)=>DungeonTile|undefined,roof:(x:number,z:number)=>number):EcologyAnchor[]{
- if(version!==2||caveChunk(cx,cy))return [];
- const style=visualStyle(seed,cx,cy,version),layout=worldLayout(seed,cx,cy),wet=style==='wet',natural=layout==='fissure'||layout==='dome'||layout==='labyrinth',depth=Math.max(0,-cx,cx-1,-cy,cy-1);
+ if(version<2||caveChunk(cx,cy))return [];
+ const style=visualStyle(seed,cx,cy,version),layout=worldLayout(seed,cx,cy,version),wet=style==='wet',natural=layout==='fissure'||layout==='dome'||layout==='labyrinth',depth=Math.max(0,-cx,cx-1,-cy,cy-1);
  const quiet=layout==='chapel'||layout==='forge'||layout==='camp';
  if(quiet)return [];
  const ox=cx*CHUNK*S,oz=cy*CHUNK*S,lists=new Map<EcologyKind,Candidate[]>();
@@ -21,6 +22,11 @@ export function ecologyAnchors(seed:number,version:number,cx:number,cy:number,ti
   firefly:wet?2:natural&&hash32(seed,cx,cy,23)%4===0?1:0,frog:wet?2:0,
   snake:natural?1:0,spider:2,beetle:2,centipede:wet?1:0,
  };
+ const {life,light}=recipeOf(seed,version);
+ if(light==='glow'){quota.glow_mushroom=5;quota.firefly+=2;}
+ if(life==='green'){quota.root+=4;quota.flower+=4;quota.moss+=5;quota.mushroom+=3;quota.firefly+=1;}
+ if(life==='spiders')quota.spider+=4;
+ if(life==='cold'){quota.frog+=2;quota.snake+=2;}
  for(let ly=2;ly<CHUNK-2;ly++)for(let lx=2;lx<CHUNK-2;lx++){
   const tx=cx*CHUNK+lx,ty=cy*CHUNK+ly,t=tileAt(tx,ty);
   if(!t||t.kind!=='floor'||t.loot||t.note||t.chalkMark)continue;

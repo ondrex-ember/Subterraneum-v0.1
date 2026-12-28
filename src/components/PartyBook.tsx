@@ -236,7 +236,7 @@ export function Bag({ state, locked, actions, filter }: { state: GameState; lock
   if (filter === 'craft') return (
     <>
       {torchCraft}
-      {state.floor===3&&state.world.generatorVersion===2
+      {state.floor===3&&state.world.generatorVersion>=2
         ? <SurvivalCraft state={state} actions={actions}/>
         : <p className="pb09-muted">Další výrobu ze surovin zkusíš v jeskyni.</p>}
     </>

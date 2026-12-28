@@ -40,6 +40,9 @@ import { BestiaryBook } from './components/BestiaryBook';
 import { ViewportHudDrawers } from './components/ViewportHudDrawers';
 import { TitleScreen } from './components/TitleScreen';
 import { SaveFilePanel } from './components/SaveFilePanel';
+import { WorldsPanel } from './components/WorldsPanel';
+import { awaitWorld, holdWorld, travel } from './game/worlds';
+import { countSpoils } from './game/world/worldStore';
 import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
@@ -188,7 +191,7 @@ function Game() {
     if (linked) {
       const saved = loadExpeditionState();
       if (saved?.expeditionId === linked.launch.ticketId) return saved;
-      return applyLinkedLaunch(createInitialGameState(linked.seed, true, linked.mercenary), linked.launch);
+      return awaitWorld(applyLinkedLaunch(createInitialGameState(linked.seed, true, linked.mercenary), linked.launch));
     }
     const playtest = readPlaytestParams();
     if (playtest) {
@@ -219,8 +222,8 @@ function Game() {
       const s=createInitialGameState(1465,true);s.floor=2;s.x=6;s.y=7;s.dir=2;s.bag.iron_pickaxe=1;s.enemies.filter(e=>e.guardsObjective).forEach(e=>e.defeated=true);
       return s;
     }
-    if(startMode==='monastery')return {...createMonasteryVisit(1465),expeditionId:newExpeditionId()};
-    return {...createInitialGameState(1465,startMode==='autostart'),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
+    if(startMode==='monastery')return {...awaitWorld(createMonasteryVisit(1465)),expeditionId:newExpeditionId()};
+    return {...awaitWorld(createInitialGameState(1465,startMode==='autostart')),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
   })()));
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
   const [controlSettings, setControlSettings] = useState<ControlSettings>(readControlSettings);
@@ -386,12 +389,18 @@ function Game() {
     return ()=>window.clearInterval(timer);
   },[waterRuns,commit]);
   // The frost of winter covers the full ponds; the engine does not read the calendar itself
-  const frost=seasonOf(olomoucClock(skyDate(new Date(),window.location.search)).month)==='winter';
+  const season=seasonOf(olomoucClock(skyDate(new Date(),window.location.search)).month),frost=season==='winter';
   useEffect(()=>{
     if(game.mode!=='playing'||Boolean(game.frost)===frost)return;
     const prev=stateRef.current,next={...prev,frost};
     commit(prev,next);
   },[frost,game.mode,game.frost,commit]);
+  // Nor the weather: it only hands both on, and they lean on what the next world behind the Průlom is like
+  const omen=React.useMemo(()=>({weather:atmosphere.weather,season}),[atmosphere.weather,season]);
+  useEffect(()=>{
+    if(game.mode!=='playing'||game.omen?.weather===omen.weather&&game.omen?.season===omen.season)return;
+    const prev=stateRef.current;commit(prev,{...prev,omen});
+  },[omen,game.mode,game.omen,commit]);
   const unlockAudio=useCallback(()=>{
     void audioRef.current?.unlock().then((ok)=>setAudioActive(ok&&!settingsRef.current.muted));
   },[]);
@@ -477,10 +486,9 @@ function Game() {
     commit(before,{...before,mode:'playing',expeditionId:before.expeditionId??newExpeditionId()});
   },[commit]);
 
-  const continueRun = useCallback(() => {
-    const loaded = loadExpeditionState();
-    if (!loaded) return;
+  const resume = useCallback((loaded: GameState) => {
     const saved = moveIn(loaded);
+    countSpoils(saved);
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(saved);
@@ -490,10 +498,26 @@ function Game() {
     setGame(saved);
     setPresentation(null);setCatInfo(false);
   }, []);
+  const continueRun = useCallback(() => {
+    const loaded = loadExpeditionState();
+    if (loaded) resume(loaded);
+  }, [resume]);
+  // The same saved game, another world behind the Průlom
+  const enterWorld = useCallback((to: string) => {
+    const loaded = loadExpeditionState();
+    if (loaded) resume(travel({...loaded, omen}, to));
+  }, [resume, omen]);
+  const [, redrawWorlds] = useState(0);
+  const keepWorld = useCallback((id: string, on: boolean) => {
+    const loaded = loadExpeditionState();
+    if (!loaded) return;
+    setSaveWarning(saveExpeditionState(holdWorld(loaded, id, on)) ? null : getSaveIssue());
+    redrawWorlds((n) => n + 1);
+  }, []);
 
   const startMonastery = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur();
-    const fresh = moveIn({...createMonasteryVisit(seed),expeditionId:newExpeditionId()});
+    const fresh = moveIn({...awaitWorld(createMonasteryVisit(seed)),expeditionId:newExpeditionId()});
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(fresh);
     stateRef.current = fresh;
@@ -505,7 +529,7 @@ function Game() {
     (document.activeElement as HTMLElement | null)?.blur();
     const s = nextSeed ?? seed;
     setSeed(s);
-    const fresh = moveIn({...createInitialGameState(s, true),expeditionId:newExpeditionId()});
+    const fresh = moveIn({...awaitWorld(createInitialGameState(s, true)),expeditionId:newExpeditionId()});
     void audioRef.current?.unlock();
     audioRef.current?.resetScene(fresh);
     stateRef.current = fresh;
@@ -524,7 +548,7 @@ function Game() {
   const rerollSeedOnTitle = useCallback(() => {
     const nextSeed = 1400 + Math.floor(Math.random() * 900);
     setSeed(nextSeed);
-    commit(stateRef.current,createInitialGameState(nextSeed, false));
+    commit(stateRef.current,awaitWorld(createInitialGameState(nextSeed, false)));
   }, [commit]);
 
   // The pace the party keeps. A held Shift runs, two taps of it start and end creeping.
@@ -1319,6 +1343,7 @@ function Game() {
         onStart={startGame}
         onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
+        worlds={saved&&saved.mode==='playing'&&!saved.launch?<WorldsPanel state={saved} onEnter={enterWorld} onHold={keepWorld}/>:null}
         saveFile={<SaveFilePanel place="title" canLoad onLoaded={continueRun}/>}
         musicPlayer={<MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>}
         archive={results.length>0?<details className="ap05-title-archive" data-testid="expedition-archive"><summary>Archiv výprav ({results.length})</summary><div className="ap05-title-archive-list">{[...results].reverse().map(r=><button key={r.expeditionId} type="button" onClick={()=>downloadResult(r)}>{r.expeditionId.slice(0,8)} · {r.outcome} · {r.steps??'—'} kroků · JSON</button>)}</div></details>:null}
@@ -1765,7 +1790,7 @@ function Game() {
               </button>
               <button
                 type="button"
-                onClick={() => setGame(createInitialGameState(seed, false))}
+                onClick={() => setGame(awaitWorld(createInitialGameState(seed, false)))}
                 className="cursor-pointer border border-[#c5a059]/25 bg-transparent px-4 py-2 text-xs text-[#b5a58d] hover:text-[#f2e4c9]"
               >
                 Zpět na úvod

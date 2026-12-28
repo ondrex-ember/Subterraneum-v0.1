@@ -68,8 +68,8 @@ export function authoredKarst(cx:number,cy:number,tileAt:KarstTileAt,roof:(x:num
  * on a portal, loot or central route. Different seeds choose the margin and proportions. */
 export function karstForms(seed:number,version:number,cx:number,cy:number,tileAt:KarstTileAt,roof:(x:number,z:number)=>number):KarstForm[]{
  if(caveChunk(cx,cy))return authoredKarst(cx,cy,tileAt,roof);
- if(version!==2)return [];
- const layout=worldLayout(seed,cx,cy),style=visualStyle(seed,cx,cy,version);
+ if(version<2)return [];
+ const layout=worldLayout(seed,cx,cy,version),style=visualStyle(seed,cx,cy,version);
  if(isRoom(layout))return []; // handmade chapel, camps, cistern, etc. stay authored
  // Never on a square with something to gather: a stone would bury the moss, root or mushroom.
  const cells=Array.from({length:CHUNK*CHUNK},(_,i)=>tileAt(cx*CHUNK+i%CHUNK,cy*CHUNK+Math.floor(i/CHUNK))!);
