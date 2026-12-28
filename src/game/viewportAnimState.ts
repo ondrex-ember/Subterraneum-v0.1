@@ -50,6 +50,8 @@ export interface ViewportAnimState {
   projectile?: { floor: number; fromX: number; fromY: number; toX: number; toY: number; life: number } | null;
   floatingText: { text: string; tone: 'hit' | 'crit' | 'combo' | 'miss' | 'heal' | 'fear'; life: number } | null;
   realtimeView?: RealtimeViewportVisual | null;
+  /** The scribe is in the air over the pit: nothing can be asked of his hands. */
+  falling?: boolean;
   torchView?: TorchView;
   /** The weapon and the shield are put away and the hand is free. */
   weaponsAway?: boolean;

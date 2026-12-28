@@ -19,7 +19,7 @@ export function keyVec(t:number,keys:readonly [number,THREE.Vector3][]):THREE.Ve
  return keys[keys.length-1][1].clone();
 }
 export type PixelSource={width:number;height:number;data:Uint8Array|Uint8ClampedArray};
-export type Swatch={key:string;rect:[number,number,number,number];base:number;fold?:number;fur?:boolean;tip?:number};
+export type Swatch={key:string;rect:[number,number,number,number];base:number;fold?:number;fur?:boolean;tip?:number;kind?:'cloth'|'leather'|'skin'|'metal'|'wood'};
 type RGB=readonly [number,number,number];
 const rgb=(hex:number):RGB=>[(hex>>16)&255,(hex>>8)&255,hex&255];
 export function readPaint(texture:THREE.Texture,w:number,h:number):PixelSource{
@@ -30,6 +30,46 @@ export function readPaint(texture:THREE.Texture,w:number,h:number):PixelSource{
  const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)throw new Error('Painting canvas unavailable');
  ctx.drawImage(im as unknown as CanvasImageSource,0,0);
  return {width:w,height:h,data:ctx.getImageData(0,0,w,h).data};
+}
+/** Nearest-neighbor rescale into a canonical reference canvas (e.g. Vít's 336×390 grid). */
+export function scalePaintNearest(src:PixelSource,w:number,h:number):PixelSource{
+ if(src.width===w&&src.height===h)return src;
+ const out=new Uint8Array(w*h*4);
+ for(let y=0;y<h;y++){
+  const sy=Math.min(src.height-1,Math.floor(y*src.height/h));
+  for(let x=0;x<w;x++){
+   const sx=Math.min(src.width-1,Math.floor(x*src.width/w));
+   const sk=(sy*src.width+sx)*4,dk=(y*w+x)*4;
+   out[dk]=src.data[sk];out[dk+1]=src.data[sk+1];out[dk+2]=src.data[sk+2];out[dk+3]=src.data[sk+3];
+  }
+ }
+ return {width:w,height:h,data:out};
+}
+/** Fit opaque content of a sprite into target vertical bounds [topY..bottomY] on a w×h canvas,
+ * preventing empty top margins in low-res idle frames from pushing the head down onto the torso. */
+export function fitPaintToRef(src:PixelSource,w:number,h:number,topY=18,bottomY=383):PixelSource{
+ let minX=src.width,maxX=-1,minY=src.height,maxY=-1;
+ for(let y=0;y<src.height;y++)for(let x=0;x<src.width;x++){
+  if(src.data[(y*src.width+x)*4+3]>100){
+   if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+  }
+ }
+ if(maxX<minX||maxY<minY)return scalePaintNearest(src,w,h);
+ const sw=maxX-minX+1,sh=maxY-minY+1,th=Math.max(1,bottomY-topY+1);
+ const scale=th/sh,tw=Math.max(1,Math.round(sw*scale));
+ const leftX=Math.round((w-tw)/2);
+ const out=new Uint8Array(w*h*4);
+ for(let dy=0;dy<th;dy++){
+  const ty=topY+dy;if(ty<0||ty>=h)continue;
+  const sy=minY+Math.min(sh-1,Math.floor(dy/scale));
+  for(let dx=0;dx<tw;dx++){
+   const tx=leftX+dx;if(tx<0||tx>=w)continue;
+   const sx=minX+Math.min(sw-1,Math.floor(dx/scale));
+   const sk=(sy*src.width+sx)*4,dk=(ty*w+tx)*4;
+   out[dk]=src.data[sk];out[dk+1]=src.data[sk+1];out[dk+2]=src.data[sk+2];out[dk+3]=src.data[sk+3];
+  }
+ }
+ return {width:w,height:h,data:out};
 }
 const AW=768,AH=512,TW=82,TH=94;
 export class PaintAtlas{
@@ -46,28 +86,34 @@ export class PaintAtlas{
   const pixel=(x:number,y:number):RGB=>{const k=4*owner[Math.round(clamp(y,0,src.height-1))*src.width+Math.round(clamp(x,0,src.width-1))];return [src.data[k],src.data[k+1],src.data[k+2]];};
   for(let y=0;y<src.height;y++)for(let x=0;x<src.width;x++)put(x,y,pixel(x,y));
   swatches.forEach((s,i)=>{
-   this.tiles.set(s.key,i);const X=400+i%4*TW,Y=Math.floor(i/4)*TH,[x0,y0,x1,y1]=s.rect,w=x1-x0+1,h=y1-y0+1,base=rgb(s.base),tip=rgb(s.tip??s.base);
-   const patchPixels:RGB[]=[];for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++)patchPixels.push(pixel(xx,yy));
-   const mean=base.map((_,j)=>patchPixels.reduce((sum,c)=>sum+c[j],0)/patchPixels.length);
+   this.tiles.set(s.key,i);const X=400+i%4*TW,Y=Math.floor(i/4)*TH,[x0,y0,x1,y1]=s.rect,w=Math.max(1,x1-x0+1),h=Math.max(1,y1-y0+1),base=rgb(s.base),tip=rgb(s.tip??s.base);
+   const patchPixels:RGB[]=[];for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){const c=pixel(xx,yy);if(c[0]+c[1]+c[2]>48)patchPixels.push(c);}
+   const mean=patchPixels.length?base.map((_,j)=>patchPixels.reduce((sum,c)=>sum+c[j],0)/patchPixels.length):base;
    const noise=(x:number,y:number)=>{const h=Math.imul(x+23,1597334677)^Math.imul(y+57,3812015801)^Math.imul(i+1,95868991);return ((h^(h>>>16))>>>0)/4294967296;};
    for(let y=0;y<TH;y++)for(let x=0;x<TW;x++){
-    const u=clamp((x-2)/(TW-5)),v=clamp((y-2)/(TH-5)),qx=Math.floor(u*(TW-5)/2),qy=Math.floor(v*(TH-5)/2);
-    const c=pixel(x0+(qx+Math.floor(qy/7)*3)%w,y0+(qy+Math.floor(qx/8)*2)%h);
+    const u=clamp((x-2)/(TW-5)),v=clamp((y-2)/(TH-5)),qx=Math.floor(x/2),qy=Math.floor(y/2);
+    const c=pixel(x0+((qx+Math.floor(qy/7)*3)%w),y0+((qy+Math.floor(qx/8)*2)%h));
     if(s.fur){
-      // Directional mottles sampled from the original fur, with broad natural
-      // coloration rather than repeating an entire leg/face or horizontal seams.
       const bend=Math.floor(qy*.30+noise(Math.floor(qx/4),Math.floor(qy/5))*2.4);
       const n=noise(Math.floor((qx+bend)/2),Math.floor(qy/3)),fine=noise(qx+bend,qy);
       const broad=noise(Math.floor(qx/5),Math.floor(qy/8));
-      const mix=ease(v),baseCol=base.map((c,j)=>c+(tip[j]-c)*mix);
-      const shade=.91+(n-.5)*.24+(broad-.5)*.16+(fine-.5)*.09;
-      put(X+x,Y+y,baseCol.map((b,j)=>Math.round(clamp(b*shade+(c[j]-mean[j])*.31,10,235))) as unknown as RGB);
+      const mix=ease(v),baseCol=base.map((b,j)=>b+(tip[j]-b)*mix);
+      const shade=.91+(n-.5)*.26+(broad-.5)*.18+(fine-.5)*.10;
+      put(X+x,Y+y,baseCol.map((b,j)=>Math.round(clamp(b*shade+(c[j]-mean[j])*.34,8,238))) as unknown as RGB);
       continue;
     }
-    const fold=s.fold??.08,phase=u*4+Math.sin(v*5.2)*.19;
-    const shade=.97+fold*Math.sin(phase*Math.PI*2)-fold*2.15*Math.max(0,Math.sin((phase+.18)*Math.PI*2)-.76);
-    const deep=v>.87?1-(v-.87)*.35:1;
-    put(X+x,Y+y,[0,1,2].map(j=>Math.round(clamp((c[j]*.67+base[j]*.33)*shade*deep,5,245))) as unknown as RGB);
+    // Pašerák Vít standard: coarse 2×2 pixel-art clusters, bold fold valleys, back seams & worn hems.
+    const kind=s.kind??'cloth',grain=noise(qx,qy);
+    const fold=s.fold??(kind==='cloth'?.13:kind==='leather'?.065:kind==='metal'?.10:kind==='wood'?.14:.04);
+    const phase=u*4+Math.sin(v*5.2)*.24+i;
+    const folded=Math.sin(phase*Math.PI*2);
+    const valley=Math.max(0,Math.sin((u*4+Math.sin(v*4.2)*.20+i+.23)*Math.PI*2)-.74);
+    let bright=(kind==='cloth'?.94+folded*fold-valley*.38:kind==='leather'?.94+folded*fold:kind==='metal'?.89+folded*fold:kind==='wood'?.92+folded*fold:.98)+.05*(grain-.5);
+    if(kind==='cloth'&&Math.abs(u-.5)<.015)bright*=.70;
+    if(kind==='cloth'&&Math.abs(u-.5)>.017&&Math.abs(u-.5)<.031&&Math.floor(y/4)%2===0)bright*=1.16;
+    if(kind==='leather'&&v>.85&&v<.90&&Math.floor(x/5)%2===0)bright*=1.18;
+    if(v>.84)bright*=.92-.14*(v-.84)/.16;
+    put(X+x,Y+y,[0,1,2].map(j=>Math.round(clamp((base[j]*.48+mean[j]*.26+c[j]*.26)*bright,8,240))) as unknown as RGB);
    }
   });
   this.texture=new THREE.DataTexture(a,AW,AH);this.texture.colorSpace=THREE.SRGBColorSpace;

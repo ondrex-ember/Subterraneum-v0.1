@@ -1,8 +1,9 @@
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
 import { onLevel, clampToLevel, reliefAction, type ReliefLevel } from '../game/world/caveLevels';
+import { PIT_AXIS, PIT_CREEP, PIT_LIP, pitOut, pitSquare, startPitFall, startPitLeap, stepPitFall, landingBusy, landingDip, landingDone, type Landing, type PitFall } from '../game/pitFall';
 import {CROUCH_EYE,SNEAK_PACE,type Gait} from '../game/gait';
 import {DIVE_PACE,SPENT_PACE,SWIM_PACE,maxBreath,swimming} from '../game/swim';
-import {crackAhead,crackBetween,crackDepth,intoCrack,jumpLength,JUMP_HEIGHT,JUMP_REST_SEC,JUMP_SEC} from '../game/cracks';
+import {crackAhead,crackBetween,crackDepth,intoCrack,jumpLength,JUMP_HEIGHT,JUMP_MAX,JUMP_REST_SEC,JUMP_SEC} from '../game/cracks';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   RealtimeMeleeHitResult,
@@ -75,6 +76,9 @@ const CAT_HOLD_MS = 450;
 const CAT_EYE_OFFSET = -1.11;
 /** Somebody this near to the empty body calls the scribe back (tiles). */
 const BODY_ALARM = 1.5;
+/** A flight down the pit belongs to one run and one square; the party does not move while it lasts. */
+const flightKey = (s: GameState) => `${s.seed}:${s.expeditionId ?? ''}:${s.floor}:${s.x},${s.y}`;
+
 /** The scribe in the cat: her pose is the camera, here is what he has left behind. */
 interface Soul {
   x: number;
@@ -137,6 +141,8 @@ interface DungeonViewportProps {
   onDive: () => void;
   /** The leap off the overhang: the jump key at its edge. */
   onRelief: () => void;
+  /** The feet have struck the bottom of the pit; says how the landing went, or null if nothing happened. */
+  onPitFall: (jumped: boolean) => { saved: boolean } | null;
   onLand: () => void;
 }
 
@@ -203,9 +209,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onLand,
   onDive,
   onRelief,
+  onPitFall,
 }) => {
   const onReliefRef = useRef(onRelief);
   onReliefRef.current = onRelief;
+  const onPitFallRef = useRef(onPitFall);
+  onPitFallRef.current = onPitFall;
+  const pitFallRef = useRef<PitFall | null>(null);
+  const landingRef = useRef<Landing | null>(null);
+  /** Which run and which square the flight began from: anything that changes them calls it off. */
+  const pitFromRef = useRef('');
   const onDiveRef = useRef(onDive);
   onDiveRef.current = onDive;
   const swimHudRef = useRef<HTMLDivElement | null>(null);
@@ -499,7 +512,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const s = stateRef.current;
       const open = soulRef.current
         ? catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
-        : isPartyTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current);
+        : isPartyTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current)
+          || (gaitNowRef.current() !== 'sneak' && pitSquare(s, Math.floor(glide.x), Math.floor(glide.y)));
+      if (pitFallRef.current || landingBusy(landingRef.current)) return true;
       if (!open) return Boolean(soulRef.current);
       // over a crack the arrow is an ordinary step, which says why it does not go
       if (!soulRef.current && crackBetween(s.floor, { x: Math.floor(from.x), y: Math.floor(from.y) }, { x: Math.floor(glide.x), y: Math.floor(glide.y) })) return false;
@@ -515,6 +530,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const s = stateRef.current;
     const p = rtRef.current.player;
     if (!canControlFree3DNow() || soulRef.current || leapRef.current || leapRestRef.current > 0 || p.blocking || p.charging || swimming(s)) return false;
+    if (pitFallRef.current || landingBusy(landingRef.current)) return false;
     // Nothing to hop over down the pit or up on the rock: at the edge the same key is the leap into the pool
     if (onLevel(s)) {
       if (reliefAction(s) !== 'jump') return false;
@@ -530,6 +546,23 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const dx = (Math.cos(pose.yaw) * ahead - Math.sin(pose.yaw) * side) / size;
     const dy = (Math.sin(pose.yaw) * ahead + Math.cos(pose.yaw) * side) / size;
     const walkable = (tx: number, ty: number) => isPartyTileWalkable(s, tx, ty, chunkReadyRef.current);
+    // A jump that reaches past the lip of the pit is a leap down into it
+    const open = (tx: number, ty: number) => walkable(tx, ty) || pitSquare(s, tx, ty);
+    if (s.floor === 3) {
+      for (let d = 0.05; d <= JUMP_MAX; d += 0.05) {
+        const x = pose.x + dx * d;
+        const y = pose.y + dy * d;
+        if (collidesAt(x, y, FREE_PLAYER_RADIUS, open)) break;
+        if (pitOut(x, y) < PIT_LIP) {
+          glideRef.current = null;
+          pitFallRef.current = startPitLeap(pose.x, pose.y, dx, dy);
+          pitFromRef.current = flightKey(s);
+          animRef.current.falling = true;
+          jumpStartRef.current();
+          return true;
+        }
+      }
+    }
     const len = jumpLength(pose.x, pose.y, dx, dy,
       (x, y) => collidesAt(x, y, FREE_PLAYER_RADIUS, walkable),
       (x, y) => crackDepth(s.floor, x, y, FREE_PLAYER_RADIUS) > 1e-9);
@@ -548,7 +581,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     }
     const rt = rtRef.current;
     if (settingsRef.current.combatMode !== 'realtime3d' || !rt.combatActive) return startJump();
-    if (!canControlFree3DNow() || soulRef.current || leapRef.current) return false;
+    if (!canControlFree3DNow() || soulRef.current || leapRef.current || pitFallRef.current || landingBusy(landingRef.current)) return false;
     rt.tacticalPaused = false;
     const keys = heldKeysRef.current;
     const forward = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -985,13 +1018,17 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           const pose = freePoseRef.current;
           const prevSync = lastSyncRef.current;
           const own = soulRef.current ?? pose;
-          const teleported =
+          // whatever ends the expedition or takes the party elsewhere ends the fall too
+          if (pitFallRef.current && (pitFromRef.current !== flightKey(curState) || curState.mode === 'gameover' || soulRef.current)) pitFallRef.current = null;
+          const falling = Boolean(pitFallRef.current);
+          anim.falling = falling;
+          const teleported = !falling && (
             prevSync.mode !== 'free3d' ||
             prevSync.floor !== curState.floor ||
             // down the rope, up on the rock or off it: one square, but another place
             prevSync.level !== onLevel(curState) ||
             Math.abs(curState.x - Math.floor(own.x)) > 1 ||
-            Math.abs(curState.y - Math.floor(own.y)) > 1;
+            Math.abs(curState.y - Math.floor(own.y)) > 1);
           if (!curRt && catRef.current.act) {
             // Switched to the turn-based mode in the middle of a power
             const power = catRef.current.act.kind;
@@ -1004,6 +1041,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             glideRef.current = null;
             leapRef.current = null;
             leapLiftRef.current = 0;
+            landingRef.current = null;
             const fresh = createFreeCameraFromState(curState);
             pose.x = fresh.x;
             pose.y = fresh.y;
@@ -1037,7 +1075,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             // whatever stops the party also ends a jump; it must not resume later
             leapRef.current = null;
             const k = 1 - Math.exp(-9 * dt);
-            if (!curRt) {
+            if (!curRt && !falling) {
               pose.x += (curState.x + 0.5 - pose.x) * k;
               pose.y += (curState.y + 0.5 - pose.y) * k;
               const targetYaw = DIR_TO_RAD[curState.dir];
@@ -1047,7 +1085,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             pose.bobAmp *= Math.exp(-10 * dt);
           } else {
             const keys = heldKeysRef.current;
-            const busy = Boolean(rendererRef.current?.inTransit());
+            const busy = Boolean(rendererRef.current?.inTransit()) || falling || landingBusy(landingRef.current);
             const forward = busy ? 0 :
               (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
               (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -1077,7 +1115,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
             const soul = soulRef.current;
             const walkHere = soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty))
-              : (tx: number, ty: number) => isPartyTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current);
+              : (tx: number, ty: number) => isPartyTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current)
+                || (pitSquare(stateRef.current, tx, ty) && chunkReadyRef.current(tx, ty));
             if (forward || strafe || turnYaw) glideRef.current = null;
             const glideFrom = { x: pose.x, y: pose.y };
             const floorNow = stateRef.current.floor;
@@ -1211,6 +1250,36 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
             }
 
+            // The lip of the pit: one who creeps stops at it, anybody else goes over
+            if (!soul && !leap && !pitFallRef.current && stateRef.current.floor === 3 && !level) {
+              const out = pitOut(pose.x, pose.y);
+              if (gait === 'sneak' && out < PIT_CREEP && out > 0) {
+                pose.x = PIT_AXIS.x + (pose.x - PIT_AXIS.x) * PIT_CREEP / out;
+                pose.y = PIT_AXIS.y + (pose.y - PIT_AXIS.y) * PIT_CREEP / out;
+              } else if (out < PIT_LIP && dt > 0.0001) {
+                glideRef.current = null;
+                pitFallRef.current = startPitFall(glideFrom.x, glideFrom.y, (pose.x - glideFrom.x) / dt, (pose.y - glideFrom.y) / dt, false);
+                pitFromRef.current = flightKey(stateRef.current);
+                anim.falling = true;
+              }
+            }
+            const fall = pitFallRef.current;
+            if (fall) {
+              const down = stepPitFall(fall, dt);
+              pose.x = fall.x;
+              pose.y = fall.y;
+              if (down) {
+                pitFallRef.current = null;
+                const landed = onPitFallRef.current(fall.jumped);
+                if (landed) {
+                  // the ground under the eyes is now the bottom itself
+                  landingRef.current = { t: 0, hard: !landed.saved };
+                  pose.eyeOffsetY = 0;
+                  leapLiftRef.current = 0;
+                }
+              }
+            }
+
             const speed = dt > 0.0001 ? Math.max(moved.movedDistance, Math.hypot(pose.x - glideFrom.x, pose.y - glideFrom.y)) / dt : 0;
             const targetBob = leap ? 0 : Math.min(1, speed / 1.45) * (gait === 'sneak' ? 0.6 : 1);
             pose.bobAmp += (targetBob - pose.bobAmp) * (1 - Math.exp(-10 * dt));
@@ -1221,19 +1290,21 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const stateBeforeTile = stateRef.current;
             const curTx = Math.floor(pose.x);
             const curTy = Math.floor(pose.y);
-            if (soulRef.current) {
-              // The party stays where the body stands
+            if (soulRef.current || pitFallRef.current || pitSquare(stateBeforeTile, curTx, curTy)) {
+              // The party stays where the body stands; in the air or on the ground of a pit square it keeps its square
             } else if (curTx !== stateBeforeTile.x || curTy !== stateBeforeTile.y) {
               const dx = Math.sign(curTx - stateBeforeTile.x);
               const dy = Math.sign(curTy - stateBeforeTile.y);
-              if (dx !== 0) {
+              // past a corner of the pit the party takes the way round it
+              const across = dx !== 0 && !(dy !== 0 && pitSquare(stateBeforeTile, stateBeforeTile.x + dx, stateBeforeTile.y));
+              if (across) {
                 freeStepRef.current(dx, 0, Boolean(leap));
               } else if (dy !== 0) {
                 freeStepRef.current(0, dy, Boolean(leap));
               }
 
               const afterStep = stateRef.current;
-              const along = passageShift(stateBeforeTile, afterStep, dx, dx !== 0 ? 0 : dy);
+              const along = passageShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
               if (along) {
                 // The passage to the well goes on: only the numbers of the squares change, the eye stays where it was
                 pose.x += along.x;
@@ -1314,8 +1385,15 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             + (gaitNowRef.current() === 'sneak' ? CROUCH_EYE : 0);
           // the arc of a jump rides on top of the height the floor and the crouch give
           const eye = pose.eyeOffsetY - leapLiftRef.current;
-          leapLiftRef.current = leapRef.current ? JUMP_HEIGHT * Math.sin(Math.PI * Math.min(1, leapRef.current.t / JUMP_SEC)) : 0;
-          pose.eyeOffsetY = eye + (targetEyeOffset - eye) * (1 - Math.exp(-8 * dt)) + leapLiftRef.current;
+          const landing = landingRef.current;
+          if (landing) {
+            landing.t += dt;
+            if (landingDone(landing)) landingRef.current = null;
+          }
+          leapLiftRef.current = leapRef.current ? JUMP_HEIGHT * Math.sin(Math.PI * Math.min(1, leapRef.current.t / JUMP_SEC))
+            : landingRef.current ? -landingDip(landingRef.current) : 0;
+          pose.eyeOffsetY = pitFallRef.current ? pitFallRef.current.height
+            : eye + (targetEyeOffset - eye) * (1 - Math.exp(-8 * dt)) + leapLiftRef.current;
           const swayDecay = Math.exp(-11 * dt);
           pose.swayYaw *= swayDecay;
           pose.swayPitch *= swayDecay;
@@ -1340,6 +1418,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           activeFreePose = pose;
         } else {
           anim.realtimeView = null;
+          pitFallRef.current = null;
+          landingRef.current = null;
+          anim.falling = false;
           lastSyncRef.current = {
             floor: curState.floor,
             x: curState.x,

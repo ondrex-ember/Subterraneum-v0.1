@@ -3,14 +3,14 @@ import { torchFlicker, type TorchAppearance } from './torchAppearance';
 import { Arm, FINE, SCRIBE } from './voxelHands';
 import { pick, Voxels } from './voxelWeapons';
 
-const OAK = [0x6b4329, 0x77492d, 0x5e3a23, 0x7f5232], BARK = 0x3a2215;
-const IRON = [0x7a5a45, 0x86644c, 0x6d503d, 0x805f49], DARK = [0x4a362b, 0x543d30], WORN = 0xb98a59, BRASS = 0xd8a24c;
+const OAK = [0x6b4328, 0x774a2c, 0x5c3821, 0x805332], BARK = 0x351e12, RIDGE = 0x8e5e39;
+const IRON = [0x6d503d, 0x795944, 0x614635, 0x735440], DARK = [0x3d2c23, 0x473328], WORN = 0xb88956, BRASS = 0xe0aa4c;
 /** Half width of the haft in fine cubes, and where the hand holds it. */
-const HAFT = 3, GRIP = -33 * FINE;
+const HAFT = 3.2, GRIP = -27 * FINE;
 /** The basket: height and half width at the bottom and at the rim. */
-const CAGE = { from: 3, to: 24, foot: 5.6, rim: 9.4 };
+const CAGE = { from: 3, to: 23, foot: 5.8, rim: 9.6 };
 
-/** The torch of the scribe: a rough haft, an iron collar and a riveted basket. The ember bed lies at the origin. */
+/** The torch of the scribe: straight hand-hewn oak haft, riveted iron collar and bold crenelated fire-basket. The ember bed lies at the origin. */
 export function torchVoxels(): Voxels {
   const v = new Voxels();
   const disc = (y: number, out: number, inner: number, color: (x: number, z: number) => number) => {
@@ -22,36 +22,41 @@ export function torchVoxels(): Voxels {
   };
   const bed = CAGE.from + 5;
   const at = (y: number) => y - bed;
-  // The haft: grain in long strokes, two knots, and it is not quite straight
-  for (let y = -92; y < -5; y++) {
-    const lean = Math.round(Math.sin(y * 0.055) * 0.8);
-    for (let x = -HAFT; x <= HAFT; x++) for (let z = -HAFT; z <= HAFT; z++) {
-      if (Math.hypot(x, z) > HAFT + 0.25) continue;
-      const stroke = ((Math.round(Math.atan2(z, x) * 3.2) * 5 + Math.floor((y + x * 2) / 7)) % 6 + 6) % 6;
-      v.set(x + lean, at(y), z, stroke === 0 ? BARK : pick(OAK, Math.round(Math.atan2(z, x) * 3), Math.floor(y / 5), 0));
+  // Straight, sturdy hand-hewn oak haft with crisp longitudinal grain & torchlit ridges (no crooked branch wobble)
+  for (let y = -76; y < -4; y++) {
+    const taper = HAFT + (y < -48 ? 0.15 : y > -16 ? 0.25 : 0);
+    const n = Math.ceil(taper);
+    for (let x = -n; x <= n; x++) for (let z = -n; z <= n; z++) {
+      if (Math.hypot(x, z) > taper + 0.15) continue;
+      const facet = Math.round(Math.atan2(z, x) * 3.8);
+      const grain = ((facet * 5 + Math.floor((y + facet) / 6)) % 7 + 7) % 7;
+      const col = grain === 0 ? BARK : grain === 4 && (y & 3) !== 0 ? RIDGE : pick(OAK, facet, Math.floor(y / 5), 0);
+      v.set(x, at(y), z, col);
     }
   }
-  // Collar in three steps, the middle one riveted
+  // Forged iron collar directly above the grip: riveted lower band, recessed neck, flaring basket cup
   const iron = (y: number) => (x: number, z: number) => pick(IRON, x >> 1, y, z >> 1);
-  for (let y = -14; y <= -11; y++) disc(at(y), 5.3, 0, (x, z) => (y === -11 ? WORN : pick(IRON, x, y, z)));
-  for (let y = -10; y <= -6; y++) disc(at(y), 4.2, 0, (x, z) => pick(DARK, x, y, z));
-  for (let y = -5; y <= 1; y++) disc(at(y), 4.4 + (y + 5) * 0.12, 0, (x, z) => pick(IRON, x >> 1, y, z >> 1));
-  disc(at(2), 6, 0, () => WORN);
-  for (let k = 0; k < 6; k++) v.set(Math.round(Math.cos(k * 1.047) * 5.6), at(-13), Math.round(Math.sin(k * 1.047) * 5.6), BRASS);
+  for (let y = -12; y <= -9; y++) disc(at(y), 5.1, 0, (x, z) => (y === -9 ? WORN : y === -12 ? pick(DARK, x, y, z) : pick(IRON, x, y, z)));
+  for (let y = -8; y <= -5; y++) disc(at(y), 4.2, 0, (x, z) => pick(DARK, x, y, z));
+  for (let y = -4; y <= 1; y++) disc(at(y), 4.6 + (y + 4) * 0.24, 0, (x, z) => pick(IRON, x >> 1, y, z >> 1));
+  disc(at(2), 6.2, 0, () => WORN);
+  for (let k = 0; k < 6; k++) v.set(Math.round(Math.cos(k * 1.047) * 5.4), at(-10), Math.round(Math.sin(k * 1.047) * 5.4), BRASS);
   const half = (y: number) => CAGE.foot + ((CAGE.rim - CAGE.foot) * (y - CAGE.from)) / (CAGE.to - CAGE.from);
-  // Three hoops
-  for (const y0 of [CAGE.from, 11, 19]) for (let y = y0; y < y0 + 3; y++) disc(at(y), half(y) + 0.9, half(y) - 1.2, (x, z) => (y === y0 + 2 ? WORN : iron(y)(x, z)));
-  // Nine flat bars leaning outwards, their ends above the rim bent and uneven
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * Math.PI * 2 + 0.2, top = CAGE.to + 1 + ((k * 5) % 4);
+  // Three stout horizontal wrought-iron hoops with bright worn top edges
+  for (const y0 of [CAGE.from, 11, 19]) for (let y = y0; y < y0 + 3; y++) {
+    disc(at(y), half(y) + 1.0, half(y) - 1.25, (x, z) => (y === y0 + 2 ? WORN : y === y0 ? pick(DARK, x, y, z) : iron(y)(x, z)));
+  }
+  // Eight bold crenelated iron staves flaring evenly outward, brass-riveted at every hoop
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + 0.35, top = CAGE.to + 3;
     for (let y = CAGE.from; y <= top; y++) {
-      const r = half(y) + (y > CAGE.to ? (y - CAGE.to) * 0.35 : 0);
-      for (const side of [-0.7, 0.4]) for (const deep of [0, -1]) {
+      const r = half(y) + (y > CAGE.to ? (y - CAGE.to) * 0.18 : 0);
+      for (const side of [-0.8, 0.0, 0.8]) for (const deep of [0, -1]) {
         const x = Math.round(Math.cos(a) * (r + deep) - Math.sin(a) * side), z = Math.round(Math.sin(a) * (r + deep) + Math.cos(a) * side);
-        v.set(x, at(y), z, y === top ? WORN : side > 0 ? pick(DARK, k, y, 0) : pick(IRON, k, y, deep));
+        v.set(x, at(y), z, y === top ? WORN : side > 0.4 ? pick(DARK, k, y, 0) : pick(IRON, k, y, deep));
       }
     }
-    for (const y of [CAGE.from + 1, 12, 20]) v.set(Math.round(Math.cos(a) * (half(y) + 1.4)), at(y), Math.round(Math.sin(a) * (half(y) + 1.4)), BRASS);
+    for (const y of [CAGE.from + 1, 12, 20]) v.set(Math.round(Math.cos(a) * (half(y) + 1.45)), at(y), Math.round(Math.sin(a) * (half(y) + 1.45)), BRASS);
   }
   return v;
 }
@@ -60,7 +65,7 @@ export function emberVoxels(): Voxels {
   const v = new Voxels();
   for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) for (let y = -4; y <= 5; y++) {
     const bump = 1.6 * Math.sin(x * 1.3 + z * 0.7) + 1.3 * Math.cos(z * 1.7 - x * 0.4);
-    if (Math.hypot(x, z) > 6 + y * 0.12 || y > 2.6 + bump * 0.7) continue;
+    if (Math.hypot(x, z) > 6.2 + y * 0.12 || y > 2.6 + bump * 0.7) continue;
     v.set(x, y, z, pick([0xffd76a, 0xff9a2e, 0xf0641c, 0xc23a14, 0x5a1c10, 0x2a1510, 0x2a1510], x, y, z, 3));
   }
   return v;
@@ -147,7 +152,8 @@ export class HandTorch {
     this.flame = new THREE.Mesh(plane, this.flameMaterial);
     this.torch.add(this.body, this.coal);
     this.root.add(this.torch, this.flame);
-    this.arm = new Arm(this.root, this.torch, SCRIBE, material, HAFT, new THREE.Vector3(0, GRIP, 0), new THREE.Vector3(0.62, -0.78, -0.3));
+    // Natural diagonal sweep from bottom-right shoulder into the wrapped palm (matching torch-hand.png)
+    this.arm = new Arm(this.root, this.torch, SCRIBE, material, HAFT, new THREE.Vector3(0, GRIP, 0), new THREE.Vector3(0.84, -0.64, 0.22));
     this.root.visible = false;
     camera.add(this.root);
   }
@@ -168,10 +174,10 @@ export class HandTorch {
     if (!visible) return;
     const near = REACH / -ember.z, scale = (size * near) / 0.76;
     this.torch.position.copy(ember).multiplyScalar(near);
-    this.torch.position.x += 0.1 * scale;
+    this.torch.position.x += 0.09 * scale;
     this.torch.position.y += 0.02 * scale;
     this.torch.scale.setScalar(scale);
-    this.torch.rotation.set(-0.16, -0.32, 0.27);
+    this.torch.rotation.set(-0.10, -0.18, 0.25);
     this.arm.follow();
     this.coal.visible = appearance.lit;
     const motion = torchFlicker(appearance, this.clock);

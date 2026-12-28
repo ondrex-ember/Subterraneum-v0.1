@@ -1,7 +1,7 @@
 /** Subterra bestiary: genuine sculpted volumes, articulated joints and the
  * original authored sprite pixels, not camera-facing silhouettes. */
 import * as THREE from 'three';
-import {PaintAtlas,readPaint,V,ringY,ringZ,loft,sample,solid,joint,rod,mapGeo,paintedMaterial,softenOrganic,tintMaterial,disposeActor,limb,solveLimb,clamp,ease,key,type Mapping,type Swatch,type Limb} from './enemyModelArt';
+import {PaintAtlas,readPaint,fitPaintToRef,V,ringY,ringZ,loft,sample,solid,joint,rod,mapGeo,paintedMaterial,softenOrganic,tintMaterial,disposeActor,limb,solveLimb,clamp,ease,key,type Mapping,type Swatch,type Limb} from './enemyModelArt';
 import {CreatureLocomotion,standing,type CreatureGround,type GaitStyle} from './creatureLocomotion';
 import {loadCreatureSkin,SkinRig,type SkinJoint} from './creatureSkin';
 import type {EnemyArtId} from './authoredEnemies';
@@ -25,6 +25,104 @@ const DESIGNS:Record<CaveModelArt,Design>={
  fire_guardian:{size:[156,184],body:[.32,.34,.59,.59],head:[.44,.29,.58,.40],limb:[.31,.65,.43,.84],accent:[.23,.29,.43,.43],dark:0x432722,main:0x8d3c20,light:0xe98b2a,extra:0x281f20},
  fire_guardian_olda:{size:[156,184],body:[.43,.35,.57,.63],head:[.435,.30,.555,.415],limb:[.34,.67,.42,.86],accent:[.15,.28,.41,.42],dark:0x302b2b,main:0x773015,light:0xff9f19,extra:0x393336}
 };
+/** Canonical 336×390 reference grid matching Pašerák Vít for sculpted miner humanoids. */
+const REF_W=336,REF_H=390,REF_GROUND=384,REF_HEIGHT=1.82,REF_SCALE=REF_HEIGHT/(REF_GROUND-18);
+const MINER_SWATCHES:readonly Swatch[]=[
+ {key:'cap',rect:[142,22,178,42],base:0x7b6a56,kind:'cloth'},
+ {key:'vest',rect:[118,92,184,160],base:0x623d28,kind:'leather'},
+ {key:'belt',rect:[120,162,174,182],base:0x4b3322,kind:'leather'},
+ {key:'sleeve',rect:[82,98,114,146],base:0xa69480,kind:'cloth'},
+ {key:'skin',rect:[86,170,116,206],base:0xa4795d,kind:'skin'},
+ {key:'pants',rect:[76,250,126,304],base:0x52453a,kind:'cloth'},
+ {key:'boot',rect:[64,326,102,372],base:0x5e4631,kind:'leather'},
+ {key:'wood',rect:[146,222,220,248],base:0x6e4d2e,kind:'wood'},
+ {key:'iron',rect:[252,248,276,282],base:0x6e625a,kind:'metal'},
+ {key:'beard',rect:[156,72,186,92],base:0x4a392d,kind:'cloth'},
+];
+const MINER_WRAITH_SWATCHES:readonly Swatch[]=[
+ {key:'hood',rect:[126,22,162,42],base:0x494b4d,kind:'cloth'},
+ {key:'mantle',rect:[166,76,206,112],base:0x50565c,kind:'cloth'},
+ {key:'robe',rect:[144,152,184,212],base:0x46515b,kind:'cloth'},
+ {key:'cloak',rect:[188,218,216,288],base:0x444c54,kind:'cloth'},
+ {key:'rope',rect:[148,138,180,150],base:0x685a4a,kind:'leather'},
+ {key:'pouch',rect:[128,150,146,174],base:0x5a4c3e,kind:'leather'},
+ {key:'bone',rect:[136,46,154,66],base:0x8b8478,kind:'skin'},
+ {key:'boot',rect:[180,344,204,378],base:0x4a433c,kind:'leather'},
+ {key:'wood',rect:[104,198,146,214],base:0x58493b,kind:'wood'},
+ {key:'iron',rect:[80,184,98,228],base:0x595550,kind:'metal'},
+];
+const HIRES_ART:Record<string,string>=(()=>{try{return import.meta.glob('../assets/subterraneum/characters/miner*-hires.png',{eager:true,query:'?url',import:'default'}) as Record<string,string>;}catch{return {};}})();
+const hiresCache=new Map<string,Promise<PaintAtlas|null>>();
+function loadHiresAtlas(art:'miner'|'miner_wraith'):Promise<PaintAtlas|null>{
+ if(typeof Image==='undefined'||typeof document==='undefined')return Promise.resolve(null);
+ const hit=hiresCache.get(art);if(hit)return hit;
+ const slug=art==='miner'?'miner-hires.png':'miner-wraith-hires.png';
+ const url=HIRES_ART[`../assets/subterraneum/characters/${slug}`]??Object.entries(HIRES_ART).find(([k])=>k.endsWith('/'+slug))?.[1];
+ if(!url)return Promise.resolve(null);
+ const p=new Promise<PaintAtlas|null>(resolve=>{
+  const img=new Image();img.crossOrigin='anonymous';
+  img.onload=()=>{
+   try{
+    const c=document.createElement('canvas');c.width=REF_W;c.height=REF_H;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    if(!ctx){resolve(null);return;}
+    ctx.drawImage(img,0,0,REF_W,REF_H);
+    const data=ctx.getImageData(0,0,REF_W,REF_H).data;
+    const sw=art==='miner'?MINER_SWATCHES:MINER_WRAITH_SWATCHES;
+    resolve(new PaintAtlas({width:REF_W,height:REF_H,data},sw,art+' / bestiary hires'));
+   }catch{resolve(null);}
+  };
+  img.onerror=()=>resolve(null);
+  img.src=url;
+ });
+ hiresCache.set(art,p);
+ return p;
+}
+/** Sculpted ring in canonical 336×390 reference pixels: [y, left, right, frontZ, backZ]. */
+type HullRing=readonly [number,number,number,number,number];
+type HullOpts={hem?:boolean;openBottom?:boolean;front?:boolean;facets?:number;roundness?:number;uvShift?:readonly [number,number]};
+function sculptHull(atlas:PaintAtlas,center:number,rings:readonly HullRing[],swatch:string,opt:HullOpts={}):THREE.BufferGeometry{
+ const n=opt.facets??14,ex=opt.roundness??.76,sx=opt.uvShift?.[0]??0,sy=opt.uvShift?.[1]??0;
+ const signed=(v:number)=>Math.sign(v)*Math.pow(Math.abs(v),ex);
+ const pt=(x:number,y:number,z:number)=>V((x-center)*REF_SCALE,(REF_GROUND-y)*REF_SCALE,z*REF_SCALE);
+ type Vtx={vec:THREE.Vector3;x:number;y:number;k:number};
+ const rows:Vtx[][]=rings.map((r,ri)=>{
+  const [y,left,right,front,back]=r,cx=(left+right)*.5,rx=(right-left)*.5,cz=(front+back)*.5,rz=(front-back)*.5,lower=ri===rings.length-1;
+  return Array.from({length:n},(_,k)=>{
+   const a=k/n*Math.PI*2,s=Math.sin(a),c=Math.cos(a);
+   const py=y+(lower&&opt.hem?[4,-4,7,-5,3,-7,6,-3,5,-8,2,-5,6,-6,4,-3][k%16]:0);
+   const x=cx+rx*signed(s),z=cz+rz*signed(c);
+   return {vec:pt(x,py,z),x,y:py,k};
+  });
+ });
+ const pos:number[]=[],uv:number[]=[],y0=rings[0][0],y1=rings[rings.length-1][0],dy=Math.max(1,y1-y0+8);
+ const tri=(a:Vtx,b:Vtx,c:Vtx,face:number,cap=false)=>{
+  const insideFront=!cap&&opt.front!==false&&Math.cos((face+.5)*Math.PI*2/n)>.34;
+  const normal=b.vec.clone().sub(a.vec).cross(c.vec.clone().sub(a.vec));
+  if(!cap&&normal.z*Math.cos((face+.5)*Math.PI*2/n)+normal.x*Math.sin((face+.5)*Math.PI*2/n)<0)[b,c]=[c,b];
+  for(const q of [a,b,c]){
+   pos.push(q.vec.x,q.vec.y,q.vec.z);
+   if(insideFront)uv.push(...atlas.paint(q.x+sx,q.y+sy));
+   else if(cap)uv.push(...atlas.material(swatch,.35+.3*(q.k/n),.10+.8*(q.y-y0)/dy));
+   else{let k=q.k;if(face===n-1&&k===0)k=n;uv.push(...atlas.material(swatch,k/n,(q.y-y0)/dy));}
+  }
+ };
+ for(let i=0;i<rows.length-1;i++)for(let k=0;k<n;k++){
+  const j=(k+1)%n,A=rows[i],B=rows[i+1];
+  tri(A[k],A[j],B[j],k);tri(A[k],B[j],B[k],k);
+ }
+ const cap=(row:Vtx[],top:boolean)=>{
+  const vec=row.reduce((acc,q)=>acc.add(q.vec),V()).multiplyScalar(1/n);
+  const mid:Vtx={vec,x:row.reduce((acc,q)=>acc+q.x,0)/n,y:row.reduce((acc,q)=>acc+q.y,0)/n,k:n/2};
+  for(let k=0;k<n;k++){
+   const a=row[k],b=row[(k+1)%n],ny=a.vec.clone().sub(vec).cross(b.vec.clone().sub(vec)).y;
+   if((ny>=0)===top)tri(mid,a,b,k,true);else tri(mid,b,a,k,true);
+  }
+ };
+ cap(rows[0],true);if(!opt.openBottom)cap(rows[rows.length-1],false);
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+ return geo;
+}
 const artCache=new WeakMap<THREE.Texture,{atlas:PaintAtlas;refs:number}>();
 const box=(x:number,y:number,z:number,w:number,h:number,d:number,a:PaintAtlas,k:string)=>{const g=mapGeo(new THREE.BoxGeometry(w,h,d),a,k);g.translate(x,y,z);return g;};
 /** `nextKind` is the blow being wound up, `room` the distance to the party in metres. */
@@ -56,13 +154,25 @@ export class CaveCreatureModel{
   this.type=art==='cave_dog'?'dog':art==='giant_rat'?'rat':art==='giant_snake'?'snake':art==='giant_toad'?'toad':art==='miner'?'human':art==='miner_wraith'?'ghost':'guardian';
   const sw=(key:string,r:Rect,base:number,fur=false,tip?:number):Swatch=>({key,rect:[Math.floor(r[0]*w),Math.floor(r[1]*h),Math.floor(r[2]*w),Math.floor(r[3]*h)],base,fur,tip,fold:.055});
   const fur=['dog','rat','snake','toad'].includes(this.type);
-  this.source=source;let cached=artCache.get(source);if(!cached){cached={atlas:new PaintAtlas(readPaint(source,w,h),[sw('body',d.body,d.main,fur),sw('head',d.head,d.main,fur),sw('leg',d.limb,d.main,fur,d.light),sw('accent',d.accent,d.light),sw('dark',d.limb,d.dark),sw('extra',d.accent,d.extra)],art+' / original painting'),refs:0};artCache.set(source,cached);}cached.refs++;this.atlas=cached.atlas;
-  this.material=paintedMaterial(this.atlas,this.type==='guardian'?.42:this.type==='ghost'?.27:.20);this.mats.push(this.material);
+  this.source=source;let cached=artCache.get(source);
+  if(!cached){
+   const raw=readPaint(source,w,h);
+   const atlas=this.type==='human'
+    ?new PaintAtlas(fitPaintToRef(raw,REF_W,REF_H,18,383),MINER_SWATCHES,'miner / sculpted pixel 3D')
+    :this.type==='ghost'
+     ?new PaintAtlas(fitPaintToRef(raw,REF_W,REF_H,18,383),MINER_WRAITH_SWATCHES,'miner_wraith / sculpted pixel 3D')
+     :new PaintAtlas(raw,[sw('body',d.body,d.main,fur),sw('head',d.head,d.main,fur),sw('leg',d.limb,d.main,fur,d.light),sw('accent',d.accent,d.light),sw('dark',d.limb,d.dark),sw('extra',d.accent,d.extra)],art+' / original painting');
+   cached={atlas,refs:0};artCache.set(source,cached);
+  }
+  cached.refs++;this.atlas=cached.atlas;
+  this.material=paintedMaterial(this.atlas,this.type==='guardian'?.42:this.type==='ghost'?.24:.20);this.mats.push(this.material);
   this.root.name=art+' · sculpted pixel 3D';this.body.name='body / centre of mass';this.root.add(this.body);
   const c:ActorContact['kind']=this.type==='rat'?'rat':this.type==='dog'?'paw':this.type==='snake'?'snake':this.type==='toad'?'toad':this.type==='ghost'?'glide':'boot';
   this.shadow=this.type==='snake'?[1.65,1.8]:this.type==='toad'?[1.6,1.25]:this.type==='dog'?[.95,1.95]:this.type==='rat'?[1.05,1.52]:[.97,.78];
   if(this.type==='snake')this.buildSnake(d);
   else if(this.type==='dog'||this.type==='rat'||this.type==='toad')this.buildBeast(d);
+  else if(this.type==='human')this.buildMiner();
+  else if(this.type==='ghost')this.buildMinerWraith();
   else this.buildHumanoid(d);
   const gait:GaitStyle|undefined=this.type==='toad'?{kind:'hop',length:.9,height:.3}
    :this.type==='rat'||this.type==='dog'?{kind:'paws',rest:this.legs.map(l=>[l.rest.x*this.root.scale.x,l.rest.z*this.root.scale.z] as [number,number]),step:this.type==='rat'?.17:.23,maxStep:this.type==='rat'?.32:.44,lift:this.type==='rat'?.07:.10}
@@ -70,6 +180,12 @@ export class CaveCreatureModel{
   this.locomotion=new CreatureLocomotion(id,c,this.type==='snake'?.55:this.type==='rat'?.34:this.type==='dog'?.40:.53,this.type==='ghost'?2.15:2.9,gait);
   this.root.rotation.order='YXZ';
   this.pose({time:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0});
+  if(art==='miner'||art==='miner_wraith'){
+   void loadHiresAtlas(art).then(hires=>{
+    if(!hires||this.disposed)return;
+    this.material.map=hires.texture;this.material.emissiveMap=hires.texture;this.material.needsUpdate=true;
+   });
+  }
   // A sculpted model from a file replaces the built figure once it has loaded.
   void loadCreatureSkin(art).then(scene=>{if(scene&&!this.disposed)this.adoptSkin(scene);});
  }
@@ -87,7 +203,7 @@ export class CaveCreatureModel{
   this.arms.forEach((a,i)=>joints.push({bone:'arm_'+(i?'L':'R'),source:a,required:true},{bone:'forearm_'+(i?'L':'R'),source:this.forearms[i]}));
   const rig=SkinRig.bind(scene,joints,four?['FL','FR','BL','BR']:snake?[]:['L','R'],this.legs,this.root.scale);
   if(typeof rig==='string'){console.warn('['+this.art+'] model from file not used: '+rig);return false;}
-  if(this.type==='dog')rig.eyes(0xd8461a);
+  if(this.type==='dog'){rig.refineCoat(.76);rig.eyes(0xd8461a);}
   this.skin?.dispose();this.skin=rig;rig.attach(this.root,this.flames);rig.sync(this.root);return true;
  }
  private sculpt(parent:THREE.Object3D,n:string,p:THREE.Vector3,g:THREE.BufferGeometry[],organic=true){return solid(parent,n,this.material,p,organic?g.map(softenOrganic):g);}
@@ -151,6 +267,132 @@ export class CaveCreatureModel{
   const j=V(0,1.065,.31);this.jaw=joint(this.head,j,neck,'hinged snake jaw');this.sculpt(this.jaw,'underside of jaw',j,[loft([ringZ(.29,0,1.06,.12,.035),ringZ(.49,0,1.035,.16,.045),ringZ(.67,0,1.07,.10,.027)],sample(a,'accent'),10)]);
   const eyeMat=new THREE.MeshStandardMaterial({color:0xc6a855,emissive:0x8f6e22,emissiveIntensity:.4,roughness:1});const teeth=new THREE.MeshStandardMaterial({color:0xe6d6ad,roughness:1});this.mats.push(eyeMat,teeth);
   for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.028,8,6),eyeMat);e.position.set(s*.174,1.17-neck.y,.48-neck.z);this.head.add(e);const f=new THREE.ConeGeometry(.019,.12,6);f.rotateZ(Math.PI);f.translate(s*.095,1.035,.61);solid(this.head,'fang',teeth,neck,[f]);}
+ }
+  private buildMiner(){
+  const a=this.atlas,C=152;
+  const h=(rings:readonly HullRing[],sw:string,opt?:HullOpts)=>sculptHull(a,C,rings,sw,opt);
+  const pickParts=(handX:number,handY:number,handZ:number)=>{
+   const end=V(handX,handY,handZ+.62);
+   return [
+    rod(V(handX,handY,handZ-.36),end,.029,.027,a,'wood',8),
+    box(end.x,end.y,end.z,.075,.11,.085,a,'iron'),
+    rod(V(end.x,end.y-.04,end.z),V(end.x,end.y-.22,end.z-.02),.034,.024,a,'iron',7),
+    rod(V(end.x,end.y-.22,end.z-.02),V(end.x,end.y-.33,end.z+.16),.024,.006,a,'iron',6),
+    rod(V(end.x,end.y+.04,end.z),V(end.x,end.y+.22,end.z-.01),.036,.024,a,'iron',7),
+    rod(V(end.x,end.y+.22,end.z-.01),V(end.x,end.y+.31,end.z+.19),.024,.006,a,'iron',6),
+   ];
+  };
+  // Layered leather miner vest, upper clasp, waist belt & brass buckle relief, lower vest hem.
+  this.torso=this.sculpt(this.body,'miner leather vest, belt & buckle',V(),[
+   h([[84,120,184,18,-22],[100,108,196,26,-28],[128,108,196,31,-28],[156,112,192,30,-25],[184,110,194,29,-25],[208,112,192,26,-23]],'vest',{roundness:.72}),
+   h([[160,107,197,33,-27],[168,106,198,35,-28],[180,106,198,35,-28],[186,108,196,32,-26]],'belt',{roundness:.62}),
+   h([[164,140,164,38,31],[172,139,165,39,31],[180,140,164,38,31]],'belt',{facets:8,roundness:.55}),
+   h([[184,108,196,29,-25],[204,102,202,31,-27],[226,98,206,30,-27]],'vest',{hem:true,openBottom:true,roundness:.65}),
+  ],false);
+  // Sculpted weathered miner cap, drooping rear brim, bearded head & protruding nose relief.
+  const hp=V(0,1.42,0);this.head=joint(this.body,hp,V(),'head / miner cap');
+  this.sculpt(this.head,'miner cap & bearded face',hp,[
+   h([[18,141,163,11,-14],[26,129,175,20,-24],[40,122,182,27,-28],[56,120,184,32,-28],[72,122,182,32,-25],[86,128,176,26,-21],[98,136,168,16,-14]],'cap',{roundness:.78,uvShift:[16,0]}),
+   h([[38,128,176,-12,-27],[56,121,183,-12,-31],[76,123,181,-12,-28],[92,130,174,-12,-21]],'cap',{front:false,roundness:.76}),
+   h([[48,146,158,31,26],[56,145,159,37,28],[63,146,158,39,28],[69,147,157,34,27]],'skin',{facets:8,roundness:.85,uvShift:[16,0]}),
+  ],false);
+  // Articulated legs with patched trousers & mud-caked heavy boots.
+  for(const s of [-1,1]){
+   const cx=C+s*28,hip=V(s*.14,.83,0),knee=V(s*.14,.43,.025),ankle=V(s*.14,.095,0);
+   const u=joint(this.body,hip,V(),'hip '+s),l=joint(u,knee,hip,'knee '+s),f=joint(this.root,ankle,V(),'boot '+s);
+   const thighShift:readonly [number,number]=[s<0?-26:-6,0];
+   const bootShift:readonly [number,number]=[s<0?-42:8,0];
+   this.sculpt(u,'patched miner trouser thigh',hip,[
+    h([[212,cx-22,cx+22,22,-22],[242,cx-24,cx+24,26,-24],[272,cx-23,cx+23,25,-22],[298,cx-19,cx+19,21,-19]],'pants',{roundness:.82,uvShift:thighShift}),
+   ],false);
+   this.sculpt(l,'trouser cuff & boot shaft',knee,[
+    h([[292,cx-20,cx+20,22,-19],[310,cx-21,cx+21,22,-18],[322,cx-17,cx+17,19,-16]],'pants',{roundness:.76,uvShift:thighShift}),
+    h([[318,cx-17,cx+17,19,-16],[342,cx-16,cx+16,18,-15],[366,cx-16,cx+16,19,-14]],'boot',{roundness:.68,uvShift:bootShift}),
+   ],false);
+   this.sculpt(f,'heavy mud-caked boot',ankle,[
+    h([[358,cx-16,cx+16,19,-15],[368,cx-18,cx+18,28,-16],[378,cx-20,cx+20,38,-17],[384,cx-19,cx+19,37,-16]],'boot',{roundness:.64,uvShift:bootShift}),
+   ],false);
+   this.legs.push({rig:limb(u,l,hip,knee,ankle),foot:f,rest:ankle,side:s,fore:true});
+   // Arms: rounded rolled linen sleeves, weathered muscular forearms & clenched fists.
+   const ax=C+s*53,sh=V(s*.265,1.35,0),el=V(s*.285,1.02,.02),hand=V(s*.26,.78,.10);
+   const upper=joint(this.body,sh,V(),'shoulder '+s),lower=joint(upper,el,sh,'elbow '+s);
+   this.arms.push(upper);this.forearms.push(lower);
+   const sleeveShift:readonly [number,number]=[s<0?2:-14,0];
+   const armShift:readonly [number,number]=[s<0?6:-14,0];
+   this.sculpt(upper,'rolled linen miner sleeve',sh,[
+    h([[93,ax-10,ax+10,12,-11],[106,ax-18,ax+18,20,-17],[126,ax-21,ax+21,22,-18],[156,ax-21,ax+21,22,-16],[172,ax-15,ax+15,17,-12]],'sleeve',{roundness:.82,uvShift:sleeveShift}),
+   ],false);
+   this.sculpt(lower,'weathered forearm & fist',el,[
+    h([[164,ax-14,ax+14,17,-11],[188,ax-13,ax+13,18,-10],[208,ax-12,ax+12,19,-8],[222,ax-14,ax+14,23,-6],[232,ax-11,ax+11,19,-4]],'skin',{roundness:.80,uvShift:armShift}),
+   ],false);
+   if(s===1)this.held=this.sculpt(lower,'forged iron pickaxe',el,pickParts(hand.x,.76,.10),false);
+  }
+ }
+ private buildMinerWraith(){
+  const a=this.atlas,C=160;
+  const h=(rings:readonly HullRing[],sw:string,opt?:HullOpts)=>sculptHull(a,C,rings,sw,opt);
+  // Layered ragged mantle, tattered slate-blue shroud torso, knotted rope belt & pouch.
+  this.torso=this.sculpt(this.body,'tattered spectral mantle, rope belt & pouch',V(),[
+   h([[90,124,196,19,-22],[112,118,202,25,-26],[142,120,200,28,-26],[172,118,202,27,-25],[204,116,204,26,-25]],'robe',{roundness:.74}),
+   h([[68,136,184,18,-22],[82,116,204,28,-33],[106,110,210,32,-35],[134,112,208,30,-31]],'mantle',{hem:true,openBottom:true,roundness:.68,uvShift:[4,0]}),
+   h([[136,116,204,31,-28],[144,115,205,33,-29],[152,117,203,30,-27]],'rope',{roundness:.64}),
+   h([[146,124,148,38,24],[160,122,150,41,23],[176,125,147,36,24]],'pouch',{facets:10,roundness:.66}),
+   h([[150,154,164,34,27],[190,155,163,33,26],[228,156,162,31,25]],'rope',{facets:8,roundness:.70}),
+  ],false);
+  // Pointed ragged dark cowl, recessed skeletal skull & glowing cyan orbital pinpoints.
+  const hp=V(0,1.43,0);this.head=joint(this.body,hp,V(),'head / spectral cowl');
+  this.sculpt(this.head,'ragged dark cowl & bone skull',hp,[
+   h([[18,150,170,10,-14],[28,136,184,20,-24],[42,128,192,27,-29],[58,124,196,29,-30],[74,126,194,25,-28],[88,134,186,18,-22]],'hood',{roundness:.74,uvShift:[-16,0]}),
+   h([[38,146,174,30,22],[50,144,176,34,23],[64,147,173,32,22],[74,151,169,28,21]],'bone',{facets:10,roundness:.80,uvShift:[-16,0]}),
+  ],false);
+  const eyeMat=new THREE.MeshStandardMaterial({color:0xb6fbff,emissive:0x36dcff,emissiveIntensity:1.65,roughness:1});
+  this.mats.push(eyeMat);this.fires.push([eyeMat,eyeMat.emissiveIntensity]);
+  for(const s of [-1,1]){
+   const eye=new THREE.Mesh(new THREE.BoxGeometry(.017,.013,.014),eyeMat);
+   eye.name='spectral cyan eye '+s;eye.position.set(s*.026,1.665-hp.y,.166);
+   this.head.add(eye);
+  }
+  // Gaunt arms with rounded tattered sleeves & skeletal hands + rusted mining pickaxe.
+  for(const s of [-1,1]){
+   const ax=C+s*48,sh=V(s*.24,1.35,0),el=V(s*.265,1.02,.02),hand=V(s*.235,.78,.10);
+   const upper=joint(this.body,sh,V(),'shoulder '+s),lower=joint(upper,el,sh,'elbow '+s);
+   this.arms.push(upper);this.forearms.push(lower);
+   const sleeveShift:readonly [number,number]=[s<0?18:-18,0];
+   const handShift:readonly [number,number]=[s<0?14:-20,0];
+   this.sculpt(upper,'tattered upper shroud sleeve',sh,[
+    h([[95,ax-9,ax+9,11,-11],[110,ax-16,ax+16,18,-17],[138,ax-19,ax+19,19,-18],[160,ax-20,ax+20,18,-17],[174,ax-16,ax+16,15,-14]],'mantle',{hem:true,openBottom:true,roundness:.74,uvShift:sleeveShift}),
+   ],false);
+   this.sculpt(lower,'gaunt skeletal forearm & hand',el,[
+    h([[166,ax-10,ax+10,13,-10],[194,ax-10,ax+10,15,-8],[216,ax-11,ax+11,18,-6],[232,ax-9,ax+9,16,-4]],'bone',{facets:10,roundness:.78,uvShift:handShift}),
+   ],false);
+   if(s===1){
+    const end=V(hand.x,.76,.72);
+    this.held=this.sculpt(lower,'rusted spectral pickaxe',el,[
+     rod(V(hand.x,.76,-.26),end,.026,.024,a,'wood',7),
+     box(end.x,end.y,end.z,.068,.10,.076,a,'iron'),
+     rod(V(end.x,end.y-.04,end.z),V(end.x,end.y-.21,end.z-.02),.030,.020,a,'iron',6),
+     rod(V(end.x,end.y-.21,end.z-.02),V(end.x,end.y-.32,end.z+.16),.020,.005,a,'iron',6),
+     rod(V(end.x,end.y+.04,end.z),V(end.x,end.y+.21,end.z-.01),.032,.020,a,'iron',6),
+     rod(V(end.x,end.y+.21,end.z-.01),V(end.x,end.y+.30,end.z+.18),.020,.005,a,'iron',6),
+    ],false);
+   }
+  }
+  // Articulated jagged trailing shroud panels emerging smoothly from beneath the rope belt + inner shadow boots.
+  for(let i=0;i<8;i++){
+   const ang=i/8*Math.PI*2,frontFace=Math.cos(ang)>.25;
+   const x=Math.sin(ang)*.185,z=Math.cos(ang)*.135,p=V(x,.96,z),g=joint(this.body,p,V(),'torn shroud '+i);
+   this.robes.push(g);
+   const cx=C+x/REF_SCALE,cz=z/REF_SCALE,drop=336+(i%3)*18;
+   this.sculpt(g,'ragged spectral shroud',p,[
+    h([[184,cx-14,cx+14,cz+8,cz-8],[204,cx-21,cx+21,cz+13,cz-11],[262,cx-24,cx+24,cz+15,cz-13],[310,cx-21,cx+21,cz+13,cz-12],[drop,cx-13,cx+13,cz+8,cz-8]],frontFace?'robe':'cloak',{hem:true,openBottom:true,front:frontFace,facets:10,roundness:.70}),
+   ],false);
+  }
+  for(const s of [-1,1]){
+   const bx=C+s*22;
+   this.sculpt(this.body,'wraith worn boot '+s,V(),[
+    h([[328,bx-14,bx+14,14,-14],[364,bx-15,bx+15,24,-15],[382,bx-16,bx+16,32,-16]],'boot',{facets:10,roundness:.66}),
+   ],false);
+  }
  }
  private buildHumanoid(d:Design){
   const a=this.atlas,ghost=this.type==='ghost',guard=this.type==='guardian',olda=this.art==='fire_guardian_olda',wide=guard?.29:.23;

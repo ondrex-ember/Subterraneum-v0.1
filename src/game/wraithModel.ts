@@ -5,16 +5,16 @@ import {PaintAtlas,readPaint,V,ringY,loft,sample,mapGeo,rod,solid,joint,paintedM
 import {WraithLocomotion,wraithStanding,type WraithGround} from './bestiaryLocomotion';
 import type {EnemyIntentKind} from './types';
 const SWATCHES=[
- {key:'hood',rect:[153,32,165,55] as [number,number,number,number],base:0x555153,fold:.11},
- {key:'mantle',rect:[214,111,237,126] as [number,number,number,number],base:0x535154,fold:.13},
- {key:'robe',rect:[155,250,169,300] as [number,number,number,number],base:0x4d4b50,fold:.16},
- {key:'dark',rect:[195,303,215,335] as [number,number,number,number],base:0x343238,fold:.14},
- {key:'rope',rect:[172,179,183,203] as [number,number,number,number],base:0x8c7049,fold:.05},
- {key:'hand',rect:[222,211,236,230] as [number,number,number,number],base:0x988a78,fold:.04},
- {key:'bronze',rect:[86,284,103,299] as [number,number,number,number],base:0x806039,fold:.04},
- {key:'chain',rect:[92,235,101,251] as [number,number,number,number],base:0x594632,fold:.02},
- {key:'shoe',rect:[127,367,146,378] as [number,number,number,number],base:0x50443a,fold:.03},
- {key:'void',rect:[177,66,182,76] as [number,number,number,number],base:0x14171c,fold:0},
+ {key:'hood',rect:[153,32,165,55] as [number,number,number,number],base:0x555153,fold:.13,kind:'cloth' as const},
+ {key:'mantle',rect:[214,111,237,126] as [number,number,number,number],base:0x535154,fold:.14,kind:'cloth' as const},
+ {key:'robe',rect:[155,250,169,300] as [number,number,number,number],base:0x4d4b50,fold:.16,kind:'cloth' as const},
+ {key:'dark',rect:[195,303,215,335] as [number,number,number,number],base:0x343238,fold:.15,kind:'cloth' as const},
+ {key:'rope',rect:[172,179,183,203] as [number,number,number,number],base:0x8c7049,fold:.07,kind:'leather' as const},
+ {key:'hand',rect:[222,211,236,230] as [number,number,number,number],base:0x988a78,fold:.04,kind:'skin' as const},
+ {key:'bronze',rect:[86,284,103,299] as [number,number,number,number],base:0x806039,fold:.09,kind:'metal' as const},
+ {key:'chain',rect:[92,235,101,251] as [number,number,number,number],base:0x594632,fold:.08,kind:'metal' as const},
+ {key:'shoe',rect:[127,367,146,378] as [number,number,number,number],base:0x50443a,fold:.06,kind:'leather' as const},
+ {key:'void',rect:[177,66,182,76] as [number,number,number,number],base:0x101318,fold:0,kind:'skin' as const},
 ];
 const CENTER=175,S=1.88/(382-18),p=(x:number,y:number,z=0)=>V((x-CENTER)*S,(382-y)*S,z*S);
 /** y, left, right, forward depth, rear depth in the original 336×390 painting. */
@@ -29,14 +29,14 @@ export class WraithModel{
  constructor(source:THREE.Texture,id='wraith_censer'){
   this.root.name='Přízrak · hood, layered cloth and real censer';this.locomotion=new WraithLocomotion(id);
   this.atlas=new PaintAtlas(readPaint(source,336,390),SWATCHES,'Strážce · original cloth / bronze');const a=this.atlas;
-  this.material=paintedMaterial(a,.26);this.material.side=THREE.DoubleSide;
-  this.eyeMat=new THREE.MeshStandardMaterial({color:0x3daeb4,emissive:0x4adfe2,emissiveIntensity:1.04,roughness:1});
-  this.emberMat=new THREE.MeshStandardMaterial({color:0x916039,emissive:0xc38a39,emissiveIntensity:.42,roughness:1});
+  this.material=paintedMaterial(a,.24);this.material.side=THREE.DoubleSide;
+  this.eyeMat=new THREE.MeshStandardMaterial({color:0x48ced4,emissive:0x5ceef2,emissiveIntensity:1.15,roughness:1});
+  this.emberMat=new THREE.MeshStandardMaterial({color:0x916039,emissive:0xd4963c,emissiveIntensity:.46,roughness:1});
   this.smokeMat=new THREE.MeshBasicMaterial({color:0x83a6ad,transparent:true,opacity:.32,depthWrite:false});
-  const mapping=(cloth:string,front=true):Mapping=>(v,n,u,t)=>front&&n.z>.35?a.paint(CENTER+v.x/S,382-v.y/S):a.material(cloth,u,t);
+  const mapping=(cloth:string,front=true):Mapping=>(v,n,u,t)=>front&&n.z>.32?a.paint(CENTER+v.x/S,382-v.y/S):a.material(cloth,u,t);
   const hull=(rows:readonly Section[],cloth:string,rag=0,open=false,front=true,n=16)=>loft(rows.map((r,i)=>{
    const [y,l,h,f,b]=r,c=p((l+h)/2,y,(f+b)/2);return ringY(c.y,c.x,c.z,(h-l)*S/2,(f-b)*S/2,i===rows.length-1?rag:0);
-  }),mapping(cloth,front),n,open,.78);
+  }),mapping(cloth,front),n,open,.76);
   const m=(parent:THREE.Object3D,name:string,pivot:THREE.Vector3,parts:THREE.BufferGeometry[])=>solid(parent,name,this.material,pivot,parts);
   this.root.add(this.float);this.float.name='hovering body / cloth lag';
   const belt=p(175,168,0);this.torso=joint(this.float,belt,V(),'waist and mantle');
@@ -45,29 +45,28 @@ export class WraithModel{
    hull([[81,149,208,15,-26],[98,125,225,28,-33],[113,118,238,31,-39],[126,110,249,30,-34],[136,118,245,26,-32]],'mantle',.032),
    hull([[161,136,208,26,-24],[167,132,211,31,-28],[175,136,208,29,-26]],'rope'),
   ]);
-  // Rope ends and carved cross are not flat parts of a sprite: they have relief.
+  // Hanging knotted cord tails keep subtle 3D relief without obscuring the painted front cross.
   const ropeParts:THREE.BufferGeometry[]=[];
-  for(const [x0,x1,y1] of [[178,185,283],[174,169,251]]){
-   let last=p(x0,170,33);for(let i=1;i<=9;i++){const f=i/9,next=p(x0+(x1-x0)*f+Math.sin(f*9)*1.8,170+(y1-170)*f,32+Math.sin(f*3)*4);ropeParts.push(rod(last,next,.018,.017,a,'rope',6));last=next;}
+  for(const [x0,x1,y1] of [[179,185,274],[173,169,244]]){
+   let last=p(x0,174,30);for(let i=1;i<=7;i++){const f=i/7,next=p(x0+(x1-x0)*f+Math.sin(f*8)*1.5,174+(y1-174)*f,29+Math.sin(f*3)*3);ropeParts.push(rod(last,next,.012,.011,a,'rope',6));last=next;}
   }
-  ropeParts.push(rod(p(182,121,32),p(182,148,34),.010,.012,a,'rope',6),rod(p(174,130,33),p(190,130,33),.010,.010,a,'rope',6));
-  m(this.torso,'raised cross and hanging belt ends',belt,ropeParts);
+  m(this.torso,'hanging belt ends',belt,ropeParts);
   const hood=p(177,87,-1);this.hood=joint(this.torso,hood,belt,'hood / head turning');
   m(this.hood,'pointed hood with deep dark face',hood,[hull([
    [18,170,183,5,-12],[24,158,192,14,-20],[36,148,201,23,-24],[52,143,207,30,-27],[68,139,210,31,-29],[82,143,208,29,-24],[96,154,199,22,-19],[104,165,191,12,-13]
   ],'hood',0,false,true,16)]);
-  // Small actual cyan glints above dark face; painted eye pixels remain in atlas.
-  for(const x of [173,186]){
-   const eye=new THREE.Mesh(new THREE.BoxGeometry(.020,.013,.008),this.eyeMat);eye.name='cyan eye in hood';eye.position.copy(p(x,57,31)).sub(hood);this.hood.add(eye);
+  // Crisp cyan spectral eye glints aligned to the shadowed cowl opening.
+  for(const x of [172,185]){
+   const eye=new THREE.Mesh(new THREE.BoxGeometry(.018,.011,.008),this.eyeMat);eye.name='cyan eye in hood';eye.position.copy(p(x,57,31.5)).sub(hood);this.hood.add(eye);
   }
   this.skirt=joint(this.float,belt,V(),'front drape / hem');
   m(this.skirt,'thick robe skirt with irregular torn hem',belt,[
-   hull([[168,137,208,24,-22],[189,129,215,31,-29],[224,122,230,34,-35],[263,114,234,37,-39],[294,116,239,37,-39],[331,106,244,36,-42],[353,105,248,32,-40],[370,103,247,30,-40]],'robe',.083,true),
+   hull([[168,137,208,24,-22],[189,129,215,31,-29],[224,122,230,34,-35],[263,114,234,37,-39],[294,116,239,37,-39],[331,106,244,36,-42],[353,105,248,32,-40],[370,103,247,30,-40]],'robe',.085,true),
    // Shorter overlapping fabric layer; open jagged hem with interior dark backing.
-   hull([[181,142,209,31,-8],[222,132,228,38,-10],[269,130,233,41,-10],[303,132,226,40,-9],[334,121,233,38,-10]],'robe',.085,true),
+   hull([[181,142,209,31,-8],[222,132,228,38,-10],[269,130,233,41,-10],[303,132,226,40,-9],[334,121,233,38,-10]],'robe',.088,true),
   ]);
   this.rear=joint(this.float,p(176,100,-18),V(),'trailing rear cape');const rearPivot=p(176,100,-18);
-  m(this.rear,'rear mantle, torn cape folds',rearPivot,[hull([[100,134,221,-15,-40],[139,129,230,-15,-45],[191,123,231,-16,-47],[240,116,241,-18,-49],[299,107,250,-18,-52],[347,102,253,-18,-53],[371,104,245,-15,-48]],'dark',.10,true,false)]);
+  m(this.rear,'rear mantle, torn cape folds',rearPivot,[hull([[100,134,221,-15,-40],[139,129,230,-15,-45],[191,123,231,-16,-47],[240,116,241,-18,-49],[299,107,250,-18,-52],[347,102,253,-18,-53],[371,104,245,-15,-48]],'dark',.105,true,false)]);
   for(const [i,s] of [-1,1].entries()){
    const sh=i===0?p(126,127,1):p(228,128,1),el=i===0?p(108,167,6):p(237,174,3),hand=i===0?p(103,201,18):p(227,224,15);
    const upper=joint(this.torso,sh,belt,'shoulder '+i),lower=joint(upper,el,sh,'elbow '+i);this.arms.push(limb(upper,lower,sh,el,hand));

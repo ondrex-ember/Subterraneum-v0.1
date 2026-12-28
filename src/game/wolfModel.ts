@@ -106,11 +106,10 @@ export class WolfModel{
    {bone:'earL',source:this.ears[0]},{bone:'earR',source:this.ears[1]},{bone:'tail1',source:this.tail},{bone:'tail3',source:this.tip}],
    ['FL','FR','BL','BR'],this.paws.map((foot,i)=>({foot,rest:V(WOLF_PAWS[i].x,WOLF_ANKLE,WOLF_PAWS[i].z)})));
   if(typeof rig==='string'){console.warn('[wolf] model from file not used: '+rig);return false;}
-  // Seen from above the ears are what says "wolf", so they are drawn larger; and the
-  // coat is cooled down, or in torchlight it passes for the brown cave dog.
-  for(const n of ['earL','earR'])rig.container.getObjectByName(n)?.scale.setScalar(1.3);
-  rig.container.traverse(o=>{const m=(o as THREE.Mesh).material as THREE.MeshStandardMaterial|undefined;if(m?.name==='skin')m.color.setRGB(.82,.92,1.12);});
-  rig.eyes(0xffa916);
+  // Sleek pointed wolf ears (not oversized hyena ears) and weathered ivory teeth.
+  for(const n of ['earL','earR'])rig.container.getObjectByName(n)?.scale.set(.86,.96,.88);
+  rig.refineCoat(.72);
+  rig.eyes(0xf2a422);
   this.skin?.dispose();this.skin=rig;rig.attach(this.root);rig.sync(this.root);return true;
  }
  advance(t:number,x:number,z:number,yaw:number,engaged=false,realtime=false){return realtime?this.locomotion.updateContinuous(t,x,z,yaw):this.locomotion.update(t,x,z,yaw,engaged);}

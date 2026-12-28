@@ -14,17 +14,52 @@ import {makeMatte} from './matteMaterial';
 
 // Only the bundler knows which files exist; tests run without one.
 const files:Record<string,string>=(()=>{try{return import.meta.glob('../assets/subterraneum/models/*.glb',{eager:true,query:'?url',import:'default'}) as Record<string,string>;}catch{return {};}})();
+const pixelSkins:Record<string,string>=(()=>{try{return import.meta.glob('../assets/subterraneum/models/*-px.png',{eager:true,query:'?url',import:'default'}) as Record<string,string>;}catch{return {};}})();
 const loaded=new Map<string,Promise<THREE.Object3D|null>>();
 /** Animation clips that came with a loaded file. */
 const clipsOf=new WeakMap<THREE.Object3D,THREE.AnimationClip[]>();
 /** A closed, unlit eye. */
 const SHUT=new THREE.Color(0x1a1210);
 export const rememberClips=(scene:THREE.Object3D,clips:THREE.AnimationClip[])=>{clipsOf.set(scene,clips);};
+function loadPixelSkin(url:string):Promise<THREE.Texture|null>{
+ return new Promise(resolve=>{
+  new THREE.TextureLoader().load(url,tex=>{
+   tex.colorSpace=THREE.SRGBColorSpace;
+   tex.flipY=false;
+   tex.magFilter=THREE.NearestFilter;
+   tex.minFilter=THREE.NearestFilter;
+   tex.generateMipmaps=false;
+   tex.needsUpdate=true;
+   resolve(tex);
+  },undefined,()=>resolve(null));
+ });
+}
 export function loadCreatureSkin(art:string):Promise<THREE.Object3D|null>{
  const url=files[`../assets/subterraneum/models/${art}.glb`];
  if(!url)return Promise.resolve(null);
  let p=loaded.get(art);
- if(!p){p=new GLTFLoader().loadAsync(url).then(g=>{rememberClips(g.scene,g.animations);return g.scene as THREE.Object3D;}).catch(e=>{console.warn('['+art+'] model file failed to load',e);return null;});loaded.set(art,p);}
+ if(!p){
+  const pxUrl=pixelSkins[`../assets/subterraneum/models/${art}-px.png`];
+  p=Promise.all([
+   new GLTFLoader().loadAsync(url),
+   pxUrl?loadPixelSkin(pxUrl):Promise.resolve(null),
+  ]).then(([g,pxTex])=>{
+   rememberClips(g.scene,g.animations);
+   if(pxTex){
+    g.scene.traverse(o=>{
+     const m=(o as THREE.Mesh).material as THREE.MeshStandardMaterial|undefined;
+     if(m?.isMeshStandardMaterial&&m.name==='skin'){
+      m.map?.dispose();
+      m.map=pxTex;
+      m.normalMap=null;
+      m.needsUpdate=true;
+     }
+    });
+   }
+   return g.scene as THREE.Object3D;
+  }).catch(e=>{console.warn('['+art+'] model file failed to load',e);return null;});
+  loaded.set(art,p);
+ }
  return p;
 }
 
@@ -44,6 +79,8 @@ const turnOf=(o:THREE.Object3D,actor:THREE.Object3D,out=new THREE.Quaternion())=
 export class SkinRig{
  readonly container=new THREE.Group();
  private driven:Driven[]=[];private chains:Chain[]=[];private materials:THREE.MeshStandardMaterial[]=[];
+ /** Geometry this figure changed for itself; everything else belongs to the cached file. */
+ private owned:THREE.BufferGeometry[]=[];
  private lifeless=0;
  private mixer?:THREE.AnimationMixer;private actions=new Map<string,THREE.AnimationAction>();private playing?:THREE.AnimationAction;
  private body!:{bone:THREE.Object3D;source:THREE.Object3D;at:THREE.Vector3};
@@ -89,9 +126,15 @@ export class SkinRig{
   copy.traverse(o=>{const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;mesh.castShadow=true;mesh.frustumCulled=false;
    const own=(m:THREE.Material)=>{const c=m.clone() as THREE.MeshStandardMaterial;
     if(c.isMeshStandardMaterial){
-     // Readable in the dark, like the painted figures.
-     if(c.map){c.emissiveMap=c.map;c.emissive.setRGB(1,1,1);c.emissiveIntensity=.17;}
-     else if(c.vertexColors){c.emissive.setRGB(1,1,1);c.emissiveIntensity=.17;
+     // Crisp nearest-neighbor filtering harmonizes every 3D creature with Vít's pixel art.
+     if(c.map){
+      c.map.magFilter=THREE.NearestFilter;
+      c.map.minFilter=THREE.NearestFilter;
+      c.map.generateMipmaps=false;
+      c.map.needsUpdate=true;
+      c.emissiveMap=c.map;c.emissive.setRGB(1,1,1);c.emissiveIntensity=.19;
+     }
+     else if(c.vertexColors){c.emissive.setRGB(1,1,1);c.emissiveIntensity=.15;
       c.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance*=vColor.rgb;');};
       c.customProgramCacheKey=()=>'creature-coat-v1';
      }
@@ -102,6 +145,32 @@ export class SkinRig{
    mesh.material=Array.isArray(mesh.material)?mesh.material.map(own):own(mesh.material);
   });
   return rig;
+ }
+
+ /** Tames protruding yellow teeth on canine coat meshes so idle mouths look natural, not cartoonish. */
+ refineCoat(tint=0.78){
+  this.container.traverse(o=>{
+   const mesh=o as THREE.SkinnedMesh;
+   if(!mesh.isSkinnedMesh)return;
+   const mat=mesh.material as THREE.MeshStandardMaterial;
+   if(mat?.name!=='coat')return;
+   const col=mesh.geometry.getAttribute('color');
+   if(!col)return;
+   const geo=mesh.geometry.clone();
+   const c=geo.getAttribute('color') as THREE.BufferAttribute;
+   const pos=geo.getAttribute('position') as THREE.BufferAttribute;
+   for(let i=0;i<c.count;i++){
+    const r=c.getX(i),g=c.getY(i),b=c.getZ(i);
+    // Bright yellowish tooth vertices: mute slightly into weathered ivory & pull slightly inward
+    if(r>0.28&&g>0.18&&r>b*1.6){
+     c.setXYZ(i,r*tint,g*tint*0.92,b*tint*0.85);
+     pos.setXYZ(i,pos.getX(i)*0.86,pos.getY(i),pos.getZ(i)*0.96);
+    }
+   }
+   c.needsUpdate=true;
+   pos.needsUpdate=true;
+   mesh.geometry=geo;this.owned.push(geo);
+  });
  }
 
  /** Hides the built figure and takes its place (and its shadow setting). */
@@ -172,5 +241,5 @@ export class SkinRig{
   }
  }
  /** Geometry and textures belong to the cached file and are reused. */
- dispose(){this.mixer?.stopAllAction();this.materials.forEach(m=>m.dispose());this.container.traverse(o=>{if((o as THREE.SkinnedMesh).isSkinnedMesh)(o as THREE.SkinnedMesh).skeleton.dispose();});this.container.removeFromParent();}
+ dispose(){this.mixer?.stopAllAction();this.owned.forEach(g=>g.dispose());this.materials.forEach(m=>m.dispose());this.container.traverse(o=>{if((o as THREE.SkinnedMesh).isSkinnedMesh)(o as THREE.SkinnedMesh).skeleton.dispose();});this.container.removeFromParent();}
 }

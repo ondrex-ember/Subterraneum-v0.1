@@ -37,7 +37,9 @@ export class ReliefTravel{
  /** Call once a frame with the camera already where the state says. Returns where a leaper has just hit the water. */
  step(state:GameState,camera:THREE.PerspectiveCamera,dt:number):{x:number;z:number}|null{
   const level=onLevel(state),id=state.world.seed+':'+(state.expeditionId??''),seen=this.seen;
-  if(seen&&seen.id===id&&seen.floor===3&&state.floor===3&&seen.level!==level&&Math.abs(seen.x-state.x)+Math.abs(seen.y-state.y)<=3){
+  // eyes that are already down below fell there: there is no rope to show
+  const fell=level==='pit'&&this.eye.y<0;
+  if(!fell&&seen&&seen.id===id&&seen.floor===3&&state.floor===3&&seen.level!==level&&Math.abs(seen.x-state.x)+Math.abs(seen.y-state.y)<=3){
    const kind:Way=level==='pit'?'rope_down':level==='top'?'climb_up':seen.level==='pit'?'rope_up':swimming(state)?'jump':'climb_down';
    this.way={kind,from:this.eye.clone(),t:0,struck:false};
   }

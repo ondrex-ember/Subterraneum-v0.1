@@ -14,6 +14,8 @@ import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survival
 import {slingBlocker,slingTarget,rangedOpponent} from './slingSystem';
 import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM,installCaveCamp} from './caveFire';
 import {onLevel,levelCell,reliefAction,reliefTarget,RELIEF_LABEL} from './world/caveLevels';
+import {CAVE_PIT} from './world/caveRelief';
+import {fallDice} from './pitFall';
 import { createInitialContainers, createInitialCrates, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
@@ -834,6 +836,36 @@ export function takeRelief(state:GameState):GameState{
  // the plunge takes him right under, but he comes up by himself; diving is the player's own choice
  if(action==='jump')douseTorch(next);
  return next;
+}
+/** A landing on the bottom of the pit that a Dexterity save cannot soften is taken in full. */
+export const PIT_SAVE_DC=15;
+export type PitLanding={state:GameState;damage:number;saved:boolean};
+/** Over the lip in the free view and down: dice by the height, and a Dexterity save for half. One who leaps on
+ * purpose saves with advantage. Only the Scribe falls; Havel comes down after him by the rope. */
+export function fallIntoPit(state:GameState,jumped:boolean,customRoll?:RollFn):PitLanding{
+ if(state.floor!==3||onLevel(state)||state.mode!=='playing'||state.activeEnemyId)return {state,damage:0,saved:true};
+ const next=cloneState(state),roll=resolveRollFn(next,customRoll),p=next.party.player;
+ delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;
+ spendReliefStep(next);
+ const to=reliefTarget('rope_down',state.y);
+ next.x=to.x;next.y=to.y;next.relief='pit';
+ revealAround(next,3,next.x,next.y);
+ const dice=fallDice(CAVE_PIT.depth);
+ let thrown=0;for(let i=0;i<dice;i++)thrown+=roll(6);
+ const save=rollD20Mode(roll,jumped?'advantage':'normal'),mod=p.stats.obr+fatiguePenalty(next),total=save.value+mod;
+ const saved=total>=PIT_SAVE_DC,damage=saved?Math.floor(thrown/2):thrown;
+ p.hp=Math.max(0,p.hp-damage);
+ const badge=`Obratnost d20: ${save.rolls.join(' / ')}${jumped?' (Výh.)':''} ${mod<0?'−':'+'} ${Math.abs(mod)} = ${total} vs ${PIT_SAVE_DC} · pád ${dice}k6: ${thrown}`;
+ const how=jumped?'Skočil jsi do propasti':'Ztratil jsi půdu pod nohama a spadl do propasti';
+ const landed=saved?'Dopadl jsi na nohy a překulil se':'Dopadl jsi naplocho';
+ appendLog(next,'warning',`${how}. ${landed} (−${damage} HP).`,badge);
+ if(p.hp<=0&&next.injuryDays<=0){
+  next.mode='gameover';next.outcome='defeat';next.injuryDays=roll(2);next.activeEnemyId=null;next.initiative=null;
+  appendLog(next,'warning',next.party.havel.hp>0
+   ?'Zůstal jsi ležet na dně. Havel tě po laně vytáhl nahoru a bratři tě odnesli do Infirmaria.'
+   :'Oba leží v hlubinách. Našli vás bratři a odnesli do Infirmaria.');
+ }else if(next.party.havel.hp>0)appendLog(next,'narrative','Havel slezl za tebou po laně. Nahoru vede jen ono.');
+ return {state:next,damage,saved};
 }
 /** The breath runs out in its own time under water, not in steps. */
 export function tickDive(state:GameState,dt:number):GameState{

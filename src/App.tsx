@@ -100,6 +100,7 @@ import { descendWell,
   tickDive,
   toggleDive,
   takeRelief,
+  fallIntoPit,
   canExtinguishTorch,
   canRelight,
 } from './game/engine';
@@ -359,7 +360,7 @@ function Game() {
     if(hurts.length){
       const worst=hurts.find(h=>h.member==='player')??hurts[0];
       const foe=enemyAttack?.hit?next.enemies.find(e=>e.id===enemyAttack.enemy.id):undefined;
-      const by=foe?.name??(getTile(next,next.x,next.y)?.kind==='gas'?'Důlní zátuch':undefined);
+      const by=foe?.name??(next.relief==='pit'&&!before.relief?'Pád do propasti':getTile(next,next.x,next.y)?.kind==='gas'?'Důlní zátuch':undefined);
       const wait=!enemyAttack?0:action?.kind==='realtime_combat' ? .2 :
         (enemyAttack.opportunity ? .285 : .635)+modelApproachDelay(before,next,enemyAttack.enemy.id,actorIdsRef.current);
       const shown:HurtMoment={...worst,by,guarded:enemyAttack?.guarded,id:++blows.current};
@@ -648,6 +649,16 @@ function Game() {
     const prev=stateRef.current,next=takeRelief(prev);
     if(next!==prev)commit(prev,next,{kind:'interact',result:'none'});
   },[commit]);
+  /** The bottom of the pit reached through the air, in the free view. */
+  const handlePitFall=useCallback((jumped:boolean)=>{
+    const prev=stateRef.current,res=fallIntoPit(prev,jumped);
+    if(res.state===prev)return null;
+    commit(prev,res.state,{kind:'interact',result:'none'});
+    animRef.current.shake=Math.max(animRef.current.shake,res.saved?5:10);
+    if(res.damage>0)animRef.current.hitFlash=1;
+    audioRef.current?.emit([{id:'fall',gain:res.saved?1.1:1.5,near:true},{id:'bump',gain:.7,delay:.02,near:true}],res.state.mode==='gameover');
+    return res;
+  },[commit]);
   /** A jump asked for by a button or, on the grid, by Space in front of a crack. In deep water it is the dive. */
   const handleJump=useCallback(()=>{
     void audioRef.current?.unlock();
@@ -872,6 +883,8 @@ function Game() {
 
   const handleInteract = useCallback((mode: 'default' | 'force' = 'default') => {
     void audioRef.current?.unlock();
+    // no rope is caught in mid-fall
+    if(animRef.current.falling)return;
     const prev=stateRef.current;
     if(getContextualInteractLabel(prev)===FIRE_INTERACT_LABEL){setBook({tab:'fire',member:'havel'});return;}
     const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode === 'realtime3d');
@@ -1134,6 +1147,8 @@ function Game() {
       }
       // Looking through her eyes he has no hands; [8] and [9] belong to the 3D view
       if(animRef.current.realtimeView?.soul&&!['Escape','p','P','m','M'].includes(e.key))return;
+      // mid-air over the pit only the pause and the sound answer
+      if(animRef.current.falling&&!['Escape','p','P','m','M'].includes(e.key))return;
       if (book) {
         if (e.key === 'Escape' || e.key.toLowerCase() === 'i' || e.key.toLowerCase() === 'o') {
           e.preventDefault();
@@ -1379,6 +1394,7 @@ function Game() {
             onLand={handleLand}
             onDive={handleDive}
             onRelief={handleRelief}
+            onPitFall={handlePitFall}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>

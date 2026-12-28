@@ -35,7 +35,7 @@ function carve(parts: readonly Limb[][], crease: number): Voxels {
     if (best > 0 || !limb) continue;
     const face: [number, number, number] = [reach(limb, x + 0.5, y, z) - reach(limb, x - 0.5, y, z), reach(limb, x, y + 0.5, z) - reach(limb, x, y - 0.5, z), reach(limb, x, y, z + 0.5) - reach(limb, x, y, z - 0.5)];
     const n = Math.hypot(...face) || 1;
-    v.set(x, y, z, next - best < 0.75 ? crease : limb.color(x, y, z), [face[0] / n, face[1] / n, face[2] / n]);
+    v.set(x, y, z, next - best < 0.44 ? crease : limb.color(x, y, z), [face[0] / n, face[1] / n, face[2] / n]);
   }
   return v;
 }
@@ -51,76 +51,96 @@ export interface Glove {
   cord: readonly number[];
   crease: number;
 }
-/** The scribe: linen strips round the palm, a dark habit tied with twine. */
+/** The scribe: warm weathered linen strips round the hand, braided twine cuff, dark monastic sleeve. */
 export const SCRIBE: Glove = {
-  skin: [0xc09068, 0xd2a57c, 0xab7a55], wrap: [0x8e7152, 0x947656, 0x886b4d], seam: 0x4e3727, edge: 0xa98558,
-  sleeve: [0x4a3634, 0x4e3937, 0x463331], sleeveFold: 0x261a1b, cord: [0x9c6a36, 0x85582c], crease: 0x24160f,
+  skin: [0xab7e5b, 0xc4956f, 0x8a6143], wrap: [0x967656, 0xa07f5e, 0x8a6b4d], seam: 0x4b3424, edge: 0xb99365,
+  sleeve: [0x4b3632, 0x543d38, 0x402d2a], sleeveFold: 0x241716, cord: [0xad7a40, 0x85582c], crease: 0x24160e,
 };
 /** Hanuš: a worn leather glove cut off at the fingers, a quilted sleeve. */
 export const SOLDIER: Glove = {
-  skin: [0xba8a63, 0xcb9d75, 0xa57450], wrap: [0x74503a, 0x7a553d, 0x6e4b36], seam: 0x402a1f, edge: 0x966c47,
-  sleeve: [0x7b6d55, 0x807259, 0x766851], sleeveFold: 0x43392b, cord: [0x553725, 0x482e1f], crease: 0x20130d,
+  skin: [0xaa7b57, 0xbe8e67, 0x8f6444], wrap: [0x6f4c36, 0x77523b, 0x674631], seam: 0x3b261b, edge: 0x946b46,
+  sleeve: [0x74664f, 0x7c6e56, 0x6c5e48], sleeveFold: 0x3d3326, cord: [0x583925, 0x472d1d], crease: 0x1e120c,
 };
 
 /** A right fist round a bar that runs along Y through the origin; `bar` is the half width of the bar in fine cubes.
  * The palm lies to the right of the bar, the fingers go round behind it and come back on the left, the thumb crosses in front.
- * `left` mirrors it. The wrist is at WRIST. */
+ * `left` mirrors it. The wrist joins smoothly at the heel of the palm (WRIST_AT). */
 export function fistVoxels(glove: Glove, bar: number, left = false): Voxels {
   const at = (deg: number, r: number, y: number): P => [Math.cos((deg * Math.PI) / 180) * r, y, Math.sin((deg * Math.PI) / 180) * r];
   const cloth = (x: number, y: number, z: number): number => {
-    // Strips wound aslant: a shadow under each, a worn edge above it
-    const n = (((y * 2 + x + z) % 13) + 13) % 13;
-    return n < 2 ? glove.seam : n < 4 ? glove.edge : pick(glove.wrap, x >> 2, y >> 1, z >> 2);
+    // Diagonal linen bandage strips wound cleanly round the metacarpals
+    const band = Math.floor(y * 1.45 - x * 0.72 + z * 0.48);
+    const n = ((band % 6) + 6) % 6;
+    return n === 0 ? glove.seam : n === 1 ? glove.edge : pick(glove.wrap, x >> 2, band >> 1, z >> 2);
   };
   const flesh = (tip: P) => (x: number, y: number, z: number): number => {
     const d = Math.hypot(x - tip[0], y - tip[1], z - tip[2]);
-    return d < 1.5 ? glove.skin[1] : d < 3.4 ? glove.skin[0] : glove.skin[2];
+    return d < 1.5 ? glove.skin[1] : d < 3.2 ? glove.skin[0] : glove.skin[2];
   };
-  const ring = bar + 2.1;
-  const fingers = [6.6, 2.3, -2, -6].map((y, i): Limb[] => {
-    const r = [2.25, 2.3, 2.25, 2][i], long = [0, 1, 0.6, -0.8][i];
-    const knuckle = at(-28, ring + 2.2, y + 0.4), middle = at(-100, ring + 0.9, y), end = at(-168, ring + 0.6, y - 0.3), tip = at(-222 - long * 9, ring + 0.2, y - 0.6);
+  const ring = bar + 1.95;
+  // Compact curled fingers tucked cleanly against the oak haft, knuckles wrapped in linen
+  const fingers = [5.9, 2.0, -1.8, -5.4].map((y, i): Limb[] => {
+    const r = [2.05, 2.1, 2.0, 1.8][i], long = [0.2, 0.8, 0.4, -0.5][i];
+    const knuckle = at(-24, ring + 1.9, y + 0.3), middle = at(-96, ring + 0.8, y), end = at(-166, ring + 0.45, y - 0.25), tip = at(-218 - long * 8, ring + 0.15, y - 0.5);
     return [
-      { a: knuckle, b: middle, ra: r + 0.25, rb: r, color: cloth },
-      { a: middle, b: end, ra: r, rb: r - 0.1, color: flesh(end) },
-      { a: end, b: tip, ra: r - 0.1, rb: r - 0.45, color: flesh(tip) },
+      { a: knuckle, b: middle, ra: r + 0.25, rb: r + 0.05, color: cloth },
+      { a: middle, b: end, ra: r, rb: r - 0.12, color: flesh(end) },
+      { a: end, b: tip, ra: r - 0.12, rb: r - 0.45, color: flesh(tip) },
     ];
   });
+  const wrist = WRIST_AT(bar);
   const palm: Limb[] = [
-    { a: at(-12, ring + 2.4, 6), b: at(-12, ring + 2.2, -5.4), ra: 3.1, rb: 2.9, color: cloth },
-    { a: at(22, ring + 2.6, 4.4), b: at(30, ring + 2.8, -5), ra: 3.3, rb: 3.4, color: cloth },
-    { a: at(26, ring + 3.4, 0), b: WRIST_AT(bar), ra: 4.6, rb: 4.3, color: cloth },
+    { a: at(-10, ring + 2.0, 5.4), b: at(-10, ring + 1.9, -4.8), ra: 3.0, rb: 2.8, color: cloth },
+    { a: at(18, ring + 2.3, 4.2), b: at(24, ring + 2.4, -4.6), ra: 3.3, rb: 3.3, color: cloth },
+    { a: at(22, ring + 2.7, -0.8), b: wrist, ra: 4.1, rb: 4.3, color: cloth },
   ];
-  const base = at(48, ring + 2.2, 3.4), joint = at(74, ring + 1.9, 8.4), nail = at(136, ring + 1.1, 8.9);
+  // Wrapped thumb crossing firmly over the front of the haft, locking the grip
+  const base = at(42, ring + 2.0, 2.4), joint = at(78, ring + 1.6, 7.2), nail = at(132, ring + 1.0, 7.6);
   const thumb: Limb[] = [
-    { a: base, b: joint, ra: 3, rb: 2.5, color: cloth },
-    { a: joint, b: nail, ra: 2.45, rb: 1.95, color: flesh(nail) },
+    { a: base, b: joint, ra: 2.7, rb: 2.25, color: cloth },
+    { a: joint, b: nail, ra: 2.2, rb: 1.75, color: flesh(nail) },
   ];
   const v = carve([...fingers, palm, thumb], glove.crease);
   return left ? v.mirrored() : v;
 }
-/** Where the forearm joins the fist, in fine cubes. */
+/** Where the forearm joins the fist at the natural heel of the palm, in fine cubes. */
 export function WRIST_AT(bar: number): P {
-  return [bar + 11.5, -5.5, 8.5];
+  return [bar + 5.8, -5.8, 2.8];
 }
-/** A forearm from the wrist at the origin down along -Y: the cuff tied with a cord, then the sleeve growing wider. */
-export function forearmVoxels(glove: Glove, long = 58): Voxels {
+/** A forearm from the wrist at the origin down along -Y: linen cuff, braided twine binding, then sculptural dark sleeve folds. */
+export function forearmVoxels(glove: Glove, long = 60): Voxels {
   const v = new Voxels();
   for (let y = 3; y >= -long; y--) {
     const down = -y;
-    // The cloth under the cord, the cord itself in two turns, and the sleeve with its folds
-    const fold = down > 13 ? Math.sin(down * 0.52 + Math.sin(down * 0.21) * 2) : 0;
-    const r = down < 6 ? 4.5 + Math.max(0, down) * 0.12 : down < 13 ? 5.2 + (down % 3 === 0 ? 0.5 : 0) : Math.min(9.2, 6.6 + (down - 13) * 0.075) + fold * 0.45;
-    const n = Math.ceil(r);
+    // Linen wrap under the cuff (0..6), twin braided twine cords (6..13), collared cuff trim (13..17), heavy folded sleeve (17..)
+    const wave = down > 16 ? Math.sin(down * 0.44 + Math.sin(down * 0.17) * 1.6) : 0;
+    const cordBump = down >= 6 && down <= 12 ? (down === 7 || down === 8 || down === 11 || down === 12 ? 0.55 : -0.2) : 0;
+    const cuffRim = down >= 14 && down <= 17 ? 0.85 : 0;
+    const r = down < 6 ? 4.4 + Math.max(0, down) * 0.12
+      : down <= 12 ? 5.15 + cordBump
+      : down <= 17 ? 6.1 + cuffRim
+      : Math.min(10.2, 6.7 + (down - 17) * 0.095) + wave * 0.55;
+    const n = Math.ceil(r) + 1;
     for (let x = -n; x <= n; x++) for (let z = -n; z <= n; z++) {
-      const aslant = Math.round(x * 0.35 + z * 0.2), d = Math.hypot(x, z * 1.08);
+      const ang = Math.atan2(z, x);
+      const braid = Math.sin(ang * 7 + down * 1.4) > 0 ? 0 : 1;
+      const d = Math.hypot(x, z * 1.06);
       if (d > r) continue;
+      const aslant = Math.round(x * 0.28 + z * 0.22);
       const row = down + aslant;
-      const color = down < 6 ? (((row % 5) + 5) % 5 === 0 ? glove.seam : pick(glove.wrap, x >> 2, y >> 1, z >> 2))
-        : down < 13 ? (down % 3 === 0 ? pick(glove.cord, x, y, z) : glove.seam)
-        : down === 13 || down === 14 ? pick(glove.cord, x, 0, z)
-        : ((row % 9) + 9) % 9 === 0 || fold < -0.88 ? glove.sleeveFold : pick(glove.sleeve, x >> 2, y >> 2, z >> 2);
-      const flat = Math.hypot(x, z) || 1, dip = down < 6 ? 0 : down < 13 ? (down % 3 === 0 ? 0 : 0.15) : Math.cos(down * 0.52 + Math.sin(down * 0.21) * 2) * 0.35;
+      let color: number;
+      if (down < 6) {
+        color = ((row % 5) + 5) % 5 === 0 ? glove.seam : ((row % 5) + 5) % 5 === 1 ? glove.edge : pick(glove.wrap, x >> 2, y >> 1, z >> 2);
+      } else if (down <= 12) {
+        color = (down === 7 || down === 8 || down === 11 || down === 12) ? glove.cord[braid] : glove.seam;
+      } else if (down <= 17) {
+        color = down === 14 || down === 15 ? glove.edge : down === 17 ? glove.sleeveFold : pick(glove.wrap, x >> 2, y >> 1, z >> 2);
+      } else {
+        const pleat = Math.sin(ang * 3 + down * 0.11);
+        color = wave < -0.72 || pleat < -0.82 ? glove.sleeveFold : down === 23 || down === 24 ? glove.cord[braid] : pick(glove.sleeve, x >> 2, y >> 2, z >> 2);
+      }
+      const flat = Math.hypot(x, z) || 1;
+      const dip = down < 6 ? 0 : down <= 12 ? (cordBump > 0 ? 0 : 0.18) : Math.cos(down * 0.44 + Math.sin(down * 0.17) * 1.6) * 0.32;
       const k = Math.hypot(1, dip);
       v.set(x, y, z, color, [x / flat / k, dip / k, z / flat / k]);
     }
