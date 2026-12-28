@@ -392,6 +392,8 @@ export interface GameState {
   breachAttempts:number;
   objectiveReached:boolean;
   expeditionStarted:boolean;
+  /** Set out from the desk in the Cella (for testing): the Journal offers the way straight back. */
+  fromDesk?:boolean;
   expeditionId?:string;
   /** Cave quests; absent until the party first turns to them. */
   quests?:import('./quests/questTypes').QuestState;

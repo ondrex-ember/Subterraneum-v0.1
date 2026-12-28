@@ -42,6 +42,8 @@ import {
   HomeStock,
   JOB_DEFS,
   MONASTERY_FLOOR,
+  CELLA_DESK,
+  DESK_OUT,
 } from './monasteryData';
 import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
 import { GAME_STATE_VERSION } from './saveState';
@@ -411,7 +413,10 @@ export function moveParty(
   state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean, realtimeMode=false, leap=false
 ):ReturnType<typeof movePartyCore>{
   const result=movePartyCore(state,moveKind,customRoll,chunkReady,realtimeMode,leap);
-  return result.state===state?result:{...result,state:reconcileFriendlyCat(result.state,state)};
+  if(result.state===state)return result;
+  // Walking home ends the desk's shortcut
+  if(result.state.floor===MONASTERY_FLOOR&&result.state.fromDesk)delete result.state.fromDesk;
+  return {...result,state:reconcileFriendlyCat(result.state,state)};
 }
 function movePartyCore(
   state: GameState,
@@ -2504,12 +2509,26 @@ export function returnByGate(state:GameState):GameState{
   const at=getFrontCoords(state);
   if(getTileAt(state,state.floor,at.x,at.y)?.kind!=='sealed_deep')return state;
   const next=cloneState(state),dest=HOME_POS.preview;
-  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;
+  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;
   next.floor=MONASTERY_FLOOR;next.x=dest.x;next.y=dest.y;next.dir=arrivalDirection(next,dest.dir);
   next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
   syncWorldEnemies(next);revealAround(next,next.floor,dest.x,dest.y);
   appendLog(next,'narrative','Kříž na bráně tě hřál do dlaně. Když jsi ji odtáhl, stál jsi ve Foculu.');
   return next;
+}
+
+/** For testing: whoever set out from the desk may come back to it from the Journal. */
+export const canReturnToDesk=(state:GameState)=>!!state.fromDesk&&state.mode==='playing'&&!state.activeEnemyId&&
+  state.floor!==MONASTERY_FLOOR&&state.party.player.hp>0;
+export function returnToDesk(state:GameState):GameState{
+  if(!canReturnToDesk(state))return state;
+  const next=cloneState(state);
+  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.ice;
+  next.floor=MONASTERY_FLOOR;next.x=CELLA_DESK.x;next.y=CELLA_DESK.y;next.dir=CELLA_DESK.dir;
+  next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
+  syncWorldEnemies(next);revealAround(next,next.floor,next.x,next.y);
+  appendLog(next,'narrative','Zase sedíš u stolu ve své cele.');
+  return reconcileFriendlyCat(next,state);
 }
 
 export function finishExpeditionReturn(state:GameState):GameState{
@@ -2599,6 +2618,11 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
         message = h.gardenWindowOpen ? 'Otevřel jsi okno do zahrady.' : 'Zavřel jsi okno do zahrady.';
         break;
       }
+      if (fixture === 'cellaWindow') {
+        h.cellaWindowOpen = h.cellaWindowOpen === false;
+        message = h.cellaWindowOpen ? 'Otevřel jsi okenice v cele.' : 'Zavřel jsi okenice v cele.';
+        break;
+      }
       if (fixture !== 'window') return state;
       h.windowOpen = !h.windowOpen;
       message = h.windowOpen ? 'Otevřel jsi okenici.' : 'Zavřel jsi okenici.';
@@ -2620,9 +2644,9 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       message = 'Čas v klášteře pokročil o ' + action.seconds / 60 + ' min.';
       break;
     case 'rest': {
-      if (fixture !== 'hearth' && fixture !== 'bench') return state;
+      if (fixture !== 'hearth' && fixture !== 'bench' && fixture !== 'bed') return state;
       const warm = h.fuel > 0;
-      const rested = restParty(next, 'Foculus · u krbu', warm);
+      const rested = restParty(next, fixture === 'bed' ? 'Cella · na lůžku' : 'Foculus · u krbu', warm);
       if (rested === next) return state;
       advanceMonastery(rested.monastery, 3600);
       return rested;
@@ -2658,6 +2682,27 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       changeBag(next, 'bandage', 1);
       message = 'Připravil jsi obvaz: ' + PREPARATIONS[action.from] + ' a čistý hadr.';
       break;
+    case 'setOut': {
+      // The word is asked for on the screen; here only the desk and a living party count
+      if (fixture !== 'desk' || next.party.player.hp <= 0) return state;
+      // The portal stands behind the split wall: setting out opens it, so the way back cannot trap anyone
+      next.world.breached = true;
+      const wall = next.floors[SANCTUM.floor]?.tiles[BREACH.y]?.[BREACH.x];
+      if (wall?.kind === 'breachable_wall') next.floors[SANCTUM.floor].tiles[BREACH.y][BREACH.x] = { kind: 'floor' };
+      delete next.explorationSmoke;
+      next.activeInscription = null;
+      next.activeContainerId = null;
+      next.expeditionStarted = true;
+      next.fromDesk = true;
+      next.floor = DESK_OUT.floor;
+      next.x = DESK_OUT.x;
+      next.y = DESK_OUT.y;
+      next.dir = arrivalDirection(next, DESK_OUT.dir);
+      syncWorldEnemies(next);
+      revealAround(next, next.floor, next.x, next.y);
+      message = 'Zavřel jsi Knihu zakázek a stojíš v jeskyni u Útočiště. Zpátky se dostaneš z Deníku.';
+      break;
+    }
   }
   appendLog(next, 'narrative', message);
   return next;

@@ -57,7 +57,7 @@ test('named actors, including real Vít in depth 3, keep identity; procedural en
  assert.ok(generated.every(e=>namedModel(e)===undefined));
 });
 test('visual contacts replace original step only for the corresponding model, with correct fractional acoustics',()=>{
- const s=createInitialGameState(1465,true);s.floor=-2;s.x=40;s.y=14;
+ const s=createInitialGameState(1465,true);s.floor=-2;s.x=48;s.y=14;
  const next=structuredClone(s),wolf=next.enemies.find(e=>e.id==='wolf_morava')!;wolf.y=13;
  const action={kind:'move',moved:true} as const;
  assert.ok(deriveAudioCues(s,next,action).some(c=>c.id==='wolfPaws'));

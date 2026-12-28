@@ -196,7 +196,7 @@ test('smoke does not survive a retreat, so it cannot be used for free hits', () 
 test('an enemy reacts from the side as well', () => {
   const s = fresh();
   s.floor = -2;
-  Object.assign(s, { x: 38, y: 12, dir: 0 });
+  Object.assign(s, { x: 46, y: 12, dir: 0 });
   const r = moveParty(s, 'strafe_right', () => 10).state;
   assert.equal(r.activeEnemyId, 'wolf_morava');
   assert.equal(r.dir, 1);
@@ -242,10 +242,10 @@ test('retreat with the fallen Havel gets him out with 1 HP', () => {
 test('short rest at the shrine costs a torch and bread', () => {
   const s = fresh();
   s.floor = -2;
-  Object.assign(s, { x: 40, y: 11, dir: 0 });
+  Object.assign(s, { x: 48, y: 11, dir: 0 });
   enemy(s, 'wolf_morava').defeated = true;
   s.floors[-2].tiles = s.floors[-2].tiles.map((r) => [...r]);
-  s.floors[-2].tiles[11][40] = { ...s.floors[-2].tiles[11][40], loot: undefined };
+  s.floors[-2].tiles[11][48] = { ...s.floors[-2].tiles[11][48], loot: undefined };
   s.party.havel.hp = 1;
   const r = interactDungeon(s).state;
   assert.equal(r.party.havel.hp, 17);

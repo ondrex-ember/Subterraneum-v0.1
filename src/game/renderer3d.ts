@@ -14,7 +14,7 @@ import {BASINS} from './water';
 import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
 import {PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
-import {WING} from './monasteryData';
+import {WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
 import {localFriendlyCat} from './friendlyCat';
@@ -216,6 +216,7 @@ export class Dungeon3DRenderer {
 
   private monasteryArt: MonasteryArt | null = null;
   private monasteryVisual: HomeVisual | null = null;
+  private cellaViews:{inside:THREE.Object3D[];outside:THREE.Object3D[]}|null=null;
   private precinctVisual: PrecinctVisual | null = null;
   private foculusHatch: THREE.Group | null = null;
   private breachVisual:ReturnType<typeof createBreachVisual>|null=null;
@@ -231,6 +232,7 @@ export class Dungeon3DRenderer {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private chestGlance = 0;
+  private stepBack = 0;
   private lowGlance = 0;
   /** Whose body, ectoplasm or ash is on screen; their loot needs no bundle of its own. */
   private bodyIds = new Set<string>();
@@ -1006,7 +1008,7 @@ export class Dungeon3DRenderer {
     const floorMap = getLocationInfo(state);
       if(state.floor===3){
       if(!this.caveRenderer){
-        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
+        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.cellaViews=null;this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];this.drips=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
@@ -1082,9 +1084,15 @@ export class Dungeon3DRenderer {
       const dirX = Math.cos(lookAngle);
       const dirZ = Math.sin(lookAngle);
       // The chest stands at the feet: the view bends down to it
-      const atChest=!!state.monastery.chest?.places&&state.floor===-1&&getTile(state,state.x,state.y)?.wallFacility?.facility==='chest'&&getTile(state,state.x,state.y)?.wallFacility?.face===state.dir;
-      this.chestGlance+=((atChest?1:0)-this.chestGlance)*Math.min(1,dt*5);
+      // Looking down at what stands low and close: the chest, the desk, the washstand and the tray
+      const low=state.floor===-1?getTile(state,state.x,state.y)?.wallFacility:undefined,facing=low?.face===state.dir?low.facility:undefined;
+      const down=facing==='chest'?(state.monastery.chest?.places?1:0):facing==='desk'?.55:facing==='washstand'?.45:facing==='tray'?.6:0;
+      this.chestGlance+=(down-this.chestGlance)*Math.min(1,dt*5);
       const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,lookAngle,dt);
+      // On a narrow screen what lies on a table does not fit from the middle of the square: take a step back
+      const back=facing==='desk'||facing==='washstand'||facing==='tray'?Math.min(.8,Math.max(0,1.1-this.camera.aspect)*1.8):0;
+      this.stepBack+=(back-this.stepBack)*Math.min(1,dt*5);
+      this.camera.position.x-=dirX*this.stepBack;this.camera.position.z-=dirZ*this.stepBack;
       _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7 + Math.tan(glance) * 4, worldZ + dirZ * 4);
       this.camera.lookAt(_vLook);
     }
@@ -1121,6 +1129,7 @@ export class Dungeon3DRenderer {
       
       this.emberPoints.visible = false;
       this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x);
+      if(this.cellaViews){const inside=inCella(state.x);for(const v of this.cellaViews.inside)v.visible=inside;for(const v of this.cellaViews.outside)v.visible=!inside;}
     } else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchLight.visible=true;this.torchLight.intensity = this.groveArtReady ? 0.65 : 0.80;
@@ -2167,6 +2176,7 @@ export class Dungeon3DRenderer {
     this.precinctVisual=null;
     this.silvaVisual=null;
     this.monasteryVisual = null;
+    this.cellaViews = null;
     this.foculusHatch = null;
     this.breachVisual=null;this.sanctumVisual=null;
     if (this.levelGroup) {
@@ -2196,6 +2206,10 @@ export class Dungeon3DRenderer {
       const wingView=createExteriorView(viewArt,'grove');wingView.position.set((WING.x0+4)*CELL_SIZE,0,16.5);wingView.rotation.y=-Math.PI/2;group.add(wingView);
       const gardenView=createExteriorView(viewArt,'garden');gardenView.position.set(16.5,0,18);gardenView.rotation.y=Math.PI;group.add(gardenView);
       const courtView=createExteriorView(viewArt,'court');courtView.position.set(51,0,15);courtView.rotation.y=-Math.PI/2;group.add(courtView);
+      // The Cella's two windows. Its own views and the yard east of the refectory would reach into each other's rooms.
+      const cellaSouth=createExteriorView(viewArt,'beds');cellaSouth.position.set((CELLA_WINDOW.x+.5)*CELL_SIZE,0,18);cellaSouth.rotation.y=Math.PI;group.add(cellaSouth);
+      const cellaWest=createExteriorView(viewArt,'lane');cellaWest.position.set((CELLA.x0+1)*CELL_SIZE,0,(CELLA_ROSE.y+.5)*CELL_SIZE);cellaWest.rotation.y=Math.PI/2;group.add(cellaWest);
+      this.cellaViews={inside:[cellaSouth,cellaWest],outside:[courtView]};
       // Exact authored oak/iron hatch used in the original Moravian grove.
       for (let y = 0; y < map.height; y++) {
         for (let x = 0; x < map.width; x++) {

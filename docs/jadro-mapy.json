@@ -5,13 +5,13 @@
  "axes": "x roste na východ, y na jih, Foculus začíná na 1,1",
  "floor": -2,
  "bounds": {
-  "x0": -41,
+  "x0": -49,
   "y0": -20,
   "x1": 41,
   "y1": 60
  },
  "walls": {
-  "west": -34,
+  "west": -42,
   "east": 41,
   "south": 60,
   "northWest": -2,
@@ -34,7 +34,7 @@
    "y": -2
   },
   "mainGate": {
-   "x": -34,
+   "x": -42,
    "ys": [
     29,
     30
@@ -122,6 +122,18 @@
     "y": -6
    },
    "label": "Vyjít do křovin za zdí"
+  },
+  {
+   "inside": {
+    "x": 0,
+    "y": 2
+   },
+   "floor": -1,
+   "door": {
+    "x": 35,
+    "y": 2
+   },
+   "label": "Vejít do cely"
   }
  ],
  "places": [
@@ -138,6 +150,18 @@
    "scriptorium": [
     "kitchen"
    ]
+  },
+  {
+   "id": "cella",
+   "name": "Cella",
+   "latin": "CELLA",
+   "x": -6,
+   "y": 0,
+   "w": 6,
+   "h": 7,
+   "style": "built",
+   "text": "Tvůj pokoj. Dovnitř se jde z Foculu, západními dveřmi.",
+   "scriptorium": []
   },
   {
    "id": "hibernaculum",
@@ -171,7 +195,7 @@
    "id": "dvur",
    "name": "Hospodářský dvůr",
    "latin": "CURIA RUSTICA",
-   "x": -33,
+   "x": -41,
    "y": 0,
    "w": 16,
    "h": 16,
@@ -183,7 +207,7 @@
    "id": "studna",
    "name": "Studna",
    "latin": "PUTEUS",
-   "x": -22,
+   "x": -30,
    "y": 18,
    "w": 3,
    "h": 3,
@@ -197,7 +221,7 @@
    "id": "konvrsi",
    "name": "Dům konvršů",
    "latin": "DOMUS CONVERSORUM",
-   "x": -14,
+   "x": -22,
    "y": 5,
    "w": 7,
    "h": 14,
@@ -213,7 +237,7 @@
    "id": "kolar",
    "name": "Kolárenský dvůr",
    "latin": "CURIA CARPENTARII",
-   "x": -33,
+   "x": -41,
    "y": 19,
    "w": 7,
    "h": 7,
@@ -228,13 +252,13 @@
    "id": "brana",
    "name": "Brána",
    "latin": "PORTA",
-   "x": -33,
+   "x": -41,
    "y": 27,
    "w": 2,
    "h": 2,
    "more": [
     [
-     -33,
+     -41,
      31,
      2,
      2
@@ -250,7 +274,7 @@
    "id": "hospoda",
    "name": "Hospoda",
    "latin": "TABERNA",
-   "x": -33,
+   "x": -41,
    "y": 34,
    "w": 7,
    "h": 6,
@@ -264,7 +288,7 @@
    "id": "obchod",
    "name": "Obchod",
    "latin": "MERCATORIUM",
-   "x": -33,
+   "x": -41,
    "y": 43,
    "w": 7,
    "h": 6,
@@ -278,7 +302,7 @@
    "id": "opat",
    "name": "Dům opata",
    "latin": "DOMUS ABBATIS",
-   "x": -22,
+   "x": -30,
    "y": 22,
    "w": 7,
    "h": 7,
@@ -290,7 +314,7 @@
    "id": "bednar",
    "name": "Bednářská dílna",
    "latin": "DOLIARIA",
-   "x": -22,
+   "x": -30,
    "y": 32,
    "w": 7,
    "h": 6,
@@ -304,7 +328,7 @@
    "id": "ubytovna",
    "name": "Ubytovna",
    "latin": "HOSPITIUM",
-   "x": -22,
+   "x": -30,
    "y": 41,
    "w": 7,
    "h": 7,
@@ -570,7 +594,7 @@
    "id": "bovile",
    "name": "Kravín",
    "latin": "ARMENTUM",
-   "x": -32,
+   "x": -40,
    "y": 1,
    "w": 5,
    "h": 3,
@@ -584,7 +608,7 @@
    "id": "stabulum",
    "name": "Stáj",
    "latin": "STABULUM",
-   "x": -26,
+   "x": -34,
    "y": 1,
    "w": 4,
    "h": 3,
@@ -598,7 +622,7 @@
    "id": "asinarium",
    "name": "Oslí stání",
    "latin": "STABULUM ASINORUM",
-   "x": -21,
+   "x": -29,
    "y": 1,
    "w": 3,
    "h": 3,
@@ -612,7 +636,7 @@
    "id": "ovile",
    "name": "Ovčín",
    "latin": "OVILE",
-   "x": -32,
+   "x": -40,
    "y": 5,
    "w": 4,
    "h": 3,
@@ -626,7 +650,7 @@
    "id": "caprile",
    "name": "Kozí chlívek",
    "latin": "CAPRILE",
-   "x": -32,
+   "x": -40,
    "y": 9,
    "w": 4,
    "h": 2,
@@ -640,7 +664,7 @@
    "id": "suile",
    "name": "Prasečí chlév",
    "latin": "SUILE",
-   "x": -32,
+   "x": -40,
    "y": 12,
    "w": 4,
    "h": 3,
@@ -654,7 +678,7 @@
    "id": "gallinarium",
    "name": "Kurník",
    "latin": "GALLINARIUM",
-   "x": -21,
+   "x": -29,
    "y": 5,
    "w": 3,
    "h": 2,
@@ -668,7 +692,7 @@
    "id": "cuniculi",
    "name": "Králíkárna",
    "latin": "CUNICULI",
-   "x": -21,
+   "x": -29,
    "y": 8,
    "w": 3,
    "h": 2,
@@ -682,7 +706,7 @@
    "id": "columbarium",
    "name": "Holubník",
    "latin": "COLUMBARIUM",
-   "x": -21,
+   "x": -29,
    "y": 11,
    "w": 2,
    "h": 2,
@@ -696,7 +720,7 @@
    "id": "horreum",
    "name": "Sýpka",
    "latin": "HORREUM",
-   "x": -27,
+   "x": -35,
    "y": 9,
    "w": 5,
    "h": 4,
@@ -710,7 +734,7 @@
    "id": "susarna",
    "name": "Sušárna dřeva",
    "latin": "SICCATORIUM",
-   "x": -33,
+   "x": -41,
    "y": 51,
    "w": 7,
    "h": 5,

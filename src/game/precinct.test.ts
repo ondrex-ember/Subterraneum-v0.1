@@ -57,7 +57,7 @@ test('A building site says what it will be and cannot be walked into',()=>{
  const s=at(16,27,1);assert.equal(getContextualInteractLabel(s),'Prohlédnout: Kapitulní síň');assert.equal(moveParty(s,'forward').moved,false);assert.equal(interactDungeon(s).state.activeInscription?.latin,'CAPITULUM');
 });
 test('Copies of the state share the grounds; the save holds only what the party has changed there',()=>storage(m=>{
- const s=at(-1,2,2);s.expeditionId='x';const other=cloneState(s);assert.equal(other.floors[PRECINCT].tiles,s.floors[PRECINCT].tiles);assert.notEqual(other.floors[1].tiles,s.floors[1].tiles);
+ const s=at(-7,2,2);s.expeditionId='x';const other=cloneState(s);assert.equal(other.floors[PRECINCT].tiles,s.floors[PRECINCT].tiles);assert.notEqual(other.floors[1].tiles,s.floors[1].tiles);
  let marked=toggleChalkMark(s);const {x,y}=s;assert.equal(marked.floors[PRECINCT].tiles[y][x].chalkMark,true);assert.notEqual(s.floors[PRECINCT].tiles[y][x].chalkMark,true);assert.notEqual(createPrecinct().tiles[y][x].chalkMark,true);
  const cross=onMap(-1,-9);marked={...marked,...cross};marked=interactDungeon(marked).state;assert.equal(marked.floors[PRECINCT].tiles[cross.y][cross.x].loot?.collected,true);assert.equal(createPrecinct().tiles[cross.y][cross.x].loot?.collected,false);
  assert.ok(saveExpeditionState(marked));assert.ok(!m.get(STORAGE_KEY)!.includes('CAPITULUM'));

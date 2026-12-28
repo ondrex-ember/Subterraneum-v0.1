@@ -28,7 +28,8 @@ function snowTexture():THREE.DataTexture{
  const t=new THREE.DataTexture(data,n,n);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
  t.magFilter=THREE.NearestFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return snowMap=t;
 }
-export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'court'):THREE.Group{
+/** `beds` is the garden without the corridor's gable and `lane` the grove with winter snow: the two windows of the Cella. */
+export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'court'|'beds'|'lane'):THREE.Group{
  const root=new THREE.Group();root.name='view-'+kind;
  const raw=(color:number,map:THREE.Texture|null=null)=>new THREE.MeshBasicMaterial({color,map,toneMapped:false,fog:false});
  const snow=kind!=='grove'&&!!art.snow;
@@ -67,13 +68,13 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'co
    box(masonry,w,1.05,.43,x,base+.525,z);
    box(cap,w+.10,.14,.56,x,base+1.12,z);
  };
- if(kind==='garden'){
+ if(kind==='garden'||kind==='beds'){
    // An open path leads through rectangular herb beds, to the orchard.
    plane(pathMat,2.45,16,0,base+.018,-8.55,-Math.PI/2,2.4);
    plane(pathMat,11.7,1.7,1.65,base+.019,-8.7,-Math.PI/2,2.4);
    plane(pathMat,24,1.7,-13.2,base+.019,-11.2,-Math.PI/2,2.4);
    for(const sign of [-1,1])for(const z of [-3.6,-6.8,-11.6]){
-     if(sign<0&&z>-10)continue; // the corridor stands there
+     if(kind==='garden'&&sign<0&&z>-10)continue; // the corridor stands there
      const x=sign<0?-2.95:3.1;
      box(soil,2.62,.16,2.65,x,base+.08,z);
      for(const a of [-1,1]){
@@ -85,12 +86,14 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'co
    }
    wall(5.5,4.3,-19.6);
    // West gable of the corridor, seen from the Foculus casement; its roof leans on the kitchen wall.
+   if(kind==='garden'){
    const gable=new THREE.Shape([[0,base],[9.5,base],[9.5,5.0],[0,6.6]].map(([a,b])=>new THREE.Vector2(a,b)));
    const side=new THREE.Mesh(new THREE.ShapeGeometry(gable),masonry),sideUv=side.geometry.attributes.uv;
    for(let i=0;i<sideUv.count;i++)sideUv.setXY(i,sideUv.getX(i)/2.7,sideUv.getY(i)/2.7);
    side.position.set(-1.46,0,0);side.rotation.y=Math.PI/2;root.add(side);
    const verge=box(cap,.34,.16,9.8,-1.46,5.86,-4.75);verge.rotation.x=-Math.atan2(1.6,9.5);
    box(cap,.30,.20,9.6,-1.30,base+.5,-4.75);
+   }
    // Behind the beds lie the arboretum and, before the corridor and the refectory, the forest.
    for(let i=0;i<16;i++)plant(i%3?'hornbeam':'oak',-6-i*2.1,-10.6-(i*7%5)*1.7,5.2+(i*5%4)*.8);
    for(const [x,z,h] of [[-10.2,-12.3,4.8],[5.3,-10.9,5.6],[-8,-14.5,6.8],[3.6,-15.4,4.8],[-1.9,-16.2,5.4],[8.4,-15.7,5.9],[-14.2,-15.2,6.2],[-19.4,-14.9,5.6]])plant('oak',x,z,h);

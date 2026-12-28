@@ -30,10 +30,10 @@ test('Porta: the split wall falls to the pickaxe only; the way back comes out in
 });
 test('Porta: all authored portals face playable interior, including a serialized old cellar stair direction',()=>{
  const portalCases:[LocationId,number,number,Direction,LocationId][]=[
-  [-1,HOME_POS.entry.x,HOME_POS.entry.y,2,-2],[-1,6,3,0,-1],[-1,48,9,2,-1],[-1,46,5,3,-2],[-2,43,14,1,-1],[-1,7,8,3,-2],[-2,44,27,0,-1],[-2,46,28,1,-1],
+  [-1,HOME_POS.entry.x,HOME_POS.entry.y,2,-2],[-1,6,3,0,-1],[-1,48,9,2,-1],[-1,46,5,3,-2],[-2,51,14,1,-1],[-1,7,8,3,-2],[-2,52,27,0,-1],[-2,54,28,1,-1],
   [-1,HOME_POS.hatch.x,HOME_POS.hatch.y,3,1],
   [1,HOME_POS.cellar.x,HOME_POS.cellar.y,2,-1],
-  [-2,40,16,2,1],[1,1,1,3,-2],[1,7,1,1,2],[2,1,1,3,1],
+  [-2,48,16,2,1],[1,1,1,3,-2],[1,7,1,1,2],[2,1,1,3,1],
  ];
  for(const [floor,x,y,dir,dest] of portalCases){
   const s=fresh(floor,x,y,dir);s.floors[1].entryFromBelow!.dir=2; // real legacy save

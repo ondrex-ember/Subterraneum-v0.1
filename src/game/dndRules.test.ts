@@ -64,7 +64,7 @@ test('INT 0 enemies never break morale, while INT 2 Wolf breaks morale and flees
 
   // Engage Wolf on Floor 0 and verify it flees on its turn once morale is fleeing
   s.floor = -2;
-  s.x = 40;
+  s.x = 48;
   s.y = 13;
   s.dir = 0;
   const engaged = moveParty(s, 'forward', () => 10).state;

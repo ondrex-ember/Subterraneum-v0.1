@@ -74,6 +74,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | 28. 12. 2026 | Přidáno podzemí pod zahradou a rajským dvorem (Studniční chodby) se vchodem ze zahradní studny. Na povrchu se nic nepohnulo. | autor |
 | 28. 12. 2026 | Rovná chodba z krypty (od zapečetěné brány) 22 polí na jih do východní komory Studničních chodeb, plán x = 9, y 3 až 24, v hloubce krypty. U komory je mříž se závorou, poprvé jde otevřít jen od studny. Na povrchu se nic nepohnulo. | autor |
 | 28. 12. 2026 | Průlom do Subterry se přesunul: komora se soškou a portálem (3 × 4 pole) za stěnou s puklinou v chodbě z krypty; starý průlom je zazděný. V hloubce krypty, na povrchu se nic nepohnulo. | autor |
+| 28. 12. 2026 | **Klášter se rozšířil o 8 polí na západ.** Před Foculem přibyla Cella (plán x −6 až −1, y 0 až 6) a za ní volná rezerva. O 8 polí dál na západ šla západní zeď, hlavní brána, cesta a 21 míst: hospodářský dvůr, studna, konvrši, kolář, brána, hospoda, obchod, opat, bednář, ubytovna, chlévy, sýpka a sušárna. Žádné místo se nezmenšilo ani nezmizelo. Staré uložené hry se při nahrání přepočítají. | autor |
 
 ## Seznam míst
 
@@ -81,18 +82,19 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | id | Místo | Latinsky | x, y | velikost | Dnes | Ve Scriptoriu |
 |---|---|---|---|---|---|---|
 | `foculus` | Foculus a kuchyně | FOCULUS · COQUINA | 0, 0 | 13 × 7 | hotové | `kitchen` |
+| `cella` | Cella | CELLA | -6, 0 | 6 × 7 | hotové | nemá |
 | `hibernaculum` | Zimní zahrada | HIBERNACULUM | 6, 7 | 7 × 3 | hotové | `storage.herbularius_ii` |
 | `refectorium` | Refektář | REFECTORIUM | 13, 0 | 5 × 10 | hotové | `refectory` |
-| `dvur` | Hospodářský dvůr | CURIA RUSTICA | -33, 0 | 16 × 16 | ohrada | nemá |
-| `studna` | Studna | PUTEUS | -22, 18 | 3 × 3 | hotová | `well` |
-| `konvrsi` | Dům konvršů | DOMUS CONVERSORUM | -14, 5 | 7 × 14 | základy | `storage.domus_conversorum_i`, `storage.domus_conversorum_ii`, `storage.domus_conversorum_iii` |
-| `kolar` | Kolárenský dvůr | CURIA CARPENTARII | -33, 19 | 7 × 7 | základy | `landParcels.kolarensky_dvur`, `kolarna` |
-| `brana` | Brána | PORTA | -33, 27 | 2 × 2 | hotová | `porta` |
-| `hospoda` | Hospoda | TABERNA | -33, 34 | 7 × 6 | základy | `tavern` |
-| `obchod` | Obchod | MERCATORIUM | -33, 43 | 7 × 6 | základy | `shop` |
-| `opat` | Dům opata | DOMUS ABBATIS | -22, 22 | 7 × 7 | základy | nemá |
-| `bednar` | Bednářská dílna | DOLIARIA | -22, 32 | 7 × 6 | základy | `storage.bedna_dilna` |
-| `ubytovna` | Ubytovna | HOSPITIUM | -22, 41 | 7 × 7 | základy | `storage.ubytovna_ii`, `storage.ubytovna_iii`, `storage.ubytovna_iv` |
+| `dvur` | Hospodářský dvůr | CURIA RUSTICA | -41, 0 | 16 × 16 | ohrada | nemá |
+| `studna` | Studna | PUTEUS | -30, 18 | 3 × 3 | hotová | `well` |
+| `konvrsi` | Dům konvršů | DOMUS CONVERSORUM | -22, 5 | 7 × 14 | základy | `storage.domus_conversorum_i`, `storage.domus_conversorum_ii`, `storage.domus_conversorum_iii` |
+| `kolar` | Kolárenský dvůr | CURIA CARPENTARII | -41, 19 | 7 × 7 | základy | `landParcels.kolarensky_dvur`, `kolarna` |
+| `brana` | Brána | PORTA | -41, 27 | 2 × 2 | hotová | `porta` |
+| `hospoda` | Hospoda | TABERNA | -41, 34 | 7 × 6 | základy | `tavern` |
+| `obchod` | Obchod | MERCATORIUM | -41, 43 | 7 × 6 | základy | `shop` |
+| `opat` | Dům opata | DOMUS ABBATIS | -30, 22 | 7 × 7 | základy | nemá |
+| `bednar` | Bednářská dílna | DOLIARIA | -30, 32 | 7 × 6 | základy | `storage.bedna_dilna` |
+| `ubytovna` | Ubytovna | HOSPITIUM | -30, 41 | 7 × 7 | základy | `storage.ubytovna_ii`, `storage.ubytovna_iii`, `storage.ubytovna_iv` |
 | `cellarium` | Cellarium | CELLARIUM | -9, 22 | 8 × 15 | základy | `storage.almarium`, `storage.cella`, `storage.cellarium_vini`, `storage.foudres` |
 | `ambit` | Ambit | AMBITUS | 1, 22 | 15 × 15 | základy, arkády | `garth`, `library`, `studovna`, `scriptorium` |
 | `hovorna` | Hovorna | LOCUTORIUM | 17, 22 | 7 × 3 | základy | nemá |
@@ -110,17 +112,17 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | `zahradaOsetrovny` | Zahrádka ošetřovny | HERBULARIUS | 28, 7 | 12 × 6 | záhony | `storage.herbularius` |
 | `zelna` | Zelná zahrada | HORTUS | 28, 14 | 12 × 9 | záhony | `garden` |
 | `sad` | Sad a včelín | POMARIUM | 28, 24 | 12 × 21 | stromy, úly | `orchard`, `apiary` |
-| `bovile` | Kravín | ARMENTUM | -32, 1 | 5 × 3 | přístřešek | `cowbyre` |
-| `stabulum` | Stáj | STABULUM | -26, 1 | 4 × 3 | přístřešek | `stable` |
-| `asinarium` | Oslí stání | STABULUM ASINORUM | -21, 1 | 3 × 3 | přístřešek | `donkeyStall` |
-| `ovile` | Ovčín | OVILE | -32, 5 | 4 × 3 | přístřešek | `sheepfold` |
-| `caprile` | Kozí chlívek | CAPRILE | -32, 9 | 4 × 2 | přístřešek | `goatpen` |
-| `suile` | Prasečí chlév | SUILE | -32, 12 | 4 × 3 | přístřešek | `pigsty` |
-| `gallinarium` | Kurník | GALLINARIUM | -21, 5 | 3 × 2 | přístřešek | `henhouse` |
-| `cuniculi` | Králíkárna | CUNICULI | -21, 8 | 3 × 2 | přístřešek | `rabbitry` |
-| `columbarium` | Holubník | COLUMBARIUM | -21, 11 | 2 × 2 | přístřešek | `columbarium` |
-| `horreum` | Sýpka | HORREUM | -27, 9 | 5 × 4 | hrubá stavba | `storage.horreum` |
-| `susarna` | Sušárna dřeva | SICCATORIUM | -33, 51 | 7 × 5 | základy | `storage.susarna` |
+| `bovile` | Kravín | ARMENTUM | -40, 1 | 5 × 3 | přístřešek | `cowbyre` |
+| `stabulum` | Stáj | STABULUM | -34, 1 | 4 × 3 | přístřešek | `stable` |
+| `asinarium` | Oslí stání | STABULUM ASINORUM | -29, 1 | 3 × 3 | přístřešek | `donkeyStall` |
+| `ovile` | Ovčín | OVILE | -40, 5 | 4 × 3 | přístřešek | `sheepfold` |
+| `caprile` | Kozí chlívek | CAPRILE | -40, 9 | 4 × 2 | přístřešek | `goatpen` |
+| `suile` | Prasečí chlév | SUILE | -40, 12 | 4 × 3 | přístřešek | `pigsty` |
+| `gallinarium` | Kurník | GALLINARIUM | -29, 5 | 3 × 2 | přístřešek | `henhouse` |
+| `cuniculi` | Králíkárna | CUNICULI | -29, 8 | 3 × 2 | přístřešek | `rabbitry` |
+| `columbarium` | Holubník | COLUMBARIUM | -29, 11 | 2 × 2 | přístřešek | `columbarium` |
+| `horreum` | Sýpka | HORREUM | -35, 9 | 5 × 4 | hrubá stavba | `storage.horreum` |
+| `susarna` | Sušárna dřeva | SICCATORIUM | -41, 51 | 7 × 5 | základy | `storage.susarna` |
 | `vinohrad` | Vinohrad u jižní zdi | VINEA | 24, 53 | 16 × 6 | hotový | `storage.vinea` |
 | `lis` | Lis a kvasírna | PRELUM | 15, 54 | 5 × 4 | základy | `storage.prelum`, `storage.cella_fermentaria`, `storage.uvarium`, `storage.prelum_olei` |
 | `piscinaIII` | Rybník na kapry | PISCINA CORPORUM | -33, -11 | 10 × 6 | hotový | `piscina.3` |

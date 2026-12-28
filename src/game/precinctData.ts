@@ -1,5 +1,5 @@
 import staticFloors from '../maps/static-floors.json';
-import {HOME_POS,MONASTERY_FLOOR,WING} from './monasteryData';
+import {CELLA,HOME_POS,MONASTERY_FLOOR,WING} from './monasteryData';
 import {SILVA_ARBORETUM_ROWS,SILVA_EXTENSION_ROWS,silvaArboretumTile,silvaSampleTile,type SilvaTile} from './silvaData';
 import type {Direction,DungeonTile,FloorMap,FloorRoomZone,GameState,TileNote} from './types';
 
@@ -7,12 +7,16 @@ import type {Direction,DungeonTile,FloorMap,FloorRoomZone,GameState,TileNote} fr
  * begins at 1,1, x grows to the east, y to the south. Since 27 December 2026 its places are fixed; `precinctLock.test.ts`
  * fails when one of them moves. The rules and the brief for artists and writers are in docs/JADRO-MAPY.md. */
 export const PRECINCT=-2 as const;
-export const PLAN={x0:-41,y0:-20,x1:41,y1:60} as const;
+export const PLAN={x0:-49,y0:-20,x1:41,y1:60} as const;
+/** On 28 December 2026 the abbey grew to the west: everything west of the yard by the Foculus went `by` squares further,
+ * the wall with it. `movedWest` says what a square of the plan before that day is called now. */
+export const WEST_GROWTH={by:8} as const;
+export const movedWest=(p:{x:number;y:number})=>p.x<=-8&&p.y>=-2||p.x<=-35?{x:p.x-WEST_GROWTH.by,y:p.y}:p;
 export const PRECINCT_W=PLAN.x1-PLAN.x0+1,PRECINCT_H=PLAN.y1-PLAN.y0+1;
 /** From the plan to the squares of the map. */
 export const onMap=(x:number,y:number)=>({x:x-PLAN.x0,y:y-PLAN.y0});
 /** The abbey wall. West of the north wing it runs behind the farmyard, so that the scrub lies outside it. */
-export const WALLS={west:-34,east:41,south:60,northWest:-2,northEast:-12,step:3} as const;
+export const WALLS={west:-42,east:41,south:60,northWest:-2,northEast:-12,step:3} as const;
 /** The scrub is floor 0 of static-floors.json, pasted in square for square; it is still drawn in the map editor. */
 export const SCRUB={x:-5,y:-10,w:8,h:8} as const;
 /** Bertold's ladder comes out here. It has to lie exactly over the ladder of the cellar: hatch of the Foculus and the
@@ -21,7 +25,7 @@ export const LADDER={x:-1,y:-4,dir:0 as Direction} as const;
 /** The small gate in the north wall, always open to the party and never to beasts. */
 export const POSTERN={x:1,y:-2} as const;
 /** The main gate, two squares wide, barred from inside. */
-export const MAIN_GATE={x:-34,ys:[29,30]} as const;
+export const MAIN_GATE={x:-42,ys:[29,30]} as const;
 /** Kept free for buildings nobody has thought of yet. */
 export const RESERVE={x:28,y:46,w:12,h:5} as const;
 
@@ -31,18 +35,19 @@ export interface Site {id:string;x:number;y:number;w:number;h:number;style:SiteS
  keys?:readonly string[]}
 export const SITES:readonly Site[]=[
  {id:'foculus',x:0,y:0,w:13,h:7,style:'built',name:'Foculus a kuchyně',latin:'FOCULUS · COQUINA',body:'Za zdí je teplo. Dovnitř se jde jižními dveřmi ze zahrady.',sign:false,keys:['kitchen']},
+ {id:'cella',x:-6,y:0,w:6,h:7,style:'built',name:'Cella',latin:'CELLA',body:'Tvůj pokoj. Dovnitř se jde z Foculu, západními dveřmi.',sign:false},
  {id:'hibernaculum',x:6,y:7,w:7,h:3,style:'built',name:'Zimní zahrada',latin:'HIBERNACULUM',body:'Za vysokými okny je vidět zelené truhlíky. Dveře má na západ, do arboreta.',sign:false,keys:['storage.herbularius_ii']},
  {id:'refectorium',x:13,y:0,w:5,h:10,style:'built',name:'Refektář',latin:'REFECTORIUM',body:'Jídelna bratří. Chodí se do ní z kuchyně nebo ze zimní zahrady.',sign:false,keys:['refectory']},
- {id:'dvur',x:-33,y:0,w:16,h:16,style:'yard',name:'Hospodářský dvůr',latin:'CURIA RUSTICA',body:'Dřevěná ohrada hospodářského dvora. Zvířata mají přístřešky, zděné chlévy a sýpka teprve přijdou.'},
- {id:'studna',x:-22,y:18,w:3,h:3,style:'well',name:'Studna',latin:'PUTEUS',body:'Voda je hluboko a studená. Rumpál vrže tak, že je ho slyšet až u brány.',sign:false,keys:['well']},
- {id:'konvrsi',x:-14,y:5,w:7,h:14,style:'found',name:'Dům konvršů',latin:'DOMUS CONVERSORUM',body:'Základy domu pro bratry laiky. Zdi budou stát hned u zahrady, aby to měli blízko k práci.',keys:['storage.domus_conversorum_i','storage.domus_conversorum_ii','storage.domus_conversorum_iii']},
- {id:'kolar',x:-33,y:19,w:7,h:7,style:'found',name:'Kolárenský dvůr',latin:'CURIA CARPENTARII',body:'Kolář už má kůlnu, dům mu teprve vyměřili.',keys:['landParcels.kolarensky_dvur','kolarna']},
- {id:'brana',x:-33,y:27,w:2,h:2,more:[[-33,31,2,2]],style:'gate',name:'Brána',latin:'PORTA',body:'Hlavní brána na cestu do vsi. Drží ji dubová závora, kterou lze odsunout jen zevnitř. Fortnýř na klepání neslyší.',sign:false,keys:['porta']},
- {id:'hospoda',x:-33,y:34,w:7,h:6,style:'found',name:'Hospoda',latin:'TABERNA',body:'Sklep je vykopaný, šenk zatím jen slíbený.',keys:['tavern']},
- {id:'obchod',x:-33,y:43,w:7,h:6,style:'found',name:'Obchod',latin:'MERCATORIUM',body:'Tady se bude prodávat, co klášter sám nespotřebuje.',keys:['shop']},
- {id:'opat',x:-22,y:22,w:7,h:7,style:'found',name:'Dům opata',latin:'DOMUS ABBATIS',body:'Dům pro opata, když se vrátí z Olomouce. Základy jsou opracované pečlivěji než jinde.'},
- {id:'bednar',x:-22,y:32,w:7,h:6,style:'found',name:'Bednářská dílna',latin:'DOLIARIA',body:'Hromady dubových dužin čekají na střechu.',keys:['storage.bedna_dilna']},
- {id:'ubytovna',x:-22,y:41,w:7,h:7,style:'found',name:'Ubytovna',latin:'HOSPITIUM',body:'Dům pro hosty. Zatím by přespali jen pod lešením.',keys:['storage.ubytovna_ii','storage.ubytovna_iii','storage.ubytovna_iv']},
+ {id:'dvur',x:-41,y:0,w:16,h:16,style:'yard',name:'Hospodářský dvůr',latin:'CURIA RUSTICA',body:'Dřevěná ohrada hospodářského dvora. Zvířata mají přístřešky, zděné chlévy a sýpka teprve přijdou.'},
+ {id:'studna',x:-30,y:18,w:3,h:3,style:'well',name:'Studna',latin:'PUTEUS',body:'Voda je hluboko a studená. Rumpál vrže tak, že je ho slyšet až u brány.',sign:false,keys:['well']},
+ {id:'konvrsi',x:-22,y:5,w:7,h:14,style:'found',name:'Dům konvršů',latin:'DOMUS CONVERSORUM',body:'Základy domu pro bratry laiky. Zdi budou stát hned u zahrady, aby to měli blízko k práci.',keys:['storage.domus_conversorum_i','storage.domus_conversorum_ii','storage.domus_conversorum_iii']},
+ {id:'kolar',x:-41,y:19,w:7,h:7,style:'found',name:'Kolárenský dvůr',latin:'CURIA CARPENTARII',body:'Kolář už má kůlnu, dům mu teprve vyměřili.',keys:['landParcels.kolarensky_dvur','kolarna']},
+ {id:'brana',x:-41,y:27,w:2,h:2,more:[[-41,31,2,2]],style:'gate',name:'Brána',latin:'PORTA',body:'Hlavní brána na cestu do vsi. Drží ji dubová závora, kterou lze odsunout jen zevnitř. Fortnýř na klepání neslyší.',sign:false,keys:['porta']},
+ {id:'hospoda',x:-41,y:34,w:7,h:6,style:'found',name:'Hospoda',latin:'TABERNA',body:'Sklep je vykopaný, šenk zatím jen slíbený.',keys:['tavern']},
+ {id:'obchod',x:-41,y:43,w:7,h:6,style:'found',name:'Obchod',latin:'MERCATORIUM',body:'Tady se bude prodávat, co klášter sám nespotřebuje.',keys:['shop']},
+ {id:'opat',x:-30,y:22,w:7,h:7,style:'found',name:'Dům opata',latin:'DOMUS ABBATIS',body:'Dům pro opata, když se vrátí z Olomouce. Základy jsou opracované pečlivěji než jinde.'},
+ {id:'bednar',x:-30,y:32,w:7,h:6,style:'found',name:'Bednářská dílna',latin:'DOLIARIA',body:'Hromady dubových dužin čekají na střechu.',keys:['storage.bedna_dilna']},
+ {id:'ubytovna',x:-30,y:41,w:7,h:7,style:'found',name:'Ubytovna',latin:'HOSPITIUM',body:'Dům pro hosty. Zatím by přespali jen pod lešením.',keys:['storage.ubytovna_ii','storage.ubytovna_iii','storage.ubytovna_iv']},
  {id:'cellarium',x:-9,y:22,w:8,h:15,style:'found',name:'Cellarium',latin:'CELLARIUM',body:'Sklady a vinný sklep. Dolů už vedou schody, nahoře chybí strop.',keys:['storage.almarium','storage.cella','storage.cellarium_vini','storage.foudres']},
  {id:'ambit',x:1,y:22,w:15,h:15,style:'cloister',name:'Ambit',latin:'AMBITUS',body:'Křížová chodba kolem rajského dvora. Nad její severní částí bude knihovna, studovna a scriptorium.',keys:['garth','library','studovna','scriptorium']},
  {id:'hovorna',x:17,y:22,w:7,h:3,style:'found',name:'Hovorna',latin:'LOCUTORIUM',body:'Jediné místo v klauzuře, kde se bude smět mluvit nahlas.'},
@@ -61,17 +66,17 @@ export const SITES:readonly Site[]=[
  {id:'zelna',x:28,y:14,w:12,h:9,style:'beds',name:'Zelná zahrada',latin:'HORTUS',body:'Zelí, pór a řepa. Kuchyně sem posílá dvakrát denně.',keys:['garden']},
  {id:'sad',x:28,y:24,w:12,h:21,style:'orchard',name:'Sad a včelín',latin:'POMARIUM',body:'Jabloně a hrušně v řadách, na jihu u plotu včelí úly.',keys:['orchard','apiary']},
  // The farmyard: every pen of Scriptorium has its own place inside the fence
- {id:'bovile',x:-32,y:1,w:5,h:3,style:'pen',name:'Kravín',latin:'ARMENTUM',body:'Zatím přístřešek na kůlech. Kravín má být z kamene, aby zimu přestály i dojnice.',keys:['cowbyre']},
- {id:'stabulum',x:-26,y:1,w:4,h:3,style:'pen',name:'Stáj',latin:'STABULUM',body:'Místo pro koně, který doveze zboží na vzdálené trhy a opata do Olomouce.',keys:['stable']},
- {id:'asinarium',x:-21,y:1,w:3,h:3,style:'pen',name:'Oslí stání',latin:'STABULUM ASINORUM',body:'Osel tu stojí nerad a dává to najevo.',keys:['donkeyStall']},
- {id:'ovile',x:-32,y:5,w:4,h:3,style:'pen',name:'Ovčín',latin:'OVILE',body:'Vlna, mléko a kůže na pergamen. Po setmění se zavírá, kvůli vlkovi.',keys:['sheepfold']},
- {id:'caprile',x:-32,y:9,w:4,h:2,style:'pen',name:'Kozí chlívek',latin:'CAPRILE',body:'Kozy už jednou spásly sousedovi zelí. Plot je od té doby o dvě příčky vyšší.',keys:['goatpen']},
- {id:'suile',x:-32,y:12,w:4,h:3,style:'pen',name:'Prasečí chlév',latin:'SUILE',body:'Sele tu doroste za dva měsíce.',keys:['pigsty']},
- {id:'gallinarium',x:-21,y:5,w:3,h:2,style:'pen',name:'Kurník',latin:'GALLINARIUM',body:'Slepice o zimě mlčí a šetří vejci.',keys:['henhouse']},
- {id:'cuniculi',x:-21,y:8,w:3,h:2,style:'pen',name:'Králíkárna',latin:'CUNICULI',body:'Dva králíci stačí, o zbytek se postarají sami.',keys:['rabbitry']},
- {id:'columbarium',x:-21,y:11,w:2,h:2,style:'pen',name:'Holubník',latin:'COLUMBARIUM',body:'Poštovní holubi odtud létají k opatovi do Olomouce a zpátky.',keys:['columbarium']},
- {id:'horreum',x:-27,y:9,w:5,h:4,style:'barn',name:'Sýpka',latin:'HORREUM',body:'Má stát v suchu, chráněná před myšmi i vlhkem. Plná sýpka je prý modlitba nejjistější.',keys:['storage.horreum']},
- {id:'susarna',x:-33,y:51,w:7,h:5,style:'found',name:'Sušárna dřeva',latin:'SICCATORIUM',body:'Kamenná stavba se železnými rošty nad tlejícím ohništěm. Stojí stranou, kvůli ohni.',keys:['storage.susarna']},
+ {id:'bovile',x:-40,y:1,w:5,h:3,style:'pen',name:'Kravín',latin:'ARMENTUM',body:'Zatím přístřešek na kůlech. Kravín má být z kamene, aby zimu přestály i dojnice.',keys:['cowbyre']},
+ {id:'stabulum',x:-34,y:1,w:4,h:3,style:'pen',name:'Stáj',latin:'STABULUM',body:'Místo pro koně, který doveze zboží na vzdálené trhy a opata do Olomouce.',keys:['stable']},
+ {id:'asinarium',x:-29,y:1,w:3,h:3,style:'pen',name:'Oslí stání',latin:'STABULUM ASINORUM',body:'Osel tu stojí nerad a dává to najevo.',keys:['donkeyStall']},
+ {id:'ovile',x:-40,y:5,w:4,h:3,style:'pen',name:'Ovčín',latin:'OVILE',body:'Vlna, mléko a kůže na pergamen. Po setmění se zavírá, kvůli vlkovi.',keys:['sheepfold']},
+ {id:'caprile',x:-40,y:9,w:4,h:2,style:'pen',name:'Kozí chlívek',latin:'CAPRILE',body:'Kozy už jednou spásly sousedovi zelí. Plot je od té doby o dvě příčky vyšší.',keys:['goatpen']},
+ {id:'suile',x:-40,y:12,w:4,h:3,style:'pen',name:'Prasečí chlév',latin:'SUILE',body:'Sele tu doroste za dva měsíce.',keys:['pigsty']},
+ {id:'gallinarium',x:-29,y:5,w:3,h:2,style:'pen',name:'Kurník',latin:'GALLINARIUM',body:'Slepice o zimě mlčí a šetří vejci.',keys:['henhouse']},
+ {id:'cuniculi',x:-29,y:8,w:3,h:2,style:'pen',name:'Králíkárna',latin:'CUNICULI',body:'Dva králíci stačí, o zbytek se postarají sami.',keys:['rabbitry']},
+ {id:'columbarium',x:-29,y:11,w:2,h:2,style:'pen',name:'Holubník',latin:'COLUMBARIUM',body:'Poštovní holubi odtud létají k opatovi do Olomouce a zpátky.',keys:['columbarium']},
+ {id:'horreum',x:-35,y:9,w:5,h:4,style:'barn',name:'Sýpka',latin:'HORREUM',body:'Má stát v suchu, chráněná před myšmi i vlhkem. Plná sýpka je prý modlitba nejjistější.',keys:['storage.horreum']},
+ {id:'susarna',x:-41,y:51,w:7,h:5,style:'found',name:'Sušárna dřeva',latin:'SICCATORIUM',body:'Kamenná stavba se železnými rošty nad tlejícím ohništěm. Stojí stranou, kvůli ohni.',keys:['storage.susarna']},
  {id:'vinohrad',x:24,y:53,w:16,h:6,style:'vines',name:'Vinohrad u jižní zdi',latin:'VINEA',body:'Zeď drží teplo ještě večer. Víno odtud pil opat na svatého Martina a povolil bratřím pohár navíc.',keys:['storage.vinea']},
  {id:'lis',x:15,y:54,w:5,h:4,style:'found',name:'Lis a kvasírna',latin:'PRELUM',body:'Dřevěný rám lisu už leží na trámech, nádoby na mošt teprve přijdou.',keys:['storage.prelum','storage.cella_fermentaria','storage.uvarium','storage.prelum_olei']},
  // Outside the wall, between it and the river
@@ -100,6 +105,7 @@ export const HOME_DOORS=[
  {inside:{x:6,y:8},enter:{x:7,y:8,dir:1 as Direction},floor:PRECINCT,door:{x:6,y:8},out:{x:5,y:8,dir:3 as Direction},leave:'Vyjít do arboreta',come:'Vejít do zimní zahrady',left:'Zavřel jsi za sebou dveře zimní zahrady. Venku voní hlína a listí.',entered:'Vešel jsi do zimní zahrady. Vzduch je tu vlhký a teplý.'},
  {inside:{x:6,y:2},enter:{x:6,y:3,dir:2 as Direction},floor:MONASTERY_FLOOR,door:{x:6+WING.dx,y:-1+WING.dy},out:{x:6+WING.dx,y:-2+WING.dy,dir:0 as Direction},leave:'Vystoupat do severního křídla',come:'Sejít do Foculu a kuchyně',left:'Vyšel jsi po schodech do severního křídla. Táhne tu od dveří.',entered:'Sešel jsi po schodech. Ve Foculu žhne krb, vedle voní kuchyně.'},
  {inside:{x:3+WING.dx,y:-6+WING.dy},enter:{x:4+WING.dx,y:-6+WING.dy,dir:1 as Direction},floor:PRECINCT,door:{x:3,y:-6},out:{x:2,y:-6,dir:3 as Direction},leave:'Vyjít do křovin za zdí',come:'Vejít do severního křídla',left:'Otevřel jsi těžké dveře. Venku je trní, šero a kdesi za ním řeka.',entered:'Vešel jsi do severního křídla kláštera a zabouchl za sebou mráz.'},
+ {inside:{x:0,y:2},enter:{x:1,y:2,dir:1 as Direction},floor:MONASTERY_FLOOR,door:{x:0+CELLA.dx,y:2},out:{x:-1+CELLA.dx,y:2,dir:3 as Direction},leave:'Vejít do cely',come:'Vrátit se do Foculu',left:'Otevřel jsi dveře v západní zdi. Tvoje cela: postel, stůl a ticho.',entered:'Vrátil ses z cely do Foculu.'},
 ] as const;
 
 const BEDS:readonly (readonly [number,number,number,number])[]=[-7,-4,-1].flatMap(x=>([[8,3],[12,2],[15,3]] as const).map(([y,h])=>[x,y,x===-1?3:2,h] as const));
@@ -129,11 +135,11 @@ function wood(x:number,y:number):{free:boolean;silva:SilvaTile}|null{
 }
 /** Ways trodden between the sites. */
 const WAYS:readonly (readonly [number,number,number,number])[]=[
- [-2,-1,-1,6],[-16,-1,-15,20],[-15,-1,2,-1],[-33,16,-15,17],[-26,18,-24,52],[-13,20,-12,52],[-33,29,-12,30],[-14,20,26,21],[-1,22,0,38],[16,22,16,38],[-13,38,26,39],[-24,51,26,52],
+ [-8,-1,-7,6],[-24,-1,-23,20],[-23,-1,2,-1],[-41,16,-23,17],[-34,18,-32,52],[-13,20,-12,52],[-41,29,-12,30],[-22,20,26,21],[-1,22,0,38],[16,22,16,38],[-13,38,26,39],[-32,51,26,52],
  [25,-11,26,52],[8,-1,26,-1],[8,-11,8,-1],[8,-11,26,-10],[18,-1,19,9],[26,-3,40,-3],[26,6,40,6],[26,13,40,13],[26,23,40,23],[26,45,40,45],[21,53,22,58],[-7,7,3,18],[-3,19,-3,19],[2,19,3,19],
 ];
 /** Trails in the open land: from the wayside cross to the river, along it, and round the wall to the main gate. */
-const TRAILS:readonly (readonly [number,number,number,number])[]=[[-1,-17,-1,-10],[-39,-15,40,-15],[-22,-14,-22,-4],[-22,-4,-6,-4],[-9,-6,-9,-4],[-39,-15,-38,30],[-40,29,-35,30]];
+const TRAILS:readonly (readonly [number,number,number,number])[]=[[-1,-17,-1,-10],[-47,-15,40,-15],[-22,-14,-22,-4],[-22,-4,-6,-4],[-9,-6,-9,-4],[-47,-15,-46,30],[-48,29,-43,30]];
 const within=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 const block=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h);
 /** Is the square inside the abbey wall? */
@@ -146,12 +152,12 @@ const ROOMS:FloorRoomZone[]=[
  {id:'forest',name:'Les',color:'#7f9a68',x0:13,y0:10,x1:24,y1:19},
  {id:'garth',name:'Rajský dvůr',color:'#b9c78f',x0:3,y0:24,x1:13,y1:34},
  {id:'ambit',name:'Ambit',color:'#c9b48a',x0:1,y0:22,x1:15,y1:36},
- {id:'farmyard',name:'Hospodářský dvůr',color:'#c9b48a',x0:-33,y0:0,x1:-18,y1:15},
+ {id:'farmyard',name:'Hospodářský dvůr',color:'#c9b48a',x0:-41,y0:0,x1:-26,y1:15},
  {id:'ponds',name:'U rybníků',color:'#a9c4cc',x0:-34,y0:-12,x1:-9,y1:-3},
  {id:'scrub',name:'Křoviny za klášterem',color:'#8f9d6a',x0:-5,y0:-10,x1:2,y1:-3},
- {id:'river',name:'U řeky Moravy',color:'#a9c4cc',x0:-41,y0:-20,x1:41,y1:-13},
- {id:'outside',name:'Před zdí kláštera',color:'#c9d0a6',x0:-41,y0:-12,x1:2,y1:-3},
- {id:'road',name:'Před zdí kláštera',color:'#c9d0a6',x0:-41,y0:-2,x1:-35,y1:60},
+ {id:'river',name:'U řeky Moravy',color:'#a9c4cc',x0:-49,y0:-20,x1:41,y1:-13},
+ {id:'outside',name:'Před zdí kláštera',color:'#c9d0a6',x0:-49,y0:-12,x1:2,y1:-3},
+ {id:'road',name:'Před zdí kláštera',color:'#c9d0a6',x0:-49,y0:-2,x1:-43,y1:60},
 ].map(r=>{const a=onMap(r.x0,r.y0),b=onMap(r.x1,r.y1);return {...r,x0:a.x,y0:a.y,x1:b.x,y1:b.y};});
 
 type Pack={floors:{id:number;name:string;subtitle:string;era:string;rows:string[];legend:Record<string,string>;tileProps?:Record<string,Partial<DungeonTile>>;entryFromBelow?:{x:number;y:number;dir:number}}[]};
@@ -165,8 +171,8 @@ function shippedScrub():FloorMap{
 }
 const fitsIn=(f:FloorMap):boolean=>f.width===9&&f.height===8&&f.tiles[LADDER.y-SCRUB.y]?.[LADDER.x-SCRUB.x]?.kind==='hatch_down'&&!f.tiles.some(r=>r.some(t=>t.portal));
 /** Gates in the fence of the farmyard. */
-export const YARD_GATES=['-25,15','-24,15','-18,9','-18,10'] as const;
-const inYard=(x:number,y:number)=>x>=-33&&x<=-18&&y>=0&&y<=15;
+export const YARD_GATES=['-33,15','-32,15','-26,9','-26,10'] as const;
+const inYard=(x:number,y:number)=>x>=-41&&x<=-26&&y>=0&&y<=15;
 /** What the renderer of the scrub gets: its own eight columns, the ninth is the wall of the north wing. */
 export const cutScrub=(map:FloorMap):FloorMap=>{const o=onMap(SCRUB.x,SCRUB.y);return {...map,width:SCRUB.w,height:SCRUB.h,tiles:map.tiles.slice(o.y,o.y+SCRUB.h).map(r=>r.slice(o.x,o.x+SCRUB.w)),explored:[]};};
 
@@ -218,7 +224,7 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
  };
  const tiles=Array.from({length:PRECINCT_H},(_,j)=>Array.from({length:PRECINCT_W},(_,i)=>make(i+PLAN.x0,j+PLAN.y0)));
  // A clearing nobody can get to grows over
- const seen=new Set<string>(),q=[onMap(LADDER.x,LADDER.y),onMap(3,7),onMap(-38,20)];
+ const seen=new Set<string>(),q=[onMap(LADDER.x,LADDER.y),onMap(3,7),onMap(-46,20)];
  while(q.length){const {x,y}=q.pop()!,t=tiles[y]?.[x],k=x+','+y;if(!t||seen.has(k)||['wall','bush_wall','fixture','monastery_up'].includes(t.kind))continue;seen.add(k);q.push({x:x+1,y},{x:x-1,y},{x,y:y+1},{x,y:y-1});}
  tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.yard==='wild'&&!seen.has(x+','+y))row[x]={kind:'bush_wall',yard:'tree'};}));
  const map:FloorMap={id:PRECINCT,name:'Klášter sv. Carbuncula',subtitle:'Klášter a jeho okolí · Olomoucko 1465',era:'L. P. 1465 · Soumrak',isOutdoors:true,width:PRECINCT_W,height:PRECINCT_H,tiles,explored:tiles.map(r=>r.map(()=>true)),
@@ -275,19 +281,23 @@ export function foldPrecinct<T extends {floors?:Record<number,FloorMap>}>(s:T):T
  const chalk:string[]=[],taken:string[]=[];
  f.tiles.forEach((row,y)=>{if(!untouched(row))row.forEach((t,x)=>{if(t.chalkMark)chalk.push(x+','+y);if(t.loot?.collected)taken.push(x+','+y);});});
  const {[PRECINCT]:_,...floors}=s.floors!;
- return {...s,floors,precinct:{v:2,chalk,...(taken.length&&{taken}),...(gateOpen(f)&&{gate:true})}};
+ return {...s,floors,precinct:{v:3,chalk,...(taken.length&&{taken}),...(gateOpen(f)&&{gate:true})}};
 }
 export function unfoldPrecinct(s:unknown):unknown{
- const v=s as {floor?:number;x?:number;y?:number;enemies?:unknown;containers?:unknown;floors?:Record<number,FloorMap>;precinct?:{v?:number;chalk?:unknown;taken?:unknown;gate?:unknown}}|null;
+ const v=s as {floor?:number;x?:number;y?:number;enemies?:unknown;containers?:unknown;crates?:unknown;friendlyCat?:any;floors?:Record<number,FloorMap>;precinct?:{v?:number;chalk?:unknown;taken?:unknown;gate?:unknown}}|null;
  if(typeof v!=='object'||v===null||!v.precinct||typeof v.floors!=='object'||v.floors===null)return s;
  const {precinct,...rest}=v,floor=createPrecinct(v.floors[0]),list=(a:unknown)=>Array.isArray(a)?a.filter((k):k is string=>typeof k==='string').map(k=>k.split(',').map(Number)):[];
- // The first version of the grounds was smaller; the plan coordinates are the same
- const old=precinct.v!==2,at=(x:number,y:number)=>old?onMap(x-20,y-5):{x,y};
+ // Three sizes of the grounds have been saved: the first small one, then 83 squares wide, now 91
+ const current=precinct.v===3;
+ const at=(x:number,y:number)=>{if(current)return {x,y};const p=movedWest(precinct.v===2?{x:x-41,y:y-20}:{x:x-20,y:y-5});return onMap(p.x,p.y);};
  for(const [a,b] of list(precinct.chalk)){const {x,y}=at(a,b);if(open(floor.tiles[y]?.[x]))chalkPrecinct(floor,x,y,{chalkMark:true});}
- for(const [x,y] of list(precinct.taken)){const l=floor.tiles[y]?.[x]?.loot;if(l)chalkPrecinct(floor,x,y,{loot:{...l,collected:true}});}
+ for(const [a,b] of list(precinct.taken)){const {x,y}=at(a,b),l=floor.tiles[y]?.[x]?.loot;if(l)chalkPrecinct(floor,x,y,{loot:{...l,collected:true}});}
  if(precinct.gate===true)openMainGate(floor);
- const place=(o:any)=>old&&o?.floor===PRECINCT&&Number.isInteger(o.x)&&Number.isInteger(o.y)?{...o,...footing(floor,o.x-20-PLAN.x0,o.y-5-PLAN.y0)}:o;
- return {...place(rest),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),floors:{...v.floors,[PRECINCT]:floor}};
+ // A beast that remembers places keeps its home and its wounds; what it last heard or meant to do is forgotten
+ const memory=(m:any)=>{const home=at(m.homeX,m.homeY);return {homeX:home.x,homeY:home.y,...(m.retreatWound&&{retreatWound:true}),...(m.rangedWound&&{rangedWound:true})};};
+ const place=(o:any)=>{if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
+ return {...place(rest),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
+  ...(Array.isArray(rest.crates)&&{crates:rest.crates.map(place)}),...(rest.friendlyCat&&{friendlyCat:place(rest.friendlyCat)}),floors:{...v.floors,[PRECINCT]:floor}};
 }
 /** Writes into a copy of the one row, the shared map stays clean. */
 export function chalkPrecinct(f:FloorMap,x:number,y:number,patch:Partial<DungeonTile>):void{

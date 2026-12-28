@@ -135,7 +135,7 @@ export function witnessCat(next:GameState,before:GameState):GameState{
  const old=next.catBond;
  if(!old||old.locked||next===before||next.expeditionId!==before.expeditionId||before.mode==='gameover'||!localFriendlyCat(next)||!next.friendlyCat?.following)return next;
  const note=next.activeInscription,read=note&&note.title!==before.activeInscription?.title?LORE[note.title]:undefined;
- const deed=!old.trip.deed&&(newly(next,before,()=>true)||next.secretsFound>before.secretsFound||next.world.breached&&!before.world.breached||next.objectiveReached&&!before.objectiveReached);
+ const deed=!old.trip.deed&&(newly(next,before,()=>true)||next.secretsFound>before.secretsFound||next.world.breached&&!before.world.breached&&!next.fromDesk||next.objectiveReached&&!before.objectiveReached);
  const fresh=read&&!old.lore.includes(read.id)?read:undefined;
  const scroll=read?.scroll&&!old.scrolls.includes(read.scroll)?read.scroll:undefined;
  const w=old.whisper,open=w&&w.answer!=='no'&&!whisperDone(old);

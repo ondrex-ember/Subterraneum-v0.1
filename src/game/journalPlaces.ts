@@ -8,9 +8,9 @@ import type {GameState} from './types';
 
 export interface KnownPlace{id:string;group:'Klášter'|'Pod zemí'|'Jeskyně';name:string;latin?:string;body:string;}
 
-const HOME=['foculus','hibernaculum','refectorium'];
+const HOME=['foculus','cella','hibernaculum','refectorium'];
 /** The rooms of the warm floor under their names on the plan. */
-const ROOM_SITES:Record<string,string>={foculus:'foculus',coquina:'foculus',hibernaculum:'hibernaculum',refectorium:'refectorium',ala:'kridlo'};
+const ROOM_SITES:Record<string,string>={cella:'cella',foculus:'foculus',coquina:'foculus',hibernaculum:'hibernaculum',refectorium:'refectorium',ala:'kridlo'};
 
 const rects=(s:Site)=>[[s.x,s.y,s.w,s.h] as const,...(s.more??[])];
 

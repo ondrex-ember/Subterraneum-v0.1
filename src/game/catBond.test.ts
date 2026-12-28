@@ -22,7 +22,7 @@ const LINK='expedition=abc-12345&seed=77&mercenary=hanus&torches=2&bread=1&playe
 const linked=(extra:string)=>{const l=parseLinkedExpedition('?'+LINK+extra)!;return applyLinkedLaunch(createInitialGameState(l.seed,true,l.mercenary),l.launch);};
 const CAT='&catname=B%C4%9B%C5%A1ka&coat=gingerTabby&cat=95,1,hunting,0&scrolls=&lore=bertold';
 const home=(s:GameState)=>{const n=structuredClone(s);n.floor=-1;n.x=3;n.y=5;n.dir=0;return reconcileFriendlyCat(n);};
-const facing=(s:GameState)=>{const n=home(s);n.x=1;n.y=2;n.dir=3;return interactDungeon(reconcileFriendlyCat(n)).state;};
+const facing=(s:GameState)=>{const n=home(s);n.x=31;n.y=5;n.dir=2;return interactDungeon(reconcileFriendlyCat(n)).state;};
 
 test('every text and scroll of the bond really exists in the dungeon',()=>{
  const s=createInitialGameState(1465,true),titles=new Set<string>([...LANDMARKS.map(l=>l.title),...Object.values(ROOM_NOTES).map(n=>n.title),...Object.values(s.floors).flatMap(f=>f.tiles.flat().map(t=>t.note?.title??''))]);
@@ -118,9 +118,9 @@ test('a standalone game remembers the bond and the chest, an older save gets bot
  const again=moveIn(createInitialGameState(8,true));
  assert.equal(again.catBond!.bond,3);assert.equal(again.friendlyCat!.following,true);assert.deepEqual(storeItems(again,'chest'),{bandage:2,tallow:3});assert.equal(again.bag.bandage,1);
  assert.equal(saveExpeditionState(again),true);assert.deepEqual(loadExpeditionState()!.catBond,again.catBond);
- const old=structuredClone(again);delete old.catBond;delete old.monastery.chest;old.floors[-1].tiles[2][1]={kind:'floor'};old.steps=12;old.bag.bandage=3;
+ const old=structuredClone(again);delete old.catBond;delete old.monastery.chest;old.floors[-1].tiles[5][31]={kind:'floor'};old.floors[-1].tiles[2][0]={kind:'wall'};old.steps=12;old.bag.bandage=3;
  saveExpeditionState(old);const loaded=moveIn(loadExpeditionState()!);
- assert.equal(loaded.floors[-1].tiles[2][1].wallFacility!.facility,'chest');assert.equal(loaded.bag.bandage,3);assert.ok(validCatBond(loaded.catBond));
+ assert.equal(loaded.floors[-1].tiles[5][31].wallFacility!.facility,'chest');assert.equal(loaded.bag.bandage,3);assert.ok(validCatBond(loaded.catBond));
  m.set(HOME_KEY,'{"cat":{"bond":1e9}}');assert.equal(moveIn(createInitialGameState(9,true)).catBond!.bond,0);
 }));
 test('only the scrolls checked against a source carry Latin',()=>{

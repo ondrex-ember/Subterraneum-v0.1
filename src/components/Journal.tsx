@@ -41,9 +41,11 @@ interface JournalProps extends PartyBookActions {
   onClose:()=>void;
   quests:JournalQuestActions;
   onSpell:(id:SpellId)=>void;
+  /** Present only away from home, for a party that set out from the desk. */
+  onReturnToDesk?:()=>void;
 }
 
-export function Journal({state,member,tab,onMember,onTab,onClose,quests,onSpell,...actions}:JournalProps){
+export function Journal({state,member,tab,onMember,onTab,onClose,quests,onSpell,onReturnToDesk,...actions}:JournalProps){
   const [filter,setFilter]=useState('all');
   const [lore,setLore]=useState<LoreTab>('people');
   const [focus,setFocus]=useState<string|null>(null);
@@ -58,6 +60,7 @@ export function Journal({state,member,tab,onMember,onTab,onClose,quests,onSpell,
         </header>
         <div className="pb09-body" data-section={section}>
           {locked&&<p className="pb09-locked">V boji se jen díváš. Po ruce máš, co je na opasku.</p>}
+          {onReturnToDesk&&<div className="jr-row"><button type="button" className="jr-main" data-testid="journal-return-desk" onClick={onReturnToDesk}>Zpět do cely</button></div>}
           {section==='party'&&<>
             <div className="jr-chips" role="group" aria-label="Družina">
               {PARTY.filter(t=>t.id!=='cat'||localFriendlyCat(state)).map(t=><button key={t.id} type="button" data-testid={'journal-'+t.id} aria-pressed={tab===t.id} onClick={()=>onTab(t.id)}>{t.label}</button>)}

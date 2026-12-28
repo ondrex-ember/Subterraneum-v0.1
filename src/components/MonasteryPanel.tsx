@@ -3,8 +3,9 @@ import { FACILITIES,FUEL_LABEL,FUEL_SECONDS,HOME_FUEL_MAX,JOB_DEFS,canStartJob,t
 import {HERBS,HERB_IDS,PREPARATIONS,PREPARATION_IDS,gardenTime,preparationStock,troughGrow,troughIndex,troughReadyIn,troughStage} from '../game/winterGarden';
 import type {GameState} from '../game/types';
 import {StoreTransfer,type MoveItem} from './StoreTransfer';
+import {DeskPanel,type DeskActions} from './DeskPanel';
 const time=(s:number)=>s>=172800?Math.ceil(s/86400)+' d':s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
-export function MonasteryPanel({state,id,onAction,onMove,onClose}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void}){
+export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void;desk:Omit<DeskActions,'onSetOut'>}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
  const btn=(label:string,action:HomeAction,disabled=false)=><button type="button" className="fc08-action" key={label} disabled={disabled} onClick={()=>onAction(action)}>{label}</button>;
  const garden=home.garden,trough=id==='trough'?garden?.troughs[troughIndex(state.x,state.y)??-1]:undefined;
@@ -25,14 +26,18 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose}:{state:GameSta
        {btn(home.candleLit?'Zhasnout svíci':'Zapálit svíci',{kind:'candle'})}
      </div><small>Popel: {home.stock.ash} · Saze: {home.stock.carbonBlack}</small>
    </>}
-   {(id==='hearth'||id==='bench')&&<div className="fc08-rest">
+   {id==='desk'&&<DeskPanel {...desk} onSetOut={()=>onAction({kind:'setOut'})}/>}
+   {(id==='hearth'||id==='bench'||id==='bed')&&<div className="fc08-rest">
      <button type="button" className="fc08-action fc08-rest-btn" disabled={!partyNeedsRest} onClick={()=>onAction({kind:'rest'})}>
        {partyNeedsRest
-         ? (home.fuel>0 ? 'Odpočinout u ohně (plné HP a Klid · 1 h)' : 'Odpočinout u chladného krbu (+HP, +Klid · 1 h)')
+         ? id==='bed'
+           ? (home.fuel>0 ? 'Lehnout si (plné HP a Klid · 1 h)' : 'Lehnout si v chladné cele (+HP, +Klid · 1 h)')
+           : (home.fuel>0 ? 'Odpočinout u ohně (plné HP a Klid · 1 h)' : 'Odpočinout u chladného krbu (+HP, +Klid · 1 h)')
          : 'Družina je plně odpočatá (HP i Klid 100 %)'}
      </button>
      {survivalNeeded(state)&&<small>Odpočinek v klášteře obnoví i sytost a síly.</small>}
    </div>}
+   {id==='cellaWindow'&&<div className="fc08-actions">{btn(home.cellaWindowOpen!==false?'Zavřít okenice':'Otevřít okenice',{kind:'window'})}</div>}
    {id==='window'&&<div className="fc08-actions">{btn(home.windowOpen?'Zavřít okenici':'Otevřít okenici',{kind:'window'})}</div>}
    {id==='gardenWindow'&&<div className="fc08-actions">{btn(home.gardenWindowOpen!==false?'Zavřít okno':'Otevřít okno',{kind:'window'})}</div>}
    {id==='incense'&&<div className="fc08-actions">{btn(home.incenseUntil>home.time?'Kadidlo doutná':'Zapálit kadidlo ('+home.stock.incense+')',{kind:'incense'},home.incenseUntil>home.time||home.stock.incense===0)}</div>}

@@ -3,7 +3,7 @@ import type {MapView} from '../game/world/worldStore';
 import { CaveFire, Direction, DungeonEnemy, WorldContainer } from '../game/types';
 import {awarenessOf} from '../game/enemyRoaming';
 import type {EnemyCrate} from '../game/enemyCrates';
-import {FACILITIES,WING} from '../game/monasteryData';
+import {CELLA,FACILITIES,WING,inCella} from '../game/monasteryData';
 import {PRECINCT,SITES,onMap} from '../game/precinctData';
 import type {DungeonTile} from '../game/types';
 import {cracksOn,crackSquares} from '../game/cracks';
@@ -106,7 +106,10 @@ export const Automap: React.FC<AutomapProps> = ({
   const wx0 = big ? windowStart(playerX, floor.width) : 0, wy0 = big ? windowStart(playerY, floor.height) : 0;
   // The north wing is kept beside the refectory, on the map it stands where it belongs: north of the Foculus
   const away = (x: number) => floor.id === -1 && x >= WING.x0;
-  const mapX = (x: number) => (away(x) ? x - WING.dx : x), mapY = (x: number, y: number) => (away(x) ? y - WING.dy : y);
+  // The Cella likewise: it stands west of the Foculus, so the sheet grows that way once it has been entered
+  const cella = (x: number) => floor.id === -1 && inCella(x);
+  const west = floor.id === -1 && floor.explored.some(row => row.slice(CELLA.x0, CELLA.x1).some(Boolean)) ? CELLA.dx - CELLA.x0 : 0;
+  const mapX = (x: number) => (away(x) ? x - WING.dx : cella(x) ? x - CELLA.dx : x), mapY = (x: number, y: number) => (away(x) ? y - WING.dy : y);
   const svgW = floor.width * cell + pad * 2;
   // An authored floor grows on the parchment as it is discovered; its unknown rest is neither drawn nor hinted at.
   const lastSeen = floor.explored.reduce((last, row, y) => (row.some(Boolean) ? y : last), 0);
@@ -131,7 +134,7 @@ export const Automap: React.FC<AutomapProps> = ({
 
       <div className="flex justify-center">
         <svg
-          viewBox={big ? `${PAD + wx0 * cell} ${PAD + wy0 * cell} ${SPAN * cell} ${SPAN * cell}` : floor.id === -1 ? `0 ${-WING.dy * cell} ${18 * cell + pad * 2} ${(10 + WING.dy) * cell + pad * 2}` : `0 0 ${svgW} ${svgH}`}
+          viewBox={big ? `${PAD + wx0 * cell} ${PAD + wy0 * cell} ${SPAN * cell} ${SPAN * cell}` : floor.id === -1 ? `${-west * cell} ${-WING.dy * cell} ${(18 + west) * cell + pad * 2} ${(10 + WING.dy) * cell + pad * 2}` : `0 0 ${svgW} ${svgH}`}
           className={'h-auto w-full ' + (floor.id < 0 ? 'max-w-[310px]' : floor.id===3?'max-w-[310px]':'max-w-[230px]')}
           role="img"
           aria-label={`Pergamenová mapa: ${floor.name}`}
@@ -139,9 +142,9 @@ export const Automap: React.FC<AutomapProps> = ({
           {/* Subtle parchment framing rule */}
           {big && <Grounds tiles={floor.tiles} x0={wx0} y0={wy0} />}
           <rect
-            x="2"
+            x={2 - west * cell}
             y={floor.id === -1 ? 2 - WING.dy * cell : 2}
-            width={(floor.id === -1 ? 18 * cell + pad * 2 : svgW) - 4}
+            width={(floor.id === -1 ? (18 + west) * cell + pad * 2 : svgW) - 4}
             height={(floor.id === -1 ? (10 + WING.dy) * cell + pad * 2 : svgH) - 4}
             fill="none"
             stroke="#8a6c45"
@@ -151,7 +154,8 @@ export const Automap: React.FC<AutomapProps> = ({
 
           {!big && floor.tiles.map((row, y) =>
             row.map((tile, x) => {
-              if (!floor.explored[y][x] || floor.id === -1 && x < WING.x0 && (x > 17 || y > 9)) return null;
+              // The Cella's east wall is the Foculus' west wall: drawn once, from the Foculus' side
+              if (!floor.explored[y][x] || floor.id === -1 && x < WING.x0 && (x > 17 || y > 9) && !(cella(x) && x < CELLA.x1 && y <= CELLA.y1)) return null;
               const px = pad + mapX(x) * cell;
               const py = pad + mapY(x, y) * cell;
 
@@ -285,6 +289,7 @@ export const Automap: React.FC<AutomapProps> = ({
               <text x={pad + 9.5 * cell} y={pad + 4.3 * cell}>COQUINA</text>
               <text x={pad + 9.5 * cell} y={pad + 8.2 * cell} fontSize="8">HIBERNACULUM</text>
               <text x={pad + 5.5 * cell} y={pad - 6.2 * cell} fontSize="8">ALA</text>
+              {west > 0 && <text x={pad - 2.5 * cell} y={pad + 4.3 * cell} fontSize="8">CELLA</text>}
             </g>
           )}
 

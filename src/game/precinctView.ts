@@ -224,7 +224,16 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  gable(wx(3)+1.1,wx(8)-.35,wz(-11)+.35,bz(0)+.1,5.7,10.4,false);
  for(let y=-10;y<=-2;y+=2)open(wx(8)-.35,1.95,mid(wz(y)),E,1.1,2.2,y===-6||y===-2?lit:dim),open(wx(8)-.35,4.35,mid(wz(y)),E,.75,1.0,dim);
  open(wx(3)+1.1,1.8,wz(-9)-1.3,WW,.9,1.7,dim);open(wx(3)+1.1,1.8,wz(-1)-.6,WW,.9,1.7,lit);
- open(bx(0),1.8,wz(2),WW,1.0,1.9,dim);open(bx(0),1.8,wz(5),WW,1.0,1.9,lit);open(bx(0),7.0,wz(3)+1.5,WW,.8,1.3,dim);
+ open(bx(0),7.0,wz(3)+1.5,WW,.8,1.3,dim);
+ // The Cella, a lower house against the Foculus: a bifora to the garden and a round window with a cross to the west
+ {
+  gable(bx(-6),bx(0),bz(0),bz(7)-.7,3.9,6.3,true);
+  for(const k of [-.55,.55])open(wx(-3)+1.5+k,1.15,bz(7)-.7,S,.85,1.75,lit);box(trim,.16,1.9,.16,wx(-3)+1.5,2.1,bz(7)-.62);
+  const x=bx(-6),y=2.35,z=wz(2)+1.5,disc=(mat:THREE.Material,r:number,d:number)=>pour.add(new THREE.CircleGeometry(r,28),mat,x-d,y,z,0,WW);
+  disc(trim,.95,.02);disc(dark,.80,.04);disc(lit,.72,.06);
+  box(trim,.07,1.6,.13,x-.09,y,z);box(trim,.07,.13,1.6,x-.09,y,z);
+  for(const a of [1,3,5,7]){const q=a*Math.PI/4;box(trim,.06,.20,.20,x-.09,y+Math.sin(q)*.40,z+Math.cos(q)*.40,0,Math.PI/4);}
+ }
  for(const [x,z] of [[4.4,.62],[8,.40]] as const){const cx=wx(x),cz=wz(3+z);box(wall,1.1,3.2,1.1,cx,10.6,cz);box(top,1.35,.2,1.35,cx,12.25,cz);}
  {
   const x0=wx(6)+.35,x1=wx(13),z0=bz(7)-.8,z1=wz(10)-.35,e=4.95;box(wall,x1-x0,e,z1-z0,(x0+x1)/2,e/2,(z0+z1)/2);box(base,x1-x0+.2,.6,z1-z0+.2,(x0+x1)/2,.3,(z0+z1)/2);
@@ -282,15 +291,15 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
    if(ww>8&&hh>8){const west=hash(n,4)>.5;scaffold(west?wx(s.x)+2.6:wx(s.x+s.w)-2.6,cz-hh*.12,west?-Math.PI/2:Math.PI/2,Math.min(5,hh*.4));}
    rubble(cx-ww*.18,cz+hh*.16,13,n,Math.min(1.4,hh*.18));timber(cx+ww*.17,cz-hh*.10,hash(n,5)*3);
   }else if(s.style==='yard'){
-   const L=wx(s.x)+.5,T=wz(s.y)+.5,R=wx(s.x+s.w)-.5,B=wz(s.y+s.h)-.5,gs=wx(-25),ge=wz(9);
+   const L=wx(s.x)+.5,T=wz(s.y)+.5,R=wx(s.x+s.w)-.5,B=wz(s.y+s.h)-.5,gs=wx(s.x+8),ge=wz(9);
    fence(L,T,R,T);fence(L,T,L,B);fence(L,B,gs,B);fence(gs+6,B,R,B);fence(R,T,R,ge);fence(R,ge+6,R,B);
    for(const [x,z] of [[gs,B],[gs+6,B],[R,ge],[R,ge+6]]){box(wood,.28,1.9,.28,x,.95,z);if(snow)box(white,.32,.07,.32,x,1.93,z);}
    // Threshing floor of beaten clay, stacks and a trough
-   {const x=wx(-24)+.4,z=wz(6)+1.6;cyl(earth,3.4,3.5,.06,x,.0,z,14);for(let i=0;i<5;i++)cone(straw,.42,.9,x-3.6+i*.7,.45,z-3.1-(i%2)*.4,7);stick(pale,[x+1.4,.08,z-.8],[x+2.6,.10,z+.7],.04);stick(pale,[x+2.6,.10,z+.7],[x+3.0,.08,z+1.3],.055);}
-   for(const [x,z,r] of [[wx(-28)+1.1,wz(7)+1,1.0],[wx(-22)-.2,wz(14)+1.4,1.1]])cone(straw,r,r*1.6,x,r*.8,z,9);
-   timber(wx(-19)+.7,wz(14)+1.2,.1,2.2);
+   {const x=wx(s.x+9)+.4,z=wz(6)+1.6;cyl(earth,3.4,3.5,.06,x,.0,z,14);for(let i=0;i<5;i++)cone(straw,.42,.9,x-3.6+i*.7,.45,z-3.1-(i%2)*.4,7);stick(pale,[x+1.4,.08,z-.8],[x+2.6,.10,z+.7],.04);stick(pale,[x+2.6,.10,z+.7],[x+3.0,.08,z+1.3],.055);}
+   for(const [x,z,r] of [[wx(s.x+5)+1.1,wz(7)+1,1.0],[wx(s.x+11)-.2,wz(14)+1.4,1.1]])cone(straw,r,r*1.6,x,r*.8,z,9);
+   timber(wx(s.x+14)+.7,wz(14)+1.2,.1,2.2);
   }else if(s.style==='pen'){
-   const long=ww>=hh,west=s.x<-25,dove=s.id==='columbarium';
+   const long=ww>=hh,west=s.x<SITES.find(q=>q.id==='dvur')!.x+8,dove=s.id==='columbarium';
    if(dove){cyl(wall,1.7,1.85,4.6,cx,2.3,cz,10);cyl(trim,1.85,1.85,.16,cx,4.5,cz,10);cone(snow?white:roof,2.3,1.9,cx,5.5,cz,10);for(let i=0;i<8;i++)for(const y of [2.6,3.5]){const a=i*Math.PI/4+.2;box(dark,.24,.3,.06,cx+Math.sin(a)*1.76,y,cz+Math.cos(a)*1.76,a);box(trim,.4,.06,.2,cx+Math.sin(a)*1.84,y-.2,cz+Math.cos(a)*1.84,a);}}
    else{
     fence(wx(s.x)+.3,wz(s.y)+.3,wx(s.x+s.w)-.3,wz(s.y)+.3);fence(wx(s.x)+.3,wz(s.y+s.h)-.3,wx(s.x+s.w)-.3,wz(s.y+s.h)-.3);fence(wx(s.x)+.3,wz(s.y)+.3,wx(s.x)+.3,wz(s.y+s.h)-.3);fence(wx(s.x+s.w)-.3,wz(s.y)+.3,wx(s.x+s.w)-.3,wz(s.y+s.h)-.3);
@@ -332,7 +341,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   }else if(s.style==='gate'){
    for(const [x0,y0,w,h] of [[s.x,s.y,s.w,s.h],...(s.more??[])]){const x=wx(x0)+w*C/2-.2,z=wz(y0)+h*C/2,way=z<cz+3?1:-1;box(wall,5.7,7.6,5.5,x,3.8,z);box(base,6.0,.8,5.8,x,.4,z);box(trim,6.0,.22,5.8,x,5.2,z);box(top,6.1,.2,5.9,x,7.65,z);cone(snow?white:roof,4.7,4.0,x,9.7,z,4,Math.PI/4);open(x+2.85,5.6,z,E,.6,1.2,way===1?lit:dark);open(x+2.85,1.6,z,E,.8,1.6,way===1?dim:lit);open(x-2.85,5.6,z,WW,.5,1.1,dim);}
    box(wall,1.7,2.0,g1-g0+.4,inW,4.9,(g0+g1)/2);box(top,2.0,.18,g1-g0+.6,inW,5.98,(g0+g1)/2);for(const z of [g0-.1,g1+.1])box(trim,1.4,4.0,.5,inW,2.0,z);
-   lamp(wx(-31)+.2,2.6,g0-.6,6);lamp(inW-.95,2.6,g0-.7,5);
+   lamp(wx(MAIN_GATE.x+3)+.2,2.6,g0-.6,6);lamp(inW-.95,2.6,g0-.7,5);
   }else if(s.style==='ruin'){
    around(s,.7,(a,b,c,d,i)=>course(a,b,c,d,300+i,1.3,3.2,i===2?6:-1));
    const x=wx(s.x+s.w)-.9;box(wall,.9,6.4,2.0,x,3.2,cz-3.2);box(wall,.9,5.4,1.8,x,2.7,cz+3.1);box(wall,.9,1.6,8.2,x,.8,cz);open(x-.46,1.7,cz,WW,2.6,4.2,dim);

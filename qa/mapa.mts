@@ -35,7 +35,7 @@ writeFileSync(file('jadro-mapy.json'),JSON.stringify(core,null,1)+'\n');
 
 // ---------- the picture
 const T=18,TOP=96,px=(x:number)=>40+(x-PLAN.x0)*T,py=(y:number)=>TOP+(y-PLAN.y0)*T,o:string[]=[];
-const built=new Set(['foculus','hibernaculum','refectorium','kridlo']),green=new Set(['zahradaOsetrovny','zelna','sad','vinohrad']),water=new Set(['piscinaI','piscinaII','piscinaIII']);
+const built=new Set(['foculus','cella','hibernaculum','refectorium','kridlo']),green=new Set(['zahradaOsetrovny','zelna','sad','vinohrad']),water=new Set(['piscinaI','piscinaII','piscinaIII']);
 const fill=(x:number,y:number)=>{
  const t=map.tiles[y-PLAN.y0][x-PLAN.x0],s=t.site;
  if(t.gate)return '#7b2a1d';if(s)return built.has(s)?'#c9826a':green.has(s)?'#b9cc97':water.has(s)||s==='morava'?'#a9c4cc':s==='brod'?'#cfd6c4':s==='athanor'?'#d98a4c':s==='cesta'||s==='mlyn'?'#7b2a1d':'#eadfc6';
@@ -54,7 +54,7 @@ for(const s of SITES){
  if(s.name.length*big*.56>room&&words.length>1){const k=Math.ceil(words.length/2);lines=[words.slice(0,k).join(' '),words.slice(k).join(' ')];}
  const z=Math.min(big,...lines.map(l=>room/(l.length*.56)));lines.forEach((l,i)=>txt(px(s.x+s.w/2),py(s.y+s.h/2)+z*.35+(i-(lines.length-1)/2)*(z+2),l,+z.toFixed(1),built.has(s.id)||s.id==='kostel'?'bold':'normal'));
 }
-txt(px(0),py(-18.4),'řeka Morava',16,'normal','#4c6b75');plate(-1.5,11.9,'Klášterní zahrada');plate(8.5,14.8,'ARBORETUM');plate(18.6,15.2,'LES',18);txt(px(8.5),py(30),'Rajský dvůr',17,'bold');txt(px(8.5),py(23.8),'Ambit',12);plate(-3.6,-10.2,'Křoviny',12);plate(-31.1,30.2,'Brána',12);plate(-25,.6,'Hospodářský dvůr',12);
+txt(px(0),py(-18.4),'řeka Morava',16,'normal','#4c6b75');plate(-1.5,11.9,'Klášterní zahrada');plate(8.5,14.8,'ARBORETUM');plate(18.6,15.2,'LES',18);txt(px(8.5),py(30),'Rajský dvůr',17,'bold');txt(px(8.5),py(23.8),'Ambit',12);plate(-3.6,-10.2,'Křoviny',12);plate(-39.1,30.2,'Brána',12);plate(-33,.6,'Hospodářský dvůr',12);
 o.push(`<rect x="${px(RESERVE.x)}" y="${py(RESERVE.y)}" width="${RESERVE.w*T}" height="${RESERVE.h*T}" fill="none" stroke="#6b5030" stroke-width="2" stroke-dasharray="6 5"/>`);txt(px(RESERVE.x+RESERVE.w/2),py(RESERVE.y+RESERVE.h/2)+5,'volné místo',14);
 const dots:[number,number,string][]=[[LADDER.x,LADDER.y,'1'],[-1,-9.6,'2'],[-1,-8,'3'],[3,-6,'4'],[POSTERN.x,POSTERN.y,'5'],[HOME_POS.hatch.x,HOME_POS.hatch.y,'6'],[MAIN_GATE.x,29.5,'7'],[-7.5,-7.5,'8'],[0,12,'9']];
 for(const [x,y,n] of dots){o.push(`<circle cx="${px(x+.5)}" cy="${py(y+.5)}" r="10" fill="#2e1c10"/>`);txt(px(x+.5),py(y+.5)+4.5,n,13,'bold','#fff');}

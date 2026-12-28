@@ -27,7 +27,7 @@ test('The same player goes out by the north wing to the original grove and re-en
  let s=createMonasteryVisit();s.x=6;s.y=3;s.dir=0;
  s=interactDungeon(s).state;assert.deepEqual([s.floor,s.x,s.y,s.dir],[-1,48,9,0]);
  for(let i=0;i<4;i++)s=moveParty(s,'forward').state;s=turnParty(s,-1);for(let i=0;i<2;i++)s=moveParty(s,'forward').state;assert.deepEqual([s.x,s.y],[46,5]);
- s=interactDungeon(s).state;assert.deepEqual([s.floor,s.x,s.y],[-2,43,14]);assert.equal(s.floors[-2].tiles[14][44].kind,'monastery_up');
+ s=interactDungeon(s).state;assert.deepEqual([s.floor,s.x,s.y],[-2,51,14]);assert.equal(s.floors[-2].tiles[14][52].kind,'monastery_up');
  s=turnParty(turnParty(s,1),1);s=interactDungeon(s).state;assert.deepEqual([s.floor,s.x,s.y],[-1,46,5]);
  s.x=48;s.y=9;s.dir=2;s=interactDungeon(s).state;assert.deepEqual([s.floor,s.x,s.y],[-1,6,3]);
 });
@@ -69,11 +69,11 @@ test('Hatch is reachable from in front, does not teleport from distant or wrong-
  assert.equal(interactDungeon(s).state.floor,-1);
  s.dir=3;assert.equal(interactDungeon(s).state.floor,1);
  s.x=3;s.y=3;assert.equal(interactDungeon(s).state.floor,-1);
- s=createInitialGameState(1465,true);s.floor=-2;s.x=40;s.y=16;s.dir=0;
+ s=createInitialGameState(1465,true);s.floor=-2;s.x=48;s.y=16;s.dir=0;
  s=interactDungeon(s).state;
  assert.deepEqual([s.floor,s.x,s.y],[1,1,1]);
  s=interactDungeon(s).state;
- assert.deepEqual([s.floor,s.x,s.y],[-2,40,16]);
+ assert.deepEqual([s.floor,s.x,s.y],[-2,48,16]);
 });
 
 test('Garden casement is on the south wall of the requested walkable square; its state is independent',()=>{

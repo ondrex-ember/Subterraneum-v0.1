@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {gothicFloorAO,gothicWallAO,gothicVaultAO} from './gothicPolish';
 import { CELL_SIZE,createGothicGroinVaultGeometry,createSoftMistTexture,createContactShadowTexture } from './gothicVaultGeo';
 import type { FloorMap } from './types';
-import {REFECTORY_X,WING,type MonasteryState} from './monasteryData';
+import {REFECTORY_X,WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella,type MonasteryState} from './monasteryData';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine'}
@@ -61,10 +61,9 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const shapeOf=(pts:THREE.Vector2[])=>new THREE.Shape(pts);
  const glass=new THREE.MeshBasicMaterial({color:0xb0c3cc,transparent:true,opacity:.075,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});extra.push(glass);
  const revealMat=wall.clone();revealMat.side=THREE.DoubleSide;revealMat.color.setHex(0xbab9ad);extra.push(revealMat);
- const windowWall=(p:THREE.Group,profiles:Profile[])=>{
+ const windowWall=(p:THREE.Group,profiles:Profile[],others:THREE.Vector2[][]=[])=>{
   const outer=new THREE.Shape([new THREE.Vector2(-1.5,0),new THREE.Vector2(1.5,0),new THREE.Vector2(1.5,5.55),new THREE.Vector2(-1.5,5.55)]);
-  for(const profile of profiles){
-   const pts=outline(profile);
+  for(const pts of [...profiles.map(outline),...others]){
    outer.holes.push(new THREE.Path([...pts].reverse()));
    // Solid masonry reveal from the interior wall to the outside, not an inset blue panel.
    for(let j=0;j<pts.length;j++){
@@ -93,18 +92,24 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const joinery=(p:THREE.Object3D,profile:Profile,frameMat:THREE.Material,z:number,frameRadius=.042,leaded=true)=>{
   const pts=outline(profile);
   path(p,frameMat,[...pts,pts[0]].map(q=>v(q.x,q.y,z)),frameRadius);
-  if(!leaded)return;
+  if(leaded)leading(p,pts,profile.x,profile.sill,profile.top,z);
+ };
+ // Leaded diamonds and the glass in any convex opening.
+ const leading=(p:THREE.Object3D,pts:THREE.Vector2[],x0:number,y0:number,y1:number,z:number)=>{
   mesh(p,new THREE.ShapeGeometry(shapeOf(pts)),glass,0,0,z);
   // Cut each diagonal to the actual polygon, preventing traces across the arch or jamb.
-  for(const slope of [-.85,.85])for(let offset=profile.sill-1;offset<profile.top+1;offset+=.35){
+  for(const slope of [-.85,.85])for(let offset=y0-1;offset<y1+1;offset+=.35){
    const crossings:THREE.Vector2[]=[];
    for(let i=0;i<pts.length;i++){
-    const a=pts[i],b=pts[(i+1)%pts.length],da=a.y-slope*(a.x-profile.x)-offset,db=b.y-slope*(b.x-profile.x)-offset;
+    const a=pts[i],b=pts[(i+1)%pts.length],da=a.y-slope*(a.x-x0)-offset,db=b.y-slope*(b.x-x0)-offset;
     if(da*db<0){const t=da/(da-db);crossings.push(a.clone().lerp(b,t));}
    }
    if(crossings.length===2)line(p,iron,v(crossings[0].x,crossings[0].y,z+.015),v(crossings[1].x,crossings[1].y,z+.015),.013,5);
   }
  };
+ // The Cella's round window: the opening, on its wall
+ const ROSE={y:2.50,r:1.06};
+ const circle=(r:number,n=48)=>Array.from({length:n},(_,i)=>{const a=i*Math.PI*2/n;return new THREE.Vector2(Math.cos(a)*r,ROSE.y+Math.sin(a)*r);});
  // Bay wall surfaces and masonry are tied to the real walkable tile map.
  const open=(x:number,y:number)=>map.tiles[y]?.[x]?.kind!==undefined&&map.tiles[y][x].kind!=='wall';
  for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++)if(open(x,y)){
@@ -114,8 +119,10 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(const [dx,dz,rot] of [[0,-1,0],[1,0,-Math.PI/2],[0,1,Math.PI],[-1,0,Math.PI/2]]){
    if(!open(x+dx,y+dz)){
     const a=group(stat,cx+dx*1.5,0,cz+dz*1.5,rot);
-    const profiles=x===2&&y===1&&dz===-1?north:x===5&&y===5&&dz===1?south:dz===1&&map.tiles[y][x].wallFacility?.facility==='trough'?[tall]:x>=WING.x0?dx===1&&x===WING.x0+3&&y%2===0?[high]:null:x>=REFECTORY_X&&(dz===1||dx===1&&map.tiles[y][x].facility!=='pulpit')?[high]:null;
-    if(profiles)windowWall(a,profiles);
+    const rose=x===CELLA_ROSE.x&&y===CELLA_ROSE.y&&dx===-1;
+    const profiles=inCella(x)?(x===CELLA_WINDOW.x&&y===CELLA_WINDOW.y&&dz===1?north:null):x===2&&y===1&&dz===-1?north:x===5&&y===5&&dz===1?south:dz===1&&map.tiles[y][x].wallFacility?.facility==='trough'?[tall]:x>=WING.x0?dx===1&&x===WING.x0+3&&y%2===0?[high]:null:x>=REFECTORY_X&&(dz===1||dx===1&&map.tiles[y][x].facility!=='pulpit')?[high]:null;
+    if(rose)windowWall(a,[],[circle(ROSE.r)]);
+    else if(profiles)windowWall(a,profiles);
     else {const q=mesh(a,gothicWallAO(3,5.55),wall,0,2.775,0);
      const uv=q.geometry.getAttribute('uv');for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*1.22,uv.getY(i)*2.1);
      box(a,trim,3,.065,.09,0,2.98,.045);
@@ -194,17 +201,20 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  // The north wing: a long hall, its doors to the scrub and down to the kitchen
  const wing=open(WING.x0+1,5),A=WING.x0*CELL_SIZE;
  if(wing){for(const z of [3,12,21])bay(A+3,A+12,z,z+9);bay(A,A+3,15,18);bay(A+9,A+12,30,33);}
+ // The Cella: one vault over the whole room, a small one over each of its two door squares
+ const cella=open(CELLA_WINDOW.x,CELLA_WINDOW.y),C0=(CELLA.x0+1)*CELL_SIZE,C1=CELLA.x1*CELL_SIZE;
+ if(cella){bay(C0,C1,3,18);bay(C1,C1+3,6,9);bay(0,3,6,9);}
  // Pointed relief and door frame (profile face forward).
  const pointed=(p:THREE.Object3D,mat:THREE.Material,x:number,base:number,z:number,w:number,h:number,r:number)=>{
   const pts=Array.from({length:21},(_,i)=>{const u=i/10-1;return v(x+u*w*.5,base+h*(1-Math.abs(u))**.64,z);});path(p,mat,pts,r);
   line(p,mat,v(x-w/2,.22,z),pts[0],r);line(p,mat,v(x+w/2,.22,z),pts[20],r);
  };
- for(const [xx,zz,yaw] of [[18.03,10.5,-1],[20.97,10.5,1],...(refectory?[[36.03,10.5,-1],[38.97,10.5,1],[36.03,22.5,-1],[38.97,22.5,1]]:[]),...(wing?[[A+2.97,16.5,1]]:[])]){
+ for(const [xx,zz,yaw] of [[18.03,10.5,-1],[20.97,10.5,1],...(refectory?[[36.03,10.5,-1],[38.97,10.5,1],[36.03,22.5,-1],[38.97,22.5,1]]:[]),...(wing?[[A+2.97,16.5,1]]:[]),...(cella?[[2.97,7.5,1],[C1+.03,7.5,-1]]:[])]){
   const p=group(stat,xx,0,zz,yaw*Math.PI/2);
   pointed(p,carved,0,2.6,.02,2.62,1.18,.13);
   for(const k of [-1,1]){box(p,trim,.40,.24,.36,k*1.27,.12,.02);cyl(p,carved,.13,.16,2.52,k*1.31,1.5,.04,8);}
  }
- for(const [dx,dz,yaw] of [[10.5,20.98,Math.PI],...(northDoor?[[19.5,6.02,0]]:[]),...(westDoor?[[18.02,25.5,Math.PI/2]]:[]),...(wing?[[A+.02,16.5,Math.PI/2],[A+10.5,32.98,Math.PI]]:[])]){const door=group(stat,dx,0,dz,yaw);box(door,darkWood,2.7,3.4,.15,0,1.7,.06);for(let i=0;i<7;i++)box(door,oak,.365,3.25,.13,(i-3)*.37,1.69,.13);
+ for(const [dx,dz,yaw] of [[10.5,20.98,Math.PI],...(northDoor?[[19.5,6.02,0]]:[]),...(westDoor?[[18.02,25.5,Math.PI/2]]:[]),...(wing?[[A+.02,16.5,Math.PI/2],[A+10.5,32.98,Math.PI]]:[]),...(cella?[[.02,7.5,Math.PI/2],[C1+2.98,7.5,-Math.PI/2]]:[])]){const door=group(stat,dx,0,dz,yaw);box(door,darkWood,2.7,3.4,.15,0,1.7,.06);for(let i=0;i<7;i++)box(door,oak,.365,3.25,.13,(i-3)*.37,1.69,.13);
  for(const yy of [.65,2.35])box(door,iron,2.55,.105,.10,0,yy,.22);ring(door,iron,.135,.035,.92,1.32,.26);pointed(door,carved,0,2.65,.24,2.8,1.1,.13);}
  if(westDoor){const p=group(stat,20.97,0,25.5,Math.PI/2);pointed(p,carved,0,2.6,.02,2.62,1.18,.13);for(const k of [-1,1]){box(p,trim,.40,.24,.36,k*1.27,.12,.02);cyl(p,carved,.13,.16,2.52,k*1.31,1.5,.04,8);}}
  const station=(x:number,z:number,yaw=0)=>group(stat,x,0,z,yaw);
@@ -482,8 +492,112 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   light(A+10.4,2.9,16.5,0xbcd0e6,17,13,'moon');light(A+10.4,2.9,24.5,0xbcd0e6,13,11,'moon');
   for(const l of lights.slice(firstLight))wingLights.push({light:l,base:l.baseIntensity});
  }
- // The chest at the west wall. Until there is one, only the paler square it once left on the floor.
- const chest=group(dyn,2.98,0,7.5,Math.PI/2),chestMark=group(dyn,3.08,0,7.5,Math.PI/2);
+ // CELLA — the player's own room: bifora to the garden, a round window with a cross to the west
+ const cellaLights:{light:HomeLight;base:number}[]=[],cellaShutters:THREE.Group[]=[];
+ if(cella){
+  const firstLight=lights.length,wx=(x:number)=>(x+.5)*CELL_SIZE,x0=CELLA.x0;
+  // Shafts in the corners, from which the ribs rise
+  for(const [x,z] of [[C0+.14,3.14],[C1-.14,3.14],[C0+.14,17.86],[C1-.14,17.86]]){box(stat,trim,.46,.30,.46,x,.15,z);cyl(stat,carved,.13,.14,2.6,x,1.6,z,10);cyl(stat,trim,.21,.14,.20,x,2.95,z,8);box(stat,carved,.46,.12,.46,x,3.09,z);}
+  // Bifora like the Foculus', with shutters; it looks south
+  const south2=station(wx(CELLA_WINDOW.x),18,Math.PI);
+  for(const q of north){joinery(south2,q,carved,.025,.068,false);joinery(south2,q,darkWood,-.27,.028);}
+  box(south2,carved,.115,1.65,.40,0,1.78,-.08);stoneSill(south2,2.09,.87);
+  for(const i of [0,1]){const sign=i?-1:1,q=group(dyn,wx(CELLA_WINDOW.x)+sign*.97,0,17.78,Math.PI);box(q,oak,.94,2.28,.075,sign*.47,2.08,0);for(const yy of [1.22,2.74])box(q,iron,.88,.072,.10,sign*.47,yy,.06);cellaShutters.push(q);}
+  light(wx(CELLA_WINDOW.x),2.35,16.7,0x9bb4ce,5,10,'moon');
+  // The round window: a stone ring, a cross, and a pointed arch in each quarter between its arms
+  const rose=station(C0,wx(CELLA_ROSE.y),Math.PI/2),R0=ROSE.r,Y=ROSE.y;
+  ring(rose,carved,R0+.02,.095,0,Y,.03);ring(rose,trim,R0+.19,.045,0,Y,.04);ring(rose,darkWood,R0,.035,0,Y,-.27);
+  leading(rose,circle(R0),0,Y-R0,Y+R0,-.27);
+  box(rose,carved,.12,R0*2,.30,0,Y,-.08);box(rose,carved,R0*2,.12,.30,0,Y,-.08);
+  for(let k=0;k<4;k++){
+   const turn=k*Math.PI/2,at=(r:number,a:number)=>v(Math.cos(a+turn)*r,Y+Math.sin(a+turn)*r,-.07);
+   // two curves that leave the arms and meet in a point towards the rim
+   for(const side of [0,1]){const pts=Array.from({length:11},(_,i)=>{const t=i/10,a=side?Math.PI/2-t*Math.PI/4:t*Math.PI/4,r=R0*(.50+.44*Math.pow(t,.62));return at(r,a);});path(rose,carved,pts,.046);}
+   ring(rose,carved,.085,.030,at(R0*.34,Math.PI/4).x,at(R0*.34,Math.PI/4).y,-.07);
+  }
+  ring(rose,trim,.13,.045,0,Y,.08);
+  light(C0+1.3,2.6,wx(CELLA_ROSE.y),0xd9c3a0,5,9,'moon');
+  // Bookshelf: leather bindings, scrolls, a bunch of mint drying on top
+  const leather=[color(0x5a2a22),color(0x2f3d2b),color(0x3b2f4a),color(0x6a4a28),color(0x42301f)],vellum=color(0xd8c9a0);
+  const books=station(wx(x0+1),3.04);
+  plane(books,shadowMat,2.4,1.2,0,.009,.35,-Math.PI/2);
+  for(const n of [-1,1])box(books,oak,.10,2.45,.48,n*.86,1.225,.25);box(books,darkWood,1.72,2.45,.05,0,1.225,.04);
+  for(const y of [.18,.86,1.54,2.22])box(books,oak,1.76,.075,.50,0,y,.25);box(books,trim,1.90,.14,.58,0,2.50,.26);
+  for(const [row,y] of [.22,.90,1.58].entries()){
+   let x=-.74;for(let i=0;x<(row===1?.20:.62);i++){const w=.085+((i*7+row*3)%4)*.022,h=.38+((i*5+row)%4)*.045,b=box(books,leather[(i+row*2)%5],w,h,.34,x+w/2,y+h/2,.27);if(i%5===4)b.rotation.z=.16;box(books,copper,w*1.04,.02,.345,x+w/2,y+h*.72,.27);x+=w+.012;}
+   if(row===1)for(let i=0;i<5;i++){const roll=cyl(books,vellum,.062,.062,.36,.36+(i%3)*.145,y+.065+Math.floor(i/3)*.12,.27,9);roll.rotation.x=Math.PI/2;}
+  }
+  sprite(books,'herbs',.55,1.78,.56,.72);sprite(books,'jug',-.45,2.56,.28,.40);
+  // Writing desk: a sloping board with the Journal and the Book of Commissions, inkwell, quills and a candle
+  const desk=station(wx(x0+3),3.04);desk.scale.setScalar(.82); // one stands close to it: kept low and shallow
+  plane(desk,shadowMat,3.0,1.9,0,.010,.62,-Math.PI/2);
+  for(const n of [-1,1]){box(desk,oak,.12,.98,.12,n*.80,.49,.20);box(desk,oak,.12,.88,.12,n*.80,.44,.86);box(desk,trim,.08,.08,.62,n*.80,.22,.53);}
+  box(desk,trim,1.66,.08,.08,0,.22,.53);box(desk,oak,1.86,.14,.82,0,.92,.53);
+  box(desk,oak,1.90,.10,.24,0,1.20,.16);for(const n of [-1,1])box(desk,oak,.08,.24,.22,n*.91,1.05,.17);
+  const slope=group(desk,0,1.075,.62);slope.rotation.x=.25;
+  box(slope,oak,1.56,.055,.60,0,0,0);box(slope,trim,1.56,.05,.05,0,.045,.30);
+  // Both drawn in towards the middle, so that they show on a narrow screen too
+  const jr=group(slope,.06),qb=group(slope,-.08);
+  // The Journal lies open, the Book of Commissions closed with a red seal and ribbon
+  for(const s of [-1,1]){const page=box(jr,vellum,.30,.030,.40,-.36+s*.155,.055,0);page.rotation.z=s*.055;for(let i=0;i<6;i++)box(jr,darkWood,.21,.003,.010,-.36+s*.155,.078,-.14+i*.055);}
+  box(jr,leather[0],.66,.028,.45,-.36,.040,0);
+  box(qb,leather[1],.44,.11,.52,.40,.09,-.01);box(qb,vellum,.42,.075,.50,.415,.09,-.005);box(qb,leather[1],.44,.022,.52,.40,.156,-.01);
+  for(const n of [-1,1])for(const m2 of [-1,1])box(qb,copper,.075,.028,.075,.40+n*.17,.168,-.01+m2*.21);
+  // tooled frame and two clasps, so that the commissions' book reads as a book
+  for(const n of [-1,1]){box(qb,copper,.30,.006,.014,.40,.170,-.01+n*.15);box(qb,copper,.014,.006,.30,.40+n*.15,.170,-.01);box(qb,trim,.11,.02,.045,.63,.165,-.01+n*.13);box(qb,copper,.035,.03,.05,.675,.16,-.01+n*.13);}
+  box(qb,vellum,.20,.006,.09,.40,.171,-.09);for(let i=0;i<2;i++)box(qb,darkWood,.14,.003,.008,.40,.176,-.11+i*.034);
+  {const seal=cyl(qb,color(0x8c2a20),.065,.065,.02,.40,.175,.04,12);seal.rotation.y=.4;box(qb,color(0x8c2a20),.05,.008,.30,.47,.17,.20);}
+  cyl(desk,color(0x6f6a62),.075,.095,.15,.72,1.33,.17,10);cyl(desk,copper,.082,.082,.025,.72,1.415,.17,10);cyl(desk,soot,.055,.055,.008,.72,1.431,.17,10);for(const [dx,lean] of [[.70,-.22],[.76,.35]]){const q=line(desk,vellum,v(dx,1.33,.17),v(dx+lean*.3,1.72,.12),.012);q.scale.x=2.2;}
+  cyl(desk,copper,.13,.15,.04,-.72,1.27,.17,10);cyl(desk,wax,.05,.055,.30,-.72,1.43,.17);flame(desk,-.72,1.59,.17,.13,.23);
+  light(wx(x0+3)-.60,1.60,3.55,0xffc28a,5,7);
+  const stool=group(desk,.95,0,1.28);cyl(stool,oak,.27,.27,.08,0,.50,0,12);for(let i=0;i<3;i++){const a=i*Math.PI*2/3;line(stool,darkWood,v(Math.cos(a)*.14,.48,Math.sin(a)*.14),v(Math.cos(a)*.24,0,Math.sin(a)*.24),.038);}
+  // A narrow cupboard with iron hinges
+  const cup=station(wx(x0+5),3.04);
+  plane(cup,shadowMat,2.0,1.3,0,.009,.35,-Math.PI/2);
+  box(cup,oak,1.24,1.72,.58,0,.98,.30);box(cup,trim,1.38,.12,.68,0,1.90,.32);box(cup,trim,1.34,.10,.64,0,.14,.31);
+  for(const s of [-1,1]){box(cup,darkWood,.10,.14,.52,s*.54,.05,.30);box(cup,carved,.56,1.52,.04,s*.30,.99,.605);pointed(cup,trim,s*.30,.95,.63,.38,.62,.018);for(const y of [.50,1.48])box(cup,iron,.34,.05,.02,s*.42,y,.64);ring(cup,iron,.05,.013,s*.08,1.02,.645);}
+  sprite(cup,'pitcher',-.28,1.96,.30,.46);box(cup,linen,.50,.14,.36,.30,2.03,.32);box(cup,darkWood,.30,.12,.22,.30,2.16,.32);
+  // Washstand: a pewter bowl on a small table, the jug beside it and a towel on a rail
+  const wash=station(C0+.04,10.5,Math.PI/2),pewter=color(0x8d9296,.6);
+  plane(wash,shadowMat,2.0,1.5,0,.009,.55,-Math.PI/2);
+  {const t=group(wash,0,0,.55);box(t,oak,1.10,.09,.66,0,.86,0);for(const x of [-.46,.46])for(const z of [-.26,.26])box(t,oak,.09,.84,.09,x,.42,z);box(t,trim,.94,.06,.54,0,.30,0);
+   const bowl=[[0,0],[.17,.01],[.27,.07],[.34,.17],[.37,.18],[.34,.19],[.25,.11],[.15,.05],[0,.04]].map(([a,b])=>new THREE.Vector2(a,b));mesh(t,new THREE.LatheGeometry(bowl,16),pewter,-.14,.905,0);
+   const water=cyl(t,color(0x56707a,.3),.27,.27,.008,-.14,1.04,0,16);water.receiveShadow=false;
+   sprite(t,'jug',.36,.91,.02,.50);box(t,linen,.34,.04,.20,-.18,.35,0);}
+  box(wash,iron,.80,.035,.035,0,1.72,.14);for(const x of [-.38,.38])box(wash,iron,.035,.035,.14,x,1.72,.07);
+  box(wash,linen,.46,.62,.025,.05,1.42,.17);box(wash,color(0x8c5a4a),.46,.05,.028,.05,1.19,.172);
+  // Bed along the west wall, its head to the south
+  const bed=station(C0+.04,15.55,Math.PI/2),wool=color(0x6b332b),straw=color(0xb59a5b);
+  plane(bed,shadowMat,4.2,2.4,0,.010,.75,-Math.PI/2);
+  for(const x of [-1.55,1.55])for(const z of [.12,1.34]){const head=x<0;box(bed,oak,.15,head?1.34:.86,.15,x,head?.67:.43,z);const knob=mesh(bed,new THREE.SphereGeometry(.095,8,6),trim,x,head?1.39:.91,z);knob.scale.y=1.2;}
+  for(const z of [.12,1.34])box(bed,oak,3.05,.24,.09,0,.46,z);box(bed,oak,.09,.62,1.14,-1.55,.90,.73);box(bed,oak,.09,.34,1.14,1.55,.55,.73);box(bed,trim,.12,.09,1.20,-1.55,1.24,.73);
+  box(bed,straw,3.0,.12,1.12,0,.52,.73);box(bed,linen,2.96,.16,1.10,0,.65,.73);
+  {const pillow=mesh(bed,new THREE.SphereGeometry(.30,12,8),linen,-1.17,.80,.73);pillow.scale.set(.85,.45,1.55);}
+  box(bed,wool,2.06,.10,1.17,.46,.76,.73);box(bed,wool,2.06,.34,.04,.46,.62,1.33);box(bed,linen,.26,.11,1.18,-.62,.765,.73);
+  for(const x of [.55,1.05])box(bed,straw,.07,.008,1.19,x,.815,.73);
+  // A woven runner beside it
+  {const rug=group(stat,C0+2.35,0,15.3);plane(rug,color(0x7d4031),1.15,2.9,0,.006,0,-Math.PI/2);for(const z of [-1.2,-.4,.4,1.2])plane(rug,color(0x8d744c),1.15,.09,0,.009,z,-Math.PI/2);}
+  // A tray with bread, cheese, an onion and small beer
+  const tray=station(wx(x0+5),17.96,Math.PI);
+  plane(tray,shadowMat,2.1,1.5,0,.009,.55,-Math.PI/2);
+  {const t=group(tray,0,0,.55);table(t,1.30,.72,.80);box(t,linen,.62,.015,.74,.0,.885,0);
+   box(t,oak,1.02,.035,.58,0,.91,0);for(const z of [-.29,.29])box(t,trim,1.04,.07,.04,0,.945,z);for(const x of [-.51,.51])box(t,trim,.04,.07,.58,x,.945,0);
+   sprite(t,'bread',-.24,.93,-.02,.40);sprite(t,'cheese',.14,.93,.12,.30);sprite(t,'jug',.38,.93,-.12,.40);
+   for(const [x,z] of [[.05,-.16],[-.02,.19]]){const o=mesh(t,new THREE.SphereGeometry(.07,10,7),color(0xb98a4e),x,.99,z);o.scale.y=.85;cyl(t,straw,.008,.018,.07,x,1.07,z,5);}}
+  // His cloak and hat on pegs by the door
+  const peg=station(C1-.04,13.5,-Math.PI/2),cloak=color(0x4a4038);
+  box(peg,oak,1.30,.14,.08,0,1.95,.05);for(const x of [-.40,.05,.45])box(peg,darkWood,.05,.05,.20,x,1.95,.16);
+  {const w=cyl(peg,cloak,.10,.30,1.25,-.40,1.30,.20,8);w.scale.z=.45;const hood=mesh(peg,new THREE.SphereGeometry(.15,8,6),cloak,-.40,1.94,.21);hood.scale.set(1,1,.7);const hat=cyl(peg,color(0x9d8550),.10,.30,.10,.45,1.98,.22,10);hat.rotation.x=.45;}
+  // Lamps: two on the wall of the door, one by the round window
+  sconce(station(C1-.08,10.6,-Math.PI/2),0,2.30,.0);sconce(station(C1-.08,5.3,-Math.PI/2),0,2.30,.0);sconce(station(C0+.08,11.9,Math.PI/2),0,2.30,.0);
+  light((C0+C1)/2,3.3,10.5,0xffd0a0,26,19,'shrine');
+  {const hang=group(stat,(C0+C1)/2,3.55,10.5);const o=ring(hang,iron,.62,.035,0,0,0);o.rotation.x=Math.PI/2;
+   for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,px=.62*Math.cos(a),pz=.62*Math.sin(a);cyl(hang,copper,.11,.08,.10,px,.07,pz,8);cyl(hang,wax,.05,.055,.22,px,.22,pz,8);flame(hang,px,.33,pz,.13,.23);line(hang,iron,v(px,0,pz),v(0,1.0,0),.017);}
+   line(hang,iron,v(0,1.0,0),v(0,1.90,0),.022);}
+  for(const l of lights.slice(firstLight))cellaLights.push({light:l,base:l.baseIntensity});
+ }
+ // The chest in the Cella. Until there is one, only the paler square it once left on the floor.
+ const chest=group(dyn,(CELLA.x0+2.5)*CELL_SIZE,0,18.02,Math.PI),chestMark=group(dyn,(CELLA.x0+2.5)*CELL_SIZE,0,17.92,Math.PI);
  const paler=new THREE.MeshBasicMaterial({color:0xbfae90,transparent:true,opacity:.15,depthWrite:false});extra.push(paler);
  plane(chestMark,paler,1.72,.86,0,.014,.62,-Math.PI/2);
  plane(chest,shadowMat,2.2,1.5,0,.012,.62,-Math.PI/2);
@@ -499,7 +613,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  for(const s of [-1,1]){const r=ring(chest,iron,.09,.018,s*.83,.42,.62);r.rotation.y=Math.PI/2;}
  // Wall lights have actual world positions; warm at masonry, cool window backfill.
  // Every lamp needs something behind it: the two by the north door hang on the columns of its frame.
- for(const a of [[3.09,7.5,Math.PI/2],[3.09,11.3,Math.PI/2],[17.91,15.9,-Math.PI/2],[35.91,7.5,-Math.PI/2],[21.09,16.3,Math.PI/2],[35.91,16.3,-Math.PI/2],[7.15,17.89,Math.PI],[13.88,17.89,Math.PI],[22.5,17.89,Math.PI],...(northDoor?[[18.1,6.30,0],[20.9,6.30,0]]:[])]){
+ for(const a of [[3.09,5.35,Math.PI/2],[3.09,11.3,Math.PI/2],[17.91,15.9,-Math.PI/2],[35.91,7.5,-Math.PI/2],[21.09,16.3,Math.PI/2],[35.91,16.3,-Math.PI/2],[7.15,17.89,Math.PI],[13.88,17.89,Math.PI],[22.5,17.89,Math.PI],...(northDoor?[[18.1,6.30,0],[20.9,6.30,0]]:[])]){
    const p=station(a[0],a[1],a[2]);sconce(p,0,2.18,.10);
  }
  // Suspended iron candle coronae — the raised nave can be lit without a carried torch.
@@ -531,7 +645,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  return {lights,update:(s,time,viewerY=0,viewerX=0)=>{
   // Only the five nearest lamps are lit and walls do not stop them: the corridor takes its share only with somebody in it.
   for(const l of corridorLights)l.light.baseIntensity=viewerY>=TROUGH_Y-2&&viewerX<=REFECTORY_X?l.base:0;
-  for(const l of hallLights)l.light.baseIntensity=viewerX>=REFECTORY_X-3&&viewerX<WING.x0?l.base:0;
+  for(const l of hallLights)l.light.baseIntensity=viewerX>=REFECTORY_X-3&&viewerX<CELLA.x0?l.base:0;
+  for(const l of cellaLights)l.light.baseIntensity=inCella(viewerX)?l.base:0;
   for(const l of wingLights)l.light.baseIntensity=viewerX>=WING.x0?l.base:0;
   troughs.forEach((t,i)=>{
    const bed=s.garden?.troughs[i],stage=bed?troughStage(bed,gardenTime(s)):'empty';
@@ -543,7 +658,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   const places=s.chest?.places??0;chest.visible=places>0;chestMark.visible=!places;chest.scale.setScalar(places>24?1.18:1);
   fire.visible=s.fuel>0;hearthLight.baseIntensity=s.fuel>0?17:0;candle.visible=s.candleLit;candleLight.baseIntensity=s.candleLit?2.1:0;
   shutters[0].rotation.y=s.windowOpen?-1.50:0;shutters[1].rotation.y=s.windowOpen?1.50:0;winLight.baseIntensity=s.windowOpen?5.8:.35;
-  southPivot.rotation.y=Math.PI+(s.gardenWindowOpen!==false?-1.52:0);gardenLight.baseIntensity=s.gardenWindowOpen!==false?5.0:3.4;
+  southPivot.rotation.y=Math.PI+(s.gardenWindowOpen!==false?-1.52:0);
+  cellaShutters.forEach((q,i)=>{q.rotation.y=Math.PI+(s.cellaWindowOpen!==false?(i?1.50:-1.50):0);});gardenLight.baseIntensity=s.gardenWindowOpen!==false?5.0:3.4;
   incenseMist.visible=s.incenseUntil>s.time;incenseMist.children.forEach((o,i)=>{const phase=(time*.32+i*.24)%1;o.position.set(Math.sin(phase*5+i)*.15,phase*1.1,0);o.scale.set(.35+phase*.28,.40+phase*.36,1);});
  },dispose:()=>{textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }

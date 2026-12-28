@@ -83,6 +83,8 @@ import { descendWell,
   resolveRealtimeMeleeStrike,
   resolveRealtimeScribeAction,
   returnByGate,
+  returnToDesk,
+  canReturnToDesk,
   setPartyDirection,
   syncRealtimeEnemyTile,
   throwExplorationSmoke,
@@ -966,6 +968,10 @@ function Game() {
     setBook({ tab, member });
   }, []);
   const closeBook = useCallback(() => setBook(null), []);
+  /** From the desk the Journal opens on the page last read, and the plaque gives way to it. */
+  const openJournal=useCallback(()=>{setGame(p=>p.activeInscription?{...p,activeInscription:null}:p);openBook(lastPage.current);},[openBook]);
+  const handleReturnToDesk=useCallback(()=>{const prev=stateRef.current;setBook(null);commit(prev,returnToDesk(prev),{kind:'interact',result:'stairs'});},[commit]);
+
   const changeGear = useCallback((change: (state: GameState) => GameState) => {
     const prev = stateRef.current;
     commit(prev, change(prev), { kind: 'gear' });
@@ -1492,6 +1498,7 @@ function Game() {
               onAction={handleHomeAction}
               onMove={moveItem}
               onClose={() => setGame((p) => ({ ...p, activeInscription: null }))}
+              desk={{ onJournal: openJournal, onQuestBook: openQuests }}
             />
           )}
 
@@ -1590,6 +1597,7 @@ function Game() {
             onRefresh: () => questDo(s=>s),
           }}
           onSpell={(id) => { setBook(null); handleSpell(id); }}
+          onReturnToDesk={canReturnToDesk(game) ? handleReturnToDesk : undefined}
         />
       )}
 

@@ -532,6 +532,10 @@
 .fc08-action:hover:not(:disabled){background:#785334}
 .fc08-action:disabled{opacity:.42;cursor:not-allowed}
 .fc08-rest{margin:.55rem 0 .25rem}
+.fc08-desk{display:grid;gap:.45rem;margin:.55rem 0 .25rem}
+.fc08-word{display:flex;gap:.4rem}
+.fc08-word input{flex:1;min-width:0;background:#1d140c;color:#f2dfb6;border:1px solid #9a7946;padding:.4rem .5rem;font-size:16px}
+.fc08-word .fc08-action{width:auto;padding:.4rem .8rem}
 .fc08-rest-btn{width:100%;background:linear-gradient(180deg,#6e241b,#4b1812);border-color:#c5a059;font-weight:600}
 .fc08-rest-btn:hover:not(:disabled){background:#822c21}
 .fc08-meter,.fc08-job{display:flex;align-items:center;justify-content:space-between;gap:.6rem}

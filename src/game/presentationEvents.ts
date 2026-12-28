@@ -46,7 +46,7 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
   }
   if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);
   if(loot.length) return event('discovery','Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
-  if(after.world.breached&&!before.world.breached)return event('discovery','Zeď prolomena','chronicle','Za ní svítí modré světlo.');
+  if(after.world.breached&&!before.world.breached&&!after.fromDesk)return event('discovery','Zeď prolomena','chronicle','Za ní svítí modré světlo.');
   const beforeMap=before.floor===3?null:before.floors[before.floor],afterMap=after.floor===3?null:after.floors[after.floor];
   if(afterMap&&beforeMap&&afterMap.tiles.some((row,y)=>row.some((tile,x)=>tile.kind==='door_open'&&beforeMap.tiles[y]?.[x]?.kind==='door_locked'))) return event('discovery','Mříž odemčena','key',levelText||'Průchod je volný');
   if(level) return event('discovery','Postup na další úroveň','chronicle',undefined,2700);

@@ -3,7 +3,7 @@ import {createWinterGarden,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,type GardenActio
 import type { Direction, DungeonTile, FloorMap, FloorRoomZone, GameState, TileNote } from './types';
 
 export const MONASTERY_FLOOR=-1 as const;
-export type FacilityId='vestiary'|'woodpile'|'wingStairs'|'hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest';
+export type FacilityId='desk'|'bookshelf'|'cabinet'|'bed'|'washstand'|'tray'|'cellaWindow'|'roundWindow'|'vestiary'|'woodpile'|'wingStairs'|'hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest';
 export type FuelId='stick'|'log'|'charcoal'|'wood';
 export const FUEL_SECONDS:Record<FuelId,number>={stick:3600,log:14400,charcoal:28800,wood:7200};
 export const FUEL_LABEL:Record<FuelId,string>={stick:'Větev',log:'Kulatina',charcoal:'Uhel',wood:'Dřevo'};
@@ -11,10 +11,26 @@ export const HOME_FUEL_MAX=86400;
 /** The north wing stands on the common plan at x 3-7, y -11 to -1. Floor -1 has no room above its first row, so the wing
  * is kept far to the right, beyond the scenery behind the windows, and moved by this much; the map draws it in its true place. */
 export const WING={dx:42,dy:11,x0:45} as const;
+/** The player's own room west of the Foculus: plan x -6 to 0, y 0 to 6. Floor -1 has no column left of the Foculus, so it
+ * is kept to the right, between the refectory and the north wing, and reached by the door in the Foculus' west wall. */
+export const CELLA={dx:35,x0:29,x1:35,y0:0,y1:6} as const;
+/** Grid squares under its two windows: the bifora to the south, the round one to the west. */
+export const CELLA_WINDOW={x:32,y:5} as const,CELLA_ROSE={x:30,y:2} as const;
+/** Where one stands at the desk, and where setting out from it leads: the cave, below the Refuge. */
+export const CELLA_DESK={x:32,y:1,dir:0} as const,DESK_OUT={floor:3,x:8,y:25,dir:0} as const;
+export const inCella=(x:number)=>x>=CELLA.x0&&x<=CELLA.x1+.5;
 /** First column of the refectory. */
 export const REFECTORY_X=13;
 export const HOME_POS={entry:{x:3,y:6,dir:0 as Direction},preview:{x:3,y:5,dir:0 as Direction},garden:{x:6,y:4,dir:3 as Direction},hatch:{x:1,y:3,dir:1 as Direction},cellar:{x:3,y:8,dir:0 as Direction}};
 export const FACILITIES:Record<FacilityId,{label:string;latin:string;description:string}> = {
+  desk:{label:'Psací stůl',latin:'SCRIPTORIUM MEUM',description:'Šikmá pulpitní deska z dubu, kalamář, brky a svíce. Leží tu tvůj Deník a vedle něj Kniha zakázek.'},
+  bookshelf:{label:'Knihovnička',latin:'ARMARIUM LIBRORUM',description:'Pár vazeb v kůži a pergamenové svitky převázané řemínkem. Na horní polici schne svazek máty.'},
+  cabinet:{label:'Skříňka',latin:'ARMARIOLUM',description:'Úzká skříňka s kovanými závěsy. Uvnitř je čistá košile, náhradní řemen a krabička s křesadlem.'},
+  bed:{label:'Postel',latin:'LECTUS',description:'Dubové lůžko se slamníkem, lněným prostěradlem a vlněnou přikrývkou. Tvrdé, ale tvoje.'},
+  washstand:{label:'Umyvadlo',latin:'LAVABUM',description:'Cínová mísa na stolku, džbán studené vody a lněný ručník. Ráno se tu lámou ledové střípky.'},
+  tray:{label:'Tác s jídlem',latin:'PRANDIUM',description:'Dřevěný tác s chlebem, kusem sýra, cibulí a džbánkem slabého piva. Někdo z kuchyně na tebe myslel.'},
+  cellaWindow:{label:'Okno cely',latin:'FENESTRA CELLAE',description:'Dvojité gotické okno s okenicemi, jako ve Foculu. Hledí k jihu do zahrady.'},
+  roundWindow:{label:'Kulaté okno',latin:'OCULUS',description:'Kruhové okno s kamenným křížem a lomenými oblouky mezi rameny. Večer jím padá poslední světlo na podlahu.'},
   hearth:{label:'Hřejivý krb',latin:'FOCULUS',description:'Kamenný krb s dubovou římsou. Větví, kulatinou, uhlem a dřevem udržuješ žár; z popelníku lze vymést popel i saze.'},
   window:{label:'Okenice a bifora',latin:'FENESTRA',description:'Olověné tabulky v gotickém ostění. Okenice lze otevřít a zavřít. V této ukázce venku zůstává soumrak.'},
   gardenWindow:{label:'Jednokřídlové okno do zahrady',latin:'FENESTRA HORTI',description:'Otevíravé gotické okno s olověnými tabulkami, kamenným ostěním a výhledem do klášterní zahrady.'},
@@ -48,7 +64,9 @@ export interface MonasteryState {
   stock:HomeStock; jobs:HomeJob[];
   /** Optional: expeditions saved before the Winter Garden get it on load. */
   garden?:WinterGarden;
-  /** Optional: the chest at the west wall. No places = none has been made yet. */
+  /** Optional: the shutters of the Cella, open unless closed. */
+  cellaWindowOpen?:boolean;
+  /** Optional: the chest in the Cella. No places = none has been made yet. */
   chest?:HomeChest;
 }
 export function createMonasteryState():MonasteryState {
@@ -61,11 +79,11 @@ export function facilityNote(id:FacilityId):TileNote {
 /** Foculus and kitchen, the refectory behind the kitchen's east wall and the Winter Garden below the kitchen. */
 const rows=[
   '##################################################',
-  '#DWHES#O.K.U#.AA.#############################Q.T#',
-  '#.....n.....#....#############################...#',
-  '#X....+.....+...J#############################...#',
-  '#B...I#C...P#M...#############################...#',
-  '#G....#...R.#M..M############################n...#',
+  '#DWHES#O.K.U#.AA.#############.....###########Q.T#',
+  'n.....n.....#....#############.....n##########...#',
+  '#X....+.....+...J#############.....###########...#',
+  '#B...I#C...P#M...#############.....###########...#',
+  '#G....#...R.#M..M#############.....##########n...#',
   '###V####.####M..M#############################...#',
   '#######.....+...M#############################...#',
   '######n.....#....#############################Z..#',
@@ -74,6 +92,7 @@ const rows=[
 ];
 const ids:Record<string,FacilityId>={D:'drying',W:'window',H:'hearth',E:'tea',S:'shelves',B:'bench',I:'incense',G:'gossip',O:'blackKitchen',K:'cookfire',U:'smokehouse',C:'cheese',P:'pantry',R:'lordKitchen',A:'abbotTable',M:'refectoryTable',J:'pulpit',Q:'vestiary',Z:'woodpile',T:'wingStairs'};
 const MONASTERY_ROOMS:FloorRoomZone[]=[
+ {id:'cella',name:'Cella',color:'#b08a4a',x0:CELLA.x0,y0:CELLA.y0,x1:CELLA.x1,y1:CELLA.y1},
  {id:'foculus',name:'Foculus',color:'#b06a4a',x0:1,y0:1,x1:6,y1:6},
  {id:'coquina',name:'Kuchyně · Coquina',color:'#a87b47',x0:7,y0:1,x1:11,y1:6},
  {id:'refectorium',name:'Refektář',color:'#9a8a68',x0:12,y0:1,x1:16,y1:8},
@@ -94,16 +113,17 @@ export function createMonasteryFloor():FloorMap {
  // The troughs hang on the wall as well: the squares under the windows stay walkable.
  for(let i=0;i<TROUGH_COUNT;i++)tiles[TROUGH_Y][TROUGH_FIRST_X+i].wallFacility={face:2,facility:'trough'};
  tiles[7][7].wallFacility={face:3,facility:'herbShelf'};
- tiles[2][1].wallFacility={face:3,facility:'chest'};
+ // The Cella: the things stand against its walls, every square stays walkable. The chest moved here from the Foculus.
+ for(const [x,y,face,facility] of [[30,1,0,'bookshelf'],[32,1,0,'desk'],[34,1,0,'cabinet'],[CELLA_ROSE.x,CELLA_ROSE.y,3,'roundWindow'],[30,3,3,'washstand'],[30,4,3,'bed'],[30,5,3,'bed'],[31,5,2,'chest'],[CELLA_WINDOW.x,CELLA_WINDOW.y,2,'cellaWindow'],[34,5,2,'tray']] as const)tiles[y][x].wallFacility={face,facility};
  return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465 · Večer',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
 }
-export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'foculus'|'coquina'|'hibernaculum'|'refectorium'|'ala'|null{
-  return state.floor!==MONASTERY_FLOOR?null:state.x>=WING.x0?'ala':state.x>=REFECTORY_X-1?'refectorium':state.y>=7?'hibernaculum':state.x<6?'foculus':'coquina';
+export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'cella'|'foculus'|'coquina'|'hibernaculum'|'refectorium'|'ala'|null{
+  return state.floor!==MONASTERY_FLOOR?null:state.x>=WING.x0?'ala':state.x>=CELLA.x0?'cella':state.x>=REFECTORY_X-1?'refectorium':state.y>=7?'hibernaculum':state.x<6?'foculus':'coquina';
 }
-/** Expeditions saved with an older, smaller floor get the corridor with its troughs, the refectory and the north wing; chalk marks stay. */
+/** Expeditions saved with an older, smaller floor get the corridor with its troughs, the refectory, the north wing and the Cella; chalk marks stay. */
 export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&Partial<Pick<GameState,'activeInscription'>>){
   const old=state.floors[MONASTERY_FLOOR],fresh=createMonasteryFloor();
-  if(old.height<fresh.height||old.width<fresh.width||old.tiles[8]?.[6]?.kind!=='monastery_down'||!old.tiles[7][7].wallFacility||!old.tiles[2][1].wallFacility){
+  if(old.height<fresh.height||old.width<fresh.width||old.tiles[8]?.[6]?.kind!=='monastery_down'||!old.tiles[7][7].wallFacility||old.tiles[2][0]?.kind!=='monastery_down'){
     old.tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.chalkMark&&fresh.tiles[y]?.[x]?.kind==='floor')fresh.tiles[y][x].chalkMark=true;}));
     state.floors[MONASTERY_FLOOR]=fresh;
   }
@@ -126,7 +146,7 @@ export const JOB_DEFS:Record<LocalJobId,{label:string;duration:number;inputs:Par
  cured:{label:'Uzené maso',duration:16*3600,inputs:{saltedPork:1,log:2},output:'cured',facility:'smokehouse'},
  almond:{label:'Mandlová pasta',duration:3600,inputs:{almond:3},output:'almondPaste',facility:'lordKitchen'},
 };
-export type HomeAction={kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'}|GardenAction;
+export type HomeAction={kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'}|{kind:'setOut'}|GardenAction;
 export function canStartJob(home:MonasteryState,id:LocalJobId):boolean {
  const d=JOB_DEFS[id];return (!d.needsFire||home.fuel>0)&&!home.jobs.some(j=>j.id===id&&!j.collected)&&Object.entries(d.inputs).every(([k,n])=>home.stock[k as keyof HomeStock]>=n!);
 }
