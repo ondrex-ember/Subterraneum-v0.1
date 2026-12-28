@@ -25,9 +25,12 @@ import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROF
 import {decorateRelief} from './caveReliefDecor';
 import {createCaveSpring,type CaveSpring} from './caveSpring';
 import {CAVE_CAMP} from './caveRelief';
+import {karstForms,basinAt} from './caveKarst';
+import {karstTriangles,karstPropTriangles,type KarstTriangle} from './caveKarstMesh';
+import {silvaTexture} from '../silvaRenderer';
 
 export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
-interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null;spiderWeb?:ReturnType<typeof createSpiderWeb>;daylight?:CaveDaylightNode;spring?:CaveSpring}
+interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;karstGeometry?:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null;spiderWeb?:ReturnType<typeof createSpiderWeb>;daylight?:CaveDaylightNode;spring?:CaveSpring}
 type Point=[number,number,number];
 type Surface='floor'|'roof'|'wall'|'water'|'ledge'|'void';
 const S=TILE_METERS,NOISE=0x9ca7;
@@ -187,6 +190,16 @@ function makeWaterTexture():THREE.DataTexture{
  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.NearestFilter;tex.minFilter=THREE.NearestMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;return tex;
 }
 
+/** Shared instanced volume in place of a crossed cutout. Keep the original prop
+ * positions/scales, and the same mat pixel density as the cave wall. */
+function karstPropGeometry(kind:'dripstone'|'rubble'){
+ const p:number[]=[],uv:number[]=[],col:number[]=[];
+ for(const t of karstPropTriangles(kind)){
+  const k=t.surface==='calcite'?1.08:1;for(const v of [t.a,t.b,t.c]){p.push(...v);col.push(t.shade*t.tint[0]*k,t.shade*t.tint[1]*k,t.shade*t.tint[2]*k);}
+  uv.push(...t.uv);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();return g;
+}
 export class CaveChunkRenderer{
  readonly root=new THREE.Group();
  private readonly nodes=new Map<string,Node>();
@@ -200,6 +213,8 @@ export class CaveChunkRenderer{
  private readonly lifeRenderer=new CaveLifeRenderer();
  private readonly ecologyRenderer=new CaveEcologyRenderer();
  private readonly surfaceArt=[createCaveSurface('floor'),createCaveSurface('wall'),createCaveSurface('roof')];
+ private readonly karstFloraArt=['moss','green','bark','leaves'].map(silvaTexture);
+ private readonly karstFloraMats=this.karstFloraArt.map(map=>makeMatte(applyCavePixelLightRamp(new THREE.MeshStandardMaterial({map,vertexColors:true,side:THREE.DoubleSide,roughness:1,metalness:0}))));
  private readonly woodSurface=makePropPixelSurface('wood');
  private readonly ironSurface=makePropPixelSurface('iron');
  private readonly chalkSurface=makePropPixelSurface('chalk');
@@ -211,14 +226,14 @@ export class CaveChunkRenderer{
  private readonly rockMats=this.surfaceArt.map(a=>makeMatte(applyCavePixelLightRamp(new THREE.MeshStandardMaterial({vertexColors:true,...a,normalScale:new THREE.Vector2(.68,.68),roughness:1,metalness:0,side:THREE.DoubleSide}))));
  private readonly waterMat=makeMatte(applyCavePixelLightRamp(new THREE.MeshStandardMaterial({vertexColors:true,map:this.waterTex,roughness:1,metalness:0,emissive:0x10292e,emissiveIntensity:.19,side:THREE.DoubleSide})));
  private readonly cutouts=new DungeonSpriteAtlas();
- private readonly stalagmiteGeo=this.cutouts.geometry(true,'dripstone');
- private readonly rubbleGeo=this.cutouts.geometry(true,'rubble');
+ private readonly stalagmiteGeo=karstPropGeometry('dripstone');
+ private readonly rubbleGeo=karstPropGeometry('rubble');
  private readonly boneGeo=this.cutouts.geometry(true,'bone');
  private readonly markerGeo=new THREE.BoxGeometry(.8,.55,.55);
  private readonly wickGeo=this.cutouts.geometry(true,'fire');
  private readonly mineralGeo=new THREE.OctahedronGeometry(.28);
  private readonly fungusGeo=this.cutouts.geometry(true,'mushroom');
- private readonly rockPropMat=new THREE.MeshStandardMaterial({color:0xffffff,map:this.surfaceArt[1].map,normalMap:this.surfaceArt[1].normalMap,normalScale:new THREE.Vector2(.65,.65),roughness:1});
+ private readonly rockPropMat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,map:this.surfaceArt[1].map,normalMap:this.surfaceArt[1].normalMap,normalScale:new THREE.Vector2(.65,.65),roughness:1});
  private readonly markerMat=new THREE.MeshStandardMaterial({color:0x98764d,roughness:1,...this.woodSurface,normalScale:new THREE.Vector2(.78,.78)});
  private readonly ironMat=new THREE.MeshStandardMaterial({color:0x666b69,roughness:.57,metalness:.42,...this.ironSurface,normalScale:new THREE.Vector2(.75,.75)});
  private readonly mineralMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.48,metalness:.12,flatShading:true});
@@ -243,7 +258,7 @@ export class CaveChunkRenderer{
   return this.worldId===`${state.world.seed}:${state.world.generatorVersion}`&&this.nodes.has(chunkKey(chunkOf(x),chunkOf(y)));
  }
  private free(key:string){const n=this.nodes.get(key);if(!n)return;
-  this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.spiderWeb?.dispose();n.daylight?.dispose();n.spring?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
+  this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.spiderWeb?.dispose();n.daylight?.dispose();n.spring?.dispose();n.geometry.dispose();n.karstGeometry?.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
  }
  clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';this.apertureSpot.intensity=0;this.apertureBounce.intensity=0;}
  /** One complete chunk build per invocation/frame. Floor, wall, roof and water use
@@ -312,6 +327,13 @@ export class CaveChunkRenderer{
   };
   const open=(x:number,y:number)=>isOpenTile(tileAt(x,y));
   const roof=makeRoofSampler(seed,open,version);
+  // Seeded choices use immutable base cells: marking a tile with chalk never
+  // causes the surrounding rocks to jump on a later chunk rebuild. Skip a
+  // form only if its actual tile has been replaced by non-floor geometry.
+  const base=getChunk(state.world,cx,cy).tiles;
+  const karstTile=(x:number,y:number)=>authored?tileAt(x,y):base[(y-cy*CHUNK)*CHUNK+x-cx*CHUNK];
+  const karst=karstForms(seed,version,cx,cy,karstTile,roof).filter(f=>authored||tileAt(f.tx,f.ty)?.kind==='floor');
+  const cutouts=karst.filter(f=>f.kind==='basin');
   // Only the two fixed upper halls. Old saves and either generation version
   // receive the same landmark; edited/blocked cells safely retain ordinary rock.
   const shaft=cx===CAVE_SKYLIGHT.cx&&cy===CAVE_SKYLIGHT.cy&&
@@ -324,13 +346,14 @@ export class CaveChunkRenderer{
    const key=Math.round(x*8)+','+Math.round(z*8);let p=materialProfile.get(key);
    if(!p){p=visualProfile(seed,x/S,z/S,version);materialProfile.set(key,p);}return p;
   };
-  const vertex=(v:Point,kind:Surface)=>{
+  const vertex=(v:Point,kind:Surface,form?:KarstTriangle,idx=0)=>{
    const {positions,colors,uv,wet}=strata[kind==='roof'?2:kind==='wall'||kind==='ledge'||kind==='void'?1:0];
    positions.push(v[0]-ox,v[1],v[2]-oz);
-   if(kind==='wall')uv.push((v[0]+v[2])*.17,v[1]*.17);else uv.push(v[0]*.17,v[2]*.17);
+   if(form)uv.push(form.uv[idx*2],form.uv[idx*2+1]);else if(kind==='wall')uv.push((v[0]+v[2])*.17,v[1]*.17);else uv.push(v[0]*.17,v[2]*.17);
    const p=at(v[0],v[2]),rgb=kind==='void'?[3,6,7]:kind==='water'?[65,94,98]:kind==='floor'?p.floor:kind==='roof'?p.roof:kind==='ledge'?p.wall:p.wall;
    const n=unit(v[0],v[1],v[2]),shade=kind==='void'?1:caveContactShade(kind,v[0],v[1],v[2],open);
    color.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255,THREE.SRGBColorSpace).multiplyScalar((.94+n*.12)*shade*(v[1]<0?.48+.52*Math.exp(v[1]/4):1));
+   if(form){const calcite=form.surface==='calcite'?1.30:1; color.r*=calcite*form.shade*form.tint[0];color.g*=calcite*form.shade*form.tint[1];color.b*=calcite*.96*form.shade*form.tint[2];}
    colors.push(color.r,color.g,color.b);wet.push(kind==='void'?0:wetRockMask(p.damp,kind,v[1]));
   };
   const face=(p:Point,q:Point,r:Point,s:Point,kind:Surface)=>{for(const v of [p,q,r,p,r,s])vertex(v,kind);};
@@ -463,7 +486,7 @@ export class CaveChunkRenderer{
    const shaftHere=shaft&&tx===CAVE_SKYLIGHT.tx&&ty===CAVE_SKYLIGHT.ty;
    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
     const a=x0+i*S/2,b=z0+j*S/2,c=a+S/2,d=b+S/2;
-    if(!isCaveExcavation(tile.kind))face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
+    if(!isCaveExcavation(tile.kind)&&!basinAt(cutouts,a,b))face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
     if(!shaftHere)face(top(a,b),top(a,d),top(c,d),top(c,b),'roof');
    }
    if(shaftHere){
@@ -479,7 +502,7 @@ export class CaveChunkRenderer{
    }
    if(tile.kind==='water')waterQuad(x0,z0,x1,z1);
    // Damp, shallow decorative water never changes tile.kind or the player's movement.
-   else if(!authored&&style==='wet'&&sides>=2&&!tile.loot&&!tile.chalkMark&&!tile.note&&rand>.59)puddle(mx+.26,mz-.15,.67+rand*.55,rand*6);
+   else if(!authored&&style==='wet'&&sides>=2&&!tile.loot&&!tile.chalkMark&&!tile.note&&rand>.59&&!cutouts.some(f=>f.tx===tx&&f.ty===ty))puddle(mx+.26,mz-.15,.67+rand*.55,rand*6);
    for(let d=0;d<4;d++){
     const [dx,dy]=VECTORS[d];if(open(tx+dx,ty+dy))continue;
     const a=d===0?[x0,z0]:d===1?[x1,z0]:d===2?[x1,z1]:[x0,z1];
@@ -651,7 +674,8 @@ export class CaveChunkRenderer{
     for(let i=0;i<5;i++)place(rubble,mx+.97*Math.cos(i*1.26),.23,mz+.97*Math.sin(i*1.26),.71,.96,.8,i*.7,0,stoneTint);
    }
    if(tx===8&&ty===7){
-    for(let i=0;i<3;i++)place(rock,mx+.96*Math.cos(i*2.1),1.05,mz+.96*Math.sin(i*2.1),.70,2.1,.61,i,0,stoneTint);
+    // Low layered stone at the inscription instead of three giant flat spikes.
+    for(let i=0;i<3;i++)place(rubble,mx+1.12*Math.cos(i*2.1),.19,mz+1.12*Math.sin(i*2.1),.68,.44,.63,i,0,stoneTint);
    }
    if(tile.kind==='breach_return'||LANDMARKS.some(p=>p.x===tx&&p.y===ty)){
     groundShadow(mx+.60,mz-.33,.58,.58);
@@ -666,6 +690,26 @@ export class CaveChunkRenderer{
    else for(const v of [a,b,c])vertex(v,surface);
   }
   group.userData.relief=relief.map(r=>r.kind);
+  // CARSUS geometry shares the existing rock/water buffers; the four SILVA flora
+  // materials occupy a single additional merged mesh, never one mesh per object.
+  const floraKinds=['moss','green','bark','leaf'] as const;
+  const floraBuffers=floraKinds.map(()=>({positions:[] as number[],colors:[] as number[],uv:[] as number[]}));
+  for(const f of karst)for(const t of karstTriangles(f)){
+   if(t.surface==='water'){waterTriangle(t.a,t.b,t.c,true);continue;}
+   if(t.surface==='rock'||t.surface==='calcite'){[t.a,t.b,t.c].forEach((v,i)=>vertex(v,'wall',t,i));continue;}
+   const n=floraKinds.indexOf(t.surface),b=floraBuffers[n];if(!b)continue;
+   for(const v of [t.a,t.b,t.c]){b.positions.push(v[0]-ox,v[1],v[2]-oz);b.colors.push(t.tint[0]*t.shade,t.tint[1]*t.shade,t.tint[2]*t.shade);}
+   b.uv.push(...t.uv);
+  }
+  group.userData.karst=karst.map(f=>({kind:f.kind,x:f.x,y:f.y,z:f.z,rx:f.rx,rz:f.rz,h:f.h}));
+  let karstGeometry:THREE.BufferGeometry|undefined;
+  if(floraBuffers.some(b=>b.positions.length)){
+   karstGeometry=new THREE.BufferGeometry();const p:number[]=[],c:number[]=[],uv:number[]=[];
+   for(let i=0;i<floraBuffers.length;i++){const b=floraBuffers[i];if(!b.positions.length)continue;karstGeometry.addGroup(p.length/3,b.positions.length/3,i);p.push(...b.positions);c.push(...b.colors);uv.push(...b.uv);}
+   karstGeometry.setAttribute('position',new THREE.Float32BufferAttribute(p,3));karstGeometry.setAttribute('color',new THREE.Float32BufferAttribute(c,3));karstGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));karstGeometry.computeVertexNormals();
+   const floraMesh=new THREE.Mesh(karstGeometry,this.karstFloraMats);floraMesh.name='CARSUS skylight growth';group.add(floraMesh);
+  }
+
   decorateRelief(relief.map(r=>r.kind),{timber,iron,rubble,bones,mineral,fungus,fabric,box,beam,cloth,place,lamp,shadow:groundShadow,
    glow:(x,y,z,color,power,range,phase)=>lights.push({x,y,z,color,baseIntensity:power,distance:range,phase,kind:'sconce'})});
   const spring=relief.some(r=>r.kind==='cave_pool')?createCaveSpring([ox,0,oz]):undefined;
@@ -716,7 +760,7 @@ export class CaveChunkRenderer{
    }
   }
   group.userData.focusFires=builtFires.map(f=>({x:f.x,y:f.y,stage:f.stage,lit:fireRemaining(state,f)>0}));
-  batch(rock,this.stalagmiteGeo,this.cutouts.solid,'dripstone');batch(rubble,this.rubbleGeo,this.cutouts.solid,'rubble');batch(bones,this.boneGeo,this.cutouts.solid,'bones');
+  batch(rock,this.stalagmiteGeo,this.rockPropMat,'dripstone');batch(rubble,this.rubbleGeo,this.rockPropMat,'rubble');batch(bones,this.boneGeo,this.cutouts.solid,'bones');
   batch(timber,this.markerGeo,this.markerMat,'timber & gallery');batch(iron,this.markerGeo,this.ironMat,'iron fittings');
   batch(mineral,this.mineralGeo,this.mineralMat,'mineral facets');batch(chalk,this.markerGeo,this.chalkMat,'waymarks');
   batch(lamps,this.wickGeo,this.cutouts.lit,'lantern wicks');
@@ -749,9 +793,10 @@ export class CaveChunkRenderer{
   const daylight=shaft||door?createCaveDaylight(shaft?'natural_skylight':'high_door',[ox,0,oz],
    {stone:this.surfaceArt[1],wood:this.woodSurface,iron:this.ironSurface},shaft):undefined;
   if(daylight){group.add(daylight.group);group.userData.daylight=daylight.group.name;}
-  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode,ecology,spiderWeb,daylight,spring};
+  return {group,signature:sig,cx,cy,geometry:geo,karstGeometry,props,lights,life:lifeNode,ecology,spiderWeb,daylight,spring};
  }
  dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.apertureRig.removeFromParent();this.apertureSpot.dispose();this.apertureBounce.dispose();this.surfaceArt.forEach(a=>{a.map.dispose();a.normalMap.dispose();});
+  for(const m of this.karstFloraMats)m.dispose();for(const t of this.karstFloraArt)t.dispose();
   for(const s of [this.woodSurface,this.ironSurface,this.chalkSurface,this.fabricSurface]){s.map.dispose();s.normalMap.dispose();}
   this.waterTex.dispose();this.shadowTex?.dispose();this.shadowGeo.dispose();this.shadowMat.dispose();
   this.lifeRenderer.dispose();this.ecologyRenderer.dispose();this.cutouts.dispose();

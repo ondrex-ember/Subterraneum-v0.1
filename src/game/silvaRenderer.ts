@@ -17,7 +17,7 @@ const cross=(a:V,b:V):V=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]
 const norm=(a:V):V=>mul(a,1/(Math.hypot(...a)||1));
 const rng=(seed:number)=>()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};
 const hex=(n:number):V=>[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255];
-const texture=(id:string):THREE.DataTexture=>{
+export const silvaTexture=(id:string):THREE.DataTexture=>{
  const n=128,buf=new Uint8Array(n*n*4),r=rng([...id].reduce((a,c)=>Math.imul(a,31)+c.charCodeAt(0),149));
  const palette:Record<string,number[]>={path:[0x7d6953,0x927c60,0xa18b70,0x6e5a48],leaves:[0x684a37,0x79563e,0x93704c,0xa37e58,0x624735],needles:[0x504433,0x67563c,0x796448,0x514333],soil:[0x483b30,0x584a3c,0x685747,0x40372c],moss:[0x4b4d35,0x5a5e3b,0x6c7047,0x79784e],slate:[0x4d5148,0x5e6256,0x73776a,0x848577],birch:[0xb9b8a5,0x99978c,0x767970,0x383c35,0x3e413b],beech:[0x656861,0x52564e,0x77796b,0x333e35],bark:[0x504237,0x392f28,0x6c5540,0x80705a],wood:[0x9d7750,0x6b5034,0xb08a61,0x4c3a2a],rock:[0x62645c,0x454942,0x75796e,0x8b8b7b],rock_strata:[0x626864,0x484e49,0x777e76,0x8e9080],rock_moss:[0x64685b,0x454d40,0x78836a,0x92937c],grass:[0x5b6540,0x414d32,0x788250,0x8f8b61],leaf:[0x996038,0x784727,0x495534,0xc1894f],needle:[0x35462e,0x4e5e37,0x627348,0x283c29],green:[0x42552e,0x637341,0x8c9155,0x35462b],fungi:[0x9f7756,0xc8ab80,0x76513b,0x533e2c]};
  const pal=palette[id]??palette.soil;
@@ -79,6 +79,7 @@ const texture=(id:string):THREE.DataTexture=>{
  }else for(let i=0;i<350;i++)rect(Math.floor(r()*n),Math.floor(r()*n),2,2,pick());
  const t=new THREE.DataTexture(buf,n,n);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapNearestFilter;t.generateMipmaps=true;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.needsUpdate=true;return t;
 };
+const texture=silvaTexture;
 type Batch={p:number[];uv:number[];color:number[]};
 class GeometryWriter{
  batches=new Map<string,Batch>();

@@ -139,3 +139,18 @@ export function grassTuft(w:SilvaFormWriter,r:()=>number,x:number,z:number,heigh
   w.tri('grass',q(b,-.55),q(b,.55),t,[0,.57,1,.57,.5,1],1,tint);
  }
 }
+
+/** Nine arcing fronds with paired leaflets, also used beneath cave skylights. */
+export function fernFronds(w:SilvaFormWriter,r:()=>number,x:number,z:number,size=1,material='green'){
+ const ground=w.localGround(x,z);
+ for(let i=0;i<9;i++){
+  const a=i/9*TAU+r()*.2,dx=Math.cos(a),dz=Math.sin(a),l=(.35+r()*.38)*size;let old:V=[x,ground+.03*size,z];
+  for(let j=1;j<=7;j++){
+   const t=j/7,p:V=[x+dx*l*t,ground+.04*size+Math.sin(t*Math.PI*.80)*l*.56,z+dz*l*t];
+   const dir:V=[p[0]-old[0],p[1]-old[1],p[2]-old[2]];
+   w.blade(material,old,dir,.018*size,Math.hypot(...dir));
+   for(const sign of [-1,1])w.blade(material,p,[dx*.5-dz*sign,0,dz*.5+dx*sign],.045*size,(1-t*.75)*.18*size);
+   old=p;
+  }
+ }
+}

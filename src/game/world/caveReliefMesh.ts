@@ -46,6 +46,9 @@ function excavation(kind:'cave_pit'|'cave_pool'):ReliefTriangle[]{
    {loop:ring(1.88,CAVE_PIT.shelf-.12,.13,.10,1.15,.08,-.06),surface:'ledge'},
    {loop:ring(2.00,-3.12,.13,.12,1.12,.08,-.07),surface:'wall'},
    {loop:ring(2.30,-4.55,.20,.27,1.4,.06,-.08),surface:'wall'},
+   // A second narrow broken calcite shelf lower down the bell, decorative only.
+   {loop:ring(2.49,-5.30,.16,.12,1.65,.02,-.05),surface:'wall'},
+   {loop:ring(2.17,-5.43,.22,.11,1.83,.04,-.05),surface:'ledge'},
    {loop:ring(2.62,-6.42,.20,.27,1.7,.02,-.05),surface:'wall'},
    {loop:ring(2.76,-8.25,.13,.23,1.9),surface:'wall'},
    {loop:ring(2.68,-CAVE_PIT.depth+.14,.10,.08,2),surface:'wall'}
