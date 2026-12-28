@@ -18,6 +18,8 @@ import {foragePixels} from './forageArt';
 
 function setup(){
  const s=createInitialGameState(1465,true);s.mode='playing';s.floor=3;s.world.breached=true;s.expeditionStarted=true;s.enemies=s.enemies.filter(e=>e.floor!==3);s.bag={wooden_stick:5,dry_moss:1,cave_stone:4,raw_meat:2,flint_steel:1,bread:1};s.torchFuel=0;
+ // the camp by the pool is a fire of the game's own; these tests are about the party's fires
+ delete s.world.fires;
  for(let y=-15;y<-1;y++)for(let x=2;x<14;x++)for(let d=0;d<4;d++){
   s.x=x;s.y=y;s.dir=d as Direction;
   if(getTile(s,x,y)?.kind==='floor'&&!firePlacementBlocker(s)){revealAround(s,3,x,y);return s;}

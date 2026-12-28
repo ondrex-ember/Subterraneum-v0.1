@@ -4,7 +4,7 @@ import {getTile,getLocationInfo} from '../world/worldStore';
 import type { GameState, DungeonEnemy } from '../types';
 import type { CombatActionId } from '../engine';
 import {pondDepth} from '../precinctData';
-import {onIce} from '../swim';
+import {onIce,swimming} from '../swim';
 import type { HomeAction } from '../monasteryData';
 import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
@@ -52,7 +52,7 @@ const front=(s:GameState)=>{
 };
 export function footstep(s:GameState):SoundId {
   const tile=cell(s);
-  return (tile?.kind==='water'||pondDepth(s,s.x,s.y)>.15)&&!isIced(s,s.floor,s.x,s.y)&&!onIce(s,s.x,s.y)?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
+  return (tile?.kind==='water'||pondDepth(s,s.x,s.y)>.15||swimming(s))&&!isIced(s,s.floor,s.x,s.y)&&!onIce(s,s.x,s.y)?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
 }
 type AddCue=(id:SoundId,opts?:Omit<SoundCue,'id'>)=>void;
 const near=(pan=0,priority=3):Omit<SoundCue,'id'>=>({near:true,pan,priority});
@@ -137,6 +137,11 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   }else if(action.kind==='turn'){
     if(before.dir!==after.dir)add(cell(after)?.kind==='water'&&!isIced(after,after.floor,after.x,after.y)?'stepWater':getLocationInfo(after).isOutdoors?'stepSoil':'pivot',{gain:.42,pan:.08});
   }else if(action.kind==='interact'){
+    // The rope, the cut steps and the leap off the overhang: hands and feet on the way, then the water.
+    if(before.floor===3&&after.floor===3&&before.relief!==after.relief){
+      if(before.relief==='top'&&swimming(after))add('diveSplash',{delay:.86,priority:5});
+      else for(let i=0;i<4;i++)add('stepStone',{delay:.12+i*.42,gain:.62,pan:i%2?.2:-.2});
+    }
     const target=front(before),ft=getTile(before,target.x,target.y);
     switch(action.result){
       case 'door': add('gate',{position:target}); break;

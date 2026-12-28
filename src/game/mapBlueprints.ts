@@ -405,7 +405,7 @@ export function resizeFloorBlueprint(
 
 /** Solid wall tiles that cannot be walked through during BFS reachability */
 function isTileEditorWalkable(kind: TileKind, includeLockedAndSecret: boolean): boolean {
-  if (kind === 'wall' || kind === 'bush_wall' || kind === 'sealed_deep' || kind === 'breachable_wall' || kind === 'fixture') {
+  if (kind === 'wall' || kind === 'bush_wall' || kind === 'sealed_deep' || kind === 'breachable_wall' || kind === 'fixture' || kind === 'cave_pit' || kind === 'cave_pool' || kind === 'cave_rock') {
     return false;
   }
   if (!includeLockedAndSecret && (kind === 'door_locked' || kind === 'secret_wall')) {

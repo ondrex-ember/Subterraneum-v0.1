@@ -1,4 +1,7 @@
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
+import {ReliefTravel,poolEye} from './reliefView';
+import {onLevel,LEVELS} from './world/caveLevels';
+import {CAVE_POOL} from './world/caveRelief';
 import {computeSky,skyDate,lightning,type Sky} from './sky';
 import {createFallingWeather,fogDensity,outdoorDressing,outdoorLight,paintSkyDome,skyDirection} from './outdoorSky';
 import {buildSilvaForest} from './silvaRenderer';
@@ -282,6 +285,7 @@ export class Dungeon3DRenderer {
   /** Lowers the cat into a pond without touching what the cat does itself. */
   private readonly catLift=new THREE.Group();
   private groundY=0;private groundFall=0;private groundFloor=Number.NaN;
+  private readonly relief=new ReliefTravel();private dryWater:{fog:number;fogColor:THREE.Color;back:THREE.Color|THREE.Texture|null}|null=null;
   private readonly catStage=new CatStage(this.catModel.root);
   private readonly emptyBody=createEmptyBody();
   private catPetted:boolean|null=null;
@@ -966,6 +970,15 @@ export class Dungeon3DRenderer {
   private underfoot(state:GameState,x:number,z:number,dt:number,time:number):number{
    let to=state.floor===PRECINCT?groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):0;
    const at=state.floor===PRECINCT?pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):null;
+   // The bottom of the pit and the top of the overhang are ground of their own
+   const level=onLevel(state);if(level)to=LEVELS[level].height;
+   // The pool past the Průlom: sinking in from the bank, floating, or down among the drains
+   if(state.floor===3&&swimming(state)){
+     const want=poolEye(x,z,!!state.dive,time)-1.46;
+     if(state.floor!==this.groundFloor||Math.abs(want-this.groundY)>3)this.groundY=want;else this.groundY+=(want-this.groundY)*Math.min(1,dt*5);
+     this.groundFloor=state.floor;this.groundFall=0;
+     return this.groundY;
+   }
    // On the ice of winter or of Glacies one stands on the water instead of wading in it.
    if(at&&((state.frost&&frozenPond(state.ponds,at.index))||isIced(state,PRECINCT,Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE))))
      to=Math.max(to,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
@@ -985,14 +998,22 @@ export class Dungeon3DRenderer {
   /** Under the surface the water is all there is to see: green dusk by day, black by night. Says whether the eyes are under. */
   private lookThroughWater(state:GameState,sky:Sky):boolean{
     const pond=state.floor===PRECINCT&&state.dive&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5):null;
-    const under=!!pond&&this.camera.position.y<(state.ponds?.level[pond.index]??PONDS[pond.index].full)-.02;
+    const cave=state.floor===3&&swimming(state)&&this.camera.position.y<CAVE_POOL.waterY-.02;
+    const under=cave||!!pond&&this.camera.position.y<(state.ponds?.level[pond.index]??PONDS[pond.index].full)-.02;
+    // the cave sets its fog once, so what the water changes is put back by hand
+    if(cave&&!this.dryWater&&this.scene.fog instanceof THREE.FogExp2)
+      this.dryWater={fog:this.scene.fog.density,fogColor:this.scene.fog.color.clone(),back:this.scene.background};
+    else if(!cave&&this.dryWater){
+      if(state.floor===3&&this.scene.fog instanceof THREE.FogExp2){this.scene.fog.density=this.dryWater.fog;this.scene.fog.color.copy(this.dryWater.fogColor);this.scene.background=this.dryWater.back;}
+      this.dryWater=null;
+    }
     if(under){
-      this.deepColor.setHex(0x06141a).lerp(this.waterTint.setHex(0x23595a),sky.daylight);
+      this.deepColor.setHex(0x06141a).lerp(this.waterTint.setHex(0x23595a),cave?.45:sky.daylight);
       this.scene.background=this.deepColor;this.scene.backgroundIntensity=1;
-      if(this.scene.fog instanceof THREE.FogExp2){this.scene.fog.color.copy(this.deepColor);this.scene.fog.density=.2;}
+      if(this.scene.fog instanceof THREE.FogExp2){this.scene.fog.color.copy(this.deepColor);this.scene.fog.density=cave?.15:.2;}
       this.hemiLight.color.lerp(this.waterTint.setHex(0x66bdb2),.65);this.hemiLight.groundColor.lerp(this.waterTint.setHex(0x163b40),.65);
       this.moonDirLight.intensity*=.35;
-    }else if(this.wasUnder&&this.scene.fog instanceof THREE.FogExp2)this.scene.fog.density=fogDensity(sky);
+    }else if(this.wasUnder&&state.floor!==3&&this.scene.fog instanceof THREE.FogExp2)this.scene.fog.density=fogDensity(sky);
     // no rain, moon or far hills down there
     if(under||this.wasUnder){
       if(this.outdoor){this.outdoor.falling.root.visible=!under;if(this.outdoor.moon)this.outdoor.moon.visible=!under;}
@@ -1101,6 +1122,8 @@ export class Dungeon3DRenderer {
     };
   }
 
+  /** On the rope, the steps or in the air: the legs are busy until the eyes arrive. */
+  public inTransit():boolean{return this.relief.busy;}
   public isChunkReady(state:GameState,x:number,y:number):boolean{return state.floor!==3||!!this.caveRenderer?.ready(state,x,y);}
   public caveDiagnostics(){return {...(this.caveRenderer?.diagnostics??{chunks:0,meshBuilds:0}),geometries:this.renderer.info.memory.geometries};}
 
@@ -1209,6 +1232,10 @@ export class Dungeon3DRenderer {
       _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7 - this.diveGlance * 1.1 + Math.tan(glance) * 4, worldZ + dirZ * 4);
       this.camera.lookAt(_vLook);
     }
+
+    // Rope, steps and the leap: the state already stands at the far end, the eyes still have to get there
+    const splash=this.relief.step(state,this.camera,dt);
+    if(splash)this.caveRenderer?.splash(splash.x,splash.z,timeSec);
 
     // 3. Atmospheric lighting, fog & first-person torch flicker
     const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3,state.torchKind);
@@ -1355,6 +1382,8 @@ export class Dungeon3DRenderer {
     this.syncWater(state, timeSec);
     this.camera.getWorldDirection(_vLook);const flat=Math.hypot(_vLook.x,_vLook.z)||1;
     this.catModel.update(state,timeSec,dt,{x:worldX,z:worldZ,fx:_vLook.x/flat,fz:_vLook.z/flat,moving:this._isCameraMoving});dressCat(this.catModel.root,state.catBond?.coat??'black');
+    // She waits above while he is down the rope or up on the rock
+    if(onLevel(state))this.catModel.root.visible=false;
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
     this.catStage.enter(rtView?.cat??null,!!soul);
     this.emptyBody.visible=!!soul;

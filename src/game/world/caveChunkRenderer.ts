@@ -13,6 +13,8 @@ import type {GameState} from '../types';
 import {CHUNK,TILE_METERS,chunkOf,chunkKey,hash32,caveChunk,VECTORS} from './coords';
 import {getTile,neighborhood} from './worldStore';
 import {LANDMARKS} from './caveData';
+import {chunkRelief,isCaveExcavation,isCaveRelief} from './caveRelief';
+import {caveReliefTriangles} from './caveReliefMesh';
 import {worldLayout,isRoom,roomAnchor,LAYOUT_NAMES} from './worldLayout';
 import {CaveLifeRenderer,type LifeAnchor,type LifeNode} from './caveLife';
 import {ecologyAnchors} from './caveEcology';
@@ -20,11 +22,14 @@ import {chunkForage,forageGrowth} from './caveForage';
 import {CaveEcologyRenderer,type EcologyNode} from './caveEcologyRenderer';
 import {CAVE_SKYLIGHT,CAVE_HIGH_DOOR,skylightShape,createCaveDaylight,type CaveDaylightNode} from './caveDaylight';
 import {makeRoofSampler,visualProfile,visualStyle,caveStyleName,CAVE_VISUAL_PROFILES,smooth01,caveContactShade} from './caveAppearance';
+import {decorateRelief} from './caveReliefDecor';
+import {createCaveSpring,type CaveSpring} from './caveSpring';
+import {CAVE_CAMP} from './caveRelief';
 
 export interface CaveLight{x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce';}
-interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null;spiderWeb?:ReturnType<typeof createSpiderWeb>;daylight?:CaveDaylightNode}
+interface Node{group:THREE.Group;signature:string;cx:number;cy:number;geometry:THREE.BufferGeometry;props:THREE.InstancedMesh[];lights:CaveLight[];life:LifeNode|null;ecology:EcologyNode|null;spiderWeb?:ReturnType<typeof createSpiderWeb>;daylight?:CaveDaylightNode;spring?:CaveSpring}
 type Point=[number,number,number];
-type Surface='floor'|'roof'|'wall'|'water'|'ledge';
+type Surface='floor'|'roof'|'wall'|'water'|'ledge'|'void';
 const S=TILE_METERS,NOISE=0x9ca7;
 const unit=(x:number,y:number,z:number)=>hash32(NOISE,Math.round(x*8),Math.round(y*8),Math.round(z*8))/4294967296;
 const isOpenTile=(t:ReturnType<typeof getTile>)=>Boolean(t&&t.kind!=='wall'&&t.kind!=='fixture');
@@ -238,12 +243,14 @@ export class CaveChunkRenderer{
   return this.worldId===`${state.world.seed}:${state.world.generatorVersion}`&&this.nodes.has(chunkKey(chunkOf(x),chunkOf(y)));
  }
  private free(key:string){const n=this.nodes.get(key);if(!n)return;
-  this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.spiderWeb?.dispose();n.daylight?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
+  this.root.remove(n.group);n.life?.dispose();n.ecology?.dispose();n.spiderWeb?.dispose();n.daylight?.dispose();n.spring?.dispose();n.geometry.dispose();for(const mesh of n.props)mesh.dispose();this.nodes.delete(key);
  }
  clear(){for(const key of [...this.nodes.keys()])this.free(key);this.worldId='';this.apertureSpot.intensity=0;this.apertureBounce.intensity=0;}
  /** One complete chunk build per invocation/frame. Floor, wall, roof and water use
   * at most four material groups on the SAME merged mesh; props remain instanced.
   */
+ /** Somebody has just hit the pool. */
+ splash(x:number,z:number,timeSec:number):void{for(const node of this.nodes.values())node.spring?.splash(x,z,timeSec);}
  update(state:GameState,timeSec=0,camX?:number,camZ?:number,atmosphere?:TitleAtmosphere):void{
   if(this.disposed)return;
   const id=`${state.world.seed}:${state.world.generatorVersion}`;
@@ -263,6 +270,7 @@ export class CaveChunkRenderer{
   if(!this.apertureRig.parent)this.root.add(this.apertureRig);
   this.waterTex.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);
   const viewX=camX??(state.x+.5)*S,viewZ=camZ??(state.y+.5)*S;
+  for(const node of this.nodes.values())node.spring?.update(timeSec);
   // Update only nearby chunk animation; the same shared instance buffers are reused.
   for(const node of this.nodes.values())if(node.life||node.ecology||node.daylight){
    const minX=node.cx*CHUNK,maxX=minX+CHUNK,minY=node.cy*CHUNK,maxY=minY+CHUNK;
@@ -317,13 +325,13 @@ export class CaveChunkRenderer{
    if(!p){p=visualProfile(seed,x/S,z/S,version);materialProfile.set(key,p);}return p;
   };
   const vertex=(v:Point,kind:Surface)=>{
-   const {positions,colors,uv,wet}=strata[kind==='roof'?2:kind==='wall'||kind==='ledge'?1:0];
+   const {positions,colors,uv,wet}=strata[kind==='roof'?2:kind==='wall'||kind==='ledge'||kind==='void'?1:0];
    positions.push(v[0]-ox,v[1],v[2]-oz);
    if(kind==='wall')uv.push((v[0]+v[2])*.17,v[1]*.17);else uv.push(v[0]*.17,v[2]*.17);
-   const p=at(v[0],v[2]),rgb=kind==='water'?[65,94,98]:kind==='floor'?p.floor:kind==='roof'?p.roof:kind==='ledge'?p.wall:p.wall;
-   const n=unit(v[0],v[1],v[2]),shade=caveContactShade(kind,v[0],v[1],v[2],open);
-   color.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255,THREE.SRGBColorSpace).multiplyScalar((.94+n*.12)*shade);
-   colors.push(color.r,color.g,color.b);wet.push(wetRockMask(p.damp,kind,v[1]));
+   const p=at(v[0],v[2]),rgb=kind==='void'?[3,6,7]:kind==='water'?[65,94,98]:kind==='floor'?p.floor:kind==='roof'?p.roof:kind==='ledge'?p.wall:p.wall;
+   const n=unit(v[0],v[1],v[2]),shade=kind==='void'?1:caveContactShade(kind,v[0],v[1],v[2],open);
+   color.setRGB(rgb[0]/255,rgb[1]/255,rgb[2]/255,THREE.SRGBColorSpace).multiplyScalar((.94+n*.12)*shade*(v[1]<0?.48+.52*Math.exp(v[1]/4):1));
+   colors.push(color.r,color.g,color.b);wet.push(kind==='void'?0:wetRockMask(p.damp,kind,v[1]));
   };
   const face=(p:Point,q:Point,r:Point,s:Point,kind:Surface)=>{for(const v of [p,q,r,p,r,s])vertex(v,kind);};
   const top=(x:number,z:number):Point=>[x,roof(x,z),z];
@@ -355,10 +363,10 @@ export class CaveChunkRenderer{
    if(this.shadowTex)place(shadows,x,0.015,z,w,1,d);
   };
   const box=(b:Batch,x:number,y:number,z:number,w:number,h:number,d:number,rot=0)=>place(b,x,y,z,w/.8,h/.55,d/.55,rot);
-  const beam=(b:Batch,a:Point,c:Point,width:number)=>{
+  const beam=(b:Batch,a:Point,c:Point,width:number,tint?:number)=>{
    vec.set(c[0]-a[0],c[1]-a[1],c[2]-a[2]);const length=vec.length();
    dummy.position.set((a[0]+c[0])/2-ox,(a[1]+c[1])/2,(a[2]+c[2])/2-oz);
-   dummy.quaternion.setFromUnitVectors(up,vec.normalize());dummy.scale.set(width/.8,length/.55,width/.55);store(b);
+   dummy.quaternion.setFromUnitVectors(up,vec.normalize());dummy.scale.set(width/.8,length/.55,width/.55);store(b,tint);
   };
   const lights:CaveLight[]=[],lifeAnchors:LifeAnchor[]=[];
   const clutter:{kind:DungeonSprite;x:number;y:number;z:number;w:number;h:number;yaw:number;flat:boolean}[]=[];
@@ -407,7 +415,7 @@ export class CaveChunkRenderer{
    if(!tile||!isOpenTile(tile))continue;
    const x0=tx*S,z0=ty*S,x1=x0+S,z1=z0+S,mx=x0+S/2,mz=z0+S/2;
    const sides=VECTORS.filter(([dx,dy])=>open(tx+dx,ty+dy)).length,rand=unit(tx,seed%100003,ty);
-   const clear=!tile.loot&&!tile.note&&tile.kind==='floor';
+   const clear=!tile.loot&&!tile.note&&tile.kind==='floor'&&!(authored&&tx===CAVE_CAMP.x&&(ty===CAVE_CAMP.y||ty===CAVE_CAMP.y-1));
    if(clear&&lx>=2&&lx<=13&&ly>=2&&ly<=13){
     const rank=hash32(seed,version,tx,ty,0x6c696665),phase=rank/4294967296*Math.PI*2;
     if(sides===4&&roof(mx,mz)>3.45)wildlifeCandidates.push({x:mx,y:Math.min(3.2,roof(mx,mz)-.95),z:mz,rank,phase,kind:'bat'});
@@ -455,7 +463,7 @@ export class CaveChunkRenderer{
    const shaftHere=shaft&&tx===CAVE_SKYLIGHT.tx&&ty===CAVE_SKYLIGHT.ty;
    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
     const a=x0+i*S/2,b=z0+j*S/2,c=a+S/2,d=b+S/2;
-    face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
+    if(!isCaveExcavation(tile.kind))face([a,0,b],[c,0,b],[c,0,d],[a,0,d],tile.kind==='water'?'water':'floor');
     if(!shaftHere)face(top(a,b),top(a,d),top(c,d),top(c,b),'roof');
    }
    if(shaftHere){
@@ -577,11 +585,11 @@ export class CaveChunkRenderer{
      }
     }
    }
-   if(tile.loot&&!tile.loot.collected){
+   if(tile.loot&&!tile.loot.collected&&!isCaveRelief(tile.kind)){
     groundShadow(mx,mz,1.08,.96);
     box(timber,mx,.24,mz,.68,.45,.56,.27);box(iron,mx,.46,mz,.72,.07,.61,.27);
    }
-   if(tile.chalkMark){box(chalk,mx,.018,mz,1.0,.018,.10,Math.PI/4);box(chalk,mx,.018,mz,1.0,.018,.10,-Math.PI/4);}
+   if(tile.chalkMark&&!isCaveRelief(tile.kind)){box(chalk,mx,.018,mz,1.0,.018,.10,Math.PI/4);box(chalk,mx,.018,mz,1.0,.018,.10,-Math.PI/4);}
    // Entrance bridge and a second bridge in the northern hall: unmistakable depth
    // from eye level, a clear underside, railing, transverse planks, support braces.
    if(authored&&gallerySpan(tx,ty)){
@@ -650,6 +658,18 @@ export class CaveChunkRenderer{
     box(timber,mx+.60,.41,mz-.33,.26,.78,.26);lamp(mx+.60,.92,mz-.33,8.5,14,tx+ty);
    }
   }
+  // The cutouts replace the four original floor squares, then share the
+  // existing rock, water and contact-shaded chunk material groups.
+  const relief=chunkRelief(cx,cy);
+  for(const feature of relief)for(const {a,b,c,surface} of caveReliefTriangles(feature.kind)){
+   if(surface==='water')waterTriangle(a,b,c,false);
+   else for(const v of [a,b,c])vertex(v,surface);
+  }
+  group.userData.relief=relief.map(r=>r.kind);
+  decorateRelief(relief.map(r=>r.kind),{timber,iron,rubble,bones,mineral,fungus,fabric,box,beam,cloth,place,lamp,shadow:groundShadow,
+   glow:(x,y,z,color,power,range,phase)=>lights.push({x,y,z,color,baseIntensity:power,distance:range,phase,kind:'sconce'})});
+  const spring=relief.some(r=>r.kind==='cave_pool')?createCaveSpring([ox,0,oz]):undefined;
+  if(spring)group.add(spring.group);
   if(!authored){
    wildlifeCandidates.sort((a,b)=>a.rank-b.rank);
    for(const kind of ['bat','rat','drip'] as const){
@@ -729,7 +749,7 @@ export class CaveChunkRenderer{
   const daylight=shaft||door?createCaveDaylight(shaft?'natural_skylight':'high_door',[ox,0,oz],
    {stone:this.surfaceArt[1],wood:this.woodSurface,iron:this.ironSurface},shaft):undefined;
   if(daylight){group.add(daylight.group);group.userData.daylight=daylight.group.name;}
-  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode,ecology,spiderWeb,daylight};
+  return {group,signature:sig,cx,cy,geometry:geo,props,lights,life:lifeNode,ecology,spiderWeb,daylight,spring};
  }
  dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.apertureRig.removeFromParent();this.apertureSpot.dispose();this.apertureBounce.dispose();this.surfaceArt.forEach(a=>{a.map.dispose();a.normalMap.dispose();});
   for(const s of [this.woodSurface,this.ironSurface,this.chalkSurface,this.fabricSurface]){s.map.dispose();s.normalMap.dispose();}

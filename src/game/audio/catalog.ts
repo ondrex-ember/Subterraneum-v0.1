@@ -173,6 +173,9 @@ export const SOUND_CATALOG={
   torchBed:{bus:'ambience',files:['amb-torch'],gain:.48,rate:[1,1]},
   // A drop from the tap striking the water in the stone basin.
   dripBasin:{bus:'ambience',files:['drip-basin-1','drip-basin-2','drip-basin-3'],gain:.80,rate:[.94,1.07]},
+  // The spring under the overhang past the Průlom, and whoever leaps into its pool (synthesized, not recorded).
+  springBed:{bus:'ambience',files:['amb-spring'],gain:.55,rate:[1,1]},
+  diveSplash:{bus:'foley',files:['splash-dive'],gain:.95,rate:[.96,1.04]},
 } as const satisfies Record<string,SoundSpec>;
 export type SoundId=keyof typeof SOUND_CATALOG;
 export const CLIP_NAMES=Array.from(new Set(Object.values(SOUND_CATALOG).flatMap(s=>[...s.files])));

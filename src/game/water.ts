@@ -1,3 +1,4 @@
+import {onLevel} from './world/caveLevels';
 import {appendLog,cloneState} from './engine';
 import {onMap} from './precinctData';
 import type {Direction,GameState,Waterskin} from './types';
@@ -30,7 +31,7 @@ export function waterSource(s:GameState):WaterSource|null{
  if(basin&&s.dir===basin.dir)return 'basin';
  if(s.floor===3){
   const [dx,dy]=VEC[s.dir];
-  if(getTile(s,s.x+dx,s.y+dy)?.kind==='water'||getTile(s,s.x,s.y)?.kind==='water')return 'pool';
+  if(['water','cave_pool'].includes(getTile(s,s.x+dx,s.y+dy)?.kind??'')&&!onLevel(s)||getTile(s,s.x,s.y)?.kind==='water')return 'pool';
  }
  return null;
 }

@@ -57,7 +57,10 @@ test('old version 1 saves stay version 1 with sparse patches, defeated enemy and
  const store=new Map<string,string>();(globalThis as any).window={localStorage:{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)}};
  try{
   for(const version of [1,2]){
-   store.clear();const s=createInitialGameState(seed,true);s.world.generatorVersion=version;s.world.breached=true;s.floor=3;
+   store.clear();const s=createInitialGameState(seed,true);s.world.generatorVersion=version;
+   // a version 1 world never had fires, not even the camp by the pool
+   if(version===1)delete s.world.fires;
+   s.world.breached=true;s.floor=3;
    const c=getChunk(s.world,-4,-4),i=c.tiles.findIndex(t=>t.kind==='floor');
    s.x=-4*CHUNK+i%CHUNK;s.y=-4*CHUNK+(i/CHUNK|0);patchTile(s,s.x,s.y,{chalkMark:true});
    syncWorldEnemies(s);const foe=s.enemies.find(e=>e.floor===3);assert.ok(foe);foe.defeated=true;markDefeated(s,foe);

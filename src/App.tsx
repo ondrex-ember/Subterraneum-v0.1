@@ -1,4 +1,5 @@
 import { useOlomoucAtmosphere } from './game/useOlomoucAtmosphere';
+import { reliefAction } from './game/world/caveLevels';
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
 import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
@@ -98,6 +99,7 @@ import { descendWell,
   useBandageOutOfCombat,
   tickDive,
   toggleDive,
+  takeRelief,
   canExtinguishTorch,
   canRelight,
 } from './game/engine';
@@ -640,6 +642,12 @@ function Game() {
     },500);
     return ()=>window.clearInterval(timer);
   },[holdingBreath,commit]);
+  /** The leap off the overhang, asked for by the jump key or button at its edge. */
+  const handleRelief=useCallback(()=>{
+    void audioRef.current?.unlock();
+    const prev=stateRef.current,next=takeRelief(prev);
+    if(next!==prev)commit(prev,next,{kind:'interact',result:'none'});
+  },[commit]);
   /** A jump asked for by a button or, on the grid, by Space in front of a crack. In deep water it is the dive. */
   const handleJump=useCallback(()=>{
     void audioRef.current?.unlock();
@@ -647,6 +655,7 @@ function Game() {
     const cfg=controlSettingsRef.current;
     if(cfg.combatMode==='realtime3d'||cfg.cameraMode==='free3d'){jumpRef.current?.();return;}
     const prev=stateRef.current;
+    if(reliefAction(prev)==='jump'){handleRelief();return;}
     if(!crackAhead(prev))return;
     const res=moveParty({...prev,gait:'walk'},'forward',undefined,chunkReadyRef.current,false,true);
     if(res.moved){animRef.current.stepPulse=1;handleLand();}
@@ -1369,6 +1378,7 @@ function Game() {
             onJumpStart={handleJumpStart}
             onLand={handleLand}
             onDive={handleDive}
+            onRelief={handleRelief}
           />
 
           <div className="ap05-viewport-edge" aria-hidden="true"/>

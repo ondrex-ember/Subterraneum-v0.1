@@ -40,7 +40,7 @@ export interface WallRayHit {
 export function isSolidRayWall(tile: DungeonTile | null): boolean {
   if (!tile) return true;
   return (
-    tile.kind === 'wall' ||
+    tile.kind === 'wall' || tile.kind === 'cave_rock' ||
     tile.kind === 'bush_wall' ||
     tile.kind === 'secret_wall' ||
     tile.kind === 'sealed_deep' || tile.kind === 'breachable_wall'

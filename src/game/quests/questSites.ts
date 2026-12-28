@@ -2,6 +2,7 @@
  * world, never writes into the chunk cache and never touches the game's dice. */
 import {CHUNK,VECTORS,chunkKey,tileIndex} from '../world/coords';
 import {generateChunk} from '../world/generateChunk';
+import {chunkRelief,withCaveRelief} from '../world/caveRelief';
 import {chunkEnemies} from '../world/populate';
 import {forageAnchors} from '../world/caveForage';
 import {worldLayout,type WorldLayout} from '../world/worldLayout';
@@ -62,7 +63,7 @@ const exploredAt=(bits:string|undefined,index:number)=>!!bits&&!!(parseInt(bits[
 export function analyzeChunk(state:GameState,cx:number,cy:number,reserved:ReadonlySet<string>=new Set()):ChunkAffordance{
   const {seed,generatorVersion}=state.world,key=chunkKey(cx,cy);
   const base=generateChunk(seed,generatorVersion,cx,cy).tiles,changes=state.world.changes[key];
-  const tiles=changes?base.map((t,i)=>changes[i]?{...t,...changes[i]}:t):base;
+  const tiles=changes||chunkRelief(cx,cy).length?base.map((t,i)=>withCaveRelief(changes?.[i]?{...t,...changes[i]}:t,cx*N+i%N,cy*N+(i/N|0))):base;
   const busy=new Set<string>();
   const dead=new Set(state.world.defeated);
   const foes=chunkEnemies(seed,generatorVersion,cx,cy,tiles).filter(e=>!dead.has(e.id));
@@ -182,7 +183,7 @@ export function pathSteps(state:GameState,from:{x:number;y:number},to:{x:number;
     let tiles=read.get(key);
     if(!tiles){
       const changed=changes[key];
-      tiles=generateChunk(seed,generatorVersion,cx,cy).tiles.map((t,i)=>isPassable(changed?.[i]?{...t,...changed[i]}:t));
+      tiles=generateChunk(seed,generatorVersion,cx,cy).tiles.map((t,i)=>isPassable(withCaveRelief(changed?.[i]?{...t,...changed[i]}:t,cx*N+i%N,cy*N+(i/N|0))));
       read.set(key,tiles);
     }
     return tiles[tileIndex(x-cx*N,y-cy*N)];

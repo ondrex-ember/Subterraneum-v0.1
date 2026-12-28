@@ -170,6 +170,9 @@ export const Automap: React.FC<AutomapProps> = ({
               if (tile.kind === 'fixture') fill = '#a87b47';
               else if (isWall) fill = floor.isOutdoors ? '#55634b' : '#4a3b2c';
               else if (tile.kind === 'water') fill = '#9ab9bd';
+              else if (tile.kind === 'cave_pit') fill = '#211d1a';
+              else if (tile.kind === 'cave_pool') fill = '#466b79';
+              else if (tile.kind === 'cave_rock') fill = '#827360';
               else if (tile.kind === 'gas') fill = '#a7c6ab';
               else if (tile.kind==='breach'||tile.kind==='breach_return')fill='#668a6b';
               else if (tile.kind === 'sealed_deep') fill = '#6e241b';

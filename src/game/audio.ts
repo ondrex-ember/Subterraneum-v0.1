@@ -3,6 +3,8 @@ import {trackById,wrap,type TrackId,type RepeatMode} from './audio/musicaPlaylis
 import {getTile} from './world/worldStore';
 import {silvaWeather} from './silvaData';
 import {nearbyLitFire} from './caveFire';
+import {CAVE_SPRING} from './world/caveRelief';
+import {acousticObstruction,occlusionProfile} from './audio/acoustics';
 import type {CaveFire} from './types';
 /** Sonus v0.7: sample-based, diegetic Web Audio orchestration.
  * Pure event mapping is in audio/events.ts; mixer, bank and score extension are independent.
@@ -17,9 +19,15 @@ import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} fr
 import {heartbeatSamples,hurtLevel} from './hurt';
 import {TitleWeatherAudio} from './audio/titleWeatherAudio';
 
-type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean};
+type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean;spring?:number};
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
+/** The spring's landing in squares, and how loud it comes through from where the party stands. */
+const SPRING_AT={x:CAVE_SPRING.landing[0]/3-.5,y:CAVE_SPRING.landing[2]/3-.5};
+const springHeard=(s:GameState):number=>{
+  if(s.floor!==3||s.mode==='title'||Math.hypot(s.x-SPRING_AT.x,s.y-SPRING_AT.y)>16)return 0;
+  return occlusionProfile(acousticObstruction(s,{x:Math.round(SPRING_AT.x),y:Math.round(SPRING_AT.y)})).gain;
+};
 const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'cryptBed',4:'cryptBed'};
 const MUSIC_PREF='scriptorium.subterraneum.musica.v1';
 const TRACK_PREF='scriptorium.subterraneum.musica.track';
@@ -166,7 +174,7 @@ export class DungeonAudio {
   }
   syncScene(state:GameState):void{
     if(this.lastState!==state){this.acoustic=estimateRoomAcoustics(state);this.stress=somaticStress(state);this.lastState=state;}
-    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive};this.updateGate();
+    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive,spring:springHeard(state)};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
     if(titleBoundary)this.cancelScene(.08);
@@ -255,6 +263,11 @@ export class DungeonAudio {
       // Forest has its own wind/leaf/bird bed. Leave existing grove and cellar audio unchanged.
       ambient('environment',scene.silva?'silvaBed':bedIds[scene.floor],scene.silva?(scene.silvaMist?.85:1):scene.floor>0&&scene.torchFuel<=0?1.18:1);
       if(scene.floor!==0&&scene.floor!==-2&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
+      if(scene.spring){
+       // the spring is heard from where its water strikes the pool
+       const def=SOUND_CATALOG.springBed,file=def.files[0];
+       desired.set('spring',{signature:file,bus:def.bus,gain:def.gain*scene.spring,position:{x:SPRING_AT.x,y:SPRING_AT.y,z:-.3},fade:.8,load:()=>bank.load(file)});
+      }
       if(scene.builtFire){
        const f=scene.builtFire,def=SOUND_CATALOG.torchBed,file=def.files[0];
        desired.set('built-fire:'+f.x+','+f.y,{signature:file,bus:def.bus,gain:def.gain*(f.stage!=='fire'?.95:.76),position:{x:f.x,y:f.y,z:.35},fade:.45,load:()=>bank.load(file)});

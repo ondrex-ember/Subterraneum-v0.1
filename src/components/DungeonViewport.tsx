@@ -1,4 +1,5 @@
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
+import { onLevel, clampToLevel, reliefAction, type ReliefLevel } from '../game/world/caveLevels';
 import {CROUCH_EYE,SNEAK_PACE,type Gait} from '../game/gait';
 import {DIVE_PACE,SPENT_PACE,SWIM_PACE,maxBreath,swimming} from '../game/swim';
 import {crackAhead,crackBetween,crackDepth,intoCrack,jumpLength,JUMP_HEIGHT,JUMP_REST_SEC,JUMP_SEC} from '../game/cracks';
@@ -134,6 +135,8 @@ interface DungeonViewportProps {
   onJumpStart: () => void;
   /** Under the surface and back: the jump key while swimming. */
   onDive: () => void;
+  /** The leap off the overhang: the jump key at its edge. */
+  onRelief: () => void;
   onLand: () => void;
 }
 
@@ -199,7 +202,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onJumpStart,
   onLand,
   onDive,
+  onRelief,
 }) => {
+  const onReliefRef = useRef(onRelief);
+  onReliefRef.current = onRelief;
   const onDiveRef = useRef(onDive);
   onDiveRef.current = onDive;
   const swimHudRef = useRef<HTMLDivElement | null>(null);
@@ -301,11 +307,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     };
   }, [catHud?.soulLeft]);
 
-  const lastSyncRef = useRef<{ floor: number; x: number; y: number; mode: ControlSettings['cameraMode'] }>({
+  const lastSyncRef = useRef<{ floor: number; x: number; y: number; mode: ControlSettings['cameraMode']; level?: ReliefLevel }>({
     floor: stateRef.current.floor,
     x: stateRef.current.x,
     y: stateRef.current.y,
     mode: controlSettings.cameraMode,
+    level: onLevel(stateRef.current),
   });
 
   const dragRef = useRef<{
@@ -508,6 +515,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const s = stateRef.current;
     const p = rtRef.current.player;
     if (!canControlFree3DNow() || soulRef.current || leapRef.current || leapRestRef.current > 0 || p.blocking || p.charging || swimming(s)) return false;
+    // Nothing to hop over down the pit or up on the rock: at the edge the same key is the leap into the pool
+    if (onLevel(s)) {
+      if (reliefAction(s) !== 'jump') return false;
+      onReliefRef.current();
+      return true;
+    }
     const pose = freePoseRef.current;
     const keys = heldKeysRef.current;
     let ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -975,6 +988,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           const teleported =
             prevSync.mode !== 'free3d' ||
             prevSync.floor !== curState.floor ||
+            // down the rope, up on the rock or off it: one square, but another place
+            prevSync.level !== onLevel(curState) ||
             Math.abs(curState.x - Math.floor(own.x)) > 1 ||
             Math.abs(curState.y - Math.floor(own.y)) > 1;
           if (!curRt && catRef.current.act) {
@@ -1032,10 +1047,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             pose.bobAmp *= Math.exp(-10 * dt);
           } else {
             const keys = heldKeysRef.current;
-            const forward =
+            const busy = Boolean(rendererRef.current?.inTransit());
+            const forward = busy ? 0 :
               (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
               (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-            const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+            const strafe = busy ? 0 : (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
             const turnYaw =
               (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) -
               (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0);
@@ -1094,6 +1110,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             );
             pose.x = moved.x;
             pose.y = moved.y;
+            // the ledge of the pit and of the rock is smaller than the squares it lies on
+            const level = soul ? undefined : onLevel(stateRef.current);
+            if (level) Object.assign(pose, clampToLevel(level, pose.x, pose.y));
             if (leap) {
               leap.t += dt;
               const done = Math.min(1, leap.t / JUMP_SEC);
@@ -1316,6 +1335,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             x: latestState.x,
             y: latestState.y,
             mode: 'free3d',
+            level: onLevel(latestState),
           };
           activeFreePose = pose;
         } else {

@@ -1,3 +1,6 @@
+import {swimming} from './swim';
+import {onLevel} from './world/caveLevels';
+import {CAVE_CAMP} from './world/caveRelief';
 import {survivalNeeded,survivalStatus,SHORT_REST_FUEL} from './survival';
 import type {CaveFire,GameState} from './types';
 import {bagCount} from './inventory';
@@ -15,7 +18,8 @@ export const fireRemaining=(s:GameState,f:CaveFire)=>Math.max(0,f.burnUntil-(s.w
 export const firesInChunk=(s:GameState,cx:number,cy:number)=>Object.values(s.world.fires??{}).filter(f=>chunkOf(f.x)===cx&&chunkOf(f.y)===cy);
 export const frontFirePosition=(s:GameState)=>({x:s.x+VECTORS[s.dir][0],y:s.y+VECTORS[s.dir][1]});
 export function fireInReach(s:GameState):CaveFire|undefined{
- if(!caveFireEnabled(s))return;
+ // from the bottom of the pit or the top of the rock no fire is within an arm's length
+ if(!caveFireEnabled(s)||onLevel(s)||swimming(s))return;
  const p=frontFirePosition(s);
  return s.world.fires?.[fireKey(p.x,p.y)]??s.world.fires?.[fireKey(s.x,s.y)]??
   VECTORS.map(([dx,dy])=>s.world.fires?.[fireKey(s.x+dx,s.y+dy)]).find(Boolean);
@@ -37,7 +41,7 @@ export function firePlacementBlocker(s:GameState):string|null{
 }
 function transparent(s:GameState,x:number,y:number){
  const kind=tileAt(s,3,x,y)?.kind;
- return kind!==undefined&&!['wall','fixture','door_locked','secret_wall','breachable_wall','sealed_deep'].includes(kind);
+ return kind!==undefined&&!['wall','fixture','door_locked','secret_wall','breachable_wall','sealed_deep','cave_rock'].includes(kind);
 }
 /** Nearby fire lights the party only along an unobstructed line. No corner leaks. */
 function seesFire(s:GameState,f:CaveFire){
@@ -95,4 +99,13 @@ export function shortCaveRestBlocker(s:GameState):string|null{
  if(s.party.player.hp<=0||s.party.havel.hp<=0)return 'Nejdřív pomoz padlému na nohy';
  if(survivalStatus(s).fatigue<20)return 'Družina zatím není unavená';
  return null;
+}
+
+/** The camp by the pool under the overhang is found with its fire laid and burning. After that it is a fire like any
+ * other: it burns down with the steps taken below and takes wood again. */
+export function installCaveCamp(s:GameState):void{
+ if(s.world.generatorVersion!==2)return;
+ const key=fireKey(CAVE_CAMP.x,CAVE_CAMP.y),fires=s.world.fires??{};
+ if(fires[key]||Object.keys(fires).length>=FIRE_LIMIT)return;
+ s.world.fires={...fires,[key]:{...CAVE_CAMP,stage:'camp',burnUntil:(s.world.forageClock??0)+FIRE_RULES.hearth.capacity}};
 }

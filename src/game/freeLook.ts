@@ -3,6 +3,7 @@
  * Pure TypeScript math & collision utilities (zero React / DOM dependencies except localStorage helpers).
  */
 
+import { onLevel, levelCell } from './world/caveLevels';
 import { getTileAt, isPassable } from './engine';
 import { crateAt } from './enemyCrates';
 import { DIR_TO_RAD } from './raycasterMath';
@@ -246,6 +247,9 @@ export function isFreeTileWalkable(
 }
 /** Where the party's own legs may take it: deep water is no wall to it, it swims (enemies and the cat stay out). */
 export function isPartyTileWalkable(state: GameState, tx: number, ty: number, chunkReady?: (tx: number, ty: number) => boolean): boolean {
+  // At the bottom of the pit and on top of the overhang only the ledge itself counts
+  const level = onLevel(state);
+  if (level) return levelCell(level, tx, ty);
   if (isFreeTileWalkable(state, tx, ty, chunkReady)) return true;
   return deepAt(state, tx, ty) && !crateAt(state, state.floor, tx, ty);
 }

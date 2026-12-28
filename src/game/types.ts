@@ -50,6 +50,9 @@ export type TileKind =
   | 'alcove'
   | 'inscription'
   | 'water'
+  | 'cave_pit'
+  | 'cave_pool'
+  | 'cave_rock'
   | 'gas'
   | 'shrine'
   | 'sealed_deep'
@@ -461,6 +464,8 @@ export interface GameState {
   frost?: boolean;
   /** Under water: seconds of breath left. Absent = at the surface. */
   dive?: {air: number};
+  /** Past the Průlom: at the bottom of the pit or on top of the overhang (world/caveLevels.ts). */
+  relief?: 'pit'|'top';
   /** Finds already brought up from the bottom of the ponds. */
   sunk?: string[];
   activeInscription: TileNote | null;

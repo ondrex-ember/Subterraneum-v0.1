@@ -1,9 +1,12 @@
+import {onLevel} from './caveLevels';
 import {PRECINCT,chalkPrecinct} from '../precinctData';
 import type { DungeonEnemy,DungeonTile,EnemyInvestigation,EnemyRoamMemory,FloorMap,GameState,LocationId,WorldState } from '../types';
 import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
 import {address,chunkOf,chunkKey,CHUNK} from './coords';
 import {chunkEnemies,WORLD_LOOT_CAP} from './populate';
 import {CAVE_PICKAXE} from './caveData';
+import {withCaveRelief,reliefAt} from './caveRelief';
+import {VECTORS} from './coords';
 
 export const WORLD_LOCATION=3 as const;
 export const CACHE_LIMIT=64;
@@ -27,7 +30,52 @@ export function tileAt(state:GameState,location:LocationId,x:number,y:number):Du
  const base=getChunk(state.world,cx,cy).tiles[index];
  const patch=state.world.changes[key]?.[index];
  // Callers can never mutate cached data. A patch is a replacement of whole fields (incl. loot).
- return patch?{...base,...structuredClone(patch)}:base;
+ return withCaveRelief(patch?{...base,...structuredClone(patch)}:base,x,y);
+}
+/**
+ * Existing expeditions may be saved on a square that was formerly flat. Move
+ * only occupants of the newly blocked footprint to the nearest dry reachable
+ * neighboring square, preserving all inventory, state, IDs and RNG.
+ */
+export function reconcileCaveRelief(state:GameState):void{
+ // Rock and the pit are no place to stand; the pool can be swum, and a ledge of the pit or the rock is home.
+ const bad=(p:{x:number;y:number})=>reliefAt(p.x,p.y)!==undefined;
+ const occupied=new Set<string>();
+ const key=(p:{x:number;y:number})=>p.x+','+p.y;
+ const occupants:{x:number;y:number}[]=[
+  ...(state.floor===3&&!onLevel(state)&&reliefAt(state.x,state.y)!=='cave_pool'?[state]:[]),
+  ...state.enemies.filter(e=>e.floor===3),
+  ...state.containers.filter(c=>c.floor===3),
+  ...(state.crates??[]).filter(c=>c.floor===3),
+  ...(state.world.remains??[])
+ ];
+ for(const p of occupants)if(!bad(p))occupied.add(key(p));
+ const relocate=(p:{x:number;y:number})=>{
+  if(!bad(p))return;
+  const todo=[{x:p.x,y:p.y}],seen=new Set([key(p)]);
+  for(let i=0;i<todo.length;i++){
+   const here=todo[i];
+   for(const [dx,dy] of VECTORS){
+    const n={x:here.x+dx,y:here.y+dy},k=key(n);
+    if(seen.has(k))continue;seen.add(k);
+    if(bad(n)){todo.push(n);continue;}
+    const t=tileAt(state,3,n.x,n.y);
+    if(t?.kind==='floor'&&!occupied.has(k)){Object.assign(p,n);occupied.add(k);return;}
+   }
+  }
+  // Even with all immediate rim squares occupied, find a nearby dry tile.
+  for(let r=1;r<=6;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+   if(Math.abs(dx)+Math.abs(dy)!==r)continue;
+   const n={x:p.x+dx,y:p.y+dy},k=key(n);
+   if(tileAt(state,3,n.x,n.y)?.kind==='floor'&&!occupied.has(k)){Object.assign(p,n);occupied.add(k);return;}
+  }
+ };
+ for(const p of occupants)relocate(p);
+ for(const [id,p] of Object.entries(state.world.roaming??{})){
+  const e=state.enemies.find(e=>e.id===id&&e.floor===3);
+  if(e&&bad(p))Object.assign(p,{x:e.x,y:e.y});
+  else relocate(p);
+ }
 }
 export const getTile=(state:GameState,x:number,y:number)=>tileAt(state,state.floor,x,y);
 export function patchTile(state:GameState,x:number,y:number,patch:Partial<DungeonTile>):void{

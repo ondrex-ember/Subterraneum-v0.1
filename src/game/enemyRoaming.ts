@@ -44,7 +44,7 @@ function terrain(state:GameState,e:DungeonEnemy,p:Point):boolean{
 }
 const acousticOpen=(state:GameState,p:Point)=>{
  const t=tileAt(state,state.floor,p.x,p.y);
- return !!t&&!['wall','bush_wall','secret_wall','door_locked','sealed_deep','breachable_wall','fixture'].includes(t.kind);
+ return !!t&&!['wall','bush_wall','secret_wall','door_locked','sealed_deep','breachable_wall','fixture','cave_rock'].includes(t.kind);
 };
 /** Center-to-center ray; a solid tile or tightly closed diagonal corner blocks sight.
  * In contrast hearing follows connected corridors, not the ray. */

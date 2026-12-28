@@ -4,6 +4,7 @@
  * and enemy wind-up state machine. Zero React/DOM/Three.js dependencies.
  */
 
+import { onLevel } from './world/caveLevels';
 import {
   getEnemyCurrentIntent,
   getTileAt,
@@ -702,6 +703,17 @@ export function stepRealtimeCombat(
     }
   } else {
     p.deathSaveTimer = 5.0;
+  }
+
+  // Nothing on the ground gets at whoever is down the pit or up on the rock
+  if (onLevel(state)) {
+    for (const actor of rt.enemies.values()) {
+      actor.aiState = 'idle';
+      actor.windupProgress = 0;
+      actor.lungeAmount = 0;
+    }
+    rt.combatActive = false;
+    return { dodgeDx, dodgeDy };
   }
 
   // 6. Enemy 3D spatial AI, collision separation, telegraphs & combat strikes

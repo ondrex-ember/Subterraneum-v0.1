@@ -3,10 +3,12 @@
  * map stay as they are (precinctData). Plain arithmetic, no drawing and no changes of the state. */
 import {PONDS,pondAt,wadeable,type PondState} from './ponds';
 import {PLAN,PRECINCT} from './precinctData';
+import {reliefAt} from './world/caveRelief';
+import {onLevel} from './world/caveLevels';
 import type {GameState,LootEntry} from './types';
 
 export type Waters=Pick<GameState,'floor'|'ponds'|'ice'|'frost'>;
-type Party=Waters&Pick<GameState,'x'|'y'>;
+type Party=Waters&Pick<GameState,'x'|'y'|'relief'>;
 
 /** A pond this close to full carries the ice of winter; the sheet is drawn by the same rule. */
 export const ICE_HOLDS=.1;
@@ -20,10 +22,10 @@ export function onIce(s:Waters,x:number,y:number):boolean{
  const at=pondAt(x+PLAN.x0+.5,y+PLAN.y0+.5);
  return !!at&&frozenPond(s.ponds,at.index);
 }
-/** A square of a pond with more water than one can wade. */
+/** A square with more water than one can wade: the deep of a pond, or the pool under the overhang past the Průlom. */
 export const deepAt=(s:Pick<GameState,'floor'|'ponds'>,x:number,y:number):boolean=>
- s.floor===PRECINCT&&!wadeable(s.ponds,x+PLAN.x0,y+PLAN.y0);
-export const swimming=(s:Party):boolean=>deepAt(s,s.x,s.y)&&!onIce(s,s.x,s.y);
+ s.floor===PRECINCT?!wadeable(s.ponds,x+PLAN.x0,y+PLAN.y0):s.floor===3&&reliefAt(x,y)==='cave_pool';
+export const swimming=(s:Party):boolean=>deepAt(s,s.x,s.y)&&!onIce(s,s.x,s.y)&&!onLevel(s);
 export const diving=(s:Party&Pick<GameState,'dive'>):boolean=>!!s.dive&&swimming(s);
 
 /** Seconds of breath; a tougher chest holds longer. */

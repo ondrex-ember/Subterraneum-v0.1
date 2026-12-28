@@ -12,7 +12,8 @@ import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabe
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
 import {slingBlocker,slingTarget,rangedOpponent} from './slingSystem';
-import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM} from './caveFire';
+import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM,installCaveCamp} from './caveFire';
+import {onLevel,levelCell,reliefAction,reliefTarget,RELIEF_LABEL} from './world/caveLevels';
 import { createInitialContainers, createInitialCrates, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
 import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
@@ -246,6 +247,7 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
   state.startedWith={items:carriedItems(state),grose:state.grose};
   installCavePickaxe(state);
   installSanctum(state);
+  installCaveCamp(state);
   refreshMember(state.party.player);
   refreshMember(state.party.havel);
   revealAround(state, 1, 3, 8);
@@ -418,6 +420,8 @@ export function moveParty(
   if(result.state===state)return result;
   // Walking home ends the desk's shortcut
   if(result.state.floor===MONASTERY_FLOOR&&result.state.fromDesk)delete result.state.fromDesk;
+  // and whoever has left the pit or the rock is on the ground again
+  if(result.state.relief&&!onLevel(result.state))delete result.state.relief;
   return {...result,state:reconcileFriendlyCat(result.state,state)};
 }
 function movePartyCore(
@@ -447,6 +451,20 @@ function movePartyCore(
   next.activeInscription = null;
   next.activeContainerId = null;
 
+  // On the bottom of the pit and on top of the overhang one walks the ledge and nothing else
+  const level=onLevel(state);
+  if(level){
+    if(!levelCell(level,tx,ty)){
+      const reason=level==='pit'?'Hladká skalní stěna. Nahoru jen po laně [F].'
+        :state.x===10&&moveDir===3?'Hrana převisu. Dolů do vody se dá skočit [F].':'Dál už převis nevede.';
+      if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
+      return { state: next, moved: false, bumpReason: reason };
+    }
+    next.x=tx;next.y=ty;
+    spendReliefStep(next);
+    return { state: next, moved: true };
+  }
+
   // Deep water is no wall to the party: they swim it (swim.ts)
   if ((!isPassable(targetTile) && !deepAt(state, tx, ty)) || crateAt(state, state.floor, tx, ty)) {
     const reason =
@@ -462,6 +480,12 @@ function movePartyCore(
         ? 'Za soškou je jen slepá zeď. Pokloň se jí [F].'
         : targetTile?.kind === 'sealed_deep'
         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
+        : targetTile?.kind==='cave_pit'
+        ? 'Před tebou zeje hluboká propast. Bez jištění do ní nevstoupíš.'
+        : targetTile?.kind==='cave_pool'
+        ? 'Pod skalním převisem je voda příliš hluboká na brodění.'
+        : targetTile?.kind==='cave_rock'
+        ? 'V cestě stojí skalní pilíř; obejdi ho.'
         : 'Cesta je zablokovaná.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
     return { state: next, moved: false, bumpReason: reason };
@@ -570,7 +594,7 @@ function movePartyCore(
   // Preserve the original contact rule in turn-based mode; in realtime3d mode continuous 3D AI drives foes.
   if (!realtimeMode) {
     // Nothing on land comes to blows with a swimmer
-    const adjacent = swimming(next) ? undefined : findAdjacentEnemy(next);
+    const adjacent = swimming(next) || onLevel(next) ? undefined : findAdjacentEnemy(next);
     if(adjacent)engageEnemy(next, adjacent, roll, `Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`);
     else advanceMap(next,'step',roll);
   }
@@ -613,7 +637,7 @@ function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn,shotT
   else appendLog(state,'warning','Hlídka vyrazila za poslední známou stopou.');
  }
  if(reaction.heardNoise&&!events.some(e=>e.kind==='suspicious'))appendLog(state,'warning','Hluk někdo zaslechl. Z chodby se ozývají kroky.');
- const adjacent=reaction.approaching??findAdjacentEnemy(state);
+ const adjacent=onLevel(state)?undefined:reaction.approaching??findAdjacentEnemy(state);
  if(adjacent)engageEnemy(state,adjacent,roll,trigger==='step'?`Ze stínu před tebou vystoupil ${adjacent.name}! Připrav družinu.`:`Hluk přilákal protivníka: ${adjacent.name}!`,false);
  if(!rangedOpponent(state))delete state.rangedEnemyId;
 }
@@ -771,9 +795,44 @@ export function toggleDive(state:GameState):GameState{
  if(!state.dive&&!swimming(state))return state;
  const next=cloneState(state);
  if(next.dive){delete next.dive;appendLog(next,'narrative','Vynořil ses a nabíráš dech.');return next;}
- next.dive={air:maxBreath(next)};
- if(next.torchFuel>0){next.torchReserve=next.torchFuel;next.torchFuel=0;appendLog(next,'warning','Louč ve vodě zasyčela a zhasla.');}
+ goUnder(next);
  appendLog(next,'narrative','Nadechl ses a potopil se pod hladinu.');
+ return next;
+}
+function goUnder(next:GameState):void{
+ next.dive={air:maxBreath(next)};
+ douseTorch(next);
+}
+function douseTorch(next:GameState):void{
+ if(next.torchFuel>0){next.torchReserve=next.torchFuel;next.torchFuel=0;appendLog(next,'warning','Louč ve vodě zasyčela a zhasla.');}
+}
+/** A step's worth of time and light on the rope, the steps, or the ledge. */
+function spendReliefStep(next:GameState):void{
+ next.steps+=1;next.world.forageClock=(next.world.forageClock??0)+1;survivalEffort(next,'step');
+ if(next.lux&&--next.lux<=0){delete next.lux;appendLog(next,'warning','Světlo formule pohaslo.');}
+ burnTorch(next);
+ ageExplorationSmoke(next);
+}
+const RELIEF_TOLD={
+ rope_down:'Chytil ses starého lana a spustil se na dno propasti. Nahoru vede jen ono.',
+ rope_up:'Po laně ses vytáhl zpátky na okraj.',
+ climb_up:'Po vytesaných stupech jsi vylezl na převis. Pod tebou šumí voda.',
+ climb_down:'Slezl jsi po stupech dolů.',
+ jump:'Rozběhl ses a skočil z převisu. Voda se nad tebou zavřela a zase ses vynořil.',
+} as const;
+/** Down the rope or up it, up the cut steps or down them, or off the overhang into the pool. */
+export function takeRelief(state:GameState):GameState{
+ const action=reliefAction(state);
+ if(!action||state.mode!=='playing'||state.activeEnemyId||state.activeContainerId||state.activeInscription)return state;
+ const next=cloneState(state),to=reliefTarget(action,state.y);
+ delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;
+ spendReliefStep(next);
+ next.x=to.x;next.y=to.y;next.dir=to.dir;
+ if(to.relief)next.relief=to.relief;else delete next.relief;
+ revealAround(next,3,next.x,next.y);
+ appendLog(next,'narrative',RELIEF_TOLD[action]);
+ // the plunge takes him right under, but he comes up by himself; diving is the player's own choice
+ if(action==='jump')douseTorch(next);
  return next;
 }
 /** The breath runs out in its own time under water, not in steps. */
@@ -799,6 +858,8 @@ function sunkenInReach(s:GameState){
 
 export function getContextualInteractLabel(state: GameState): string | null {
   if (state.activeEnemyId || state.activeContainerId) return null;
+  const off = reliefAction(state);
+  if (onLevel(state)) return off ? RELIEF_LABEL[off] : null;
   const here = getTileAt(state, state.floor, state.x, state.y);
   const frontPos = getFrontCoords(state);
   const front = getTileAt(state, state.floor, frontPos.x, frontPos.y);
@@ -811,6 +872,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   const sunk = sunkenInReach(state);
   if (sunk && (!sunk.deep || state.dive)) return `Vytáhnout ${sunk.find.label}`;
   if (sunk && swimming(state)) return 'Na dně se něco leskne';
+  if (off) return RELIEF_LABEL[off];
 
   // Foculus & Monastery portals and stations
   if (state.floor === MONASTERY_FLOOR && (here?.kind === 'hatch_down' || front?.kind === 'hatch_down')) {
@@ -1139,6 +1201,9 @@ function interactDungeonCore(
     return { state: next, sound: 'none' };
   }
 
+  // On a ledge nothing is in reach but the way off it
+  if(onLevel(state))return {state:takeRelief(state),sound:'none'};
+
   const errand=useQuestAction(next);
   if(errand)return {state:next,sound:errand};
 
@@ -1159,6 +1224,8 @@ function interactDungeonCore(
     appendLog(next,'combo','Odevzdal ses bohům. Portál do hlubin se otevřel.');
     return {state:next,sound:'secret'};
   }
+
+  if(reliefAction(state))return {state:takeRelief(state),sound:'none'};
 
   // Clicking an open portal is equivalent to taking a step.
   if(front?.kind==='breach'||front?.kind==='breach_return'){
