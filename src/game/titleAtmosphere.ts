@@ -396,9 +396,9 @@ export function olomoucClock(now: Date) {
   return { year, month: month - 1, day, hour: hour + minute / 60, utcOffset };
 }
 
-/** Seasonal solar altitude, sufficient for a slow diffuse light transition.
+/** Seasonal position of the sun over Olomouc in degrees, azimuth from north through east.
  * No external astronomy call; includes Prague's DST and longitude. */
-export function olomoucSolarElevation(now: Date, localHour = olomoucClock(now).hour): number {
+export function olomoucSun(now: Date, localHour = olomoucClock(now).hour): {elevation: number; azimuth: number} {
   const c = olomoucClock(now), rad = Math.PI / 180;
   const day = (Date.UTC(c.year, c.month, c.day) - Date.UTC(c.year, 0, 0)) / 86400000;
   const b = (day - 81) * 2 * Math.PI / 365;
@@ -406,7 +406,12 @@ export function olomoucSolarElevation(now: Date, localHour = olomoucClock(now).h
   const decl = 23.44 * Math.sin((day - 81) * 2 * Math.PI / 365.24) * rad;
   const solarHour = localHour - c.utcOffset + OLOMOUC_LON / 15 + equationOfTime / 60;
   const h = (solarHour - 12) * 15 * rad, lat = OLOMOUC_LAT * rad;
-  return Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h)) / rad;
+  const elevation = Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h)) / rad;
+  const azimuth = (Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat)) / rad + 540) % 360;
+  return {elevation, azimuth};
+}
+export function olomoucSolarElevation(now: Date, localHour = olomoucClock(now).hour): number {
+  return olomoucSun(now, localHour).elevation;
 }
 
 /** Optional query-string override when launched from Scriptorium (?weather=rain&hour=21&temp=8). */

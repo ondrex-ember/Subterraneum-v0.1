@@ -1,10 +1,13 @@
 /** View-only local scenery behind an actual architectural opening.
- * No game simulation, collision, second renderer, time or weather dependency.
+ * No game simulation, collision or second renderer.
  * All geometry lives in the same scene and is occluded by the real masonry.
+ * What is outdoors says here what it is made of; the light, the colour of the year and
+ * the weather on it come from the sky (sky.ts).
  */
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {FoliageKind,FoliageSet} from './authoredEnvironment';
+import {lightning,type Sky} from './sky';
 export interface ExteriorViewArt {
   ground:THREE.MeshStandardMaterial;
   path:THREE.MeshStandardMaterial;
@@ -12,8 +15,10 @@ export interface ExteriorViewArt {
   coping:THREE.MeshStandardMaterial;
   foliage:FoliageSet|null;
   sky:THREE.Texture|null;
-  /** Real winter months: the garden lies under snow. */
+  /** Winter months: the garden lies under snow. */
   snow?:boolean;
+  /** No leaves: under snow, and also in late autumn and early spring without it. */
+  bare?:boolean;
   bareTree?:{map:THREE.Texture;width:number;height:number};
 }
 /** Soft uneven snow, small and tiling. */
@@ -28,14 +33,46 @@ function snowTexture():THREE.DataTexture{
  const t=new THREE.DataTexture(data,n,n);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
  t.magFilter=THREE.NearestFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return snowMap=t;
 }
+/** What a surface outdoors is made of. It decides how the sky changes it. */
+type Stuff='solid'|'leaf'|'bare'|'window'|'sky';
+export const applySkyToView=(view:THREE.Group,sky:Sky,time:number):void=>view.userData.applySky?.(sky,time);
+/** One painted sky for all the windows, repainted only when it changes. */
+let painted:{key:string;texture:THREE.CanvasTexture}|null=null;
+function paintedSky(sky:Sky):THREE.Texture|null{
+ if(typeof document==='undefined')return null;
+ if(painted?.key===sky.key)return painted.texture;
+ const canvas=(painted?.texture.image as HTMLCanvasElement|undefined)??document.createElement('canvas');
+ canvas.width=512;canvas.height=256;
+ const g=canvas.getContext('2d')!,css=(hex:number)=>'#'+hex.toString(16).padStart(6,'0');
+ const fill=g.createLinearGradient(0,0,0,256);
+ fill.addColorStop(0,css(sky.zenith));fill.addColorStop(.72,css(sky.horizon));fill.addColorStop(1,css(sky.horizon));
+ g.fillStyle=fill;g.fillRect(0,0,512,256);
+ let n=7;const random=()=>{n=(n*1103515245+12345)&0x7fffffff;return n/0x7fffffff;};
+ if(sky.elevation<-6&&sky.cover<.5)for(let i=0;i<260;i++){
+  g.fillStyle=`rgba(220,230,255,${.25+random()*.6})`;const size=random()>.92?2:1;g.fillRect(random()*512,random()*190,size,size);
+ }
+ const cloud=new THREE.Color(sky.horizon).lerp(new THREE.Color(sky.daylight>.5?0xffffff:0x2a3146),sky.cover>.8?.12:.5);
+ if(sky.weather==='storm')cloud.setHex(sky.zenith).multiplyScalar(.7);
+ const hex=cloud.getHex(),rgb=`${hex>>16},${(hex>>8)&255},${hex&255}`;
+ for(let i=0;i<10+sky.cover*120;i++){
+  const x=random()*512,y=40+random()*165,r=16+random()*55,puff=g.createRadialGradient(x,y,0,x,y,r);
+  puff.addColorStop(0,`rgba(${rgb},${.2+sky.cover*.3})`);puff.addColorStop(1,`rgba(${rgb},0)`);
+  g.fillStyle=puff;g.save();g.translate(x,y);g.scale(1,.42);g.translate(-x,-y);g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();g.restore();
+ }
+ if(painted){painted.key=sky.key;painted.texture.needsUpdate=true;return painted.texture;}
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+ painted={key:sky.key,texture};return texture;
+}
 /** `beds` is the garden without the corridor's gable and `lane` the grove with winter snow: the two windows of the Cella. */
 export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'court'|'beds'|'lane'):THREE.Group{
  const root=new THREE.Group();root.name='view-'+kind;
- const raw=(color:number,map:THREE.Texture|null=null)=>new THREE.MeshBasicMaterial({color,map,toneMapped:false,fog:false});
- const snow=kind!=='grove'&&!!art.snow;
+ const stuff=new Map<THREE.MeshBasicMaterial,{as:Stuff;base:THREE.Color}>();
+ const known=<M extends THREE.MeshBasicMaterial>(m:M,as:Stuff='solid'):M=>{stuff.set(m,{as,base:m.color.clone()});return m;};
+ const raw=(color:number,map:THREE.Texture|null=null,as:Stuff='solid')=>known(new THREE.MeshBasicMaterial({color,map,toneMapped:false,fog:false}),as);
+ const snow=!!art.snow,leafless=snow||!!art.bare;
  const ground=snow?raw(0xffffff,snowTexture()):raw(0x9ca99e,art.ground.map),pathMat=snow?raw(0xc3cad3,ground.map):raw(0xb9b6a7,art.path.map),
        masonry=raw(0x9ca8b7,art.stone.map),cap=snow?raw(0xf2f6fa,ground.map):raw(0xb9bdc2,art.coping.map),
-       arcadeBack=raw(0x586579,art.stone.map),soil=snow?ground:raw(0x777663,art.ground.map),sky=raw(art.sky?0xffffff:0x26374d,art.sky);
+       soil=snow?ground:raw(0x777663,art.ground.map),sky=raw(art.sky?0xffffff:0x26374d,art.sky,'sky');
  const box=(mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,z:number)=>{
    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);root.add(m);return m;
  };
@@ -51,16 +88,18 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'co
  plane(ground,kind==='garden'?56:38,27,kind==='garden'?-9:0,base,-14,-Math.PI/2,2.7);
  plane(sky,kind==='garden'?110:80,40,kind==='garden'?-9:0,10,-29);
  const plants=new Map<FoliageKind,THREE.MeshBasicMaterial>();
- const bare=snow&&art.bareTree?new THREE.MeshBasicMaterial({map:art.bareTree.map,color:0xaeb8c8,alphaTest:.46,side:THREE.DoubleSide,toneMapped:false,fog:false}):null;
+ // The picture of the bare tree carries snow; without snow it is darkened to wet bark.
+ const bare=leafless&&art.bareTree?known(new THREE.MeshBasicMaterial({map:art.bareTree.map,color:snow?0xaeb8c8:0x6e5c4c,alphaTest:.46,side:THREE.DoubleSide,toneMapped:false,fog:false}),'bare'):null;
  const plant=(name:FoliageKind,x:number,z:number,h:number,y=base)=>{
    if(snow&&(name==='fern'||name==='meadow'))return;
-   if(bare){plane(bare,h*art.bareTree!.width/art.bareTree!.height*(Math.round(x*10)%2?-1:1),h,x,y+h/2,z);return;}
+   const small=name==='fern'||name==='meadow'||name==='bramble';
+   if(bare&&!small){plane(bare,h*art.bareTree!.width/art.bareTree!.height*(Math.round(x*10)%2?-1:1),h,x,y+h/2,z);return;}
    const a=art.foliage?.[name];
    if(!a){
-     const fallback=new THREE.Mesh(new THREE.ConeGeometry(h*.36,h,7),raw(0x3c5143));
+     const fallback=new THREE.Mesh(new THREE.ConeGeometry(h*.36,h,7),raw(0x3c5143,null,'leaf'));
      fallback.position.set(x,y+h/2,z);root.add(fallback);return;
    }
-   let m=plants.get(name);if(!m){m=a.material.clone();m.fog=false;m.color.setHex(0xc3cdd0);plants.set(name,m);}
+   let m=plants.get(name);if(!m){m=a.material.clone();m.fog=false;m.color.setHex(0xc3cdd0);known(m,'leaf');plants.set(name,m);}
    plane(m,h*a.aspect,h,x,y+h*(.5-a.bottomRatio),z);
  };
  // Low stone garden enclosure and a recessed cloister in the distance.
@@ -101,7 +140,7 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'co
  }else if(kind==='court'){
    // East of the refectory: a yard, the infirmary with its lit windows and the infirmarian's beds south of it.
    plane(pathMat,30,2.3,0,base+.018,-3.4,-Math.PI/2,2.4);plane(pathMat,2.1,8,5,base+.019,-7,-Math.PI/2,2.4);
-   const lit=raw(0xd2a562),dark=raw(0x2c3440),roof=raw(snow?0xe6ecf2:0x6f5648,snow?ground.map:art.stone.map);
+   const lit=raw(0xd2a562,null,'window'),dark=raw(0x2c3440),roof=raw(snow?0xe6ecf2:0x6f5648,snow?ground.map:art.stone.map);
    box(masonry,17,4.4,6,5.2,base+2.2,-14);box(cap,17.4,.22,6.3,5.2,base+4.45,-14);
    const slope=box(roof,17.8,.22,4.9,5.2,base+6.05,-12.35);slope.rotation.x=.72;
    for(let i=0;i<6;i++){const x=-1.9+i*2.85,door=i===2;box(cap,door?1.5:1.06,door?2.6:1.72,.14,x,base+(door?1.3:2.55),-10.98);box(door?dark:i%2?dark:lit,door?1.14:.72,door?2.35:1.36,.16,x,base+(door?1.17:2.55),-10.95);}
@@ -128,5 +167,59 @@ export function createExteriorView(art:ExteriorViewArt,kind:'garden'|'grove'|'co
   for(const o of meshes){root.remove(o);o.geometry.dispose();}
   root.add(new THREE.Mesh(merged,mat));
  }
+ root.userData.applySky=weatherOver(root,stuff,kind==='garden'?[-24,10]:[-9,9]);
  return root;
+}
+
+/** Light and colour on everything in one view, and the air in front of it: haze, rain, snow. */
+function weatherOver(root:THREE.Group,stuff:Map<THREE.MeshBasicMaterial,{as:Stuff;base:THREE.Color}>,[x0,x1]:number[]){
+ const air=new THREE.Group();air.name='air';root.add(air);
+ const veil=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,toneMapped:false,fog:false});
+ const veils=[-5,-9,-14,-20].map(z=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0+40,18),veil);m.position.set((x0+x1)/2,8,z);air.add(m);return m;});
+ const FALL=7;
+ let n=3;const random=()=>{n=(n*1103515245+12345)&0x7fffffff;return n/0x7fffffff;};
+ // Drops and flakes hang twice as high as they fall, so that the whole cloud can slide down and start again.
+ const scatter=(count:number,each:(x:number,y:number,z:number,out:number[])=>void)=>{
+  const out:number[]=[],width=x1-x0;
+  for(let i=0;i<count*width/18;i++){const x=x0+random()*width,y=random()*FALL,z=-.9-random()*11;each(x,y-.5,z,out);each(x,y+FALL-.5,z,out);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(out,3));return g;
+ };
+ const rainMat=new THREE.LineBasicMaterial({transparent:true,opacity:.55,depthWrite:false,fog:false,toneMapped:false});
+ const snowMat=new THREE.PointsMaterial({size:.055,fog:false,toneMapped:false});
+ let rain:THREE.LineSegments|null=null,flakes:THREE.Points|null=null,seen='';
+ const season=new THREE.Color(),light=new THREE.Color(),white=new THREE.Color(0xffffff);
+ return (sky:Sky,time:number)=>{
+  const flash=lightning(sky,time);
+  const state=sky.key+(flash>0?'|'+flash.toFixed(2):'');
+  if(state!==seen){
+   seen=state;
+   const wet=sky.rain>0?.82:1;
+   light.setHex(sky.tint).multiplyScalar(sky.brightness*wet+flash*1.6);
+   const {fresh,gold}=sky.foliage;
+   for(const [mat,{as,base}] of stuff){
+    if(as==='sky'){
+     const map=paintedSky(sky);
+     if(map){if(mat.map!==map){mat.map=map;mat.needsUpdate=true;}mat.color.setScalar(1+flash*2.5);}
+     else mat.color.setHex(sky.horizon);
+     continue;
+    }
+    // A candle behind a window burns whatever the hour; by day it is hardly seen.
+    if(as==='window'){mat.color.copy(base).multiplyScalar(1.15-sky.daylight*.6);continue;}
+    mat.color.copy(base).multiply(light);
+    if(as==='leaf'){
+     season.setRGB(.95,1.1,.84).lerp(white.clone().setRGB(1.25,1.5,.8),fresh).lerp(white.clone().setRGB(2.4,1.05,.32),gold);
+     mat.color.multiply(season);
+    }
+   }
+   veil.color.setHex(sky.horizon).multiplyScalar(1+flash);veil.opacity=sky.haze;
+   for(const v of veils)v.visible=sky.haze>0;
+   rainMat.color.setHex(sky.horizon).lerp(white.setHex(0xcfe0f5),.5).multiplyScalar(.35+sky.daylight*.65+flash);
+   snowMat.color.setHex(0xdfe8f5).multiplyScalar(.2+sky.daylight*.8+flash);
+   white.setHex(0xffffff);
+  }
+  if(sky.rain>0&&!rain){rain=new THREE.LineSegments(scatter(1100,(x,y,z,o)=>o.push(x,y,z,x-.05,y-.32,z)),rainMat);air.add(rain);}
+  if(sky.snowfall>0&&!flakes){flakes=new THREE.Points(scatter(800,(x,y,z,o)=>o.push(x,y,z)),snowMat);air.add(flakes);}
+  if(rain){rain.visible=sky.rain>0;rain.position.set(Math.sin(time*.7)*sky.wind*.3,-((time*(6+sky.wind*3))%FALL),0);rain.rotation.z=-sky.wind*.12;}
+  if(flakes){flakes.visible=sky.snowfall>0;flakes.position.set(Math.sin(time*.5)*(.2+sky.wind),-((time*.6)%FALL),0);}
+ };
 }

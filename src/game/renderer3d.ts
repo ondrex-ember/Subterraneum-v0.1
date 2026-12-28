@@ -1,4 +1,5 @@
-import type {TitleAtmosphere} from './titleAtmosphere';
+import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
+import {computeSky,skyDate,lightning,type Sky} from './sky';
 import {silvaWeather} from './silvaData';
 import {buildSilvaForest} from './silvaRenderer';
 import {SpiderModel} from './spiderModel';
@@ -113,6 +114,7 @@ import { DungeonEnemy, DungeonTile, EnemySpriteId, FloorMap, GameState, WorldCon
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
+import {applySkyToView} from './portalViews';
 import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
 import { passageTwin } from './wellPassage';
 import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
@@ -207,6 +209,7 @@ const _vLook = new THREE.Vector3();
 /** Creatures that stand about knee high. */
 const LOW_FOES: ReadonlySet<string> = new Set(['giant_rat','giant_toad','giant_snake','spiderling','spider_mother','wolf']);
 const _sconceTint=new THREE.Color(0xffc17b);
+const _sky=new THREE.Color();
 const _vPos = new THREE.Vector3();
 const _vLightSort: { anchor: WorldLightAnchor; distSq: number }[] = [];
 
@@ -217,6 +220,16 @@ export class Dungeon3DRenderer {
   private monasteryArt: MonasteryArt | null = null;
   private monasteryVisual: HomeVisual | null = null;
   private cellaViews:{inside:THREE.Object3D[];outside:THREE.Object3D[]}|null=null;
+  private views:THREE.Group[]=[];
+  private skyAt:{from:TitleAtmosphere|undefined;minute:number;sky:Sky}|null=null;
+  /** The sky changes slowly: worked out once a minute, or when the weather or the preview changes. */
+  private skyNow(atmosphere?:TitleAtmosphere):Sky{
+    const minute=Math.floor(Date.now()/60000),kept=this.skyAt;
+    if(kept&&kept.from===atmosphere&&kept.minute===minute)return kept.sky;
+    const sky=computeSky(atmosphere??initialOlomoucAtmosphere(),skyDate(new Date(),typeof window==='undefined'?'':window.location.search));
+    this.skyAt={from:atmosphere,minute,sky};
+    return sky;
+  }
   private precinctVisual: PrecinctVisual | null = null;
   private foculusHatch: THREE.Group | null = null;
   private breachVisual:ReturnType<typeof createBreachVisual>|null=null;
@@ -1006,9 +1019,10 @@ export class Dungeon3DRenderer {
   ): void {
     if (this.disposed || state.mode === 'title') return;
     const floorMap = getLocationInfo(state);
+    const sky=this.skyNow(atmosphere);
       if(state.floor===3){
       if(!this.caveRenderer){
-        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.cellaViews=null;this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
+        this.monasteryVisual?.dispose();this.monasteryVisual=null;this.cellaViews=null;this.views=[];this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];this.drips=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
@@ -1020,8 +1034,9 @@ export class Dungeon3DRenderer {
     else{
       if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;this.camera.far=85;this.camera.updateProjectionMatrix();this.lastLevelSignature='';}
       const map=state.floors[state.floor];
-      const sig=this.computeLevelSignature(state.floor,map);
-      if(sig!==this.lastLevelSignature){this.rebuildLevelGeometry(state.floor,map);this.lastLevelSignature=sig;}
+      // Snow and bare branches are built into the views, so the house is built again when they change.
+      const sig=this.computeLevelSignature(state.floor,map)+(state.floor===-1?`|${sky.season==='winter'}|${sky.foliage.leaf<.35}`:'');
+      if(sig!==this.lastLevelSignature){this.rebuildLevelGeometry(state.floor,map,sky);this.lastLevelSignature=sig;}
     }
 
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,!!getTile(state,state.x,state.y)?.silva&&silvaWeather(state.steps)==='rain',!!getTile(state,state.x,state.y)?.silva);
@@ -1111,25 +1126,30 @@ export class Dungeon3DRenderer {
       Math.cos(timeSec * 2.4) * 0.005 +
       lookSwayY * 0.032;
     const indoor=!floorMap.isOutdoors&&state.floor!==-1;
+    // Indoors above ground the hour decides: after dark one sees by what one carries and what burns.
+    const house=state.floor===-1,dark=house&&sky.indoor<.35;
     // The local viewmodel also catches a nearby wall lamp if our own torch dies.
     let nearbyGlow=0;
-    if(indoor)for(const a of this.worldLights){
+    if(indoor||house)for(const a of this.worldLights){
       const d2=(a.x-worldX)**2+(a.z-worldZ)**2;
       if(d2<25&&enemySight(state,state,{x:Math.floor(a.x/CELL_SIZE),y:Math.floor(a.z/CELL_SIZE)}))
         nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
     }
-    const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):.52;
-    this.authoredProps.update(!indoor,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
+    const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):house?Math.min(.57,.1+sky.indoor*.44+nearbyGlow*.44):.52;
+    this.authoredProps.update(!indoor&&!dark,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
     if (state.floor === -1) {
-      this.torchLight.visible=false;this.torchLight.intensity = 0;
-      this.hemiLight.color.setHex(0xa6b6c8);
-      this.hemiLight.groundColor.setHex(0x655a4d);
-      this.hemiLight.intensity = 1.21;
+      if(dark&&appearance.lit)this.carryTorch(appearance,.86,anim);
+      else{this.torchLight.visible=false;this.torchLight.intensity=0;this.emberPoints.visible=false;}
+      const day=sky.indoor,flash=lightning(sky,timeSec),dim=Math.min(1,day*1.6);
+      this.hemiLight.color.setHex(0x34406a).lerp(_sky.setHex(0xa6b6c8),dim);
+      this.hemiLight.groundColor.setHex(0x1a1512).lerp(_sky.setHex(0x655a4d),dim);
+      this.hemiLight.intensity=.09+day*1.17+sky.moon*.05+flash*.55;
       this.moonDirLight.intensity = 0;
-      
-      this.emberPoints.visible = false;
-      this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x);
+      if(this.scene.background instanceof THREE.Color)this.scene.background.setHex(0x040408).lerp(_sky.setHex(0x211810),dim);
+      if(this.scene.fog instanceof THREE.FogExp2)this.scene.fog.color.setHex(0x040508).lerp(_sky.setHex(0x221b18),dim);
+      this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x, sky);
       if(this.cellaViews){const inside=inCella(state.x);for(const v of this.cellaViews.inside)v.visible=inside;for(const v of this.cellaViews.outside)v.visible=!inside;}
+      for(const v of this.views)if(v.visible)applySkyToView(v,sky,timeSec);
     } else if (floorMap.isOutdoors) {
       // Chronicon Twilight Grove: crisp moonlit sky + cool directional moonlight, no indoor torch!
       this.torchLight.visible=true;this.torchLight.intensity = this.groveArtReady ? 0.65 : 0.80;
@@ -1158,40 +1178,12 @@ export class Dungeon3DRenderer {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
       const theme = 'visualTheme' in floorMap ? floorMap.visualTheme : undefined;
       const isCrypt = theme === 'crypt' || (!theme && (state.floor === 2 || state.floor === 3));
-      const fire=torchFlicker(appearance,this.handTorch.clock);
-      this.torchLight.color.setHex(appearance.color);
-      this.torchLight.intensity=appearance.light*(isCrypt?1.06:.86)*fire.intensity;
-      this.torchLight.distance=appearance.range;
-      // Disable the held light entirely when it dies. Existing ambient and fixed
-      // wall lamps do not depend on fuel, keeping the darkness navigable.
-      this.torchLight.visible=appearance.lit;
-
+      this.carryTorch(appearance,isCrypt?1.06:.86,anim);
       this.hemiLight.color.setHex(state.floor===1?0x7895bb:isCrypt?0x88afc6:0x879bd8);
       this.hemiLight.groundColor.setHex(state.floor===1?0x25313e:isCrypt?0x314751:0x28334d);
       this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.56 : 0.30;
       this.moonDirLight.intensity = 0;
       
-      this.emberPoints.visible = appearance.sparks>0 && anim.torchView!=='hidden';
-
-      const flameHeight=this.authoredProps.flameHeight,anchor=this.authoredProps.flameAnchor;
-      this.torchLight.position.set(anchor.x+fire.x,anchor.y+flameHeight*.24+fire.y,anchor.z+fire.z);
-
-      // A tiny batch of sparks rises from the cage itself, not randomly around
-      // the corridor. Near extinction only a stray ember remains.
-      const arr=this.emberPosAttr.array as Float32Array;
-      const colors=this.emberPoints.geometry.getAttribute('color') as THREE.BufferAttribute;
-      const count=appearance.sparks;
-      const {x:ex,y:ey,z:ez}=this.handTorch.ember,eh=this.handTorch.size*appearance.flameHeight/.595;
-      this.emberPoints.geometry.setDrawRange(0,count);
-      for(let i=0;i<count;i++){
-        const sx=this.emberSeeds[i*3],sy=this.emberSeeds[i*3+1],sz=this.emberSeeds[i*3+2];
-        const age=(sy+this.handTorch.clock*(.60+(i%4)*.11))%1;
-        arr[i*3]=ex+sx*(.014+age*.042)+Math.sin(this.handTorch.clock*3.1+i)*age*.012;
-        arr[i*3+1]=ey+eh*.18+age*(eh*.94+.06);
-        arr[i*3+2]=ez+sz*.03;
-        colors.setXYZ(i,1-age*.66,.63-age*.48,.18-age*.14);
-      }
-      this.emberPosAttr.needsUpdate=true;colors.needsUpdate=true;
     }
 
     this.lightByCat(state,anim,appearance.lit,timeSec);
@@ -1304,6 +1296,39 @@ export class Dungeon3DRenderer {
         void this.renderer.compileAsync(group,this.camera,this.scene).catch(()=>{/* First normal draw remains the fallback. */}).finally(()=>{this.apertureWarmPending=false;});
       }catch{this.apertureWarmPending=false;}
     });
+  }
+
+  /** The torch in the hand: its light and the sparks over it. */
+  private carryTorch(appearance:ReturnType<typeof torchAppearance>,strength:number,anim:ViewportAnimState):void{
+    const fire=torchFlicker(appearance,this.handTorch.clock);
+    this.torchLight.color.setHex(appearance.color);
+    this.torchLight.intensity=appearance.light*strength*fire.intensity;
+    this.torchLight.distance=appearance.range;
+    // Disable the held light entirely when it dies. Existing ambient and fixed
+    // wall lamps do not depend on fuel, keeping the darkness navigable.
+    this.torchLight.visible=appearance.lit;
+
+    this.emberPoints.visible = appearance.sparks>0 && anim.torchView!=='hidden';
+
+    const flameHeight=this.authoredProps.flameHeight,anchor=this.authoredProps.flameAnchor;
+    this.torchLight.position.set(anchor.x+fire.x,anchor.y+flameHeight*.24+fire.y,anchor.z+fire.z);
+
+    // A tiny batch of sparks rises from the cage itself, not randomly around
+    // the corridor. Near extinction only a stray ember remains.
+    const arr=this.emberPosAttr.array as Float32Array;
+    const colors=this.emberPoints.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const count=appearance.sparks;
+    const {x:ex,y:ey,z:ez}=this.handTorch.ember,eh=this.handTorch.size*appearance.flameHeight/.595;
+    this.emberPoints.geometry.setDrawRange(0,count);
+    for(let i=0;i<count;i++){
+      const sx=this.emberSeeds[i*3],sy=this.emberSeeds[i*3+1],sz=this.emberSeeds[i*3+2];
+      const age=(sy+this.handTorch.clock*(.60+(i%4)*.11))%1;
+      arr[i*3]=ex+sx*(.014+age*.042)+Math.sin(this.handTorch.clock*3.1+i)*age*.012;
+      arr[i*3+1]=ey+eh*.18+age*(eh*.94+.06);
+      arr[i*3+2]=ez+sz*.03;
+      colors.setXYZ(i,1-age*.66,.63-age*.48,.18-age*.14);
+    }
+    this.emberPosAttr.needsUpdate=true;colors.needsUpdate=true;
   }
 
   /** Through her eyes the dark is only dim and the torch burns by the empty body; her own glowing eyes light the way for a while. */
@@ -2170,13 +2195,14 @@ export class Dungeon3DRenderer {
   }
 
   /** Rebuilds the complete 3D Gothic Vaulted level, Foculus monastery hall, or Chronicon 3D outdoor twilight grove */
-  private rebuildLevelGeometry(floorId: number, map: FloorMap): void {
+  private rebuildLevelGeometry(floorId: number, map: FloorMap, sky: Sky = this.skyNow()): void {
     this.monasteryVisual?.dispose();
     this.precinctVisual?.dispose();
     this.precinctVisual=null;
     this.silvaVisual=null;
     this.monasteryVisual = null;
     this.cellaViews = null;
+    this.views = [];
     this.foculusHatch = null;
     this.breachVisual=null;this.sanctumVisual=null;
     if (this.levelGroup) {
@@ -2198,10 +2224,10 @@ export class Dungeon3DRenderer {
     if (floorId === -1) {
       this.scene.background = new THREE.Color(0x211810);
       this.scene.fog = new THREE.FogExp2(0x221b18, 0.032);
-      const snow=[11,0,1].includes(new Date().getMonth());
+      const snow=sky.season==='winter';
       this.monasteryVisual = buildMonasteryLevel(group, map, this.monasteryArt, () => this.authoredProps.createWorldFlame(), snow);
       this.worldLights = this.monasteryVisual.lights;
-      const viewArt={ground:this.groveGroundMat,path:this.forestFloorMats[0],stone:this.outdoorMossWallMat,coping:this.groveCopingMat,foliage:this.foliageArt,sky:this.skyArt,snow,bareTree:this.monasteryArt?.garden['bare-tree']};
+      const viewArt={ground:this.groveGroundMat,path:this.forestFloorMats[0],stone:this.outdoorMossWallMat,coping:this.groveCopingMat,foliage:this.foliageArt,sky:this.skyArt,snow,bare:sky.foliage.leaf<.35,bareTree:this.monasteryArt?.garden['bare-tree']};
       const groveView=createExteriorView(viewArt,'grove');groveView.position.set(7.5,0,3);group.add(groveView);
       const wingView=createExteriorView(viewArt,'grove');wingView.position.set((WING.x0+4)*CELL_SIZE,0,16.5);wingView.rotation.y=-Math.PI/2;group.add(wingView);
       const gardenView=createExteriorView(viewArt,'garden');gardenView.position.set(16.5,0,18);gardenView.rotation.y=Math.PI;group.add(gardenView);
@@ -2210,6 +2236,7 @@ export class Dungeon3DRenderer {
       const cellaSouth=createExteriorView(viewArt,'beds');cellaSouth.position.set((CELLA_WINDOW.x+.5)*CELL_SIZE,0,18);cellaSouth.rotation.y=Math.PI;group.add(cellaSouth);
       const cellaWest=createExteriorView(viewArt,'lane');cellaWest.position.set((CELLA.x0+1)*CELL_SIZE,0,(CELLA_ROSE.y+.5)*CELL_SIZE);cellaWest.rotation.y=Math.PI/2;group.add(cellaWest);
       this.cellaViews={inside:[cellaSouth,cellaWest],outside:[courtView]};
+      this.views=[groveView,wingView,gardenView,courtView,cellaSouth,cellaWest];
       // Exact authored oak/iron hatch used in the original Moravian grove.
       for (let y = 0; y < map.height; y++) {
         for (let x = 0; x < map.width; x++) {
