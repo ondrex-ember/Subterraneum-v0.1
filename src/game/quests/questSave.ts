@@ -17,7 +17,7 @@ const CORES=new Set(['survey','retrieve','hunt','repair','courier','track','ciph
 const TWISTS=new Set(['collapse_escape','rival_claim','guardian_beast','cold_trail','flooded_detour','mercy_dilemma']);
 const FACTIONS=new Set(['guild','chapel','smugglers']);
 const STATUSES=new Set(['offered','active','ready','done','abandoned']);
-const enemy=(x:unknown)=>typeof x==='string'&&/^[wafs]:-?\d+,-?\d+:\d+$/.test(x);
+const enemy=(x:unknown)=>typeof x==='string'&&/^[wafsg]:-?\d+,-?\d+:\d+$/.test(x);
 const site=(x:unknown)=>record(x)&&int(x.x)&&int(x.y)&&int(x.level)&&Object.hasOwn(LAYOUT_NAMES,x.layout);
 const reputation=(x:unknown)=>record(x)&&Object.entries(x).every(([k,v])=>FACTIONS.has(k)&&int(v));
 const itemCount=(x:unknown)=>record(x)&&items.has(x.id)&&int(x.amount)&&x.amount>0;

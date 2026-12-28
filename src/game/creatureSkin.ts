@@ -18,6 +18,7 @@ const pixelSkins:Record<string,string>=(()=>{try{return import.meta.glob('../ass
 const loaded=new Map<string,Promise<THREE.Object3D|null>>();
 /** Animation clips that came with a loaded file. */
 const clipsOf=new WeakMap<THREE.Object3D,THREE.AnimationClip[]>();
+export const creatureClips=(scene:THREE.Object3D)=>clipsOf.get(scene)??[];
 /** A closed, unlit eye. */
 const SHUT=new THREE.Color(0x1a1210);
 export const rememberClips=(scene:THREE.Object3D,clips:THREE.AnimationClip[])=>{clipsOf.set(scene,clips);};
