@@ -2541,6 +2541,10 @@ export class Dungeon3DRenderer {
 
     if(c.kind==='cocoon'){
       return this.createLootGlint(); // the sacs themselves are drawn with the web
+    }else if(c.kind==='web'){
+      const silk=new THREE.Mesh(this.clutterAtlas.geometry(false,'web'),this.clutterAtlas.solid);
+      silk.scale.setScalar(.8);silk.rotation.x=-Math.PI/2;silk.position.y=.05;group.add(silk);
+      const mark=this.createLootGlint();group.add(mark.glint!);glint=mark.glint;
     }else if(c.kind==='ash_pile'&&c.sourceEnemyId?.startsWith('f:')){
       // A low pile of scorched armor, wood and a warm ember, not a generic gold glint.
       const rubble=new THREE.Mesh(this.clutterAtlas.geometry(true,'rubble'),this.clutterAtlas.solid);

@@ -2,7 +2,7 @@
 import {cloneState,appendLog} from './engine';
 import {bagCount,changeBag} from './inventory';
 import {placesUsed} from './stores';
-import type {DungeonEnemy,GameState,PartyMember,WorldContainer} from './types';
+import type {DungeonEnemy,GameState,PartyMember} from './types';
 
 export const TONIC='stamina_tonic' as const;
 export const TONIC_HEAL=30;
@@ -29,14 +29,6 @@ export function tonicSource(e:Pick<DungeonEnemy,'floor'|'sprite'|'id'|'look'>):k
  if(e.sprite==='spider_mother')return 'mother';
  const olda=e.look?e.look==='fire_guardian_olda':e.id.startsWith('f:1,3:');
  return e.sprite==='fire_guardian'&&olda?'olda':null;
-}
-
-/** The vial found in the cocoon; it lies where the mother kept watch. */
-export function cocoonOf(mother:DungeonEnemy):WorldContainer{
- const home=mother.spiderBrood;
- return {id:`box_${mother.id}`,kind:'cocoon',label:'Kokon pavoučí matky',subtitle:'V hedvábí uvízla lahvička. Komu patřila, se už nedozvíte.',
-  floor:mother.floor,x:home?.homeX??mother.x,y:home?.homeY??mother.y,looted:false,sourceEnemyId:mother.id,
-  items:[{id:`${mother.id}_${TONIC}`,item:TONIC,amount:1}]};
 }
 
 /** A loose brick above the flooded passage of the crypt. */

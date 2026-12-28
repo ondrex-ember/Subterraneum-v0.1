@@ -62,6 +62,8 @@ export const ITEM_CATALOG = {
   cave_bone: {category:'material',icon:'cave_bone',stack:5,localOnly:true,name:{en:'Bone',cs:'Kost'},desc:{en:'Material for future recipes.',cs:'Materiál pro budoucí výrobu.'}},
   cave_stone: {category:'material',icon:'cave_stone',stack:8,localOnly:true,name:{en:'Stone',cs:'Kámen'},desc:{en:'Four stones turn a fire into a hearth.',cs:'Čtyři kameny promění oheň v ohniště. Jeden kámen je jeden výstřel z praku; suť se obnovuje po 10–15 krocích.'}},
   animal_hide: {category:'material',icon:'animal_hide',stack:5,localOnly:true,name:{en:'Hide',cs:'Kůže'},desc:{en:'Hide from a cave dog or rat. Craft a sling or camp.',cs:'Kůže ze psa nebo krysy. Na prak a tábořiště.'}},
+  spider_web: {category:'material',icon:'spider_web',stack:5,localOnly:true,name:{en:'Cobweb',cs:'Pavučina'},desc:{en:'Silk of a cave spider. Spin it into thread.',cs:'Hedvábí jeskynního pavouka. Spřádá se z něj vlákno.'}},
+  spider_thread: {category:'material',icon:'spider_thread',stack:5,localOnly:true,name:{en:'Spider thread',cs:'Pavoučí vlákno'},desc:{en:'Three threads make a bandage.',cs:'Pevné a jemné. Ze tří vláken je jeden obvaz.'}},
   sling: {category:'material',icon:'sling',stack:1,localOnly:true,name:{en:'Staff sling',cs:'Prak'},desc:{en:'A wooden staff sling and leather pouch. Havel fires one stone at a visible enemy 2–4 tiles ahead [R].',cs:'Krátký tyčový prak s koženým vakem. Havel vystřelí jeden kámen na viditelného nepřítele 2–4 pole před družinou [R].'}},
   // Consumables
   flint_steel: {category:'quest',icon:'flint_steel',stack:0,localOnly:true,name:{en:'Flint and steel',cs:'Křesadlo'},desc:{en:'Reusable fire starter.',cs:'Stálá výbava. Znovu zapálí zhasnutou louč, neubývá používáním.'}},

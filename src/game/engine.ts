@@ -8,7 +8,8 @@ import {hasGift} from './catBond';
 import {holeWords} from './catWays';
 import {burstCrate,cagedBehind,crateAt,crateLabel,crateSensing,isCaged,type EnemyCrate} from './enemyCrates';
 import {isSpider,sameBrood} from './spiderNest';
-import {cocoonOf,drinkTonic,installTonicBrick,TONIC,TONIC_DROP,tonicSource,tonicTarget} from './tonic';
+import {silkOf} from './spiderSilk';
+import {drinkTonic,installTonicBrick,TONIC,TONIC_DROP,tonicSource,tonicTarget} from './tonic';
 import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabel,type WinterGarden} from './winterGarden';
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
@@ -298,7 +299,7 @@ function findContainerInReach(state: GameState, ownPack: boolean): WorldContaine
 
 /** A searched body stays where it lies; the party's own emptied pack goes away. */
 function removeEmptiedPack(state: GameState, container: WorldContainer): void {
-  if (container.items.length === 0 && container.id.startsWith(DROPPED_PACK_PREFIX)) {
+  if (container.items.length === 0 && (container.kind === 'web' || container.id.startsWith(DROPPED_PACK_PREFIX))) {
     state.containers = state.containers.filter((c) => c.id !== container.id);
   }
 }
@@ -1860,8 +1861,9 @@ export function grantEnemyResolutionRewards(
   }
 
   if(isSpider(enemy.sprite)){
-    if(tonic&&!state.containers.some((c) => c.sourceEnemyId === enemy.id))state.containers.push(cocoonOf(enemy));
-    appendLog(state,'narrative',enemy.name+(enemy.sprite==='spider_mother'?' padla. ':' padl. ')+(tonic?'V kokonu se cosi zaleskne — [F].':'Bez odměny a kořisti.'));
+    const silk=resolution==='killed'&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)?silkOf(enemy,(sides)=>nextSeededRoll(state,sides),tonic):null;
+    if(silk)state.containers.push(silk);
+    appendLog(state,'narrative',enemy.name+(enemy.sprite==='spider_mother'?' padla. ':' padl. ')+(tonic?'V kokonu se cosi zaleskne — [F].':silk?.kind==='cocoon'?'V hnízdě zůstaly pavučiny — [F].':silk?'Zůstala po něm pavučina — [F].':'Bez odměny a kořisti.'));
     return;
   }
 

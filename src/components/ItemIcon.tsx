@@ -2,6 +2,8 @@ import React from 'react';
 import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package, Pickaxe, FlaskConical } from 'lucide-react';
 
 const assets = {
+  spider_web: new URL('../assets/subterraneum/interface/spider-web.png',import.meta.url).href,
+  spider_thread: new URL('../assets/subterraneum/interface/spider-thread.png',import.meta.url).href,
   animal_hide: new URL('../assets/subterraneum/interface/animal-hide.png',import.meta.url).href,
   sling: new URL('../assets/subterraneum/interface/sling.png',import.meta.url).href,
   cave_mushroom:new URL('../assets/subterraneum/interface/cave-mushroom.png',import.meta.url).href,

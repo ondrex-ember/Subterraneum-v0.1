@@ -49,3 +49,9 @@ node --import tsx --test src/game/*.test.ts src/game/world/*.test.ts
 10 000 vygenerovaných chunků (10 seedů, kladné i záporné souřadnice): skutečné návaznosti hran, plná konektivita, hustota (40–60 % mimo ruční mapu), pevné východy. Integrační testy cache, save, migrace, průlom a návrat, identita strážce, jednorázový archiv, přidělení krumpáče hostem, omezení meshů a uvolnění geometrie.
 
 Závazná zbývající akceptace před merge: deset minut chůze na skutečném mobilu (FPS, WebGL paměť bez trvalého růstu, dostupnost ovládání). Herní vzhled jeskyně je první iterace; stávající patra ani renderer25d nebyly graficky přepracovány.
+
+## Pavučiny (28. 12. 2026)
+
+- Mladý pavouk nechá v 35 % případů 1 pavučinu. Matka nechá vždy 1–3 a v jejím hnízdě jsou vždy další 1–4. Obojí leží v kokonu.
+- Čísla jsou v `src/game/spiderSilk.ts` (`SILK`). Losuje se při smrti pavouka; zkoušky v Bestiáři nic nedávají.
+- Výroba v jeskyni: 1 pavučina → 1 vlákno, 3 vlákna → 1 obvaz (`survivalRecipes.ts`). Pavučina ani vlákno se nepřenáší do Scriptoria, obvaz ano.

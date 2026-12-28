@@ -185,7 +185,7 @@ export interface DungeonEnemy {
   fallYaw?: number;
 }
 
-export type ContainerIconKind = 'corpse' | 'dropped_pack' | 'ash_pile' | 'cocoon';
+export type ContainerIconKind = 'corpse' | 'dropped_pack' | 'ash_pile' | 'cocoon' | 'web';
 
 export interface LootEntry {
   item: ItemId | 'grose';

@@ -7,6 +7,8 @@ type Ingredient={item:ItemId;amount:number};
 export const SURVIVAL_RECIPES={
  stick:{label:'Opracovat kořen',ingredients:[{item:'cave_root',amount:1}],result:{item:'wooden_stick',amount:1}},
  sling:{label:'Vyrobit prak',ingredients:[{item:'animal_hide',amount:1},{item:'wooden_stick',amount:1}],result:{item:'sling',amount:1}},
+ spider_thread:{label:'Spříst vlákno',ingredients:[{item:'spider_web',amount:1}],result:{item:'spider_thread',amount:1}},
+ thread_bandage:{label:'Uplést obvaz',ingredients:[{item:'spider_thread',amount:3}],result:{item:'bandage',amount:1}},
  tallow:{label:'Zpracovat tuk na lůj',ingredients:[{item:'animal_fat',amount:1}],result:{item:'tallow',amount:1}},
  resin_torch:{label:'Složit louč (smola)',ingredients:[{item:'wooden_stick',amount:1},{item:'dry_moss',amount:1},{item:'pine_resin',amount:1}],result:{item:'torch_resin',amount:1}},
  simple_torch:{label:'Složit nouzovou louč',ingredients:[{item:'wooden_stick',amount:1},{item:'dry_moss',amount:1}],result:{item:'torch_simple',amount:1}},
