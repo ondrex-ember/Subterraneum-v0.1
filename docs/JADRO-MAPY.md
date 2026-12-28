@@ -4,9 +4,14 @@
 
 ![Plán](klaster-plan.svg)
 
+### Podzemí
+
+![Podzemí](podzemi-plan.svg)
+
 | Soubor | K čemu je |
 |---|---|
 | `docs/klaster-plan.svg`, `docs/klaster-plan.png` | obrázek plánu |
+| `docs/podzemi-plan.svg`, `docs/podzemi-plan.png` | sklepy, krypta a studniční chodby na tomtéž plánu |
 | `docs/jadro-mapy.json` | totéž v datech: místa, rozměry, texty, dveře, podzemí |
 | `src/game/precinctData.ts` | zdroj, ze kterého hra mapu staví |
 | `src/game/precinctLock.test.ts` | hlídá, že se nic nepohnulo |
@@ -16,7 +21,7 @@
 1. **Místa se neposouvají, nezmenšují a nemizí.** Test spadne, když se to stane.
 2. **Nová budova nahradí staveniště na stejném půdorysu.** Vnitřek se kreslí dovnitř půdorysu, zeď zabírá jedno pole.
 3. **Nové místo** se přidá do `SITES` na volnou plochu (vyhrazené je pole „volné místo“), potom `npx tsx qa/mapa.mts`. Skript překreslí plán a odmítne zápis, pokud se pohnulo něco starého.
-4. **Podzemí leží přesně pod povrchem.** Žebřík ve sklepě (1,1) vychází v křovinách (-1,-4), poklop Focula (1,3) vede na (3,8). Nové schody dolů musí tenhle posun dodržet. Studniční chodby (patro 4, hloubka krypty) mají posun x − 8, y + 11: kramle v zahradní studni (8,1) leží na (0,12), umyvadélko pod kašnou (12,25).
+4. **Podzemí leží přesně pod povrchem.** Žebřík ve sklepě (1,1) vychází v křovinách (-1,-4), poklop Focula (1,3) vede na (3,8). Nové schody dolů musí tenhle posun dodržet. Studniční chodby (patro 4, hloubka krypty) mají posun x − 8, y + 11: kramle v zahradní studni (8,1) leží na (0,12), umyvadélko pod kašnou (12,25). Chodba z krypty ke studni je v obou patrech zároveň (krypta x = 5, chodby x = 17, plán x = 9), viz `src/game/wellPassage.ts`.
 5. **Uvnitř zdí nejsou nepřátelé.** Zvěř brankou ani bránou neprojde.
 6. **Křoviny (patro 0) se dál kreslí v editoru.** Musí zůstat 9 × 8 polí a poklop na (4,6). Do velké mapy se vlepí samy.
 7. **Změna jádra** je možná jen po výslovném rozhodnutí autora a zapíše se sem.
@@ -67,6 +72,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | Kdy | Co | Rozhodl |
 |---|---|---|
 | 28. 12. 2026 | Přidáno podzemí pod zahradou a rajským dvorem (Studniční chodby) se vchodem ze zahradní studny. Na povrchu se nic nepohnulo. | autor |
+| 28. 12. 2026 | Rovná chodba z krypty (od zapečetěné brány) 22 polí na jih do východní komory Studničních chodeb, plán x = 9, y 3 až 24, v hloubce krypty. U komory je mříž se závorou, poprvé jde otevřít jen od studny. Na povrchu se nic nepohnulo. | autor |
 
 ## Seznam míst
 

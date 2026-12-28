@@ -1,11 +1,15 @@
-/** Draws the core map from the game's own data: docs/klaster-plan.svg, docs/jadro-mapy.json, docs/JADRO-MAPY.md.
+/** Draws the core map from the game's own data: docs/klaster-plan.svg, docs/podzemi-plan.svg, docs/jadro-mapy.json, docs/JADRO-MAPY.md.
  *  npx tsx qa/mapa.mts
  *  A place that is already in the JSON keeps its square and size for good; the script refuses to write if one has moved.
  *  New places are added. */
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {HOME_DOORS,LADDER,MAIN_GATE,PLAN,POSTERN,PRECINCT,RESERVE,SCRUB,SITES,WALLS,createPrecinct,enclosed} from '../src/game/precinctData';
 import {HOME_POS,WING} from '../src/game/monasteryData';
-import {GALLERY_PLAN} from '../src/game/galleryData';
+import {GALLERY_BLUEPRINT,GALLERY_PLAN} from '../src/game/galleryData';
+import {buildFloorFromBlueprint} from '../src/game/mapBlueprints';
+import {createInitialFloors} from '../src/game/dungeonData';
+import {PASSAGE} from '../src/game/wellPassage';
+import {BREACH} from '../src/game/world/caveData';
 import {isPassable} from '../src/game/engine';
 const docs=new URL('../docs/',import.meta.url),file=(n:string)=>new URL(n,docs);
 const map=createPrecinct();
@@ -59,6 +63,30 @@ txt(W/2,42,'Klášter sv. Carbuncula · jádro mapy',30,'bold');txt(W/2,72,'nakr
 ['1  žebřík ze sklepa','2  boží muka','3  vlk','4  dveře severního křídla','5  branka ve zdi','6  poklop ve Foculu','7  hlavní brána, závora zevnitř','8  pec za zdí (athanor)','9  zahradní studna'].forEach((k,i)=>txt(44+Math.floor(i/3)*300,by+32+(i%3)*24,k,16,'normal','#2e1c10','start'));
 ([['#c9826a','dá se dovnitř'],['#eadfc6','staveniště'],['#e6d3a2','cesta'],['#f3e27a','arboretum'],['#a9c493','les'],['#b9cc97','sad, vinice'],['#a9c4cc','voda'],['#5a4936','zeď']] as const).forEach(([c,s],i)=>{const x=965+(i%4)*145,y=by+20+Math.floor(i/4)*32;o.push(`<rect x="${x}" y="${y}" width="24" height="18" fill="${c}" stroke="#6b5030"/>`);txt(x+31,y+15,s,15,'normal','#2e1c10','start');});
 writeFileSync(file('klaster-plan.svg'),`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${by+110}" viewBox="0 0 ${W} ${by+110}" font-family="DejaVu Serif, Georgia, serif"><rect width="${W}" height="${by+110}" fill="#f9f2e1"/>${o.join('\n')}</svg>\n`);
+
+// ---------- under the ground: the same plan, faded, with the floors laid over it where they really are
+{
+ const floors=createInitialFloors(1465),gallery=buildFloorFromBlueprint(GALLERY_BLUEPRINT),u=core.underground;
+ const view={x0:-13,y0:-9,x1:21,y1:44},vx=px(view.x0),vy=py(view.y0),vw=(view.x1-view.x0)*T,vh=(view.y1-view.y0)*T,HEAD=150,FOOT=200;
+ const under:string[]=[];
+ const cell=(x:number,y:number,c:string,inset=0)=>under.push(`<rect x="${px(x)+inset}" y="${py(y)+inset}" width="${T-inset*2+.4}" height="${T-inset*2+.4}" fill="${c}"/>`);
+ const dug=(f:typeof gallery,off:{dx:number;dy:number},paint:(x:number,y:number,kind:string)=>[string,number])=>f.tiles.forEach((r,y)=>r.forEach((t,x)=>{if(['wall','secret_wall','breachable_wall'].includes(t.kind))return;const [c,inset]=paint(x,y,t.kind);cell(x+off.dx,y+off.dy,c,inset);}));
+ dug(floors[1],u.patro1,()=>['#c8702a',0]);
+ dug(floors[2],u.patro2,(x,y)=>x===PASSAGE.crypt.x&&y>=PASSAGE.crypt.y0?['#a3322a',2]:['#6b3f8f',4]);
+ dug(gallery,u.patro4,(x,y,k)=>x===PASSAGE.gallery.x&&y<=PASSAGE.gallery.y1?['#a3322a',2]:[k==='water'?'#1f5f8b':'#12877a',0]);
+ const g=PASSAGE.grate;under.push(`<path d="M${px(g.x+u.patro4.dx)-3} ${py(g.y+u.patro4.dy)+T/2} h${T+6}" stroke="#1d130b" stroke-width="5"/>`);
+ const dot=(x:number,y:number,n:number)=>under.push(`<circle cx="${px(x+.5)}" cy="${py(y+.5)}" r="11" fill="#1d130b" stroke="#fff" stroke-width="2"/><text x="${px(x+.5)}" y="${py(y+.5)+5}" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">${n}</text>`);
+ dot(LADDER.x,LADDER.y,1);dot(HOME_POS.hatch.x,HOME_POS.hatch.y,2);dot(floors[2].entryFromAbove!.x+u.patro2.dx,floors[2].entryFromAbove!.y+u.patro2.dy,3);
+ dot(BREACH.x+u.patro2.dx,BREACH.y+u.patro2.dy,4);dot(g.x+u.patro4.dx,g.y+u.patro4.dy,5);dot(0,12,6);dot(0,32,7);
+ const t=(x:number,y:number,s:string,z=16,w='normal',c='#1d130b')=>`<text x="${x}" y="${y}" font-size="${z}" font-weight="${w}" fill="${c}">${s}</text>`;
+ const key=(x:number,y:number,c:string,s:string)=>`<rect x="${x}" y="${y-14}" width="18" height="18" fill="${c}"/>`+t(x+26,y,s);
+ const head=t(14,34,'Podzemí pod klášterem',26,'bold')+t(14,58,'1 čtverec = 3 × 3 m · sever nahoře · povrch je vybledlý · kresleno z dat hry',15,'normal','#6d5138')
+  +key(14,90,'#c8702a','Staré sklepy (1. patro)')+key(320,90,'#6b3f8f','Krypta (2. patro, hlouběji)')
+  +key(14,118,'#12877a','Studniční chodby')+key(230,118,'#1f5f8b','voda')+key(320,118,'#a3322a','chodba z krypty ke studni');
+ const list=['1  žebřík ze sklepa do křovin','2  poklop ve Foculu','3  schody ze sklepů do krypty','4  průlom do jeskyně (generuje se, na plánu není)','5  mříž se závorou, poprvé jde otevřít jen od studny','6  zahradní studna','7  zazděná chodba ke kostelu (NONDUM TEMPUS)'];
+ const bare=o.join('\n').replace(/<circle[^>]*\/>\s*<text[^>]*>[^<]*<\/text>/g,'');
+ writeFileSync(file('podzemi-plan.svg'),`<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${HEAD+vh+FOOT}" viewBox="0 0 ${vw} ${HEAD+vh+FOOT}" font-family="DejaVu Serif, Georgia, serif"><rect width="${vw}" height="${HEAD+vh+FOOT}" fill="#f9f2e1"/>${head}<svg x="0" y="${HEAD}" width="${vw}" height="${vh}" viewBox="${vx} ${vy} ${vw} ${vh}"><g opacity=".4">${bare}</g>${under.join('')}</svg>${list.map((s,i)=>t(14,HEAD+vh+30+i*26,s)).join('')}</svg>\n`);
+}
 
 // ---------- the brief: only the table is made here, the text around it is written by hand
 const state:Record<string,string>={built:'hotové',found:'základy',cloister:'základy, arkády',church:'rostoucí zdi',ruin:'zbytky',yard:'ohrada',well:'hotová',gate:'hotová',beds:'záhony',orchard:'stromy, úly',graves:'kříže',pen:'přístřešek',barn:'hrubá stavba',vines:'hotový',pond:'hotový',pit:'hotová',athanor:'hotová'};

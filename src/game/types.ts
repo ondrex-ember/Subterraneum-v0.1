@@ -274,6 +274,8 @@ export interface DungeonTile {
   catHole?: true;
   /** A grate held by a bar from inside: no key, no picklock, no force. A lever lifts it. */
   barred?: true;
+  /** The side of a barred grate from which the bar can be lifted by hand (0 N, 1 E, 2 S, 3 W). */
+  barFrom?: Direction;
   /** A lever low on the wall, moved by the cat: "x,y" of the barred grate it opens. */
   catLever?: string;
   /** A lantern hangs here and never goes out. */

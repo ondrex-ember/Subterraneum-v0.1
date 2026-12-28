@@ -23,6 +23,7 @@ import {
   stepPadGlide,
   yawToCardinal,
 } from '../game/freeLook';
+import { passageShift } from '../game/wellPassage';
 import {
   buildRealtimeHudSnapshot,
   createRealtimeCombatRuntime,
@@ -1074,7 +1075,13 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
 
               const afterStep = stateRef.current;
-              if (afterStep.floor !== stateBeforeTile.floor) {
+              const along = passageShift(stateBeforeTile, afterStep, dx, dx !== 0 ? 0 : dy);
+              if (along) {
+                // The passage to the well goes on: only the numbers of the squares change, the eye stays where it was
+                pose.x += along.x;
+                pose.y += along.y;
+                if (glideRef.current) { glideRef.current.x += along.x; glideRef.current.y += along.y; }
+              } else if (afterStep.floor !== stateBeforeTile.floor) {
                 const fresh = createFreeCameraFromState(afterStep);
                 pose.x = fresh.x;
                 pose.y = fresh.y;

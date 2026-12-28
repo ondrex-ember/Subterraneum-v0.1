@@ -49,6 +49,7 @@ import {forageInReach,forageDuration} from './world/caveForage';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
+import {isBreachSide,passageCrossing} from './wellPassage';
 import {fillBlocker,fillSkin,sips,waterSource,SKIN_SIPS,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
@@ -427,15 +428,15 @@ function movePartyCore(
   next.activeInscription = null;
   next.activeContainerId = null;
 
-  if (!isPassable(targetTile) || crateAt(state, state.floor, tx, ty)) {
+  if (!isPassable(targetTile) || crateAt(state, state.floor, tx, ty) || isBreachSide(state.floor,state.x,tx,ty)) {
     const reason =
       crateAt(state, state.floor, tx, ty)
         ? 'V cestě stojí zatlučená bedna. Něco se v ní hýbe [F].'
         : targetTile?.kind === 'door_locked'
-        ? targetTile.doorUnlocked?'Mříž je přivřená. Otevři ji [F].':targetTile.barred?'Mříž se ani nehne. Zevnitř ji drží závora.':targetTile.lockKey?'Mříž se ani nehne. Tenhle zámek chce svůj klíč.':'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
+        ? targetTile.doorUnlocked?'Mříž je přivřená. Otevři ji [F].':targetTile.barred?targetTile.barFrom===undefined?'Mříž se ani nehne. Zevnitř ji drží závora.':'Mříž se ani nehne. Drží ji závora.':targetTile.lockKey?'Mříž se ani nehne. Tenhle zámek chce svůj klíč.':'Kovaná mříž je zamčená. Klikni na mříž nebo stiskni [F] pro akci.'
         : targetTile?.kind === 'secret_wall'
         ? 'Zeď vypadá pevně, ale spára kolem kamene se lehce drolí… zkus ji prohledat [F].'
-        : targetTile?.kind === 'breachable_wall'
+        : targetTile?.kind === 'breachable_wall' && !isBreachSide(state.floor,state.x,tx,ty)
         ? 'Rozpraskaný vápenec. Proraz stěnu [F].'
         : targetTile?.kind === 'sealed_deep'
         ? 'Zapečetěná brána do 3. patra. Klikni na ni nebo stiskni [F] pro prohlídku.'
@@ -531,8 +532,19 @@ function movePartyCore(
     else advanceMap(next,'step',roll);
   }
   ageExplorationSmoke(next);
+  // Half way along the passage to the well the crypt becomes the galleries, and back
+  if(!next.activeEnemyId)crossPassage(next);
 
   return { state: next, moved: true, steppedWater };
+}
+
+function crossPassage(state:GameState):void{
+ const to=passageCrossing(state);
+ if(!to)return;
+ if(to.floor===GALLERY)installGallery(state);
+ delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;
+ state.floor=to.floor;state.x=to.x;state.y=to.y;
+ syncWorldEnemies(state);revealAround(state,state.floor,state.x,state.y);
 }
 
 /** Lets out what waits in a crate. The caller decides about the fight: contact in turns, proximity in real time. */
@@ -673,7 +685,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (state.activeEnemyId || state.activeContainerId) return null;
   const here = getTileAt(state, state.floor, state.x, state.y);
   const frontPos = getFrontCoords(state);
-  const front = getTileAt(state, state.floor, frontPos.x, frontPos.y);
+  const front = isBreachSide(state.floor,state.x,frontPos.x,frontPos.y) ? undefined : getTileAt(state, state.floor, frontPos.x, frontPos.y);
 
   // Deadbody box / dropped pack on current tile or directly ahead
   const body = findContainerInReach(state, false);
@@ -719,7 +731,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (front?.kind === 'door_locked') {
     const inside = cagedBehind(state, frontPos.x, frontPos.y);
     if(front.doorUnlocked)return inside ? `Znovu otevřít klec: ${inside.name}` : 'Otevřít odjištěnou mříž';
-    if(front.barred)return 'Prohlédnout mříž';
+    if(front.barred)return barWithinReach(state,front,frontPos)?'Zvednout závoru a otevřít mříž':'Prohlédnout mříž';
     if(front.lockKey)return bagCount(state, front.lockKey) > 0
       ? inside ? `Otevřít klec: ${inside.name}` : 'Odemknout mříž klíčem'
       : inside ? `Zamčená klec: ${inside.name}` : 'Prohlédnout zámek';
@@ -953,6 +965,13 @@ export function takeAllContainerItems(
   return { state: next, tookLoot: taken.length > 0 };
 }
 
+/** A barred grate with its bar on the party's side. */
+function barWithinReach(state:GameState,tile:DungeonTile,at:{x:number;y:number}):boolean{
+ if(!tile.barred||tile.barFrom===undefined)return false;
+ const v=DIR_VECTORS[tile.barFrom];
+ return state.x===at.x+v.dx&&state.y===at.y+v.dy;
+}
+
 export function closeContainer(state: GameState): GameState {
   if (!state.activeContainerId) return state;
   return { ...state, activeContainerId: null };
@@ -986,7 +1005,7 @@ function interactDungeonCore(
   const roll = resolveRollFn(next, customRoll);
   const here = getTileAt(next, next.floor, next.x, next.y);
   const frontPos = getFrontCoords(next);
-  const front = getTileAt(next, next.floor, frontPos.x, frontPos.y);
+  const front = isBreachSide(next.floor,next.x,frontPos.x,frontPos.y) ? undefined : getTileAt(next, next.floor, frontPos.x, frontPos.y);
 
   // 0. Open nearby unlooted Deadbody Box / Dropped Pack first!
   const body = findContainerInReach(next, false);
@@ -1184,9 +1203,17 @@ function interactDungeonCore(
       advanceMap(next,'door_noise',roll,undefined,realtimeMode);ageExplorationSmoke(next);
       return {state:next,sound:'door'};
     }
+    if (barWithinReach(next,front,frontPos)) {
+      patchTile(next,frontPos.x,frontPos.y,{kind:'door_open',doorUnlocked:true,barred:undefined,barFrom:undefined});
+      appendLog(next,'narrative','Nadzvedl jsi závoru a mříž povolila. Cesta do krypty zůstane otevřená.');
+      advanceMap(next,'door_noise',roll,undefined,realtimeMode);ageExplorationSmoke(next);
+      return {state:next,sound:'door'};
+    }
     if (front.barred) {
       if (front.note) next.activeInscription = front.note;
-      appendLog(next, 'warning', 'Mříž nemá zámek. Zevnitř ji drží závora a k páce je to přes celou místnost. Člověk se mezi pruty neprotáhne.');
+      appendLog(next, 'warning', front.barFrom===undefined
+        ? 'Mříž nemá zámek. Zevnitř ji drží závora a k páce je to přes celou místnost. Člověk se mezi pruty neprotáhne.'
+        : 'Mříž nemá zámek. Závora je na druhé straně a odsud na ni nedosáhneš.');
       return { state: next, sound: 'fail' };
     }
     if (front.lockKey) {
@@ -1264,7 +1291,9 @@ function interactDungeonCore(
       appendLog(
         next,
         'combo',
-        'Zatlačil jsi na pátou cihlu! Skrytý vápencový blok se zasunul a odkryl tajnou chodbu opata Bertolda (+40 XP).',
+        next.floor===1
+          ? 'Zatlačil jsi na pátou cihlu! Skrytý vápencový blok se zasunul a odkryl tajnou chodbu opata Bertolda (+40 XP).'
+          : 'Zatlačil jsi do nasucho kladeného zdiva. Kameny povolily a za nimi se otevřela skrytá chodba (+40 XP).',
         `DUV d20: ${d20}+${mod}=${total} vs DC ${dc}`
       );
       return { state: next, sound: 'secret' };

@@ -134,7 +134,7 @@ test('a formula spoken in a real-time fight reaches its foe',()=>{
 
 test('the galleries lie under the grounds and every square of them can be reached',()=>{
  const f=buildFloorFromBlueprint(GALLERY_BLUEPRINT);
- const open:string[]=[];for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++)if(isPassable(f.tiles[y][x])||f.tiles[y][x].kind==='secret_wall')open.push(x+','+y);
+ const open:string[]=[];for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++)if(isPassable(f.tiles[y][x])||f.tiles[y][x].kind==='secret_wall'||f.tiles[y][x].barFrom!==undefined)open.push(x+','+y);
  const seen=new Set(['8,1']),queue=[[8,1]];
  while(queue.length){const [x,y]=queue.shift()!;for(const [dx,dy] of VEC){const k=(x+dx)+','+(y+dy);if(open.includes(k)&&!seen.has(k)){seen.add(k);queue.push([x+dx,y+dy]);}}}
  assert.equal(seen.size,open.length);

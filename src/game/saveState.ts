@@ -4,6 +4,7 @@ import {installBestiary,installCatWays} from './dungeonData';
 import {validCrate} from './enemyCrates';
 import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
+import {installPassage} from './wellPassage';
 import {validCatBond,validStock} from './catBond';
 import {validWinterGarden} from './winterGarden';
 import {canPrepareSling,rangedOpponent} from './slingSystem';
@@ -45,7 +46,7 @@ function validTile(t:unknown,partial=false):boolean{
  if(t.chalkMark!==undefined&&typeof t.chalkMark!=='boolean'||t.gate!==undefined&&t.gate!==true)return false;
  if(t.doorUnlocked!==undefined&&t.doorUnlocked!==true)return false;
  if(t.lockKey!==undefined&&!knownItems.has(t.lockKey)||t.looseBrick!==undefined&&t.looseBrick!==true||t.lamp!==undefined&&t.lamp!==true)return false;
- if(t.catHole!==undefined&&t.catHole!==true||t.barred!==undefined&&t.barred!==true||t.catLever!==undefined&&(typeof t.catLever!=='string'||!coordKey.test(t.catLever)))return false;
+ if(t.catHole!==undefined&&t.catHole!==true||t.barred!==undefined&&t.barred!==true||t.barFrom!==undefined&&![0,1,2,3].includes(t.barFrom)||t.catLever!==undefined&&(typeof t.catLever!=='string'||!coordKey.test(t.catLever)))return false;
  if(t.forageTaken!==undefined&&t.forageTaken!==true)return false;
  if(t.forageReadyAt!==undefined&&(!int(t.forageReadyAt)||t.forageReadyAt<1||t.forageTaken!==true))return false;
  return true;
@@ -262,7 +263,7 @@ export function loadExpeditionState():GameState|null{
   }
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);}
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;delete s.catBond?.shining;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);
  }catch(e){issue='Uloženou výpravu nelze načíst. Novou můžeš začít hned, stará zůstane odložená v prohlížeči. '+(e instanceof Error?e.message:'');return null;}

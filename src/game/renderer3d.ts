@@ -104,6 +104,8 @@ import { DungeonEnemy, DungeonTile, EnemySpriteId, FloorMap, GameState, WorldCon
 import { loadMonasteryArt, MonasteryArt } from './monasteryArt';
 import { buildMonasteryLevel, HomeVisual } from './monasteryGeometry';
 import { createExteriorView } from './portalViews';
+import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
+import { isBreachSide, passageTwin } from './wellPassage';
 import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
 
 interface WorldLightAnchor {
@@ -2334,6 +2336,7 @@ export class Dungeon3DRenderer {
       return t !== null && !isSolidRayWall(t);
     };
 
+    const WAYS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
     const pillar = createPilasterMeshGroup(this.propMats);
     const placedCorners = new Set<string>();
     const placedHoles = new Set<string>();
@@ -2350,7 +2353,16 @@ export class Dungeon3DRenderer {
 
         const cx = (tx + 0.5) * CELL_SIZE;
         const cz = (ty + 0.5) * CELL_SIZE;
-        const h = hashTile(tx, ty, 31 + floorId * 17);
+        // The passage to the well is built alike in both floors that hold it, so changing floors does not show
+        const twin = passageTwin(floorId, tx, ty);
+        const hashAt = (x: number, y: number, salt: number) => hashTile(x + twin.dx, y + twin.dy, salt);
+        const h = hashAt(tx, ty, 31 + twin.floor * 17);
+
+        // Stairs take one wall of their square: up through an arch in it, down in the floor along it.
+        const stairs = tile.kind==='stairs_down'||tile.kind==='stairs_up'
+          ? stairSide((d)=>isOpen(tx+WAYS[d][0],ty+WAYS[d][1]),(d)=>{const n=getTile(tx+WAYS[d][0],ty+WAYS[d][1]);return !n||(n.kind==='wall'&&!n.catHole&&!n.looseBrick);})
+          : null;
+        const stairUp = tile.kind==='stairs_up' && stairs!==null, stairDown = tile.kind==='stairs_down' && stairs!==null;
 
         // 1. Normal-mapped Flagstone / Water / Gas Floor Tile
         let fMat = floorMats[(tx & 1) | ((ty & 1) << 1)];
@@ -2367,13 +2379,13 @@ export class Dungeon3DRenderer {
         const floorMesh = new THREE.Mesh(floorGeo, fMat);
         floorMesh.position.set(cx, 0, cz);
         floorMesh.receiveShadow = !this.isSoftwareGl;
-        root.add(floorMesh);
+        if(!stairDown) root.add(floorMesh);
 
         // Chalk X mark decal if player marked this tile
         if (tile.chalkMark) {
           const chalk = new THREE.Mesh(this.floorPlaneGeo, this.chalkMat);
           chalk.scale.set(0.45, 1, 0.45);
-          chalk.position.set(cx, 0.014, cz);
+          chalk.position.set(cx - (stairDown ? WAYS[stairs!][0] * .35 : 0), 0.014, cz - (stairDown ? WAYS[stairs!][1] * .35 : 0));
           root.add(chalk);
         }
 
@@ -2454,11 +2466,12 @@ export class Dungeon3DRenderer {
         for (let si = 0; si < wallSides.length; si++) {
           const side = wallSides[si];
           const nTile = getTile(side.nx, side.ny);
-          if (!isSolidRayWall(nTile)) continue;
+          const beside = isBreachSide(floorId, tx, side.nx, side.ny);
+          if (!isSolidRayWall(nTile) && !beside) continue;
           if(tile.kind==='breach'&&side.ny===BREACH.y+1)continue;
 
-          let wMat = wallMats[Math.floor(hashTile(side.nx, side.ny, 97 + si * 13) * wallMats.length) % wallMats.length];
-          if (nTile?.kind === 'secret_wall'||nTile?.kind==='breachable_wall') wMat = isCrypt?this.secretWallMat:this.cellarSecretWallMat;
+          let wMat = wallMats[Math.floor(hashAt(side.nx, side.ny, 97 + si * 13) * wallMats.length) % wallMats.length];
+          if (nTile?.kind === 'secret_wall'||(nTile?.kind==='breachable_wall'&&!beside)) wMat = isCrypt?this.secretWallMat:this.cellarSecretWallMat;
           else if (nTile?.kind === 'sealed_deep' && !this.cryptArtReady) wMat = this.sealedDeepMat;
 
           useVertexColor(wMat);
@@ -2472,7 +2485,9 @@ export class Dungeon3DRenderer {
             tunnel.rotation.y = hole === 'x' ? Math.PI / 2 : 0;
             root.add(tunnel);
           }
-          if(nTile?.kind!=='breachable_wall'){
+          // The way up opens in this wall: the stair brings its own face with the arch.
+          const stairFace = stairUp && (stairs as number) === [0, 2, 3, 1][si];
+          if((nTile?.kind!=='breachable_wall' || beside) && !stairFace){
             const wallMesh = new THREE.Mesh(mouth ? this.catWallGeo : this.aoWallGeo, wMat);
             wallMesh.position.set(side.px, WALL_HEIGHT * 0.5, side.pz);
             wallMesh.rotation.y = side.rotY;
@@ -2492,8 +2507,8 @@ export class Dungeon3DRenderer {
           root.add(spandrel);
 
           // Dusty triangular webs high on ordinary masonry. Non-interactive decals, never collision.
-          if (nTile?.kind === 'wall' && this.authoredProps.ready &&
-            (hashTile(tx, ty, 807 + si * 31) > 0.83 ||
+          if (!stairFace && nTile?.kind === 'wall' && this.authoredProps.ready &&
+            (hashAt(tx, ty, 807 + si * 31) > 0.83 ||
              (floorId === 1 && tx === 3 && ty === 8 && si === 2) ||
              (floorId === 1 && tx === 3 && ty === 6 && si === 3))) {
             const web = this.authoredProps.createWeb();
@@ -2512,7 +2527,7 @@ export class Dungeon3DRenderer {
           }
 
           // Smaller webs tucked into the upper stonework, in addition to the older authored webs.
-          if(floorId===1&&nTile?.kind==='wall'&&(hashTile(tx,ty,8291+si*31)>.94||
+          if(!stairFace&&floorId===1&&nTile?.kind==='wall'&&(hashAt(tx,ty,8291+si*31)>.94||
              (tx===3&&ty===4&&si===2))){
             const offset=.83,inset=.043;
             vaultWebs.push({kind:'web',x:side.px+Math.cos(side.rotY)*offset+Math.sin(side.rotY)*inset,
@@ -2523,7 +2538,7 @@ export class Dungeon3DRenderer {
           // One low-key painted detail per selected ordinary wall. Deliberately
           // exclude actual secret/quest/interactive walls so art never lies about gameplay.
           if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.facility&&!tile.wallFacility&&nTile?.kind==='wall'&&!nTile.wallFacility&&!nTile.note&&!nTile.looseBrick&&!nTile.catHole){
-            const r=hashTile(tx,ty,5603+si*53),o=(hashTile(tx,ty,6407+si*23)-.5)*1.5;
+            const r=hashAt(tx,ty,5603+si*53),o=(hashAt(tx,ty,6407+si*23)-.5)*1.5;
             if(r>.64){
               const kind:DungeonSprite=r>.95?'cloth_remnant':r>.90?'iron_eye':r>.85?'inscription':r>.80?'nailed_plank':r>.73?'crack':'damp_stain';
               const lower=kind==='damp_stain',wide=lower||kind==='crack'||kind==='nailed_plank';
@@ -2536,20 +2551,20 @@ export class Dungeon3DRenderer {
           // Small painted signs of age. These are not tiles, loot or interactive props.
           // Keep the entire walkable centre and any clue/quest wall clear.
           if(tile.kind==='floor'&&!tile.loot&&!tile.note&&!tile.chalkMark&&nTile?.kind==='wall'&&!nTile.catHole){
-            const roll=hashTile(tx,ty,3401+si*13),along=(hashTile(tx,ty,4117+si)-.5)*1.5;
+            const roll=hashAt(tx,ty,3401+si*13),along=(hashAt(tx,ty,4117+si)-.5)*1.5;
             const x=side.px+Math.sin(side.rotY)*.45+Math.cos(side.rotY)*along;
             const z=side.pz+Math.cos(side.rotY)*.45-Math.sin(side.rotY)*along;
             if(roll>.79){
               if(roll>.96)upright.push({kind:'broken_jar',x,y:.16,z,yaw:side.rotY+.35,w:.48,h:.34});
               else if(roll>.88)decals.push({kind:'rotten_boards',x,y:.022,z,yaw:side.rotY+.7,w:.78,h:.51});
-              else upright.push({kind:floorId===2?'bone':'rubble',x,y:.095,z,yaw:side.rotY+.5,w:.48,h:.22});
+              else upright.push({kind:twin.floor===2?'bone':'rubble',x,y:.095,z,yaw:side.rotY+.5,w:.48,h:.22});
             }
           }
 
           // Sparse, grounded abandoned barrels beside ordinary walls, never on a quest tile.
           if (floorId === 1 && tile.kind === 'floor' && nTile?.kind === 'wall' && !nTile.catHole && !tile.catLever &&
             ((tx === 3 && ty === 6 && si === 2) ||
-             (hashTile(tx,ty,987+si*13)>0.965 && h>0.35))) {
+             (hashAt(tx,ty,987+si*13)>0.965 && h>0.35))) {
             const barrel = createDecorativeBarrelGroup(this.propMats);
             const inset=0.42, offset=-0.67;
             barrel.position.set(
@@ -2557,7 +2572,7 @@ export class Dungeon3DRenderer {
               0,
               side.pz-Math.sin(side.rotY)*offset+Math.cos(side.rotY)*inset
             );
-            barrel.rotation.y=hashTile(tx,ty,175+si)*Math.PI*2;
+            barrel.rotation.y=hashAt(tx,ty,175+si)*Math.PI*2;
             root.add(barrel);
           }
 
@@ -2568,7 +2583,7 @@ export class Dungeon3DRenderer {
               const tomb=createCryptSarcophagus(this.propMats);
               tomb.position.set(side.px+Math.sin(side.rotY)*.43,0,side.pz+Math.cos(side.rotY)*.43);
               tomb.rotation.y=side.rotY;root.add(tomb);
-            } else if(hashTile(tx,ty,659+si*13)>.77||(tx===3&&ty===2&&si===2)){
+            } else if(hashAt(tx,ty,659+si*13)>.77||(tx===3&&ty===2&&si===2)){
               const puddle=new THREE.Mesh(createPuddleGeometry(1.40,.72,h+si),this.puddleMat);
               puddle.position.set(side.px+Math.sin(side.rotY)*.62,.012,side.pz+Math.cos(side.rotY)*.62);
               puddle.rotation.y=side.rotY;
@@ -2603,7 +2618,7 @@ export class Dungeon3DRenderer {
             nTile?.kind === 'wall' &&
             tile.kind === 'floor' &&
             ((tx + ty * 2 + si) % 4 === 0) &&
-            hashTile(tx, ty, 503 + si) > 0.22
+            hashAt(tx, ty, 503 + si) > 0.22
           ) {
             const sconce = createWallSconceGroup(this.propMats);
             sconce.position.set(side.px, 1.72, side.pz);
@@ -2621,7 +2636,7 @@ export class Dungeon3DRenderer {
             // The light reaches the vault, opposite wall and flagstones, not just its backplate.
             const lx = side.px + Math.sin(side.rotY) * GOTHIC_LIGHT_OFFSET;
             const lz = side.pz + Math.cos(side.rotY) * GOTHIC_LIGHT_OFFSET;
-            if(floorId===1&&hashTile(tx,ty,779+si)>.28)decals.push({kind:'wax',x:lx,y:.019,z:lz,yaw:side.rotY,w:.33,h:.22});
+            if(floorId===1&&hashAt(tx,ty,779+si)>.28)decals.push({kind:'wax',x:lx,y:.019,z:lz,yaw:side.rotY,w:.33,h:.22});
             this.worldLights.push({
               x: lx,
               y: 1.98,
@@ -2688,7 +2703,10 @@ export class Dungeon3DRenderer {
           }
           if (tile.barred) {
             const bar = new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE * 0.86, 0.13, 0.1), this.propMats.oakWood);
-            bar.position.set(0, 1.12, eastWestCorridor && isOpen(tx - 1, ty) && getTile(tx + 1, ty)?.kind === 'floor' ? 0.16 : -0.16);
+            // A grate with a bar to be lifted shows it on that very side
+            const z = tile.barFrom !== undefined ? (tile.barFrom === 1 || tile.barFrom === 2 ? 0.16 : -0.16)
+              : eastWestCorridor && isOpen(tx - 1, ty) && getTile(tx + 1, ty)?.kind === 'floor' ? 0.16 : -0.16;
+            bar.position.set(0, 1.12, z);
             gate.add(bar);
           }
           root.add(gate);
@@ -2750,13 +2768,39 @@ export class Dungeon3DRenderer {
             phase: 0,
             kind: 'moon',
           });
+        } else if ((tile.kind === 'stairs_down' || tile.kind === 'stairs_up') && stairs !== null) {
+          const down = tile.kind === 'stairs_down', yaw = stairYaw(stairs);
+          const si = [0, 3, 1, 2][stairs];
+          const wall = wallMats[Math.floor(hashAt(tx + WAYS[stairs][0], ty + WAYS[stairs][1], 97 + si * 13) * wallMats.length) % wallMats.length];
+          const floor = floorMats[(tx & 1) | ((ty & 1) << 1)];
+          useVertexColor(wall); useVertexColor(floor);
+          const trim = (ribMat as THREE.MeshStandardMaterial).clone(); trim.vertexColors = true;
+          const art = { wall, floor, trim, props: this.propMats, beyond: (down ? this.cryptWallMats : this.cellarWallMats)[0]?.map ?? null };
+          let group: THREE.Group;
+          if (down) {
+            // Down means away from the way one faces after climbing up.
+            const entry = map.entryFromBelow;
+            const away = ((entry && entry.x === tx && entry.y === ty ? entry.dir + 2 : 1) % 4) as Way;
+            const local = (d: number) => ((d + stairs) % 4) as Way;
+            const shut = (d: number) => !isOpen(tx + WAYS[local(d)][0], ty + WAYS[local(d)][1]);
+            group = createStairDown(art, away === local(3) ? -1 : 1, { right: shut(1), front: shut(2), left: shut(3) }, yaw);
+          } else {
+            group = createStairUp(art);
+          }
+          group.position.set(cx, 0, cz);
+          group.rotation.y = yaw;
+          root.add(group);
+          const cos = Math.cos(yaw), sin = Math.sin(yaw);
+          for (const l of group.userData.lights as StairLamp[]) {
+            this.worldLights.push({ x: cx + l.x * cos + l.z * sin, y: l.y, z: cz - l.x * sin + l.z * cos,
+              color: l.color, baseIntensity: l.intensity, distance: l.distance, phase: tx * 1.3 + ty, kind: l.kind });
+          }
         } else if (tile.kind === 'stairs_down' || tile.kind === 'stairs_up') {
-          const cryptAscent=isCrypt && this.cryptArtReady && tile.kind==='stairs_up';
-          const stairs = createStoneStairsGroup(tile.kind === 'stairs_down', cryptAscent?{...this.propMats,stoneCarved:this.cryptFloorMats[0],stoneDark:this.cryptWallMats[0]}:this.propMats);
-          stairs.position.set(cx, 0, cz);
-          // The ascent rises away from the corridor, not in front of the arriving camera.
-          stairs.rotation.y = faceCorridorYaw()+(cryptAscent?Math.PI:0);
-          root.add(stairs);
+          // No plain wall to lean on (only in a hand-made map): a free-standing flight.
+          const free = createStoneStairsGroup(tile.kind === 'stairs_down', this.propMats);
+          free.position.set(cx, 0, cz);
+          free.rotation.y = faceCorridorYaw();
+          root.add(free);
         }
 
         // 7. Silky 3D Volumetric Low-Lying Floor Vapor Ribbons (especially in Crypt, Water & Gas!)

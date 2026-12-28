@@ -42,6 +42,7 @@ export interface TileBlueprintProps {
   looseBrick?: true;
   catHole?: true;
   barred?: true;
+  barFrom?: Direction;
   catLever?: string;
   lamp?: true;
   secretDc?: number;
@@ -215,6 +216,7 @@ export function buildFloorFromBlueprint(bp: StaticFloorBlueprint): FloorMap {
       if (props?.looseBrick) tile.looseBrick = true;
       if (props?.catHole) tile.catHole = true;
       if (props?.barred) tile.barred = true;
+      if (props?.barFrom !== undefined) tile.barFrom = props.barFrom;
       if (props?.catLever) tile.catLever = props.catLever;
       if (props?.lamp) tile.lamp = true;
       if (typeof props?.secretDc === 'number') tile.secretDc = props.secretDc;
@@ -305,6 +307,7 @@ export function serializeFloorToBlueprint(
         if (tile.looseBrick) props.looseBrick = true;
         if (tile.catHole && tile.kind === 'wall') props.catHole = true;
         if (tile.barred && tile.kind === 'door_locked') props.barred = true;
+        if (tile.barred && tile.kind === 'door_locked' && tile.barFrom !== undefined) props.barFrom = tile.barFrom;
         if (tile.catLever && tile.kind === 'floor') props.catLever = tile.catLever;
         if (tile.lamp) props.lamp = true;
         if (typeof tile.secretDc === 'number') props.secretDc = tile.secretDc;
@@ -539,7 +542,7 @@ export function validateStaticFloor(
             const [gx, gy] = t.catLever.split(',').map(Number);
             if (!floor.tiles[gy]?.[gx]?.barred) wrong('error', `Páka na (${x}, ${y}) míří na (${t.catLever}), ale závora tam není.`);
           }
-          if (t.barred && !floor.tiles.some((row) => row.some((o) => o.catLever === tileCoordKey(x, y)))) wrong('warning', `Mříž se závorou na (${x}, ${y}) nemá páku, nikdo ji neotevře.`);
+          if (t.barred && t.barFrom === undefined && !floor.tiles.some((row) => row.some((o) => o.catLever === tileCoordKey(x, y)))) wrong('warning', `Mříž se závorou na (${x}, ${y}) nemá páku, nikdo ji neotevře.`);
           if (t.kind === 'sealed_deep') {
             const adj = [
               [0, -1],
