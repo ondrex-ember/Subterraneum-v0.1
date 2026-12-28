@@ -367,7 +367,7 @@ export function DungeonHud({
               {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}
               <span className="subterra-noise-label" title="Jak daleko je slyšet krok zvoleným tempem">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}{noiseText(game,pace,Boolean(realtime))}</span>
             </div>}
-            {!combat&&!realtime&&game.floor>0&&<div className="formule-row" role="group" aria-label={`Formule · ${SPELL_DEGREE}`}>
+            {!combat&&!realtime&&<div className="formule-row" role="group" aria-label={`Formule · ${SPELL_DEGREE}`}>
               {SPELL_IDS.map(id=><button key={id} type="button" data-testid={'spell-'+id} data-blocked={spellBlocker(game,id)?'true':undefined} title={spellBlocker(game,id)??SPELLS[id].hint} onClick={()=>onSpell(id)}>
                 <span>{SPELLS[id].latin}</span><small>−{SPELLS[id].cost}</small><kbd>{SPELLS[id].key.toUpperCase()}</kbd>
               </button>)}

@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import {lightning,type Sky} from './sky';
+import {starsUp} from './skyPaint';
 
 const css=(hex:number)=>'#'+hex.toString(16).padStart(6,'0');
 const rad=Math.PI/180;
@@ -22,7 +23,8 @@ export function outdoorLight(sky:Sky,time:number,hemi:THREE.HemisphereLight,sun:
  // One lamp in the sky: the sun while it is up, the moon after it.
  const bySun=sky.elevation>-4;
  if(bySun){sun.color.setHex(sky.tint);sun.intensity=day*(1-sky.cover)**1.4*1.5;skyDirection(sky.azimuth,Math.max(6,sky.elevation),sun.position).multiplyScalar(24);}
- else{sun.color.setHex(0x9db4e0);sun.intensity=sky.moon*.5;skyDirection(165,42,sun.position).multiplyScalar(24);}
+ // Moonlight comes from where the Moon stands; low over the land it would only draw endless shadows.
+ else{sun.color.setHex(0x9db4e0);sun.intensity=sky.moon*.5;skyDirection(sky.moonAt.azimuth,Math.max(18,sky.moonAt.elevation),sun.position).multiplyScalar(24);}
 }
 
 export const fogDensity=(sky:Sky):number=>({clear:.019,cloudy:.021,fog:.064,rain:.029,snow:.033,storm:.034} as const)[sky.weather];
@@ -36,14 +38,25 @@ export function paintSkyDome(sky:Sky,twilightArt:CanvasImageSource|null):THREE.C
  fill.addColorStop(0,css(sky.zenith));fill.addColorStop(.62,css(new THREE.Color(sky.zenith).lerp(new THREE.Color(sky.horizon),.55).getHex()));fill.addColorStop(1,css(sky.horizon));
  g.fillStyle=fill;g.fillRect(0,0,1024,256);
  const night=1-Math.min(1,sky.daylight*6),dusk=Math.max(0,1-Math.abs(sky.elevation+2)/9);
- const art=Math.max(dusk*(1-sky.cover*.75),night*.5*(1-sky.cover*.8));
+ // The painting belongs to the dusk; its clouds would only hide the real stars of a clear night.
+ const art=Math.max(dusk*(1-sky.cover*.75),night*.2*(1-sky.cover*.8));
  if(twilightArt&&art>.02){g.globalAlpha=art;g.drawImage(twilightArt,0,0,1024,512);g.globalAlpha=1;}
- let n=11;const random=()=>{n=(n*1103515245+12345)&0x7fffffff;return n/0x7fffffff;};
- if(sky.elevation<-7&&sky.cover<.5)for(let i=0;i<520;i++){
-  g.fillStyle=`rgba(220,230,255,${.2+random()*.6})`;const size=random()>.94?2:1;g.fillRect(random()*1024,random()*225,size,size);
- }
  /** Anything that crosses the seam of the panorama is drawn on both sides of it. */
  const wrapped=(x:number,r:number,draw:(x:number)=>void)=>{draw(x);if(x<r)draw(x+1024);if(x>1024-r)draw(x-1024);};
+ const PX=1024/360;
+ for(const star of starsUp(sky)){
+  const d=skyDirection(star.azimuth,star.elevation);
+  const x=(Math.atan2(d.z,d.x)/(Math.PI*2)+.5)*1024,y=256-star.elevation/180*512;
+  // the panorama is stretched sideways towards the zenith, so a star is drawn that much wider there
+  const r=star.size*PX,wide=Math.min(6,1/Math.cos(star.elevation*rad));
+  wrapped(x,r*4*wide,cx=>{
+   g.save();g.translate(cx,y);g.scale(wide,1);
+   if(star.glow){const halo=g.createRadialGradient(0,0,0,0,0,r*3.2);halo.addColorStop(0,`rgba(${star.rgb},${star.alpha*.3})`);halo.addColorStop(1,`rgba(${star.rgb},0)`);g.fillStyle=halo;g.fillRect(-r*3.2,-r*3.2,r*6.4,r*6.4);}
+   g.fillStyle=`rgba(${star.rgb},${star.alpha})`;g.beginPath();g.arc(0,0,r,0,Math.PI*2);g.fill();
+   g.restore();
+  });
+ }
+ let n=11;const random=()=>{n=(n*1103515245+12345)&0x7fffffff;return n/0x7fffffff;};
  const blot=(x:number,y:number,r:number,rgb:string,alpha:number,flat=1)=>wrapped(x,r,cx=>{
   g.save();g.translate(cx,y);g.scale(1,flat);
   const puff=g.createRadialGradient(0,0,0,0,0,r);puff.addColorStop(0,`rgba(${rgb},${alpha})`);puff.addColorStop(1,`rgba(${rgb},0)`);
@@ -153,7 +166,10 @@ export function outdoorDressing(root:THREE.Object3D,keep:ReadonlySet<THREE.Mater
    if(self==='fire')continue;
    if(self==='window')m.color.setHex(base(m)).multiplyScalar(1.1-sky.daylight*.6);
    else if(self==='far')m.color.setHex(sky.horizon).multiplyScalar(.62);
-   else if(self==='moon')m.visible=sky.daylight<.4&&sky.cover<.75&&sky.moon>.02;
+   else if(self==='moon'){
+    m.visible=sky.daylight<.4&&sky.cover<.75&&sky.moonAt.elevation>-.5&&sky.moonAt.lit>.02;
+    (m.userData.wear as ((moon:Sky['moonAt'])=>void)|undefined)?.(sky.moonAt);
+   }
    else m.color.setHex(base(m)).multiply(light);
   }
   for(const [m,as] of seasonal){

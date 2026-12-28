@@ -483,7 +483,7 @@ function movePartyCore(
   next.x = tx;
   next.y = ty;
   next.steps += 1;
-  const iced=targetTile?.kind==='water'&&isIced(state,state.floor,tx,ty);
+  const iced=(targetTile?.kind==='water'||pondDepth(state,tx,ty)>.15)&&isIced(state,state.floor,tx,ty);
   if(next.floor===3){next.world.forageClock=(next.world.forageClock??0)+1;survivalEffort(next,targetTile?.kind==='water'&&!iced?'water':'step');}
   if(next.lux&&--next.lux<=0){delete next.lux;appendLog(next,'warning','Světlo formule pohaslo.');}
   if(next.ice&&--next.ice.left<=0)delete next.ice;
@@ -524,7 +524,7 @@ function movePartyCore(
   if (targetTile?.kind === 'water' && !iced) {
     steppedWater = true;
     appendLog(next, 'narrative', 'Ledová spodní voda ti sahá po kotníky. Šplouchání prozrazuje tvé kroky.');
-  } else if (pondDepth(next,tx,ty)>.15) {
+  } else if (pondDepth(next,tx,ty)>.15 && !iced) {
     const deep=pondDepth(next,tx,ty);steppedWater=deep>.3;
     if(pondDepth(state,state.x,state.y)<=.15)appendLog(next,'narrative',`Brodíš se rybníkem, voda ti sahá ${deep<=.35?'po kotníky':deep<=.6?'po kolena':'po pás'}.`);
   } else if (targetTile?.kind === 'gas') {

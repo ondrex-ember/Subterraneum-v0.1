@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMonasteryVisit,getContextualInteractLabel,interactDungeon,isPassable,moveParty,tickPonds,toggleChalkMark} from './engine';
-import {PLAN,PRECINCT,SITES,createPrecinct,onMap} from './precinctData';
+import {PLAN,PRECINCT,SITES,applyPonds,createPrecinct,onMap} from './precinctData';
 import {PONDS,RIVER_LEVEL,SLUICES,WADE,basinOf,depthAt,flowing,fullPonds,groundAt,readPonds,stepPonds,wadeable,type PondState} from './ponds';
 import {STORAGE_KEY,loadExpeditionState,saveExpeditionState} from './saveState';
+import {castSpell,isIced,spellBlocker,LUX_STEPS} from './spells';
+import {footstep} from './audio/events';
 import type {GameState} from './types';
 
 const storage=(fn:(m:Map<string,string>)=>void)=>{
@@ -86,4 +88,24 @@ test('Sluices: what a save says about the water is checked',()=>{
  assert.equal(readPonds(undefined),undefined);assert.equal(readPonds({open:[true],level:[0]}),undefined);
  assert.equal(readPonds({open:[1,0,0,0],level:[0,0,0]}),undefined);
  assert.deepEqual(readPonds({open:[true,false,false,false],level:[5,-9,-1]}),{open:[true,false,false,false],level:[PONDS[0].full,PONDS[1].bed,-1]});
+});
+
+test('Formulas work under the open sky: a light by the pond at night, and ice on its water to stand on',()=>{
+ const b=basinOf(PONDS[2]),y=Math.floor(b.cy);
+ // on the west rim of the full carp pond, looking east into the deep
+ let s:GameState={...at(PONDS[2].x,y,1),calm:100,torchFuel:100};
+ assert.equal(spellBlocker(s,'lux'),null,'a burning torch is no reason to refuse it outdoors');
+ const lit=castSpell(s,'lux');assert.equal(lit.lux,LUX_STEPS);assert.ok(lit.calm<s.calm);
+ assert.equal(spellBlocker(s,'glacies'),null,'pond water is water');
+ s=castSpell(s,'glacies');
+ assert.equal(s.ice!.floor,PRECINCT);assert.ok(s.ice!.cells.length>1);assert.ok(isIced(s,PRECINCT,s.x+1,s.y));
+ // half drained, one wades; over ice the same step is dry
+ let w:GameState={...at(DEEP.x,DEEP.y,1),calm:100,ponds:{open:[false,false,false,false],level:[PONDS[0].full,PONDS[1].full,PONDS[2].bed+.5]}};
+ applyPonds(w.floors[PRECINCT],w.ponds!);
+ const wet=moveParty({...w,logs:[]},'forward').state;
+ assert.equal(wet.x,w.x+1);
+ w=castSpell(w,'glacies');assert.ok(isIced(w,PRECINCT,w.x+1,w.y));
+ const dry=moveParty({...w,logs:[]},'forward').state;
+ assert.equal(dry.x,w.x+1);assert.ok(!dry.logs.some(l=>l.text.startsWith('Brodíš')));
+ assert.equal(footstep(dry),'stepSoil');
 });

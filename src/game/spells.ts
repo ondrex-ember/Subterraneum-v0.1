@@ -2,8 +2,9 @@ import {appendLog,checkMoraleAfterPlayerAttack,cloneState,grantEnemyResolutionRe
 import {effectiveLight,LUX_LIGHT} from './caveFire';
 import {computeDamageAgainstEnemy} from './dndRules';
 import type {DungeonEnemy,GameState} from './types';
+import {pondDepth} from './precinctData';
 import {sips,skinOf} from './water';
-import {getLocationInfo,getTile} from './world/worldStore';
+import {getTile} from './world/worldStore';
 
 /** Rudimenta, the first degree: three formulae from the breviary, known from the start and paid for with Calm. */
 export const SPELL_DEGREE='Rudimenta';
@@ -25,9 +26,11 @@ export const SPELL_RANGE:Readonly<Record<SpellId,number>>={lux:0,aqua:3,glacies:
 export const isIced=(s:Pick<GameState,'ice'>,floor:number,x:number,y:number):boolean=>s.ice?.floor===floor&&s.ice.cells.includes(x+','+y);
 
 const VEC=[[0,-1],[1,0],[0,1],[-1,0]] as const;
+/** Standing water: a flooded floor in the caves, or a fish pond with water still in it. */
+export const isWater=(s:GameState,x:number,y:number):boolean=>getTile(s,x,y)?.kind==='water'||pondDepth(s,x,y)>.15;
 /** The water that Glacies would take hold of: the pool in front (or underfoot), a few squares of it. */
 export function waterAhead(s:GameState):string[]{
- const wet=(x:number,y:number)=>getTile(s,x,y)?.kind==='water';
+ const wet=(x:number,y:number)=>isWater(s,x,y);
  const [dx,dy]=VEC[s.dir];
  const start=wet(s.x+dx,s.y+dy)?[s.x+dx,s.y+dy]:wet(s.x,s.y)?[s.x,s.y]:null;
  if(!start)return [];
@@ -47,9 +50,10 @@ export function spellBlocker(s:GameState,id:SpellId,foe?:DungeonEnemy|null):stri
  if(s.mode!=='playing'||s.activeContainerId||s.activeInscription)return 'Teď nelze';
  const free=id==='aqua'&&!!foe&&skinOf(s).holy>0;
  if(id==='lux'){
-  if(getLocationInfo(s).isOutdoors)return 'Venku je světla dost';
+  // The formula may be spoken anywhere: under the sky it is as dark at night as in the cellar.
   if((s.lux??0)>5)return 'Světlo ještě svítí';
-  if(!s.lux&&effectiveLight(s)>=LUX_LIGHT)return 'Světla je dost';
+  // Only underground, where a full torch already shows all there is to see, is it a waste of Calm.
+  if(!s.lux&&s.floor>0&&effectiveLight(s)>=LUX_LIGHT)return 'Světla je dost';
  }else if(id==='aqua'){
   if(foe){
    if(foe.dnd.archetype!=='undead')return 'Na živé je to jen voda';
@@ -59,7 +63,7 @@ export function spellBlocker(s:GameState,id:SpellId,foe?:DungeonEnemy|null):stri
    if(!skinOf(s).raw&&!skinOf(s).boiled)return 'Všechna voda už je svěcená';
   }
  }else if(foe){
-  if(foe.conditions.includes('unbalanced')&&getTile(s,foe.x,foe.y)?.kind!=='water')return 'Nepřítel už vrávorá';
+  if(foe.conditions.includes('unbalanced')&&!isWater(s,foe.x,foe.y))return 'Nepřítel už vrávorá';
  }else if(!waterAhead(s).length)return 'Před tebou není voda';
  if(!free&&s.calm<SPELLS[id].cost)return 'Na formuli nemáš dost klidu';
  return null;
@@ -117,7 +121,7 @@ export function spellAtFoe(s:GameState,id:SpellId,foe:DungeonEnemy,roll:RollFn):
  }
  pay(s,'glacies');
  setEnemyCondition(foe,'unbalanced',2);
- const wet=getTile(s,foe.x,foe.y)?.kind==='water';
+ const wet=isWater(s,foe.x,foe.y);
  if(wet){
   const dmg=roll(6)+1;foe.hp=Math.max(0,foe.hp-dmg);
   pushFx(s,{id:s.nextLogId,target:'enemy',text:`-${dmg} · Sevřel ho led`,tone:'combo',shake:6,hitFlash:true});

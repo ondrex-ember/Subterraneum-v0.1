@@ -16,6 +16,7 @@ import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
 import {PLAN,PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {PONDS,groundAt,pondAt,slope} from './ponds';
+import {isIced} from './spells';
 import {WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
@@ -104,7 +105,8 @@ import {cracksOn,crackSquares} from './cracks';
 import {createCrackAssets} from './crackMesh';
 import {enemyTracks} from './enemyTracks';
 import { FoliageBatch, FoliageKind, FoliagePlacement, FoliageSet, buildFoliageBatches, faceFoliage, loadCryptSurfaces, loadOutdoorSurfaces, loadFoliageSet, loadTwilightSky, waterOffsets } from './authoredEnvironment';
-import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createCrescentGeometry, createAbandonedPickaxe } from './environmentGeometry';
+import { createCryptSarcophagus, createPuddleGeometry, createSealedCryptGate, createOutdoorHatch, createGroveShrine, createAbandonedPickaxe } from './environmentGeometry';
+import { createMoonDisc } from './skyPaint';
 import { AUTHORED_ENEMY_IDS, AUTHORED_ENEMY_LABELS, EnemyArtId, EnemyFrameSet, enemyArtId, enemyAttackMotion, enemyWalkMotion, loadAuthoredEnemySet } from './authoredEnemies';
 import { buildPixelAtlas, PixelAtlas, PixelSprite, TEX_SIZE } from './pixelTextures';
 import { DIR_TO_RAD, isSolidRayWall, SmoothCamera, stepCameraTowards } from './raycasterMath';
@@ -957,7 +959,12 @@ export class Dungeon3DRenderer {
   public petCat():void{this.catModel.pet();}
   /** How high the ground under the eye lies. A step off a bank is a fall, however short; the way up is climbed. */
   private underfoot(state:GameState,x:number,z:number,dt:number):number{
-   const to=state.floor===PRECINCT?groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):0;
+   let to=state.floor===PRECINCT?groundAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):0;
+   // On the ice of Glacies one stands on the water instead of wading in it.
+   if(state.floor===PRECINCT&&isIced(state,PRECINCT,Math.floor(x/CELL_SIZE),Math.floor(z/CELL_SIZE))){
+     const at=pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0);
+     if(at)to=Math.max(to,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
+   }
    if(state.floor!==this.groundFloor||Math.abs(to-this.groundY)>2.5){this.groundFloor=state.floor;this.groundY=to;this.groundFall=0;}
    else if(to<this.groundY){this.groundFall+=9.8*dt;this.groundY=Math.max(to,this.groundY-this.groundFall*dt);}
    else{this.groundFall=0;this.groundY+=(to-this.groundY)*Math.min(1,dt*14);}
@@ -1224,9 +1231,9 @@ export class Dungeon3DRenderer {
       if(this.outdoor){
         this.outdoor.falling.update(sky,timeSec,this.camera.position.x,this.camera.position.z);
         this.outdoor.dress.apply(sky,timeSec);
-        // The moon stands in the southern sky; the skyline group already travels with the viewer.
+        // The moon stands where she does over Olomouc; the skyline group already travels with the viewer.
         const moon=this.outdoor.moon;
-        if(moon){skyDirection(150,34,moon.position).multiplyScalar(this.skyline?78:46);if(!this.skyline){moon.position.x+=this.camera.position.x;moon.position.z+=this.camera.position.z;}moon.lookAt(this.camera.position.x,0,this.camera.position.z);moon.rotateZ(-.42);}
+        if(moon){skyDirection(sky.moonAt.azimuth,sky.moonAt.elevation,moon.position).multiplyScalar(this.skyline?78:46);if(!this.skyline){moon.position.x+=this.camera.position.x;moon.position.z+=this.camera.position.z;}moon.lookAt(this.camera.position.x,this.camera.position.y,this.camera.position.z);}
       }
     } else {
       // Indoor Gothic Vaults: dramatic warm firelight vs deep cold monastery shadows!
@@ -2241,13 +2248,20 @@ export class Dungeon3DRenderer {
       const size=k<.7?.45+.55*k/.7:1;
       d.mesh.scale.set(size,size*1.6,size);
     }
-    const ice=state.ice?.floor===state.floor?state.ice:undefined,signature=ice?state.floor+':'+ice.cells.join(' '):'';
+    const ice=state.ice?.floor===state.floor?state.ice:undefined;
+    // In the fish ponds the ice lies on the water wherever that stands now.
+    const surface=(x:number,y:number)=>{
+      if(state.floor!==PRECINCT)return .045;
+      const at=pondAt(x+PLAN.x0+.5,y+PLAN.y0+.5);
+      return at?(state.ponds?.level[at.index]??PONDS[at.index].full)+.03:.045;
+    };
+    const signature=ice?state.floor+':'+ice.cells.map(c=>{const [x,y]=c.split(',').map(Number);return c+'@'+surface(x,y).toFixed(2);}).join(' '):'';
     if(signature===this.iceSignature)return;
     this.iceSignature=signature;
     if(this.iceGroup){this.scene.remove(this.iceGroup);this.iceGroup=null;}
     if(!ice)return;
     this.iceAssets??={geo:new THREE.PlaneGeometry(CELL_SIZE*.99,CELL_SIZE*.99),mat:createIceMaterial()};
-    this.iceGroup=createIce(ice.cells,CELL_SIZE,this.iceAssets.geo,this.iceAssets.mat);
+    this.iceGroup=createIce(ice.cells,CELL_SIZE,this.iceAssets.geo,this.iceAssets.mat,surface);
     this.scene.add(this.iceGroup);
   }
 
@@ -3168,12 +3182,11 @@ export class Dungeon3DRenderer {
       });
       root.add(shadow);
     }
-    // Small genuine crescent geometry in front of the authored twilight panorama.
-    const moon=new THREE.Mesh(createCrescentGeometry(),new THREE.MeshBasicMaterial({color:0xe9ddbf,fog:false,toneMapped:false,side:THREE.DoubleSide}));
-    moon.name='sky-moon';moon.material.userData.selfLit='moon';
+    // The Moon in her true phase, in front of the panorama of stars.
+    const moon=createMoonDisc();moon.name='sky-moon';
     const sky=around?new THREE.Group():root;
     if(around){this.skyline=sky as THREE.Group;this.levelGroup?.add(sky);}
-    moon.position.set(around?-15:mx-9,around?25:15.2,around?-72:mz-43);if(around)moon.scale.setScalar(1.65);moon.rotation.z=-.42;sky.add(moon);
+    moon.position.set(around?-15:mx-9,around?25:15.2,around?-72:mz-43);if(around)moon.scale.setScalar(1.65);sky.add(moon);
 
     // Distant evocative medieval town silhouette, not a reconstruction of present-day Olomouc.
     const distant=new THREE.Group(), distantMat=new THREE.MeshBasicMaterial({color:0x263344,fog:false,toneMapped:false});

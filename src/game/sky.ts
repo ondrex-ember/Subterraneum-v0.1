@@ -6,7 +6,8 @@
  * Pure functions, no saved state and no game rule.
  */
 import * as THREE from 'three';
-import {computeMoonIllumination,olomoucClock,olomoucSun,type TitleAtmosphere,type WeatherKind} from './titleAtmosphere';
+import {olomoucClock,olomoucSun,type TitleAtmosphere,type WeatherKind} from './titleAtmosphere';
+import {olomoucInstant,olomoucMoon,siderealTime,type Moon} from './astro';
 
 export type Season='spring'|'summer'|'autumn'|'winter';
 export type Facing='N'|'E'|'S'|'W';
@@ -25,8 +26,14 @@ export interface Sky{
  azimuth:number;
  /** 0 night, 1 full day */
  daylight:number;
- /** 0..1, what the moon gives: nothing at new moon, little under clouds */
+ /** 0..1, what the moon gives: nothing at new moon or before she rises, little under clouds */
  moon:number;
+ /** the Moon herself: where she stands, how much of her is lit and which way */
+ moonAt:Moon;
+ /** how clearly the stars show, 0..1 */
+ stars:number;
+ /** sidereal time over Olomouc in degrees: it turns the stars round the pole */
+ sidereal:number;
  /** cloud cover 0..1 */
  cover:number;
  weather:WeatherKind;
@@ -81,7 +88,9 @@ export function computeSky(atmosphere:TitleAtmosphere,date:Date):Sky{
  const {elevation,azimuth}=olomoucSun(date,atmosphere.hour);
  const season=seasonOf(clock.month),cover=COVER[weather];
  const daylight=smooth(-7,12,elevation),twilight=smooth(-12,-1,elevation),low=1-smooth(2,18,elevation);
- const moon=computeMoonIllumination(date)*(1-cover*.85)*(1-smooth(-10,-2,elevation));
+ const instant=olomoucInstant(date,atmosphere.hour),moonAt=olomoucMoon(instant),sidereal=siderealTime(instant);
+ const moon=moonAt.lit*smooth(-1,8,moonAt.elevation)*(1-cover*.85)*(1-smooth(-10,-2,elevation));
+ const stars=(1-smooth(-12,-5,elevation))*(1-smooth(.3,.75,cover));
  const zenith=col(0x04060f).lerp(col(0x34517e),twilight).lerp(col(0x5f93d6),daylight*smooth(-2,18,elevation));
  const horizon=col(0x0b1020).lerp(col(0x6c6f93),twilight).lerp(col(0xbcd6ee),daylight*smooth(-2,18,elevation));
  if(elevation>-8)horizon.lerp(col(0xf2a066),low*twilight*.85*(1-cover*.7));
@@ -94,9 +103,12 @@ export function computeSky(atmosphere:TitleAtmosphere,date:Date):Sky{
  tint.lerp(col(0xffb070),low*twilight*.6*(1-cover)).lerp(col(0xaab4c2),cover*.55*daylight);
  const windowColor=col(0x7f97c8).lerp(col(0xe4ecf6),daylight).lerp(col(0xffb478),low*daylight*.75*(1-cover));
  const rain=weather==='storm'?1:weather==='rain'?.7:0,snowfall=weather==='snow'?1:0;
+ // What the heaven shows of itself: the stars go round (a degree in four minutes) and the moon across it.
+ const wheel=stars>0?Math.floor(sidereal):-1;
+ const lamp=daylight<.4&&moonAt.elevation>-2?Math.round(moonAt.azimuth)+','+Math.round(moonAt.elevation):'';
  return {
-  key:[weather,dayOfYear,Math.round(elevation*2),Math.round(azimuth/4),Math.round(moon*20)].join('|'),
-  elevation,azimuth,daylight,moon,cover,weather,season,foliage:foliageOn(dayOfYear),
+  key:[weather,dayOfYear,Math.round(elevation*2),Math.round(azimuth/4),Math.round(moon*20),Math.round(stars*10),wheel,lamp].join('|'),
+  elevation,azimuth,daylight,moon,moonAt,stars,sidereal,cover,weather,season,foliage:foliageOn(dayOfYear),
   zenith:zenith.getHex(),horizon:horizon.getHex(),tint:tint.getHex(),brightness,
   indoor:daylight*(1-cover*.45),windowColor:windowColor.getHex(),haze:HAZE[weather],rain,snowfall,
   wind:Math.min(1,atmosphere.windKmh/40),
@@ -107,7 +119,7 @@ const BEARING:Record<Facing,number>={N:0,E:90,S:180,W:270};
 /** Strength of a window: the daylight of the whole sky, the sun itself when it stands on that side, the moon. */
 export function windowFactor(sky:Sky,facing:Facing):number{
  const sun=sky.elevation>0?Math.max(0,Math.cos((sky.azimuth-BEARING[facing])*Math.PI/180))*(1-sky.cover)**2*smooth(0,8,sky.elevation):0;
- return sky.indoor*.9+sun*.75+sky.moon*.16;
+ return sky.indoor*.9+sun*.75+sky.moon*(.1+.12*Math.max(0,Math.cos((sky.moonAt.azimuth-BEARING[facing])*Math.PI/180)));
 }
 
 /** Lightning of a storm, 0..1: a double flicker now and then, the same for everyone who asks at that time. */

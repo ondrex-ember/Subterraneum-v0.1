@@ -52,11 +52,12 @@ export function createIceMaterial():THREE.MeshStandardMaterial{
  return new THREE.MeshStandardMaterial({map:iceTexture(),color:0xd7f0f7,roughness:.16,metalness:.08,emissive:0x2b6377,emissiveIntensity:.42,transparent:true,opacity:.72,depthWrite:false});
 }
 /** One pane over each frozen square. */
-export function createIce(cells:readonly string[],size:number,geo:THREE.BufferGeometry,mat:THREE.Material):THREE.Group{
+export function createIce(cells:readonly string[],size:number,geo:THREE.BufferGeometry,mat:THREE.Material,
+ heightAt:(x:number,y:number)=>number=()=>.045):THREE.Group{
  const root=new THREE.Group();root.name='ice';
  for(const c of cells){
   const [x,y]=c.split(',').map(Number),m=new THREE.Mesh(geo,mat);
-  m.rotation.x=-Math.PI/2;m.position.set((x+.5)*size,.045,(y+.5)*size);root.add(m);
+  m.rotation.x=-Math.PI/2;m.position.set((x+.5)*size,heightAt(x,y),(y+.5)*size);root.add(m);
  }
  return root;
 }

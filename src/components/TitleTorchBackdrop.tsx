@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import titleBg from '../assets/subterraneum/interface/title-key-art.jpg';
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
+import { TitleFaunaSystem } from '../game/titleFauna';
+import { TITLE_CAT_SPRITES } from './titleCatSprites';
 
 interface CleanPatch {
   x0: number;
@@ -1352,6 +1354,7 @@ export const TitleTorchBackdrop: React.FC<{
       alpha: 0.3 + Math.random() * 0.5,
       drift: -9 - Math.random() * 6,
     }));
+    const fauna = new TitleFaunaSystem(atmoRef.current, TITLE_CAT_SPRITES);
 
     // Dedicated pixel-art offscreen layers (exact 418x235 native pixel block grid!)
     const shadeCanvas = document.createElement('canvas');
@@ -1881,6 +1884,10 @@ export const TitleTorchBackdrop: React.FC<{
       ctx.fillRect(hcx - hCoreR, hcy - hCoreR, hCoreR * 2, hCoreR * 2);
       ctx.restore();
 
+      // Ambient pixel-art corridor fauna (nocturnal bats/moths/roaches, diurnal flies/cat, mice day & night)
+      fauna.update(dt, t, atmoRef.current);
+      fauna.draw(ctx, drawX, drawY, drawW, drawH, t, atmoRef.current, flickers[0]);
+
       // Rising pixel-art embers from wall torches
       ctx.imageSmoothingEnabled = false;
       const basePixel = Math.max(2, Math.round(drawW / 480));
@@ -1991,6 +1998,7 @@ export const TitleTorchBackdrop: React.FC<{
 
     return () => {
       stopLoop();
+      fauna.dispose();
       observer.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       reduceMotionQuery.removeEventListener?.('change', onMotionChange);
