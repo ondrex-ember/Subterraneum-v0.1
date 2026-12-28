@@ -4,6 +4,7 @@ import { enemyPortrait } from '../game/authoredEnemies';
 import { speciesOfEnemy } from '../game/enemyCatalog';
 import { RealtimeScribeActionId, RealtimeStrikeStyle } from '../game/engine';
 import { bagCount } from '../game/inventory';
+import { tonicTarget } from '../game/tonic';
 import { getTacticalActionMeta } from '../game/dndRules';
 import { RealtimeHudSnapshot, STRIKE_SPECS } from '../game/realtimeCombat';
 import { GameState } from '../game/types';
@@ -64,6 +65,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   const tacticMeta = focusEnemyObj ? getTacticalActionMeta(focusEnemyObj, state) : null;
   const smokeCount = bagCount(state, 'smoke_pellet');
   const bandageCount = bagCount(state, 'bandage');
+  const tonicCount = bagCount(state, 'stamina_tonic');
   const havelDown = state.party.havel.hp <= 0;
   const hasShield = Boolean(
     !havelDown &&
@@ -332,7 +334,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
           </div>
 
           {/* Písař Tactical Real-Time Cooldowns */}
-          <div className="grid w-full grid-cols-4 gap-1 sm:flex sm:w-auto sm:items-center" role="group" aria-label="Taktika Písaře">
+          <div className={`grid w-full ${tonicCount > 0 ? 'grid-cols-[1fr_1fr_1fr_auto_1fr] [&_kbd]:hidden sm:[&_kbd]:inline' : 'grid-cols-4'} gap-1 sm:flex sm:w-auto sm:items-center`} role="group" aria-label="Taktika Písaře">
             <ScribeSkillBtn
               hotkey="4"
               label="Podrazit"
@@ -365,6 +367,22 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
               title="Ošetří zraněnějšího nebo zvedne Havla"
               onClick={() => onScribeAction('player_bandage')}
             />
+            {tonicCount > 0 && (
+              <ScribeSkillBtn
+                hotkey="0"
+                label={
+                  <>
+                    <span className="sm:hidden">×{tonicCount}</span>
+                    <span className="hidden sm:inline">Tonikum ({tonicCount})</span>
+                  </>
+                }
+                icon={<ItemIcon name="tonic" />}
+                cooldown={hud.scribeCooldowns.player_tonic}
+                disabled={!tonicTarget(state)}
+                title="+30 HP zraněnějšímu z těch, kdo stojí"
+                onClick={() => onScribeAction('player_tonic')}
+              />
+            )}
             <ScribeSkillBtn
               hotkey="7"
               label={tacticMeta ? tacticMeta.label : 'Taktika'}
@@ -406,7 +424,7 @@ function ScribeSkillBtn({
   onClick,
 }: {
   hotkey: string;
-  label: string;
+  label: React.ReactNode;
   icon: React.ReactNode;
   cooldown: number;
   disabled?: boolean;

@@ -14,6 +14,7 @@ import {Journal} from './components/Journal';
 import {noteJournal,trackQuest} from './game/journal';
 import {abandonQuest,acceptQuest,advanceQuests,atRefuge,chooseQuestOption,choiceBlocker,currentNode,handInQuest,inCave,questActionHereFor,questsOf,refreshOffers,rerollOffers,setQuestMode} from './game/quests/questProgress';
 import {moveIn,rememberHome} from './game/homeKeep';
+import {stockDailyTonic} from './game/tonic';
 import {leftOutside,moveStock} from './game/stores';
 import type {MoveItem} from './components/StoreTransfer';
 import {FriendlyCatButton,FriendlyCatInfo,type CatActions} from './components/FriendlyCatPanel';
@@ -345,6 +346,8 @@ function Game() {
     if(next===before)return;
     // Whatever just happened may have moved a quest on.
     next=noteJournal(witnessCat(moveIn(reconcileFriendlyCat(advanceQuests(next),before)),before));
+    // The chest of the Cella holds a fresh vial once a day, when somebody looks into it
+    next=stockDailyTonic(next);
     markHurtLogs(before,next);
     if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).

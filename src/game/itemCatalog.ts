@@ -8,7 +8,7 @@ export type ItemCategory = 'weapon' | 'offhand' | 'armor' | 'relic' | 'consumabl
 export type GearSlot = 'weapon' | 'offhand' | 'armor' | 'relic';
 export type MemberId = 'player' | 'havel';
 /** Combat action an item performs from a belt slot. */
-export type QuickActionId = 'player_smoke' | 'player_bandage' | 'player_torch';
+export type QuickActionId = 'player_smoke' | 'player_bandage' | 'player_torch' | 'player_tonic';
 
 export interface ItemDef {
   category: ItemCategory;
@@ -70,6 +70,7 @@ export const ITEM_CATALOG = {
   torch_ember: {category:'consumable',icon:'torch_ember',stack:5,localOnly:true,quick:'player_torch',usable:true,name:{en:'Guardian torch',cs:'Louč strážce'},desc:{en:'180 standard steps, fiery glow.',cs:'180 běžných kroků. Žhavý dar Ohnivého strážce.'}},
   torch_resin: { category: 'consumable', icon: 'torch', stack: 5, scriptorium: true, quick: 'player_torch', usable: true, name: { en: 'Torch (resin)', cs: 'Louč (smolná)' }, desc: { en: '150 standard steps. A new torch restores Calm.', cs: '150 běžných kroků. Čerstvá louč obnoví 10 Klidu.' } },
   bandage: { category: 'consumable', icon: 'bandage', stack: 5, quick: 'player_bandage', usable: true, name: { en: 'Herbal Bandage', cs: 'Bylinný obvaz' }, desc: { en: 'Heals the more wounded one; in a fight it gets the fallen mercenary back on his feet.', cs: 'Ošetří zraněnějšího; v boji postaví padlého žoldnéře na nohy.' } },
+  stamina_tonic: { category: 'consumable', icon: 'tonic', stack: 5, scriptorium: true, quick: 'player_tonic', usable: true, name: { en: 'Stamina Tonic', cs: 'Tonikum síly' }, desc: { en: '+30 HP to the more wounded one, in a fight from the belt. It does not raise the fallen.', cs: '+30 HP zraněnějšímu, v boji z opasku. Padlého na nohy nepostaví.' } },
   smoke_pellet: { category: 'consumable', icon: 'smoke', stack: 5, quick: 'player_smoke', name: { en: 'Smoke Pellet', cs: 'Dýmová šiška' }, desc: { en: 'Blinds the enemy. Fight only.', cs: 'Oslepí nepřítele. Jen v boji.' } },
   bread: { category: 'consumable', icon: 'bread', stack: 5, scriptorium: true, usable: true, name: { en: 'Bread', cs: 'Chléb' }, desc: { en: '+5 HP to the more wounded one. Also needed for a short rest.', cs: '+5 HP zraněnějšímu (v dynamické jeskyni nejvýše do 80 %). V jeskyni Hlad −32 bodů. Je potřeba i ke krátkému odpočinku.' } },
   lockpick: { category: 'consumable', icon: 'lockpick', stack: 10, name: { en: 'Lockpick', cs: 'Paklíč' }, desc: { en: 'Used at a locked grate, breaks on failure.', cs: 'Použije se u zamčené mříže.' } },

@@ -33,6 +33,7 @@ import {createMonasteryExterior,exteriorRoofMaterial,monasteryFootprint,monaster
 import {isSlingReady} from './slingSystem';
 import {CaveChunkRenderer} from './world/caveChunkRenderer';
 import {getTile,getLocationInfo,tileAt} from './world/worldStore';
+import {VECTORS} from './world/coords';
 /**
  * WebGL 3D Gothic Vaulted Pixel-Art Dungeon Renderer ("Sanctus Carbunculus 3D")
  * Pure Three.js engine (zero React dependencies):
@@ -2452,6 +2453,10 @@ export class Dungeon3DRenderer {
         node = bare?this.createLootGlint():this.createContainerMesh(c);
         node.group.userData.bare=bare;
         node.group.position.set((c.x + 0.5) * CELL_SIZE, 0, (c.y + 0.5) * CELL_SIZE);
+        if(c.kind==='cocoon'){
+          const [dx,dy]=VECTORS.find(([dx,dy])=>tileAt(state,c.floor,c.x+dx,c.y+dy)?.kind==='wall')??[0,-1];
+          node.group.position.x+=dx*.62;node.group.position.z+=dy*.62;
+        }
         matteTree(node.group);this.containerGroup.add(node.group);
         this.containerNodes.set(c.id, node);
       }
@@ -2504,7 +2509,9 @@ export class Dungeon3DRenderer {
     const group = new THREE.Group();
     let glint: THREE.Object3D | null = null;
 
-    if(c.kind==='ash_pile'&&c.sourceEnemyId?.startsWith('f:')){
+    if(c.kind==='cocoon'){
+      return this.createLootGlint(); // the sacs themselves are drawn with the web
+    }else if(c.kind==='ash_pile'&&c.sourceEnemyId?.startsWith('f:')){
       // A low pile of scorched armor, wood and a warm ember, not a generic gold glint.
       const rubble=new THREE.Mesh(this.clutterAtlas.geometry(true,'rubble'),this.clutterAtlas.solid);
       rubble.scale.set(.93,.44,.93);rubble.position.y=.20;group.add(rubble);

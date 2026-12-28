@@ -7,6 +7,7 @@ import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
 import {installPassage} from './wellPassage';
 import {installSanctum} from './sanctum';
+import {installTonicBrick} from './tonic';
 import {validCatBond,validStock} from './catBond';
 import {validWinterGarden} from './winterGarden';
 import {canPrepareSling,rangedOpponent} from './slingSystem';
@@ -181,7 +182,7 @@ function upgradeWorld(parsed:unknown,version:5|6):GameState{
  if(guard){guard.guardsObjective='carbunculus';guard.guardian=true;}
  for(const e of s.enemies)if(e.guardian)e.guardsObjective='carbunculus';
  s.expeditionId??=newExpeditionId();
- installCavePickaxe(s);installSanctum(s);installCaveCamp(s);return s;
+ installCavePickaxe(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);return s;
 }
 export function migrateV5(parsed:unknown):GameState{return upgradeWorld(parsed,5);}
 const isPreWorldV6=(s:unknown)=>record(s)&&s.stateVersion===6&&!Object.hasOwn(s,'world')&&typeof s.expeditionId==='string'&&record(s.startedWith)&&validBase(s,6,true);
@@ -278,7 +279,7 @@ export function loadExpeditionState():GameState|null{
   }
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installSanctum(s);installCaveCamp(s);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);}
   // A level that does not fit where the party stands is forgotten before the ground is checked
   if(s.relief&&!onLevel(s))delete s.relief;
   reconcileCaveRelief(s);

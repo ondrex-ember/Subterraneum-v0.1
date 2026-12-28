@@ -58,7 +58,8 @@ test('guardian approaches a nearby party even with a bright torch and never adva
 test('real combat, ash loot, pickup, craft, relight and no duplication across reload',()=>{
  const {killed,e}=slain();const box=killed.containers.find(c=>c.sourceEnemyId===e.id)!;
  assert.equal(box.kind,'ash_pile');
- assert.deepEqual(box.items.map(({item,amount})=>({item,amount})),[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}]);
+ // Olda's guardian may also carry a vial of tonic (tonic.test.ts); the two materials are always there
+ assert.deepEqual(box.items.filter(i=>i.item!=='stamina_tonic').map(({item,amount})=>({item,amount})),[{item:'ember_coal',amount:1},{item:'charred_wood',amount:1}]);
  assert.equal(bagCount(killed,'ember_coal'),0);
  const opened=interactDungeon(killed).state;assert.equal(opened.activeContainerId,box.id);
  const looted=takeAllContainerItems(opened,box.id).state;

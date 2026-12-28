@@ -8,6 +8,7 @@ import {hasGift} from './catBond';
 import {holeWords} from './catWays';
 import {burstCrate,cagedBehind,crateAt,crateLabel,crateSensing,isCaged,type EnemyCrate} from './enemyCrates';
 import {isSpider,sameBrood} from './spiderNest';
+import {cocoonOf,drinkTonic,installTonicBrick,TONIC,TONIC_DROP,tonicSource,tonicTarget} from './tonic';
 import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabel,type WinterGarden} from './winterGarden';
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
@@ -250,6 +251,7 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
   installCavePickaxe(state);
   installSanctum(state);
   installCaveCamp(state);
+  installTonicBrick(state);
   refreshMember(state.party.player);
   refreshMember(state.party.havel);
   revealAround(state, 1, 3, 8);
@@ -1693,6 +1695,7 @@ export type CombatActionId =
   | 'scribe_trip' // Setup: the Scribe sheds no blood, his staff only takes the enemy's balance
   | 'player_smoke' // Setup: Blinded (2 turns -> stays active into Písař's next turn!)
   | 'player_bandage' // Heal wounded ally, get the fallen Havel up
+  | 'player_tonic' // Strength tonic: a deep heal for one who still stands
   | 'player_torch' // Relight the torch
   | 'player_tactic' // Contextual D&D tactic: Intimidate with Fire / Parley / Exorcism
   | 'spell_lux' // Rudimenta: the three first formulae
@@ -1830,11 +1833,19 @@ export function grantEnemyResolutionRewards(
   // Use the current loot policy even when resuming an old in-progress battle.
   const animal=enemy.floor===3&&state.world.generatorVersion===2&&resolution==='killed'?generatedAnimalLoot(enemy.sprite):[];
   const animalLoot=animal.length>0;
+  // A vial of tonic now and then; the die is thrown only for the two who can have one.
+  const source=resolution==='killed'?tonicSource(enemy):null;
+  const tonic=!!source&&nextSeededRoll(state,100)<=TONIC_DROP[source];
   if (!isSpider(enemy.sprite)&&(enemy.floor!==3||fireLoot||animalLoot)&&!state.containers.some((c) => c.sourceEnemyId === enemy.id)) {
-    state.containers.push(buildEnemyContainer(enemy,resolution,animalLoot?animal:enemy.loot,animalLoot));
+    const loot=animalLoot?animal:tonic?[...enemy.loot,{item:TONIC,amount:1}]:enemy.loot;
+    state.containers.push(buildEnemyContainer(enemy,resolution,loot,animalLoot));
   }
 
-  if(isSpider(enemy.sprite)){appendLog(state,'narrative',enemy.name+' padl. Bez odměny a kořisti.');return;}
+  if(isSpider(enemy.sprite)){
+    if(tonic&&!state.containers.some((c) => c.sourceEnemyId === enemy.id))state.containers.push(cocoonOf(enemy));
+    appendLog(state,'narrative',enemy.name+(enemy.sprite==='spider_mother'?' padla. ':' padl. ')+(tonic?'V kokonu se cosi zaleskne — [F].':'Bez odměny a kořisti.'));
+    return;
+  }
 
   // Animals still give no XP or money, even when they leave a crafting ingredient.
   if (enemy.floor===3 && enemy.id.startsWith('a:')) {
@@ -1911,9 +1922,10 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   if (action === 'player_tactic') return getTacticalActionMeta(enemy, state).disabledReason ?? null;
   if(action==='player_torch')return torchBlocker(state,undefined,true);
   if(action==='spell_lux'||action==='spell_aqua'||action==='spell_glacies')return spellBlocker(state,action.slice(6) as SpellId,enemy);
-  const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : 'bandage';
+  const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : action === 'player_tonic' ? TONIC : 'bandage';
   if (!state.quick.includes(item)) return 'Není na opasku';
   if (bagCount(state, item) <= 0) return 'Došlo';
+  if (item === TONIC && !tonicTarget(state)) return 'Nikdo z těch, kdo stojí, není raněný';
   if (item === 'bandage' && player.hp >= player.maxHp && havel.hp >= havel.maxHp) return 'Nikdo není raněný';
   return null;
 }
@@ -2232,6 +2244,12 @@ export function performCombatAction(
         ? `Stáhl jsi Havlovi ránu a postavil ho na nohy (+${heal} HP)!`
         : `Bylinným obvazem jsi ošetřil (${target.name} +${heal} HP, +6 Klid).`
     );
+  } else if (action === 'player_tonic') {
+    next.actedThisRound.player = true;
+    const drunk = drinkTonic(next)!;
+    sound = 'heal';
+    pushFx(next, { id: next.nextLogId, target: drunk.target.id, text: `+${drunk.healed} HP · Tonikum`, tone: 'heal', shake: 0, hitFlash: false });
+    appendLog(next, 'narrative', `Tonikum síly se rozlilo v žilách (${drunk.target.name} +${drunk.healed} HP).`);
   } else if (action === 'player_torch') {
     next.actedThisRound.player = true;
     sound = 'heal';
@@ -3262,6 +3280,7 @@ export type RealtimeScribeActionId =
   | 'scribe_trip'
   | 'player_smoke'
   | 'player_bandage'
+  | 'player_tonic'
   | 'player_torch'
   | 'player_tactic'
   | 'spell_lux'
@@ -3306,6 +3325,14 @@ export function resolveRealtimeScribeAction(
       raised ? 'combo' : 'narrative',
       raised ? `Stáhl jsi Havlovi ránu a postavil ho na nohy (+${heal} HP)!` : `Bylinným obvazem jsi ošetřil (${target.name} +${heal} HP, +6 Klid).`
     );
+    return { state: next, ok: true, interrupted: false, sound: 'heal' };
+  }
+
+  if (action === 'player_tonic') {
+    const drunk = drinkTonic(next);
+    if (!drunk) return { state, ok: false, interrupted: false, sound: 'miss' };
+    pushFx(next, { id: next.nextLogId, target: drunk.target.id, text: `+${drunk.healed} HP · Tonikum`, tone: 'heal', shake: 0, hitFlash: false });
+    appendLog(next, 'narrative', `Tonikum síly se rozlilo v žilách (${drunk.target.name} +${drunk.healed} HP).`);
     return { state: next, ok: true, interrupted: false, sound: 'heal' };
   }
 

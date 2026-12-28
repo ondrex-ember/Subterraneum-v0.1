@@ -41,7 +41,7 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
   if(defeated){
     const suffix=defeated.spared?gendered(defeated,' se vzdal',' se vzdala'):defeated.fled?gendered(defeated,' uprchl',' uprchla'):gendered(defeated,' poražen',' poražena');
     const spawned=after.containers.find(c=>c.sourceEnemyId===defeated.id&&!before.containers.some(b=>b.id===c.id));
-    const boxHint=spawned?(spawned.kind==='ash_pile'?'Prohledej popel [F]':spawned.kind==='dropped_pack'?'Prohledej vak [F]':'Prohledej tělo [F]'):'';
+    const boxHint=spawned?(spawned.kind==='ash_pile'?'Prohledej popel [F]':spawned.kind==='dropped_pack'?'Prohledej vak [F]':spawned.kind==='cocoon'?'Prohledej kokon [F]':'Prohledej tělo [F]'):'';
     return event('discovery',defeated.name+suffix,loot[0]?.icon??(defeated.spared||defeated.fled?'chronicle':'flail'),[...loot.map(i=>i.title),boxHint,levelText].filter(Boolean).join(' · ')||'Zkušenosti získány',3000);
   }
   if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);

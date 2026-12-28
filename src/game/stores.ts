@@ -20,6 +20,8 @@ export const storeItems=(s:GameState,which:StoreId):Stock=>(which==='pocket'?s.c
 export const storeSize=(s:GameState,which:StoreId):number=>which==='pocket'?(s.catBond&&!s.catBond.locked?pocketPlaces(s.catBond):0):s.monastery.chest?.places??0;
 /** Scriptorium has no place for these: what is left in the chest waits there, the rest is gone with the expedition. */
 export const staysBelow=(id:ItemId)=>id!=='flint_steel'&&(!!itemDef(id).localOnly||id in FREE_SUPPLIES);
+/** What the chest remembers for the next game. Without Scriptorium there are no stores above, so the tonic waits there too. */
+export const staysHome=(s:Pick<GameState,'launch'>,id:ItemId)=>staysBelow(id)||!s.launch&&id==='stamina_tonic';
 
 /** Why this thing cannot go in at all; null = it can. */
 export function storeRefuses(which:StoreId,id:ItemId):string|null{
@@ -63,7 +65,7 @@ export function pocketSaved(s:GameState):Stock{
 /** Things that would be lost if the expedition ended now, although there is a chest for them. Free supplies only when there are more than the next start gives anyway. */
 export function leftOutside(s:GameState):string[]{
  const room=storeSize(s,'chest');if(!room)return [];
- const names=new Set<string>(),add=(id:ItemId)=>{if(staysBelow(id)&&!storeRefuses('chest',id)&&!(id in FREE_SUPPLIES))names.add(itemName(id));};
+ const names=new Set<string>(),add=(id:ItemId)=>{if(staysHome(s,id)&&!storeRefuses('chest',id)&&!(id in FREE_SUPPLIES))names.add(itemName(id));};
  for(const from of [s.bag,s.catBond?.pocket??{}])for(const id of Object.keys(from) as ItemId[])add(id);
  for(const id of freeIds){const out=bagCount(s,id)+(s.catBond?.pocket[id]??0);if(out&&out+(s.monastery.chest!.items[id]??0)>FREE_SUPPLIES[id]!)names.add(itemName(id));}
  for(const c of s.containers)if(c.floor===-1)for(const i of c.items)if(i.item!=='grose'&&i.item!=='dust')names.add(itemName(i.item));

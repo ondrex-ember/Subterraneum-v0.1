@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package, Pickaxe } from 'lucide-react';
+import { Flame, KeyRound, Coins, Gem, Scroll, Shield, Sword, BookOpen, Pencil, Wind, HeartPulse, Gavel, Package, Pickaxe, FlaskConical } from 'lucide-react';
 
 const assets = {
   animal_hide: new URL('../assets/subterraneum/interface/animal-hide.png',import.meta.url).href,
@@ -34,6 +34,7 @@ const assets = {
   dagger: new URL('../assets/subterraneum/interface/dagger.png', import.meta.url).href,
   smoke: new URL('../assets/subterraneum/interface/smoke.png', import.meta.url).href,
   bandage: new URL('../assets/subterraneum/interface/bandage.png', import.meta.url).href,
+  tonic: new URL('../assets/subterraneum/interface/tonic.png', import.meta.url).href,
   chronicle: new URL('../assets/subterraneum/interface/chronicle.png', import.meta.url).href,
   staff: new URL('../assets/subterraneum/interface/staff.png', import.meta.url).href,
   sword: new URL('../assets/subterraneum/interface/sword.png', import.meta.url).href,
@@ -51,7 +52,7 @@ const assets = {
 } as const;
 
 export type ItemIconName = keyof typeof assets;
-const fallbacks: Partial<Record<ItemIconName, typeof Flame>> = {torch:Flame,chalk:Pencil,coin:Coins,key:KeyRound,antimony:Gem,folio:Scroll,flail:Gavel,shield:Shield,dagger:Sword,smoke:Wind,bandage:HeartPulse,chronicle:BookOpen};
+const fallbacks: Partial<Record<ItemIconName, typeof Flame>> = {torch:Flame,chalk:Pencil,coin:Coins,key:KeyRound,antimony:Gem,folio:Scroll,flail:Gavel,shield:Shield,dagger:Sword,smoke:Wind,bandage:HeartPulse,tonic:FlaskConical,chronicle:BookOpen};
 
 export function ItemIcon({name,className=''}:{name:ItemIconName;className?:string}) {
   const [failed,setFailed]=React.useState(false);

@@ -10,7 +10,7 @@ import { DungeonEnemy, GameState } from '../game/types';
 import { ItemIcon, ItemIconName } from './ItemIcon';
 import { SPELLS, SPELL_IDS } from '../game/spells';
 
-const QUICK_LABEL = { player_smoke: 'Dým', player_bandage: 'Obvaz', player_torch: 'Louč' };
+const QUICK_LABEL = { player_smoke: 'Dým', player_bandage: 'Obvaz', player_torch: 'Louč', player_tonic: 'Tonikum' };
 
 interface CombatPanelProps {
   state: GameState;

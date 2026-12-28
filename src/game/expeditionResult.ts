@@ -5,7 +5,7 @@ import {CAVE_PICKAXE} from './world/caveData';
 import {createLinkedGarden} from './winterGarden';
 import {joinCat,strayCat,whisperDone,type CatBond,type CatLevel,type GiftId,type ScrollId} from './catBond';
 import {callCat,chestKept} from './homeKeep';
-import {openChest,pocketSaved,staysBelow,storeItems,type HomeChest,type Stock} from './stores';
+import {openChest,pocketSaved,staysHome,storeItems,type HomeChest,type Stock} from './stores';
 /** The most antimony one expedition may hold and bring out. Not a reward authorization. */
 export const ANTIMONY_LIMIT=2;
 export const RESULT_SCHEMA='subterra-expedition-result/1' as const;
@@ -40,7 +40,7 @@ export function buildExpeditionResult(state:GameState):ExpeditionResult|null{
  const bag:Partial<Record<ItemId,number>>={};
  for(const id of ITEM_IDS){if(state.launch&&itemDef(id).localOnly)continue;const n=state.bag[id];if(n&&Number.isSafeInteger(n)&&n>0)bag[id]=n;}
  // The pocket and the chest are carried as well. A defeat takes what was found, except for the chest and what the cat saved.
- const chest=Object.fromEntries(Object.entries(storeItems(state,'chest')).filter(([id])=>!staysBelow(id as ItemId))) as Stock;
+ const chest=Object.fromEntries(Object.entries(storeItems(state,'chest')).filter(([id])=>!staysHome(state,id as ItemId))) as Stock;
  const saved=pocketSaved(state),sum=(...all:Stock[])=>(id:ItemId)=>all.reduce((n,x)=>n+(x[id]??0),0);
  const kept=(delta:number,safe=0)=>state.outcome==='defeat'?Math.min(delta,safe):delta;
  const items:Partial<Record<ItemId,number>>|null=state.startedWith?{}:null;

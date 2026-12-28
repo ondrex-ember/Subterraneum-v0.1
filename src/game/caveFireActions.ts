@@ -3,9 +3,10 @@ import type {ItemId} from './itemCatalog';
 import {appendLog,cloneState,restAtCamp,restBrieflyAtHearth,type RollFn} from './engine';
 import {bagCount,changeBag,fitsInBag} from './inventory';
 import {ignitionSource} from './torchSystem';
-import {skinOf} from './water';
+import {skinOf,sips} from './water';
+import {TONIC} from './tonic';
 import {FIRE_RULES,caveFireEnabled,fireInReach,fireRemaining,fireKey,firePlacementBlocker,frontFirePosition,campRestBlocker,shortCaveRestBlocker} from './caveFire';
-export type FireAction='build'|'refuel'|'upgrade'|'cook'|'cook_mushrooms'|'boil'|'camp'|'rest'|'short_rest';
+export type FireAction='build'|'refuel'|'upgrade'|'cook'|'cook_mushrooms'|'boil'|'brew'|'camp'|'rest'|'short_rest';
 export const FIRE_COSTS:Record<FireAction,readonly {item:ItemId;amount:number}[]>={
  build:[{item:'wooden_stick',amount:2},{item:'dry_moss',amount:1}],
  refuel:[{item:'wooden_stick',amount:1}],
@@ -13,6 +14,7 @@ export const FIRE_COSTS:Record<FireAction,readonly {item:ItemId;amount:number}[]
  cook:[{item:'raw_meat',amount:1}],
  cook_mushrooms:[{item:'cave_mushroom',amount:1}],
  boil:[],
+ brew:[{item:'cave_root',amount:2},{item:'cave_mushroom',amount:2}],
  camp:[{item:'wooden_stick',amount:2},{item:'dry_moss',amount:1},{item:'animal_hide',amount:1}],
  rest:[],
  short_rest:[],
@@ -20,6 +22,7 @@ export const FIRE_COSTS:Record<FireAction,readonly {item:ItemId;amount:number}[]
 export const COOK_FUEL=5;
 export const MUSHROOM_COOK_FUEL=3;
 export const BOIL_FUEL=3;
+export const BREW_FUEL=5;
 export function fireActionBlocker(s:GameState,action:FireAction):string|null{
  if(!caveFireEnabled(s)||s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription)return 'Teď nelze pracovat s ohněm';
  if(action==='rest')return campRestBlocker(s);
@@ -41,7 +44,17 @@ export function fireActionBlocker(s:GameState,action:FireAction):string|null{
   if(f.stage==='fire')return 'Nejdřív vybuduj kamenné ohniště';
   if(left<BOIL_FUEL)return `Přilož dřevo – převaření spotřebuje ${BOIL_FUEL} kroky paliva`;
  }
+ if(action==='brew'&&f){
+  if(!bagCount(s,'kettle'))return 'Chybí kotlík';
+  if(!sips(s))return 'V měchu není voda';
+  if(f.stage==='fire')return 'Nejdřív vybuduj kamenné ohniště';
+  if(left<BREW_FUEL)return `Přilož dřevo – vaření spotřebuje ${BREW_FUEL} kroků paliva`;
+ }
  if(FIRE_COSTS[action].some(({item,amount})=>bagCount(s,item)<amount))return 'Chybí suroviny';
+ if(action==='brew'){
+  const copy={bag:{...s.bag}};for(const {item,amount} of FIRE_COSTS.brew)changeBag(copy,item,-amount);
+  if(!fitsInBag(copy,[{item:TONIC,amount:1}]))return 'V batohu není místo';
+ }
  if(action==='cook'||action==='cook_mushrooms'){
   const copy={bag:{...s.bag}};changeBag(copy,action==='cook'?'raw_meat':'cave_mushroom',-1);
   if(!fitsInBag(copy,[{item:action==='cook'?'cooked_meat':'cooked_mushrooms',amount:1}]))return 'V batohu není místo';
@@ -66,6 +79,12 @@ export function performFireAction(s:GameState,action:FireAction,roll?:RollFn):Ga
   else if(action==='boil'){
    const w=skinOf(next);next.water={...w,raw:0,boiled:w.boiled+w.raw};f.burnUntil-=BOIL_FUEL;
    appendLog(next,'narrative','Převařili jste vodu v kotlíku. Teď se dá pít bez obav.');
+  }
+  else if(action==='brew'){
+   // The decoction is boiled anyway, so untreated water goes in first and the blessed is spared
+   const w=skinOf(next),kind=w.raw?'raw':w.boiled?'boiled':'holy';next.water={...w,[kind]:w[kind]-1};
+   changeBag(next,TONIC,1);f.burnUntil-=BREW_FUEL;
+   appendLog(next,'narrative','Kořeny a houby táhly v kotlíku, až voda ztmavla do ruda. Máte tonikum síly.');
   }
   else if(action==='camp'){f.stage='camp';appendLog(next,'narrative','Zřídili jste u ohniště tábořiště s loži a zásobami.');}
   else if(action==='refuel'){

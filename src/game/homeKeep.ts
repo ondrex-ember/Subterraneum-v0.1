@@ -1,5 +1,5 @@
 import {BOND_MAX,catBondNow,joinCat,NAMELESS,SCROLL_IDS,strayCat,type CatLevel,validCatMemory,validStock,type CatMemory,type CatMood} from './catBond';
-import {openChest,staysBelow,type Stock} from './stores';
+import {openChest,staysHome,type Stock} from './stores';
 import type {ItemId} from './itemCatalog';
 import type {GameState} from './types';
 
@@ -18,7 +18,7 @@ function readHome():HomeKeep{
 }
 /** The part of the chest that waits for the next expedition; the rest went up to the stores. */
 export function chestKept(s:GameState):Stock{
- return Object.fromEntries(Object.entries(s.monastery.chest?.items??{}).filter(([id])=>staysBelow(id as ItemId)));
+ return Object.fromEntries(Object.entries(s.monastery.chest?.items??{}).filter(([id])=>staysHome(s,id as ItemId)));
 }
 /** `?felis=1` to `?felis=5` puts her on that level with all four scrolls in hand, in a new standalone game as well as in one
  * that is being continued, to try the powers and the ritual. Such an expedition is not remembered at home. */

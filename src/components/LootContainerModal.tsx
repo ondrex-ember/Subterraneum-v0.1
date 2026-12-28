@@ -43,6 +43,8 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
                 ? 'Hromádka popela'
                 : container.kind === 'dropped_pack'
                   ? 'Zanechaný vak'
+                  : container.kind === 'cocoon'
+                  ? 'Pavoučí kokon'
                   : 'Prohledání těla'}
             </div>
             <h3 className="font-display mt-0.5 text-base font-bold text-[#2f1d10]">

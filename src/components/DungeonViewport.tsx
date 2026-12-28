@@ -801,6 +801,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           handleScribeSkill('player_bandage');
           return;
         }
+        if (e.code === 'Digit0') {
+          e.preventDefault();
+          handleScribeSkill('player_tonic');
+          return;
+        }
         if (e.code === 'Digit7') {
           e.preventDefault();
           handleScribeSkill('player_tactic');

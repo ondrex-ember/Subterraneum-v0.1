@@ -12,6 +12,7 @@ import { GearSlot, itemDef, ItemId, itemName, MemberId } from './itemCatalog';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, changeBag, refreshMember } from './inventory';
 import type { GameState } from './types';
 import {caveFireEnabled} from './caveFire';
+import {drinkTonic,TONIC,tonicTarget} from './tonic';
 import {isTorch,torchBlocker} from './torchSystem';
 import {SURVIVAL_RECIPES,type SurvivalRecipeId} from './survivalRecipes';
 
@@ -53,6 +54,7 @@ export function useBlocker(state: GameState, id: ItemId): string | null {
   const wounded = player.hp < player.maxHp || havel.hp < havel.maxHp;
   if (isTorch(id)) return torchBlocker(state,id);
   if (id === 'bandage') return wounded || state.calm < 100 ? null : 'Nikdo není raněný';
+  if (id === TONIC) return tonicTarget(state) ? null : 'Nikdo z těch, kdo stojí, není raněný';
   if(isFood(id)&&caveFireEnabled(state)){
     if(state.activeContainerId||state.activeInscription)return 'Teď nelze jíst';
     if(player.hp<=0||havel.hp<=0)return 'Nejdřív pomoz padlému na nohy';
@@ -72,6 +74,11 @@ export function useItem(state: GameState, id: ItemId): GameState {
   if (isTorch(id)) return relightTorch(state,id);
   if (id === 'bandage') return useBandageOutOfCombat(state);
   const next = cloneState(state);
+  if (id === TONIC) {
+    const drunk = drinkTonic(next)!;
+    appendLog(next, 'narrative', `${drunk.target.name} vypil tonikum síly (+${drunk.healed} HP).`);
+    return next;
+  }
   if(isFood(id)&&caveFireEnabled(next)){
     const target=foodTarget(next);let healed=0;
     changeBag(next,id,-1);
