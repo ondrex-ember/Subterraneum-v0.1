@@ -69,7 +69,7 @@ export type SpiderSpriteId = 'spider_mother'|'spiderling';
 export interface SpiderBrood { id:string; homeX:number; homeY:number; x0:number; y0:number; }
 /** Looks that share the rules of another species. In the cave they come by themselves. */
 export type EnemyLook = 'miner'|'cave_dog'|'miner_wraith'|'fire_guardian_olda';
-export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | AnimalEnemySpriteId;
+export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | 'stone_giant' | AnimalEnemySpriteId;
 export const isAnimalEnemy = (sprite: EnemySpriteId): sprite is AnimalEnemySpriteId => sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad';
 
 export type EnemyCondition =
@@ -139,7 +139,7 @@ export interface EnemyAid {x:number;y:number;remaining:number;}
 export interface EnemyRoamMemory {
   investigation?:EnemyInvestigation; awareness?:EnemyAwareness;
   aid?:EnemyAid; calledForAid?:true;
-  retreat?:{x:number;y:number}; retreatWound?:true; rangedWound?:true; spiderAngry?:true;
+  retreat?:{x:number;y:number}; retreatWound?:true; rangedWound?:true; spiderAngry?:true; giantProvoked?:true;
 }
 export interface EnemyRoam extends EnemyRoamMemory { homeX:number; homeY:number; }
 export interface EnemyRoamDelta extends EnemyRoamMemory { x:number; y:number; hp?:number; }

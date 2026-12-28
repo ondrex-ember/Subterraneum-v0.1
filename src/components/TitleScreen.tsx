@@ -29,6 +29,7 @@ import {
 } from '../game/titleAtmosphere';
 import { ItemIcon } from './ItemIcon';
 import { TitleTorchBackdrop } from './TitleTorchBackdrop';
+import { APP_VERSION } from '../version';
 
 interface TitleScreenProps {
   liveAtmosphere: TitleAtmosphere;
@@ -345,7 +346,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
           <div className="ap05-title-footer-meta">
             {archive}
-            <span className="ap05-title-version">UW2 Real-Time 3D Fork · v0.9.1</span>
+            <span className="ap05-title-version">UW2 Real-Time 3D Fork · v{APP_VERSION}</span>
           </div>
         </footer>
       </div>

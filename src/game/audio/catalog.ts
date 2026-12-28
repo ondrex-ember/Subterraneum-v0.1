@@ -27,6 +27,14 @@ export function saveAudioSettings(settings:AudioSettings):void {
 }
 type SoundSpec={bus:AudioBus; files:readonly string[]; gain:number; rate:readonly [number,number]};
 export const SOUND_CATALOG={
+  giantWake:{bus:'creatures',files:['giant-wake'],gain:.90,rate:[.97,1.03]},
+  giantStomp:{bus:'creatures',files:['giant-stomp'],gain:.82,rate:[.95,1.04]},
+  giantSweep:{bus:'creatures',files:['giant-sweep'],gain:.79,rate:[.98,1.02]},
+  giantImpact:{bus:'foley',files:['giant-impact'],gain:.94,rate:[.97,1.03]},
+  giantHit:{bus:'creatures',files:['giant-hit'],gain:.78,rate:[.95,1.05]},
+  giantDeath:{bus:'creatures',files:['giant-death'],gain:.88,rate:[1,1]},
+  giantFall:{bus:'creatures',files:['giant-fall'],gain:1.0,rate:[1,1]},
+  subterraBed:{bus:'ambience',files:['amb-subterra'],gain:.64,rate:[1,1]},
   spiderTarsus:{bus:'creatures',files:['spider-tarsus-1','spider-tarsus-2','spider-tarsus-3'],gain:.58,rate:[.90,1.10]},
   spiderHiss:{bus:'creatures',files:['spider-hiss-small'],gain:.72,rate:[.92,1.08]},
   spiderMotherHiss:{bus:'creatures',files:['spider-hiss-mother'],gain:.86,rate:[.92,1.07]},

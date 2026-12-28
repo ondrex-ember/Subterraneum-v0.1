@@ -1,3 +1,4 @@
+import {stoneGiantBlocks} from '../game/stoneGiant';
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
 import { onLevel, clampToLevel, reliefAction, type ReliefLevel } from '../game/world/caveLevels';
 import { PIT_AXIS, PIT_CREEP, PIT_LIP, pitOut, pitSquare, startPitFall, startPitLeap, stepPitFall, landingBusy, landingDip, landingDone, type Landing, type PitFall } from '../game/pitFall';
@@ -115,6 +116,7 @@ interface DungeonViewportProps {
     chargeRatio: number,
     targets: RealtimeMeleeTarget[]
   ) => RealtimeMeleeHitResult[];
+  onGiantWindup:(x:number,y:number)=>void;
   onRealtimeEnemyStrike: (
     enemyId: string,
     defense: { blocking: boolean; perfectParry: boolean; dodged: boolean }
@@ -195,6 +197,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onActorContacts,
   onSplashes,
   onRealtimePlayerSwing,
+  onGiantWindup,
   onRealtimeEnemyStrike,
   onRealtimeScribeAction,
   onRealtimeBleed,
@@ -277,6 +280,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
   const rtCallbacksRef = useRef({
     onRealtimePlayerSwing,
+    onGiantWindup,
     onRealtimeEnemyStrike,
     onRealtimeScribeAction,
     onRealtimeBleed,
@@ -291,6 +295,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   });
   rtCallbacksRef.current = {
     onRealtimePlayerSwing,
+    onGiantWindup,
     onRealtimeEnemyStrike,
     onRealtimeScribeAction,
     onRealtimeBleed,
@@ -1150,7 +1155,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const floorNow = stateRef.current.floor;
             // the cat steps over what stops a man
             const cracked = (fx: number, fy: number, tx: number, ty: number) =>
-              !soul && intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS);
+              !soul && (intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS)||stoneGiantBlocks(stateRef.current.enemies,floorNow,fx,fy,tx,ty,FREE_PLAYER_RADIUS));
             const pace = swim ? swimPace : gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
             const solids = yardSolids(stateRef.current);
             // a crack or the side of a block; `reach` is what a leap under way is going over
@@ -1249,6 +1254,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                 );
               }
               const stepOut = stepRealtimeCombat(rt, stateRef.current, party.x, party.y, party.yaw, dt, isWalkable, {
+                onGiantWindup:(x,y)=>rtCallbacksRef.current.onGiantWindup(x,y),
                 onPlayerSwingImpact: (style, chargeRatio, targets) => {
                   const hits = rtCallbacksRef.current.onRealtimePlayerSwing(style, chargeRatio, targets);
                   for (const h of hits) {

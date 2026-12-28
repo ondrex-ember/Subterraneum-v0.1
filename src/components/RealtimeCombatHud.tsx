@@ -148,7 +148,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
           {/* Live Wind-Up Telegraph Bar */}
           <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#c5a059]/20 pt-1 text-[10px]">
             <span className="truncate text-[#d5c19f]">
-              {focus.aiState === 'windup'
+              {focus.neutral?'Neutrální · útočí jen po napadení':focus.aiState === 'windup'
                 ? `Nápřah: ${focus.intentLabel}`
                 : focus.aiState === 'staggered'
                   ? 'Vyveden z rovnováhy'

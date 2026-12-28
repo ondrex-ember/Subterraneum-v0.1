@@ -19,7 +19,7 @@ export const CRATE_TRIGGERS:Record<CrateTrigger,string>={use:'jen [F]',near:'jen
 export const validCrate=(v:unknown):v is EnemyCrate=>{
  if(typeof v!=='object'||v===null)return false;
  const c=v as Record<string,unknown>,int=(n:unknown)=>Number.isSafeInteger(n);
- return typeof c.id==='string'&&int(c.floor)&&int(c.x)&&int(c.y)&&isSpecies(c.species)&&int(c.count)&&(c.count as number)>=1&&(c.count as number)<=CRATE_MAX
+ return typeof c.id==='string'&&int(c.floor)&&int(c.x)&&int(c.y)&&isSpecies(c.species)&&c.species!=='stone_giant'&&int(c.count)&&(c.count as number)>=1&&(c.count as number)<=CRATE_MAX
   &&Object.hasOwn(CRATE_TRIGGERS,c.trigger as string)&&typeof c.opened==='boolean'&&(c.training===undefined||c.training===true);
 };
 export const crateAt=(state:Pick<GameState,'crates'>,floor:LocationId,x:number,y:number):EnemyCrate|undefined=>

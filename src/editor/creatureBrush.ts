@@ -27,6 +27,7 @@ export function placeCreature(
   x: number,
   y: number
 ): { pack: StaticFloorsPack; message: string } | { pack: null; message: string } {
+  if(brush.species==='stone_giant')return {pack:null,message:'Kamenný obr potřebuje vysoký generovaný dóm Průlomu.'};
   const bp = pack.floors.find((f) => f.id === floorId);
   const kind = bp && buildFloorFromBlueprint(bp).tiles[y]?.[x]?.kind;
   if (kind !== 'floor') return { pack: null, message: 'Nepřítel i bedna patří na obyčejnou podlahu.' };

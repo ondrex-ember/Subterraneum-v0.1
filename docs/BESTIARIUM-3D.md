@@ -47,3 +47,6 @@ Dělá ji `scripts/adapt-creature-models.mjs <složka s *_v0.3.glb>`:
 - vlk a pes mají o něco větší oči,
 - kosti přejmenované podle seznamu výše, velikost podle herních postav,
 - oprava vah: špičky předních tlap byly u krysy, ropuchy, psa a vlka navázané na hlavu a natahovaly se do trnů. **Autorovi modelů: opravit v Blenderu**, ať to příště dorazí správně.
+
+## Velký kamenný aktér (GIGAS)
+`stone_giant.glb` je 6,60 m vysoký s Y nahoru, +Z vpřed a počátkem na podlaze. Z důvodu měřítka a vlastní anatomie přehrává `StoneGiantModel` přímo vlastní klipy, nikoli IK běžného kopáče. Vzhled se dále upravuje ze schváleného modelu a jeho vlastního Blender zdroje, nikoli náhradní geometrií. Viz `GIGAS & SONUS` v `GIANTS-SONUS-v0.1.md`.

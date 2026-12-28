@@ -65,7 +65,8 @@ import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
 import {passageCrossing} from './wellPassage';
 import {fillBlocker,fillSkin,sips,waterSource,SKIN_SIPS,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
-import {provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
+import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
+import {provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound,recordSpiderSupport} from './audio/combatTrace';
 import {gendered} from './grammar';
 import {
@@ -349,6 +350,7 @@ function engageEnemy(
   partyApproached=true,
   forcedSurprise?:'enemy'
 ): void {
+  if(isDormantStoneGiant(enemy))return;
   const surprise=forcedSurprise??openingSurprise(state,enemy,partyApproached);
   markEnemyEngaged(state,enemy);
   delete state.explorationSmoke;
@@ -366,7 +368,7 @@ function engageEnemy(
   const enemyInitMod = abilityMod(enemy.dnd.abilities.obr);
   const partyRoll = rollD20Mode(roll,surprise==='party'?'advantage':'normal').value + partyInitMod;
   const enemyRoll = rollD20Mode(roll,surprise==='enemy'?'advantage':'normal').value + enemyInitMod;
-  const order: ('party' | 'enemy')[] = partyRoll >= enemyRoll ? ['party', 'enemy'] : ['enemy', 'party'];
+  const order: ('party' | 'enemy')[] = isStoneGiant(enemy)||partyRoll >= enemyRoll ? ['party', 'enemy'] : ['enemy', 'party'];
 
   state.initiative = {
     round: 1,
@@ -375,6 +377,7 @@ function engageEnemy(
     order,
   };
 
+  if(isStoneGiant(enemy))appendLog(state,'narrative','Obr se probouzí pomalu; družina má první úder.');
   if(surprise==='party')appendLog(state,'combo','Přepad ze stínu! Družina má výhodu na iniciativu.');
   if(forcedSurprise==='enemy')appendLog(state,'warning','Přepadení tábořiště! Útočník má výhodu na iniciativu.');
   else if(surprise==='enemy')appendLog(state,'warning','Had číhal stočený v úkrytu. Pasivní Postřeh nestačil (DC 13); had má výhodu na iniciativu.');
@@ -397,7 +400,7 @@ function findAdjacentEnemy(state: GameState): DungeonEnemy | undefined {
   for (const turn of [0, 1, 3, 2]) {
     const v = DIR_VECTORS[((state.dir + turn) % 4) as Direction];
     const enemy = getEnemyAt(state, state.floor, state.x + v.dx, state.y + v.dy);
-    if (enemy) return enemy;
+    if (enemy&&!isDormantStoneGiant(enemy)) return enemy;
   }
   return undefined;
 }
@@ -505,6 +508,11 @@ function movePartyCore(
   // Check if an enemy stands on target tile -> in turn-based mode engage; in realtime3d mode body collision handles spacing
   const enemy = getEnemyAt(next, next.floor, tx, ty);
   if (enemy && !realtimeMode) {
+    if(isDormantStoneGiant(enemy)){
+      const reason='Kamenný obr stojí klidně. Můžeš jej obejít.';
+      if(next.logs[0]?.text!==reason)appendLog(next,'narrative',reason);
+      return {state:next,moved:false,bumpReason:reason};
+    }
     engageEnemy(next, enemy, roll, `V chodbě před tebou stojí ${enemy.name}! (${enemy.subtitle})`);
     return { state: next, moved: false, bumpReason: 'combat_start' };
   }
@@ -667,6 +675,7 @@ export function fireSling(state:GameState,customRoll?:RollFn,chunkReady?:(x:numb
  if(chunkReady&&!chunkReady(aimed.enemy.x,aimed.enemy.y))return {state,outcome:'blocked'};
  const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===aimed.enemy.id)!;
  const target={id:enemy.id,x:enemy.x,y:enemy.y,distance:aimed.distance};
+ if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
  if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
  const calm=getCalmModifiers(next.calm),disadv=effectiveLight(next)<=25||calm.disadvantage||next.visionCloudedTurns>0;
  const mode=resolveRollMode(false,disadv),d20=rollD20Mode(roll,mode).value;
@@ -891,7 +900,7 @@ function sunkenInReach(s:GameState){
  return null;
 }
 
-export function getContextualInteractLabel(state: GameState): string | null {
+export function getContextualInteractLabel(state: GameState,realtimeMode=false): string | null {
   if (state.activeEnemyId || state.activeContainerId) return null;
   const off = reliefAction(state);
   if (onLevel(state)) return off ? RELIEF_LABEL[off] : null;
@@ -908,6 +917,8 @@ export function getContextualInteractLabel(state: GameState): string | null {
   if (sunk && (!sunk.deep || state.dive)) return `Vytáhnout ${sunk.find.label}`;
   if (sunk && swimming(state)) return 'Na dně se něco leskne';
   if (off) return RELIEF_LABEL[off];
+  const giant=getEnemyAt(state,state.floor,frontPos.x,frontPos.y);
+  if(giant&&isDormantStoneGiant(giant)&&!realtimeMode)return 'Zaútočit na kamenného obra';
 
   // Foculus & Monastery portals and stations
   if (state.floor === MONASTERY_FLOOR && (here?.kind === 'hatch_down' || front?.kind === 'hatch_down')) {
@@ -1239,6 +1250,11 @@ function interactDungeonCore(
   // On a ledge nothing is in reach but the way off it
   if(onLevel(state))return {state:takeRelief(state),sound:'none'};
 
+  const giant=getEnemyAt(next,next.floor,frontPos.x,frontPos.y);
+  if(!realtimeMode&&giant&&isDormantStoneGiant(giant)&&mode==='default'){
+    provokeStoneGiant(next,giant);engageEnemy(next,giant,roll,'Zaútočil jsi na kamenného obra. Skála ožívá!');
+    return {state:next,sound:'none'};
+  }
   const errand=useQuestAction(next);
   if(errand)return {state:next,sound:errand};
 
@@ -1714,6 +1730,7 @@ export function getEnemyCurrentIntent(enemy: DungeonEnemy) {
 }
 
 export function setEnemyCondition(enemy: DungeonEnemy, cond: EnemyCondition, duration?: number): void {
+  if(isStoneGiant(enemy)&&(cond==='bleeding'||cond==='frightened'))return;
   if (!enemy.conditions.includes(cond)) {
     enemy.conditions.push(cond);
   }
@@ -1937,6 +1954,7 @@ export function checkMoraleAfterPlayerAttack(
   damageDealt: number,
   roll: RollFn
 ): void {
+  if(isStoneGiant(enemy)){if(enemy.hp>0)rememberRangedWound(state,enemy);return;}
   if (enemy.hp <= 0 || enemy.defeated || enemy.sprite==='fire_guardian'||isSpider(enemy.sprite)) return;
 
   if (enemy.moraleState === 'surrendering') {
@@ -2073,7 +2091,7 @@ export function performCombatAction(
     // Smoke clears, fear passes and the enemy finds his feet: nothing carries over to the next clash
     for (const cond of ['blinded', 'frightened', 'unbalanced'] as EnemyCondition[]) removeEnemyCondition(enemy, cond);
     liftHavel(next);
-    if(enemy.roam?.rangedWound&&enemy.hp>0)rememberRangedWound(next,enemy);
+    if((enemy.roam?.rangedWound||enemy.roam?.giantProvoked)&&enemy.hp>0)rememberRangedWound(next,enemy);
 
     const retreatTile = findSafeRetreatTile(next, enemy,chunkReady);
     if (retreatTile) {
@@ -2260,6 +2278,7 @@ export function performCombatAction(
     sound = action === 'spell_lux' ? 'heal' : 'combo';
     spellAtFoe(next, action.slice(6) as SpellId, enemy, roll);
   } else if (action === 'player_tactic') {
+    if(isStoneGiant(enemy))return {state,sound:'miss'};
     const meta = getTacticalActionMeta(enemy, next);
     next.actedThisRound.player = true;
 
@@ -3034,6 +3053,7 @@ export function resolveRealtimeMeleeStrike(
   for (const t of targets) {
     const enemy = next.enemies.find((e) => e.id === t.enemyId && !e.defeated && e.floor === next.floor);
     if (!enemy) continue;
+    if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     if (provokeSpiderBrood(next, enemy)) {
       appendLog(next, 'warning', 'Pavoučí matka se rozzuřila a brání kokon!');
     }
@@ -3150,7 +3170,7 @@ export function resolveRealtimeEnemyStrike(
   customRoll?: RollFn
 ): RealtimeEnemyStrikeResult {
   const baseEnemy = state.enemies.find((e) => e.id === enemyId && !e.defeated && e.floor === state.floor);
-  if (state.mode !== 'playing' || !baseEnemy) {
+  if (state.mode !== 'playing' || !baseEnemy || isDormantStoneGiant(baseEnemy)) {
     return { state, outcome: 'miss', damage: 0, targetId: 'havel' };
   }
 
@@ -3362,9 +3382,11 @@ export function resolveRealtimeScribeAction(
       return cast === state ? { state, ok: false, interrupted: false, sound: 'miss' } : { state: cast, ok: true, interrupted: false, sound: 'heal' };
     }
     if (spellBlocker(state, id, enemy)) return { state, ok: false, interrupted: false, sound: 'miss' };
+    if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     if (provokeSpiderBrood(next, enemy)) appendLog(next, 'warning', 'Pavoučí matka se rozzuřila a brání kokon!');
     const { interrupted } = spellAtFoe(next, id, enemy, roll);
     settleSpellKill(next, enemy);
+    if(isStoneGiant(enemy)&&!enemy.defeated)rememberRangedWound(next,enemy);
     return { state: next, ok: true, interrupted, sound: 'combo' };
   }
 
@@ -3402,6 +3424,7 @@ export function resolveRealtimeScribeAction(
   if (!enemy) return { state, ok: false, interrupted: false, sound: 'miss' };
 
   if (action === 'scribe_trip') {
+    if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     const staff = next.party.player.gear.weapon;
     const mode = resolveRollMode(enemy.conditions.includes('blinded') || enemy.conditions.includes('frightened'), darkPenalty || calmMod.disadvantage || !staff);
     const d20 = rollD20Mode(roll, mode).value;
@@ -3420,6 +3443,7 @@ export function resolveRealtimeScribeAction(
   }
 
   // player_tactic (parley / intimidate_fire / exorcise)
+  if(isStoneGiant(enemy))return {state,ok:false,interrupted:false,sound:'miss'};
   const meta = getTacticalActionMeta(enemy, next);
   if (meta.disabledReason) return { state, ok: false, interrupted: false, sound: 'miss' };
   const playerCha = next.party.player.stats.cha;

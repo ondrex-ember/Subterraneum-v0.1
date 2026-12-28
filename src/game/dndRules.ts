@@ -502,6 +502,7 @@ export function getEnemyAttackRollMode(enemy: DungeonEnemy, state: GameState): D
  * Contextual [6] tactical action tailored to the enemy's archetype & intelligence.
  */
 export function getTacticalActionMeta(enemy: DungeonEnemy, state: GameState): TacticalActionMeta {
+  if(enemy.sprite==='stone_giant')return {kind:'exorcise',label:'Kamenný obr',icon:'chronicle',highlight:false,tooltip:'Není přízrak ani člověk.',disabledReason:'Na kámen neplatí vyjednávání ani vymítání.'};
   if (enemy.dnd.archetype === 'beast') {
     const canUseFire = canUseTacticalFire(state);
     return {

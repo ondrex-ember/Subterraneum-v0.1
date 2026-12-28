@@ -12,3 +12,10 @@
 
 - Hry v `qa/ulozene-hry/` se neupravují. Test `src/game/savedGames.test.ts` je musí načíst, odehrát a uložit.
 - Kdo mění mapu, předměty, postavu nebo nepřátele, spustí tenhle test před odevzdáním.
+
+## Číslo verze (28. 12. 2026)
+
+- Číslo na úvodní obrazovce musí s každým posunem verze narůst. Skládá ho `vite.config.ts`: řada (`0.9`) a počet commitů od základu.
+- Nikde jinde se číslo nepíše ručně. Úvodní obrazovka ho bere z `src/version.ts`, titulek stránky z `%APP_VERSION%`.
+- Workflow musí stahovat celou historii (`fetch-depth: 0`), jinak se číslo nespočítá.
+- Řadu (0.10, 1.0) mění jen autor. Číslo v adrese GitHub Pages si mění autor sám; po přejmenování repa je potřeba upravit adresu v `SubterraneumBridge.js` ve Scriptoriu.

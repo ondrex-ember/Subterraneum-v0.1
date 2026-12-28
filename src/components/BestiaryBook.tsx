@@ -31,7 +31,7 @@ export function BestiaryBook({ state, onClose }: { state: GameState; onClose: ()
   const [id, setId] = useState<SpeciesId>(ENEMY_SPECIES[0]);
   const s = speciesStrength(id);
   const inCage = state.enemies.find((e) => e.caged && speciesOfEnemy(e).id === id);
-  const cage = !inCage ? undefined : inCage.defeated ? 'Klec je prázdná.' : isCaged(state, inCage) ? 'Sedí v kleci v tomhle sále.' : 'Klec je otevřená!';
+  const cage = id==='stone_giant'?'Žije jen ve vysokých dómech Průlomu, do klece se nevejde.':!inCage ? undefined : inCage.defeated ? 'Klec je prázdná.' : isCaged(state, inCage) ? 'Sedí v kleci v tomhle sále.' : 'Klec je otevřená!';
   const names = (list: EnemyDamageTrait[]) => (list.length ? list.map((t) => TRAITS[t]).join(', ') : 'žádná');
   return (
     <div className="pb09-scrim bst-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>

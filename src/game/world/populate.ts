@@ -3,6 +3,7 @@ import type { DungeonTile,DungeonEnemy,AnimalEnemySpriteId } from '../types';
 import {CHUNK,caveChunk,hash32,rng32,tileIndex,VECTORS} from './coords';
 import {worldLayout,isRoom,roomSpiderNest} from './worldLayout';
 import {speciesStrength} from '../enemyCatalog';
+import {makeRoofSampler} from './caveAppearance';
 const distance=(cx:number,cy:number)=>Math.max(0,-cx,cx-1,-cy,cy-1);
 /** Fixed reward pool: generated rooms cannot contain antimony or unique equipment. */
 export const WORLD_LOOT_CAP=8;
@@ -31,6 +32,7 @@ export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tile
    return [...all.filter(e=>!nest.some(n=>n.x===e.x&&n.y===e.y)),...nest];
   }
   if(first||!isRoom(layout)&&nestSeed%7===0)all.push(...nestEnemies(nestSeed,cx,cy,tiles,all));
+  all.push(...chunkStoneGiant(seed,cx,cy,tiles,all));
   return all;
  }
  const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
@@ -129,4 +131,29 @@ function chunkFireGuardian(seed:number,cx:number,cy:number,tiles:readonly Dungeo
   name:p.name,subtitle:p.subtitle,sprite:'fire_guardian',hp:p.hp,maxHp:p.hp,ac:p.ac,atkBonus:p.atkBonus,
   xpReward:p.xpReward,loot:p.loot,moraleState:'steady',dnd:p.dnd,
   conditions:[],intentIndex:0,intents:p.intents,defeated:false}];
+}
+
+/** A separate, deterministic population stream. Never change existing tile or enemy IDs.
+ * A 6.60 m actor only fits in a tall dome with a clear 5x5 floor.
+ */
+export function chunkStoneGiant(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[]):DungeonEnemy[]{
+ if(worldLayout(seed,cx,cy)!=='dome'||(!(cx===0&&cy===-1)&&hash32(seed,2,cx,cy,0x6769616e)%5!==0))return [];
+ const ox=cx*CHUNK,oy=cy*CHUNK;
+ const roof=makeRoofSampler(seed,(x,y)=>{const a=x-ox,b=y-oy;return a>=0&&a<CHUNK&&b>=0&&b<CHUNK&&!['wall','fixture'].includes(tiles[tileIndex(a,b)]?.kind??'wall');},2);
+ const candidates:number[]=[];
+ for(let y=4;y<=11;y++)for(let x=4;x<=11;x++){
+  let clear=true;
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+   const t=tiles[tileIndex(x+dx,y+dy)];
+   if(t.kind!=='floor'||t.loot||t.note)clear=false;
+  }
+  if(!clear||existing.some(e=>Math.hypot(e.x-ox-x,e.y-oy-y)<3))continue;
+  const mx=(ox+x+.5)*3,mz=(oy+y+.5)*3;
+  if([-2.8,0,2.8].some(dx=>[-2.8,0,2.8].some(dz=>roof(mx+dx,mz+dz)<7.8)))continue;
+  candidates.push(tileIndex(x,y));
+ }
+ if(!candidates.length)return [];
+ candidates.sort((a,b)=>Math.hypot(a%CHUNK-7.5,(a/CHUNK|0)-7.5)-Math.hypot(b%CHUNK-7.5,(b/CHUNK|0)-7.5)||a-b);
+ const i=candidates[0],p=speciesStrength('stone_giant');
+ return [{id:'g:'+cx+','+cy+':'+i,floor:3,x:ox+i%CHUNK,y:oy+(i/CHUNK|0),sprite:'stone_giant',...p,maxHp:p.hp,moraleState:'steady',conditions:[],intentIndex:0,defeated:false}];
 }

@@ -1,11 +1,32 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {execFileSync} from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+// Číslo verze na úvodní obrazovce. Poslední číslice = počet commitů nad základ, takže roste sama.
+// Novou řadu (0.10, 1.0) určuje autor: přepíše RADA a ZAKLAD na tehdejší počet commitů.
+const RADA = '0.9';
+const ZAKLAD = 114; // commit „Revert sonus“ byl 115.
+
+function appVersion(): string {
+  try {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, {cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim();
+    // Mělký klon by ukázal nesmyslně malé číslo.
+    if (git('rev-parse', '--is-shallow-repository') === 'true') return RADA;
+    const build = Number(git('rev-list', '--count', 'HEAD')) - ZAKLAD;
+    return build > 0 ? `${RADA}.${build}` : RADA;
+  } catch {
+    return RADA; // rozbalený ZIP bez gitu
+  }
+}
+
 export default defineConfig(() => {
+  const version = appVersion();
   return {
+    define:{__APP_VERSION__: JSON.stringify(version)},
     base:'./',
     build:{
       // Keep every authored Subterraneum PNG/JPG/WAV directly inside the shipped JS/CSS.
@@ -21,6 +42,10 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'subterraneum-version-in-title',
+        transformIndexHtml: (html: string) => html.replace('%APP_VERSION%', version),
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

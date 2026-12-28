@@ -86,10 +86,10 @@ export interface EnemyFrameSet {
 }
 
 /** The painted figure for a page of the book; the spiders have only their models. */
-export const enemyPortrait=(id:EnemyArtId):string|undefined=>Object.hasOwn(sprites,id)?sprites[id as keyof typeof sprites].idle:undefined;
+export const enemyPortrait=(id:EnemyArtId):string|undefined=>id==='stone_giant'?new URL('../assets/subterraneum/characters/stone-giant-portrait.png',import.meta.url).href:Object.hasOwn(sprites,id)?sprites[id as keyof typeof sprites].idle:undefined;
 export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as EnemyArtId[];
 export const AUTHORED_ENEMY_LABELS:Record<EnemyArtId,string>={
- smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
+ stone_giant:'Kamenný obr',smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
  spider_mother:'pavoučí matka',spiderling:'mladý pavouk',
  fire_guardian:'Ohnivý strážce',fire_guardian_olda:'Ohnivý strážce (Olda)',
  miner:'kopáč',cave_dog:'podzemní pes',miner_wraith:'přízrak horníka',
