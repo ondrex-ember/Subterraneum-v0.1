@@ -18,6 +18,7 @@ interface AutomapProps {
   containers?: WorldContainer[];
   crates?: EnemyCrate[];
   fires?: (CaveFire&{lit:boolean})[];
+  quests?: {questId:string;x:number;y:number;area:boolean;ready:boolean}[];
   seed: number;
 }
 
@@ -87,6 +88,7 @@ export const Automap: React.FC<AutomapProps> = ({
   containers = [],
   crates = [],
   fires = [],
+  quests = [],
   seed,
 }) => {
   const ox=floor.originX??0,oy=floor.originY??0;
@@ -334,6 +336,15 @@ export const Automap: React.FC<AutomapProps> = ({
             })}
 
           {/* Directional Player Arrow */}
+          {/* Quest goals are inked in only once the party is close. */}
+          {quests.map(q=>{
+            if(Math.abs(q.x-playerX)+Math.abs(q.y-playerY)>(q.area?20:14)||q.x<ox||q.y<oy||q.x>=ox+floor.width||q.y>=oy+floor.height)return null;
+            const x=pad+(q.x-ox)*cell+cell/2-.5,y=pad+(q.y-oy)*cell+cell/2-.5,ink=q.ready?'#3f6b2a':'#8c2d25';
+            return <g key={q.questId} data-testid="map-quest"><title>{q.area?'Tady někde':'Cíl zakázky'}</title>
+              {q.area?<circle cx={x} cy={y} r={cell*2.5} fill="none" stroke={ink} strokeWidth="1.6" strokeDasharray="4 3"/>
+                :<path d={`M${x} ${y-7}L${x+6} ${y}L${x} ${y+7}L${x-6} ${y}Z`} fill="none" stroke={ink} strokeWidth="2.2"/>}
+            </g>;
+          })}
           <g
             transform={`translate(${pad + (mapX(playerX)-ox) * cell + cell / 2 - 0.5}, ${pad + (mapY(playerX, playerY)-oy) * cell + cell / 2 - 0.5}) rotate(${DIR_ROTATION[dir]}) scale(${big ? 2 : 1})`}
           >

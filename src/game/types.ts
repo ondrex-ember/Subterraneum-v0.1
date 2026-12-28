@@ -230,6 +230,8 @@ export interface TileNote {
   facility?: FacilityId;
   /** The sealed gate: the plaque offers the short way home. */
   shortcut?: 'foculus';
+  /** A step of a quest that asks for a decision: the plaque offers its choices. */
+  quest?: string;
 }
 
 export interface TileLoot {
@@ -389,6 +391,8 @@ export interface GameState {
   objectiveReached:boolean;
   expeditionStarted:boolean;
   expeditionId?:string;
+  /** Cave quests; absent until the party first turns to them. */
+  quests?:import('./quests/questTypes').QuestState;
   startedWith?: {items:Partial<Record<ItemId,number>>;grose:number};
   launch?: {ticketId:string; companionId:string; metallurgiaRara:boolean; /** Scriptorium counts XP; below it only adds up. */ xpAtHome?:true};
   floor: LocationId;

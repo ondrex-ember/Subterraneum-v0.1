@@ -45,6 +45,8 @@ import * as THREE from 'three';
 import { makeMatte,matteTree,allowSubtleMetalReflection,applyPixelLightRamp } from './matteMaterial';
 import {CaveCreatureModel,isCaveModelArt} from './caveCreatureModel';
 import {remainsHere} from './remains';
+import {questMarks} from './quests/questProgress';
+import {createQuestPeg,pegPosition,type QuestPeg} from './questMarkerView';
 import {createDeath,disposeDeath,updateDeath,SETTLED,type Death} from './remainsView';
 import { FireGuardianFlames } from './fireGuardianVisual';
 import { enemySight, awarenessOf } from './enemyRoaming';
@@ -232,6 +234,7 @@ export class Dungeon3DRenderer {
   private lowGlance = 0;
   /** Whose body, ectoplasm or ash is on screen; their loot needs no bundle of its own. */
   private bodyIds = new Set<string>();
+  private questPegs=new Map<string,QuestPeg>();
   private sceneTime = 0;
 
   private readonly atlas: PixelAtlas;
@@ -1883,7 +1886,21 @@ export class Dungeon3DRenderer {
     }
 
     this.updateRemains(state,timeSec,aliveIds);
+    this.updateQuestPegs(state,timeSec);
     for(const [id,node] of this.enemyNodes)if(!aliveIds.has(id))this.removeEnemyNode(id,node);
+  }
+
+  /** A peg marks where an accepted quest points. A hunt has none: the animal is the mark. */
+  private updateQuestPegs(state:GameState,timeSec:number):void {
+    const shown=new Set<string>();
+    for(const mark of questMarks(state)){
+      if(mark.area||mark.ready||Math.max(Math.abs(mark.x-state.x),Math.abs(mark.y-state.y))>10||!this.caveRenderer?.ready(state,mark.x,mark.y))continue;
+      const id=`${mark.questId}:${mark.x},${mark.y}`;
+      let peg=this.questPegs.get(id);
+      if(!peg){peg=createQuestPeg();peg.root.position.copy(pegPosition(mark.x,mark.y));this.questPegs.set(id,peg);this.scene.add(peg.root);}
+      peg.update(timeSec);shown.add(id);
+    }
+    for(const [id,peg] of this.questPegs)if(!shown.has(id)){this.scene.remove(peg.root);peg.dispose();this.questPegs.delete(id);}
   }
 
   /** The killed fall where they stood and stay there: bodies, ectoplasm, ash. */
@@ -3341,6 +3358,8 @@ export class Dungeon3DRenderer {
       this.scene.remove(this.levelGroup);
     }
     this.guardianLight.removeFromParent();
+    for(const peg of this.questPegs.values()){this.scene.remove(peg.root);peg.dispose();}
+    this.questPegs.clear();
     for (const [id,node] of this.enemyNodes) this.removeEnemyNode(id,node);
     this.enemyNodes.clear();
     for (const node of this.containerNodes.values()) {

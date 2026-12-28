@@ -23,7 +23,20 @@ Etapy 1–6 jsou úzce typově provázány v integračním návrhu, nikoli samos
 
 Globální tile/chunk souřadnice, verze 1, 16×16, 3 m, záporné souřadnice. Geometrie, kořist a nepřátelé mají vlastní hashované RNG proudy nezávislé na bojových kostkách. Všechny průchody i ostatní průchozí dlaždice vygenerovaného chunku jsou propojené. Cachované chunky jsou immutable. Ukládají se původní patra a změny, nikoli generované dlaždice. Živý nepřítel po opuštění okna resetuje životy; poražení jsou trvale evidováni. Nenáhodné původní statické mapy se nemění kromě průlomu a označení cíle.
 
-Prozatímní **interní** pojistka nového podzemí: nejvýše 8 vybraných zásob (jednotlivá louč, obvaz nebo chléb) za výpravu a XP za prvních 12 překonaných hlubinných nepřátel. Žádné generované groše, antimonit nebo unikátní výbava. Původní ekonomika ani náklady/dostupnost nových výprav se nemění; nepřipsatelný export není ekonomický nárok. Hodnoty jsou konfigurovatelné k samostatnému schválení.
+Prozatímní **interní** pojistka nového podzemí: nejvýše 8 vybraných zásob (jednotlivá louč, obvaz nebo chléb) za výpravu a XP za prvních 12 překonaných hlubinných nepřátel. Kořist na zemi negeneruje groše, antimonit ani unikátní výbavu; groše (nejvýš 6 za zakázku) vyplácejí jen zakázky, viz níže. Původní ekonomika ani náklady/dostupnost nových výprav se nemění; nepřipsatelný export není ekonomický nárok. Hodnoty jsou konfigurovatelné k samostatnému schválení.
+
+## Zakázky v jeskyni
+
+`src/game/quests/`. Jen patro 3 nového generátoru (`generatorVersion≥2`), zapínají se v panelu „Zakázky“ a berou i odevzdávají u Útočiště. Nejvýš dvě najednou.
+
+- **Odměny** mají vlastní strop mimo limit kořisti: placených je nejvýš 6 zakázek za výpravu (`REWARDED_QUEST_LIMIT`), další jdou dokončit bez odměny. Groše odcházejí do Scriptoria s rozdílem měšce při návratu. Antimonit ani unikátní výbava se nevyplácejí.
+- **Ukládání:** `GameState.quests` je nepovinné, `stateVersion` zůstává 6. Poškozenou zakázku načtení zahodí, poškozený celek začne prázdný; výprava se načte vždy.
+- **Svět** zakázky nemění trvale nic mimo to, co hráč udělá: cíle jsou volná pole bez kořisti, nápisů a značek. Skener načte nejvýš 12 chunků na jedno hledání.
+- **Postup** se vyhodnocuje po každé dokončené akci (`advanceQuests`), takže platí pro krok, boj v tazích i v reálném čase a tlačítko akce.
+- **Obsah:** osm jader (`questTemplates.ts`) a šest komplikací. Některé volby mění zakončení i odměnu.
+- **Lidé a frakce** (`questActors.ts`): šest postav podle seedu jeskyně, po dvou za Cech kopáčů, Strážce Scriptoria a Táborové hledače. Pověst se ukazuje pod nabídkou.
+- **Navazující příběhy** (`storylets.ts`): deset kapitol z dřívějších činů nebo pověsti. Kapitola je třetí nabídka, nejdřív po třech obměnách tabule od minulé, a vypráví se jednou.
+- **Nálezy v terénu** (`fieldFinds.ts`): v nově navštíveném chunku od 2. okruhu drobná práce s odměnou na místě. Nabídku na tabuli nemění.
 
 ## Testy a otevřená akceptace
 

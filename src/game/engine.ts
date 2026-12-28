@@ -1,3 +1,4 @@
+import {questActionHere,useQuestAction} from './quests/questProgress';
 import {leaveRemains} from './remains';
 import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN } from './precinctData';
 import {crackBetween} from './cracks';
@@ -703,6 +704,8 @@ export function getContextualInteractLabel(state: GameState): string | null {
   // Deadbody box / dropped pack on current tile or directly ahead
   const body = findContainerInReach(state, false);
   if (body) return `Prohledat: ${body.label}`;
+  const errand = questActionHere(state);
+  if (errand) return errand.label;
 
   // Foculus & Monastery portals and stations
   if (state.floor === MONASTERY_FLOOR && (here?.kind === 'hatch_down' || front?.kind === 'hatch_down')) {
@@ -1028,6 +1031,9 @@ function interactDungeonCore(
     next.activeInscription = null;
     return { state: next, sound: 'none' };
   }
+
+  const errand=useQuestAction(next);
+  if(errand)return {state:next,sound:errand};
 
   // The rite before the statue: once, and the portal behind it stands open for good
   if(facesStatue(next,frontPos)){

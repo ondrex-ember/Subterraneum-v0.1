@@ -8,6 +8,8 @@ import {computeUiMood,dirToHeadingDeg,unwrapHeadingDeg} from './game/uiMood';
 import {shiftDown,shiftRuns,shiftUp,SHIFT_UP,type Gait,type ShiftKey} from './game/gait';
 import {crackAhead} from './game/cracks';
 import {CatVigil} from './components/CatVigil';
+import {QuestPanel,QuestTracker} from './components/QuestPanel';
+import {abandonQuest,acceptQuest,advanceQuests,atRefuge,chooseQuestOption,choiceBlocker,currentNode,handInQuest,inCave,questActionHereFor,questsOf,refreshOffers,rerollOffers,setQuestMode} from './game/quests/questProgress';
 import {moveIn,rememberHome} from './game/homeKeep';
 import {leftOutside,moveStock} from './game/stores';
 import type {MoveItem} from './components/StoreTransfer';
@@ -241,6 +243,11 @@ function Game() {
   /** The scene of a scroll read by the fire: the level it opened. */
   const [vigil,setVigil]=useState<CatLevel|null>(null);
   const [book, setBook] = useState<{ tab: BookTab; member: MemberId } | null>(null);
+  const [questOpen,setQuestOpen]=useState(false);
+  // The board closes itself when the party is pulled away from it: a fight, a find, another floor.
+  useEffect(()=>{
+    if(questOpen&&(game.mode!=='playing'||game.activeEnemyId||game.activeContainerId||!inCave(game)))setQuestOpen(false);
+  },[game,questOpen]);
   const [presentation, setPresentation] = useState<PresentationEvent|null>(null);
   /** The latest blow taken, shown for a moment. */
   const [blow, setBlow] = useState<HurtMoment|null>(null);
@@ -322,7 +329,8 @@ function Game() {
 
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
-    next=witnessCat(moveIn(reconcileFriendlyCat(next,before)),before);
+    // Whatever just happened may have moved a quest on.
+    next=witnessCat(moveIn(reconcileFriendlyCat(advanceQuests(next),before)),before);
     markHurtLogs(before,next);
     if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
@@ -826,6 +834,14 @@ function Game() {
     commit(prev,res.state,{kind:'interact',result:res.sound});
   },[commit,playFx]);
 
+  /** Every change on the board goes through here; an empty board at the refuge is filled again. */
+  const questDo=useCallback((change:(s:GameState)=>GameState,sound?:boolean)=>{
+    void audioRef.current?.unlock();
+    const before=stateRef.current,next=refreshOffers(change(before));
+    commit(before,next,sound?{kind:'interact',result:'loot'}:undefined);
+  },[commit]);
+  const openQuests=useCallback(()=>{setQuestOpen(true);questDo(s=>s.activeInscription?{...s,activeInscription:null}:s);},[questDo]);
+
   const handleCombat = useCallback((action: CombatActionId) => {
     void audioRef.current?.unlock();
     const prev=stateRef.current;
@@ -1063,6 +1079,18 @@ function Game() {
         }
         return;
       }
+      if (questOpen) {
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'u') {
+          e.preventDefault();
+          setQuestOpen(false);
+        }
+        return;
+      }
+      if (e.key.toLowerCase() === 'u' && cur.mode === 'playing' && inCave(cur) && !cur.activeContainerId && !cur.activeEnemyId) {
+        e.preventDefault();
+        openQuests();
+        return;
+      }
       if (e.key.toLowerCase() === 'i' && cur.mode === 'playing' && !cur.activeContainerId) {
         e.preventDefault();
         openBook('bag');
@@ -1193,6 +1221,7 @@ function Game() {
     book,catInfo,vigil,
     openBook,
     closeBook,
+    questOpen,openQuests,
   ]);
 
   if (game.mode === 'title') {
@@ -1237,7 +1266,11 @@ function Game() {
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
   const cat=localFriendlyCat(game);
   const scrollNote=hiddenScroll(game),gateNote=gateSentence(game);
-  const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
+  const questPlace=game.mode==='playing'&&inCave(game);
+  const questShown=questOpen&&questPlace&&!activeEnemy&&!activeContainer&&!book;
+  const plaqueQuest=game.activeInscription?.quest?questsOf(game).active.find(q=>q.id===game.activeInscription!.quest):undefined;
+  const plaqueChoice=plaqueQuest&&questActionHereFor(game,plaqueQuest.id)?currentNode(plaqueQuest).objective:undefined;
+  const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book&&!questShown;
   const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
   // the dead and the ones reading a result are no longer "dying"
@@ -1264,7 +1297,7 @@ function Game() {
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}
-            modalOpen={Boolean(book || catInfo || vigil)}
+            modalOpen={Boolean(book || catInfo || vigil || questShown)}
             onCanvasInteract={() => handleInteract('default')}
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
@@ -1318,6 +1351,8 @@ function Game() {
               {inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
             </div>
           </div>
+
+          {questPlace&&!activeEnemy&&<QuestTracker state={game} onOpen={openQuests}/>}
 
           {/* Top-right compact utility SVG icon buttons */}
           <div className="absolute top-3 right-3 flex items-center gap-1.5">
@@ -1456,6 +1491,16 @@ function Game() {
             </div>
           )}
 
+          {questShown&&<QuestPanel
+            state={game}
+            onClose={()=>setQuestOpen(false)}
+            onMode={(on)=>questDo(s=>setQuestMode(s,on))}
+            onAccept={(id)=>questDo(s=>acceptQuest(s,id))}
+            onAbandon={(id)=>questDo(s=>abandonQuest(s,id))}
+            onHandIn={(id)=>questDo(s=>handInQuest(s,id),true)}
+            onReroll={()=>questDo(rerollOffers)}
+          />}
+
           {/* Foculus & Coquina Facility Panel */}
           {game.activeInscription?.facility && (
             <MonasteryPanel
@@ -1498,6 +1543,12 @@ function Game() {
               </p>
               {game.activeInscription.shortcut==='foculus'&&frontTile?.kind==='sealed_deep'&&<div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" data-testid="gate-home" onClick={handleGate} className="cursor-pointer border border-[#6e5232] bg-[#3b2415] px-3 py-1.5 text-xs font-semibold text-[#f4e6ca] hover:bg-[#53341f]">✚ Přenést se do Foculu</button>
+              </div>}
+              {plaqueChoice?.kind==='choose'&&plaqueQuest&&<div className="mt-3 flex flex-wrap gap-2" data-testid="quest-choices">
+                {plaqueChoice.options.map(o=><button key={o.id} type="button" disabled={!!choiceBlocker(game,o)} title={choiceBlocker(game,o)??undefined} onClick={()=>questDo(s=>chooseQuestOption(s,plaqueQuest.id,o.id),true)} className="cursor-pointer border border-[#6e5232] bg-[#3b2415] px-3 py-1.5 text-xs font-semibold text-[#f4e6ca] hover:bg-[#53341f] disabled:cursor-default disabled:opacity-50">{o.label}{choiceBlocker(game,o)?` (${choiceBlocker(game,o)!.toLowerCase()})`:''}</button>)}
+              </div>}
+              {questPlace&&atRefuge(game)&&!game.activeInscription.quest&&<div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" data-testid="refuge-quests" onClick={openQuests} className="cursor-pointer border border-[#6e5232] bg-[#3b2415] px-3 py-1.5 text-xs font-semibold text-[#f4e6ca] hover:bg-[#53341f]">Zakázky</button>
               </div>}
               {game.activeInscription.well&&<div className="mt-3 flex flex-wrap gap-2" data-testid="well-actions">
                 <button type="button" data-testid="well-fill" disabled={!!fillBlocker(game)} onClick={()=>handleWell('fill')} className="cursor-pointer border border-[#6e5232] bg-[#e4d2ac] px-3 py-1.5 text-xs font-semibold text-[#3b2415] hover:bg-[#d8c193] disabled:cursor-default disabled:opacity-50">Naplnit měch ({sips(game)}/{SKIN_SIPS})</button>

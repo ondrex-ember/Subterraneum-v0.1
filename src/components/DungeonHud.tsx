@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { Automap } from './Automap';
+import {questMarks} from '../game/quests/questProgress';
 import { ItemIcon, ItemIconName } from './ItemIcon';
 import { getCalmModifiers } from '../game/dndRules';
 import { canRelight,canExtinguishTorch,canThrowExplorationSmoke } from '../game/engine';
@@ -381,7 +382,7 @@ export function DungeonHud({
             {renderSectionToggle('map', 'Mapa podzemí', game.floor === 4 ? 'Pod studnou' : `Patro ${game.floor === -1 ? '0' : game.floor}`)}
           </div>
           <div className="ap03-sec-body">
-            <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} crates={game.crates} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>
+            <Automap quests={questMarks(game)} floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} crates={game.crates} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>
           </div>
         </section>
         <section
