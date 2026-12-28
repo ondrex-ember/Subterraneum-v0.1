@@ -14,6 +14,7 @@ import {acousticObstruction,occlusionProfile,somaticStress} from './acoustics';
 import {explorationSignals} from '../enemyRoaming';
 import type {VitFootfall} from '../vitLocomotion';
 import {modelApproachDelay,modelAudible,type ModelIds,type ActorContact} from '../bestiaryLocomotion';
+import {isIced} from '../spells';
 export interface SoundPosition {x:number;y:number;z?:number;}
 export interface SoundCue {id:SoundId;gain?:number;delay?:number;pan?:number;position?:SoundPosition;near?:boolean;priority?:number;lowpass?:number;}
 export type AudioAction=
@@ -46,7 +47,7 @@ const front=(s:GameState)=>{
 };
 export function footstep(s:GameState):SoundId {
   const tile=cell(s);
-  return tile?.kind==='water'?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
+  return tile?.kind==='water'&&!isIced(s,s.floor,s.x,s.y)?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
 }
 type AddCue=(id:SoundId,opts?:Omit<SoundCue,'id'>)=>void;
 const near=(pan=0,priority=3):Omit<SoundCue,'id'>=>({near:true,pan,priority});
@@ -122,7 +123,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       add('bump',{pan:0,gain:.75});
     }
   }else if(action.kind==='turn'){
-    if(before.dir!==after.dir)add(cell(after)?.kind==='water'?'stepWater':getLocationInfo(after).isOutdoors?'stepSoil':'pivot',{gain:.42,pan:.08});
+    if(before.dir!==after.dir)add(cell(after)?.kind==='water'&&!isIced(after,after.floor,after.x,after.y)?'stepWater':getLocationInfo(after).isOutdoors?'stepSoil':'pivot',{gain:.42,pan:.08});
   }else if(action.kind==='interact'){
     const target=front(before),ft=getTile(before,target.x,target.y);
     switch(action.result){
@@ -362,6 +363,13 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add('bandageWrap',{...near(-.05,2),gain:1.04});
       }else if(sa==='player_torch'){
         add('torchIgniteClose',{...near(.34,2)});
+      }else if(sa?.startsWith('spell_')){
+        add('prayerBreath',{...near(.02,2)});
+        if(foe&&foeAfter?.defeated&&!foe.defeated&&position){
+          const voices=enemySounds(foe);
+          add(voices.death,{delay:.14,position,gain:1.05,priority:2});
+          add(voices.fall,{delay:.40,position:{...position,z:.16},gain:1.1,priority:2});
+        }
       }else if(sa==='player_tactic'&&foe&&position){
         if(foe.dnd.archetype==='beast')add('torchFlourish',{...near(.21,2)});
         else if(foe.dnd.archetype==='undead')add('prayerBreath',{...near(.02,2)});

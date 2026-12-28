@@ -150,6 +150,9 @@ export const SCRIBE_COOLDOWNS: Record<RealtimeScribeActionId, number> = {
   player_smoke: 6.5,
   player_bandage: 7.0,
   player_torch: 3.0,
+  spell_lux: 4.0,
+  spell_aqua: 6.0,
+  spell_glacies: 7.0,
   player_tactic: 6.0,
 };
 
@@ -234,6 +237,9 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
         player_smoke: 0,
         player_bandage: 0,
         player_torch: 0,
+        spell_lux: 0,
+        spell_aqua: 0,
+        spell_glacies: 0,
         player_tactic: 0,
       },
       deathSaveTimer: 5.0,

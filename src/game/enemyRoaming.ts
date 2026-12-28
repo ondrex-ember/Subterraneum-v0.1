@@ -7,6 +7,7 @@ import type {AwarenessLevel,Direction,DungeonEnemy,EnemyAwareness,EnemyRoam,Game
 import {getLocationInfo,tileAt,rememberEnemyRoam,generatedEnemyOrigin} from './world/worldStore';
 import {hash32,VECTORS,chunkOf,CHUNK,caveChunk} from './world/coords';
 import {worldLayout,roomAnchor} from './world/worldLayout';
+import {isIced} from './spells';
 
 export const ENEMY_ROAM={beastTerritory:2,guardTerritory:3,wraithTerritory:2,chaseTerritory:6,
  beastSense:3,noiseSense:5,darkSense:5,brightFuel:60,localRadius:9,investigationSteps:3,warningTurns:2,lostTurns:4,
@@ -64,7 +65,7 @@ export function heardDistance(state:GameState,from:Point,to:Point,limit:number):
 }
 export function partyNoiseRadius(state:GameState):number{
  const mail=state.party.player.gear.armor==='mail_shirt'||state.party.havel.gear.armor==='mail_shirt';
- return 1+(mail?2:0)+(tileAt(state,state.floor,state.x,state.y)?.kind==='water'?2:0);
+ return 1+(mail?2:0)+(tileAt(state,state.floor,state.x,state.y)?.kind==='water'&&!isIced(state,state.floor,state.x,state.y)?2:0);
 }
 export function smokeHidesParty(state:GameState):boolean{
  const s=state.explorationSmoke;

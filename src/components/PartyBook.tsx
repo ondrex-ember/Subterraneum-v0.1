@@ -1,5 +1,5 @@
 import {canPrepareSling,isSlingReady} from '../game/slingSystem';
-import {FOOD_PROFILES,isFood,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty,type FoodId} from '../game/survival';
+import {thirstLabel,FOOD_PROFILES,isFood,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty,type FoodId} from '../game/survival';
 import {CaveFirePanel} from './CaveFirePanel';
 import {caveFireEnabled,effectiveLight} from '../game/caveFire';
 import type {FireAction} from '../game/caveFireActions';
@@ -15,6 +15,9 @@ import { ItemIcon } from './ItemIcon';
 import {CatBook,type CatActions} from './FriendlyCatPanel';
 import {localFriendlyCat} from '../game/friendlyCat';
 import {SURVIVAL_RECIPES,SURVIVAL_RECIPE_IDS,type SurvivalRecipeId} from '../game/survivalRecipes';
+import {WaterSkin} from './WaterSkin';
+import {SPELLS,SPELL_DEGREE,SPELL_IDS} from '../game/spells';
+import type {WaterKind} from '../game/water';
 
 export type BookTab = 'sheet' | 'gear' | 'bag' | 'cat' | 'fire';
 
@@ -22,6 +25,7 @@ export interface PartyBookActions {
   onEquip: (member: MemberId, id: ItemId) => void;
   onUnequip: (member: MemberId, slot: GearSlot) => void;
   onUse: (id: ItemId) => void;
+  onDrink: (kind: WaterKind) => void;
   onCraftTorch: () => void;
   onFire: (action:FireAction)=>void;
   onCraftSurvival: (id:SurvivalRecipeId) => void;
@@ -95,6 +99,8 @@ function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
   const needs=survivalStatus(state),tired=fatiguePenalty(state);
   const effects = [
     caveFireEnabled(state)&&`Hlad ${Math.floor(needs.hunger)} % · ${hungerLabel(needs.hunger)}`,
+    caveFireEnabled(state)&&`Žízeň ${Math.floor(needs.thirst??0)} % · ${thirstLabel(needs.thirst??0)}`,
+    state.lux&&`Lux: světlo ještě ${state.lux} kroků`,
     caveFireEnabled(state)&&`Únava ${Math.floor(needs.fatigue)} % · ${fatigueLabel(needs.fatigue)}${tired?' · '+tired+' k fyzickým hodům':''}`,
     calm.label && `Klid ${state.calm} %: ${calm.label}`,
     m.guarding && 'Štítová hradba (+3 AC)',
@@ -120,6 +126,12 @@ function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
       </div>
       <h4>Stav</h4>
       {effects.length ? <ul className="pb09-effects">{effects.map((e) => <li key={e}>{e}</li>)}</ul> : <p className="pb09-muted">Nic zvláštního.</p>}
+      {m.id === 'player' && <>
+        <h4>Formule · {SPELL_DEGREE} <small>(první stupeň)</small></h4>
+        <ul className="pb09-effects" data-testid="book-spells">
+          {SPELL_IDS.map((id) => <li key={id}><i>{SPELLS[id].latin}</i> [{SPELLS[id].key.toUpperCase()}] · {SPELLS[id].hint} · −{SPELLS[id].cost} Klid</li>)}
+        </ul>
+      </>}
       <p className="pb09-muted">
         {m.id === 'player'
           ? `Písař krev neprolévá: podráží, kouří, ošetřuje, vyjednává a modlí se. Ránu vede ${state.party.havel.name}.`
@@ -246,6 +258,7 @@ function Bag({ state, locked, actions }: { state: GameState; locked: boolean; ac
         <span data-full={used >= BAG_PLACES ? 'true' : undefined}>Místa <b>{used}/{BAG_PLACES}</b></span>
       </div>
       {caveFireEnabled(state)&&<SurvivalFood state={state} actions={actions}/>}
+      <WaterSkin state={state} onDrink={actions.onDrink}/>
       {(coal>0||wood>0)&&<section className="pb09-detail" data-testid="craft-torch">
         <strong>Výroba louče</strong>
         <div className="ignis-recipe">

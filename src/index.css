@@ -709,7 +709,7 @@
 .subterra-stealth-controls [data-testid=shoot-sling]:enabled{border-color:#b78b4b;color:#f0d7a4}
 
 /* Superstes: narrow needs strip, read at a glance and open the relevant page. */
-.superstes-needs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:-3px}
+.superstes-needs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:-3px}
 .superstes-need{min-width:0;color:#d9c7aa;padding:4px 6px 5px;background:#1a140f;border:1px solid #55432e;text-align:left;cursor:pointer}
 .superstes-need:hover,.superstes-need:focus-visible{border-color:#b49965;background:#272016}
 .superstes-need-label{display:flex;align-items:center;justify-content:space-between;font-size:10px;line-height:1.2;gap:4px}
@@ -718,6 +718,8 @@
 .superstes-need-track{display:block;height:4px;background:#0b0a08;box-shadow:inset 0 0 0 1px #463629;margin-top:3px;overflow:hidden}
 .superstes-need-track i{height:100%;display:block;background:linear-gradient(90deg,#6b5332,#bd9054);transition:width .18s ease}
 .superstes-fatigue .superstes-need-track i{background:linear-gradient(90deg,#4c6066,#91adb5)}
+.superstes-thirst .superstes-need-label b{color:#8fc4d0}
+.superstes-thirst .superstes-need-track i{background:linear-gradient(90deg,#2f5662,#6fb0bd)}
 .superstes-need[data-severity="high"] .superstes-need-label b{color:#efb16a}
 .superstes-need[data-severity="high"] .superstes-need-track i{background:#a86f39}
 .superstes-need[data-severity="critical"]{border-color:#9c5541}
@@ -1691,3 +1693,25 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
   }
 }
 
+/* Rudimenta: the three formulae, one quiet row wherever they are offered */
+.formule-row{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr);gap:4px;margin-top:4px}
+.formule-row button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:26px;padding:3px 4px;cursor:pointer;color:#cfe0c4;background:#141a14;border:1px solid #47573f;font-size:11px;line-height:1.2}
+.formule-row button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:italic}
+.formule-row button small{color:#9fb28f;font-size:9px;font-variant-numeric:tabular-nums}
+.formule-row button kbd{color:#c5a059;font-size:9px}
+.formule-row button:hover,.formule-row button:focus-visible{border-color:#93ad7c;background:#1d261b}
+.formule-row button:disabled,.formule-row button[data-blocked]{opacity:.45}
+.formule-row button:disabled{cursor:default}
+@media (max-width:639px){.formule-row button kbd{display:none}}
+
+/* The waterskin */
+.vak-drops{display:flex;gap:5px}
+.vak-drops i{width:11px;height:14px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:1px solid #6d8288}
+.vak-drops i[data-kind="raw"]{background:#4f7884}
+.vak-drops i[data-kind="boiled"]{background:#8fc4d0}
+.vak-drops i[data-kind="holy"]{background:#e9dfa0;border-color:#c9b765}
+.vak-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid rgba(120,92,60,.25)}
+.vak-row div{display:flex;flex-direction:column;min-width:0}
+.vak-row span{font-size:11px;opacity:.75}
+.vak-row button{flex:none;min-width:64px;padding:4px 10px;cursor:pointer;border:1px solid #6e5232;background:transparent}
+.vak-row button:disabled{opacity:.45;cursor:default}

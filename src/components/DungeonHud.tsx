@@ -1,4 +1,5 @@
-import {survivalEnabled,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty} from '../game/survival';
+import {survivalEnabled,survivalStatus,hungerLabel,fatigueLabel,thirstLabel,fatiguePenalty} from '../game/survival';
+import {spellBlocker,SPELLS,SPELL_DEGREE,SPELL_IDS,type SpellId} from '../game/spells';
 import {canPrepareSling,slingBlocker,slingTarget} from '../game/slingSystem';
 import {caveFireEnabled,fireRemaining} from '../game/caveFire';
 import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
@@ -60,6 +61,9 @@ interface HudProps {
   onExtinguish:()=>void;
   onSmoke:()=>void;
   onSling:()=>void;
+  onSpell:(id:SpellId)=>void;
+  /** In real time the formulae hang on the combat panel over the view. */
+  realtime?:boolean;
   onChalk: () => void;
   onBandage: () => void;
   onBook: (tab: BookTab, member?: MemberId) => void;
@@ -134,8 +138,8 @@ function Vital({
   );
 }
 
-function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:number;tier:string;onOpen:()=>void;kind:'hunger'|'fatigue';hint:string}){
- const severity=kind==='hunger'?(value>=100?'critical':value>=70?'high':value>=40?'medium':'normal'):(value>=85?'critical':value>=55?'high':value>=25?'medium':'normal');
+function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:number;tier:string;onOpen:()=>void;kind:'hunger'|'fatigue'|'thirst';hint:string}){
+ const severity=kind==='hunger'||kind==='thirst'?(value>=100?'critical':value>=70?'high':value>=40?'medium':'normal'):(value>=85?'critical':value>=55?'high':value>=25?'medium':'normal');
  return <button type="button" className={'superstes-need superstes-'+kind} data-severity={severity}
    data-testid={'need-'+kind} aria-label={`${label}: ${Math.floor(value)} %. ${tier}. ${hint}`} title={`${tier} · ${hint}`} onClick={onOpen}>
    <span className="superstes-need-label"><span>{label}</span><b>{Math.floor(value)}%</b></span>
@@ -158,6 +162,8 @@ export function DungeonHud({
   onExtinguish,
   onSmoke,
   onSling,
+  onSpell,
+  realtime,
   onChalk,
   onBandage,
   onBook,
@@ -252,6 +258,7 @@ export function DungeonHud({
         </div>
         {survivalEnabled(game)&&<div className="superstes-needs" aria-label="Stav družiny">
           <NeedGauge label="Hlad" value={needs.hunger} tier={hungerLabel(needs.hunger)} kind="hunger" hint="Otevřít zásoby jídla" onOpen={()=>onBook('bag')}/>
+          <NeedGauge label="Žízeň" value={needs.thirst??0} tier={thirstLabel(needs.thirst??0)} kind="thirst" hint="Otevřít měch" onOpen={()=>onBook('bag')}/>
           <NeedGauge label={tired?'Únava '+tired:'Únava'} value={needs.fatigue} tier={fatigueLabel(needs.fatigue)} kind="fatigue" hint="Otevřít oheň a odpočinek" onOpen={()=>onBook('fire')}/>
         </div>}
         <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>
@@ -305,6 +312,11 @@ export function DungeonHud({
               {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}
               <span className="subterra-noise-label" title="Dosah zvuku běžného kroku volnou cestou">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}Hluk kroku: {partyNoiseRadius(game)} {partyNoiseRadius(game)<5?'pole':'polí'}</span>
             </div>}
+            {!combat&&!realtime&&game.floor>0&&<div className="formule-row" role="group" aria-label={`Formule · ${SPELL_DEGREE}`}>
+              {SPELL_IDS.map(id=><button key={id} type="button" data-testid={'spell-'+id} data-blocked={spellBlocker(game,id)?'true':undefined} title={spellBlocker(game,id)??SPELLS[id].hint} onClick={()=>onSpell(id)}>
+                <span>{SPELLS[id].latin}</span><small>−{SPELLS[id].cost}</small><kbd>{SPELLS[id].key.toUpperCase()}</kbd>
+              </button>)}
+            </div>}
           </div>
         </div>
         <section
@@ -315,7 +327,7 @@ export function DungeonHud({
         >
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
           <div className="ap03-panel-heading ap03-desktop-only">
-            {renderSectionToggle('map', 'Mapa podzemí', `Patro ${game.floor === -1 ? '0' : game.floor}`)}
+            {renderSectionToggle('map', 'Mapa podzemí', game.floor === 4 ? 'Pod studnou' : `Patro ${game.floor === -1 ? '0' : game.floor}`)}
           </div>
           <div className="ap03-sec-body">
             <Automap floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} crates={game.crates} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>

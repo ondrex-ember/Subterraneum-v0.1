@@ -9,6 +9,8 @@ import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
 import {HandTorch} from './handTorch';
 import {mergeStatic} from './mergeStatic';
+import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP_BOTTOM,DROP_TOP} from './waterProps';
+import {BASINS} from './water';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
 import {PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {WING} from './monasteryData';
@@ -318,6 +320,10 @@ export class Dungeon3DRenderer {
   private readonly crateNodes = new Map<string, THREE.Group>();
   private worldLights: WorldLightAnchor[] = [];
   private mistRibbons: MistRibbon[] = [];
+  private drips:{mesh:THREE.Mesh;phase:number}[]=[];
+  private iceGroup:THREE.Group|null=null;
+  private iceSignature='';
+  private iceAssets:{geo:THREE.PlaneGeometry;mat:THREE.MeshStandardMaterial}|null=null;
   private animatedFlames: AnimatedFlameNode[] = [];
   private lastLevelSignature = '';
 
@@ -981,7 +987,7 @@ export class Dungeon3DRenderer {
       if(!this.caveRenderer){
         this.monasteryVisual?.dispose();this.monasteryVisual=null;this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
-        this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];
+        this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];this.drips=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
         this.scene.background=new THREE.Color(0x0c131d);this.scene.fog=new THREE.FogExp2(0x0c131d,0.072);
         this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
@@ -1223,6 +1229,7 @@ export class Dungeon3DRenderer {
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
     this.updateCrates(state, timeSec);
+    this.syncWater(state, timeSec);
     this.camera.getWorldDirection(_vLook);const flat=Math.hypot(_vLook.x,_vLook.z)||1;
     this.catModel.update(state,timeSec,dt,{x:worldX,z:worldZ,fx:_vLook.x/flat,fz:_vLook.z/flat,moving:this._isCameraMoving});dressCat(this.catModel.root,state.catBond?.coat??'black');
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
@@ -1276,10 +1283,11 @@ export class Dungeon3DRenderer {
         this.torchLight.position.copy(this.camera.worldToLocal(_vBody.set(soul.x*CELL_SIZE+Math.cos(soul.yaw)*.4,1.55,soul.y*CELL_SIZE+Math.sin(soul.yaw)*.4)));
       }
       this.emberPoints.visible=false;this.handTorch.root.visible=false;
-    }else if(state.catBond?.shining){
-      const k=10+.8*Math.sin(timeSec*5.1);
-      this.hemiLight.color.setHex(0xe0c27a);this.hemiLight.intensity=Math.max(.95,this.hemiLight.intensity*1.6);
-      this.torchLight.visible=true;this.torchLight.color.setHex(lit?0xffab3e:0xe9b84a);
+    }else if(state.catBond?.shining||state.lux){
+      // Lux is the same light as her eyes, only greener and a touch wider
+      const spoken=!!state.lux,k=(spoken?11:10)+.8*Math.sin(timeSec*(spoken?2.3:5.1));
+      this.hemiLight.color.setHex(spoken?0xbcd9a2:0xe0c27a);this.hemiLight.intensity=Math.max(spoken?1.05:.95,this.hemiLight.intensity*1.6);
+      this.torchLight.visible=true;this.torchLight.color.setHex(lit?0xffab3e:spoken?0xc4e89a:0xe9b84a);
       this.torchLight.intensity=Math.max(this.torchLight.intensity,k);this.torchLight.distance=Math.max(this.torchLight.distance||0,15);
       if(!lit)this.torchLight.position.set(-.25,-.55,-1.7);
     }
@@ -2041,6 +2049,41 @@ export class Dungeon3DRenderer {
     return s;
   }
 
+  /** The one stone basin of a built floor, on its wall, with the tap that drips into it. */
+  private addWashBasins(group:THREE.Group,floorId:number,map:FloorMap):void{
+    for(const b of BASINS){
+      if(b.floor!==floorId)continue;
+      const [dx,dy]=[[0,-1],[1,0],[0,1],[-1,0]][b.dir],here=map.tiles[b.y]?.[b.x],wall=map.tiles[b.y+dy]?.[b.x+dx];
+      // An edited map may have no wall there any more; then there is nothing to hang it on
+      if(!here||!wall||isSolidRayWall(here)||!isSolidRayWall(wall))continue;
+      const water=new THREE.MeshStandardMaterial({color:0x3d7b8c,roughness:.12,metalness:.25,emissive:0x17414e,emissiveIntensity:.5});
+      const {root,drop}=createWashBasin(this.propMats.stoneCarved,this.propMats.forgedIron,water);
+      const x=(b.x+.5+dx*.47)*CELL_SIZE,z=(b.y+.5+dy*.47)*CELL_SIZE;
+      root.position.set(x,BASIN_LIFT,z);root.rotation.y=-b.dir*Math.PI/2;group.add(root);
+      this.drips.push({mesh:drop,phase:b.x*.37+b.y*.11});
+      this.worldLights.push({x:x-dx*.5,y:1.75,z:z-dy*.5,color:0x8fc4d8,baseIntensity:.85,distance:3.6,phase:b.x+b.y,kind:'sconce'});
+    }
+  }
+
+  /** The drop that falls from each tap and the ice of Glacies, which comes and goes with the game. */
+  private syncWater(state:GameState,timeSec:number):void{
+    for(const d of this.drips){
+      // A slow swelling at the spout, then a quick fall
+      const k=((timeSec*.55+d.phase)%1+1)%1,fall=Math.max(0,(k-.7)/.3);
+      d.mesh.position.y=DROP_TOP+(DROP_BOTTOM-DROP_TOP)*fall*fall;
+      const size=k<.7?.45+.55*k/.7:1;
+      d.mesh.scale.set(size,size*1.6,size);
+    }
+    const ice=state.ice?.floor===state.floor?state.ice:undefined,signature=ice?state.floor+':'+ice.cells.join(' '):'';
+    if(signature===this.iceSignature)return;
+    this.iceSignature=signature;
+    if(this.iceGroup){this.scene.remove(this.iceGroup);this.iceGroup=null;}
+    if(!ice)return;
+    this.iceAssets??={geo:new THREE.PlaneGeometry(CELL_SIZE*.99,CELL_SIZE*.99),mat:createIceMaterial()};
+    this.iceGroup=createIce(ice.cells,CELL_SIZE,this.iceAssets.geo,this.iceAssets.mat);
+    this.scene.add(this.iceGroup);
+  }
+
   /** Rebuilds the complete 3D Gothic Vaulted level, Foculus monastery hall, or Chronicon 3D outdoor twilight grove */
   private rebuildLevelGeometry(floorId: number, map: FloorMap): void {
     this.monasteryVisual?.dispose();
@@ -2058,6 +2101,7 @@ export class Dungeon3DRenderer {
 
     this.worldLights = [];
     this.mistRibbons = [];
+    this.drips = [];
     this.animatedFlames = [];
     this.foliageBatches=[];this.foliageAt={x:0,z:0};this.skyline=null;
 
@@ -2121,6 +2165,7 @@ export class Dungeon3DRenderer {
       this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.097);
       this.buildIndoorGothicDungeon(group, floorId, map);
       mergeStatic(group, CELL_SIZE * 4);
+      this.addWashBasins(group, floorId, map);
       if(floorId===2){
         const kind=map.tiles[BREACH.y]?.[BREACH.x]?.kind;
         if(kind==='breach'||kind==='breachable_wall'){
@@ -2554,6 +2599,7 @@ export class Dungeon3DRenderer {
 
           // Mount warm flickering forged-iron wall sconces along corridor bays!
           if (
+            !BASINS.some(b=>b.floor===floorId&&b.x===tx&&b.y===ty&&side.nx-tx===[0,1,0,-1][b.dir]&&side.ny-ty===[-1,0,1,0][b.dir]) &&
             nTile?.kind === 'wall' &&
             tile.kind === 'floor' &&
             ((tx + ty * 2 + si) % 4 === 0) &&
@@ -2656,6 +2702,12 @@ export class Dungeon3DRenderer {
           chest.position.set(cx, 0, cz);
           chest.rotation.y = faceCorridorYaw();
           root.add(chest);
+          if(tile.loot?.id==='gallery_kettle'&&!tile.loot.collected){
+            // The cellarer's kettle stands out in front of the chest, where it cannot be missed
+            const kettle=createKettle(this.propMats.forgedIron,this.propMats.stoneDark),yaw=chest.rotation.y;
+            kettle.position.set(cx+Math.sin(yaw)*.62+Math.cos(yaw)*.55,0,cz+Math.cos(yaw)*.62-Math.sin(yaw)*.55);
+            root.add(kettle);
+          }
         } else if (tile.kind === 'inscription') {
           const lectern = createInscriptionLecternGroup(this.propMats);
           lectern.position.set(cx, 0, cz);
@@ -3157,6 +3209,7 @@ export class Dungeon3DRenderer {
     if (this.disposed) return;
     this.disposed = true;
     this.catModel.dispose();
+    this.iceAssets?.geo.dispose();this.iceAssets?.mat.map?.dispose();this.iceAssets?.mat.dispose();this.iceAssets=null;
     this.emptyBody.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();

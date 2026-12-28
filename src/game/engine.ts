@@ -48,6 +48,9 @@ import {BREACH,CAVE_ENTRY,CAVE_PICKAXE} from './world/caveData';
 import {forageInReach,forageDuration} from './world/caveForage';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
+import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
+import {fillBlocker,fillSkin,sips,waterSource,SKIN_SIPS,WELL_EXIT} from './water';
+import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound,recordSpiderSupport} from './audio/combatTrace';
 import {
@@ -451,7 +454,10 @@ function movePartyCore(
   next.x = tx;
   next.y = ty;
   next.steps += 1;
-  if(next.floor===3){next.world.forageClock=(next.world.forageClock??0)+1;survivalEffort(next,targetTile?.kind==='water'?'water':'step');}
+  const iced=targetTile?.kind==='water'&&isIced(state,state.floor,tx,ty);
+  if(next.floor===3){next.world.forageClock=(next.world.forageClock??0)+1;survivalEffort(next,targetTile?.kind==='water'&&!iced?'water':'step');}
+  if(next.lux&&--next.lux<=0){delete next.lux;appendLog(next,'warning','Světlo formule pohaslo.');}
+  if(next.ice&&--next.ice.left<=0)delete next.ice;
   next.visionCloudedTurns = 0;
   if(next.floor===2&&targetTile?.kind==='breach'&&next.world.breached){
     delete next.explorationSmoke;next.floor=3;next.x=CAVE_ENTRY.x;next.y=CAVE_ENTRY.y;next.dir=arrivalDirection(next,CAVE_ENTRY.dir);
@@ -486,7 +492,7 @@ function movePartyCore(
 
   // Tile hazard & passive sensing
   let steppedWater = false;
-  if (targetTile?.kind === 'water') {
+  if (targetTile?.kind === 'water' && !iced) {
     steppedWater = true;
     appendLog(next, 'narrative', 'Ledová spodní voda ti sahá po kotníky. Šplouchání prozrazuje tvé kroky.');
   } else if (targetTile?.kind === 'gas') {
@@ -650,6 +656,19 @@ function facingHomeFacility(state:GameState){
   return getTileAt(state,state.floor,front.x,front.y)?.facility;
 }
 
+/** Down the rungs of the garden well, from the plaque that offers it. */
+export function descendWell(state:GameState):GameState{
+ if(state.mode!=='playing'||state.activeEnemyId||state.activeInscription?.well!=='garden'||state.floor!==PRECINCT)return state;
+ const next=cloneState(state);
+ installGallery(next);
+ delete next.explorationSmoke;next.activeInscription=null;next.expeditionStarted=true;
+ next.floor=GALLERY;next.x=GALLERY_ENTRY.x;next.y=GALLERY_ENTRY.y;
+ next.dir=arrivalDirection(next,GALLERY_ENTRY.dir);
+ syncWorldEnemies(next);revealAround(next,GALLERY,next.x,next.y);
+ appendLog(next,'narrative','Slezl jsi po kramlích do studny. Nad hladinou se otevírá chodba pod klášterem.');
+ return next;
+}
+
 export function getContextualInteractLabel(state: GameState): string | null {
   if (state.activeEnemyId || state.activeContainerId) return null;
   const here = getTileAt(state, state.floor, state.x, state.y);
@@ -665,6 +684,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
     return 'Sestoupit moravským poklopem do podzemí';
   }
   if (state.floor === 1 && here?.kind === 'foculus_up') return 'Vystoupat žebříkem do Foculu';
+  if (state.floor === GALLERY && here?.kind === 'hatch_up') return 'Vylézt studnou na zahradu';
   const way = homeDoor(state);
   if (way) return way.leaving ? way.door.leave : way.door.come;
   const facility = facingHomeFacility(state);
@@ -721,6 +741,7 @@ export function getContextualInteractLabel(state: GameState): string | null {
 
   const forage=!front?.note&&forageInReach(state,frontPos);
   if(forage)return forage.label;
+  if(waterSource(state)&&!fillBlocker(state))return `Naplnit měch (${sips(state)}/${SKIN_SIPS})`;
   const pack = findContainerInReach(state, true);
   if (pack) return `Otevřít: ${pack.label}`;
   if(fireInReach(state))return FIRE_INTERACT_LABEL;
@@ -1069,6 +1090,15 @@ function interactDungeonCore(
     return { state: next, sound: 'stairs' };
   }
 
+  if (here?.kind === 'hatch_up' && next.floor === GALLERY) {
+    delete next.explorationSmoke;next.floor = PRECINCT;
+    next.x = WELL_EXIT.x;next.y = WELL_EXIT.y;
+    next.dir = arrivalDirection(next,WELL_EXIT.dir);
+    revealAround(next, PRECINCT, WELL_EXIT.x, WELL_EXIT.y);
+    appendLog(next, 'narrative', 'Vyšplhal jsi po kramlích na světlo a přelezl roubení. Jsi v zahradě.');
+    return { state: next, sound: 'stairs' };
+  }
+
   if (here?.kind === 'hatch_down' && (next.floor === PRECINCT || next.floor === 0)) {
     const dest = next.floors[1].entryFromAbove!;
     delete next.explorationSmoke;next.floor = 1;
@@ -1308,6 +1338,14 @@ function interactDungeonCore(
     return {state:next,sound:'loot'};
   }
 
+  const water=waterSource(next);
+  if(water&&!fillBlocker(next))return {state:fillSkin(next,water),sound:'loot'};
+  if(water==='basin'&&sips(next)>=SKIN_SIPS){
+    const text='Z kohoutku kape voda. Měch už je plný.';
+    if(next.logs[0]?.text!==text)appendLog(next,'narrative',text);
+    return {state:next,sound:'none'};
+  }
+
   // The party's own pack waits until there is nothing else to do here
   const pack = findContainerInReach(next, true);
   if (pack) {
@@ -1384,6 +1422,9 @@ export type CombatActionId =
   | 'player_bandage' // Heal wounded ally, get the fallen Havel up
   | 'player_torch' // Relight the torch
   | 'player_tactic' // Contextual D&D tactic: Intimidate with Fire / Parley / Exorcism
+  | 'spell_lux' // Rudimenta: the three first formulae
+  | 'spell_aqua'
+  | 'spell_glacies'
   | 'retreat';
 
 function getActiveEnemy(state: GameState): DungeonEnemy | undefined {
@@ -1595,6 +1636,7 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   if (action === 'scribe_trip') return enemy.conditions.includes('unbalanced') ? 'Nepřítel už vrávorá' : null;
   if (action === 'player_tactic') return getTacticalActionMeta(enemy, state).disabledReason ?? null;
   if(action==='player_torch')return torchBlocker(state,undefined,true);
+  if(action==='spell_lux'||action==='spell_aqua'||action==='spell_glacies')return spellBlocker(state,action.slice(6) as SpellId,enemy);
   const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : 'bandage';
   if (!state.quick.includes(item)) return 'Není na opasku';
   if (bagCount(state, item) <= 0) return 'Došlo';
@@ -1716,7 +1758,7 @@ export function performCombatAction(
   }
 
   if (combatActionBlocker(state, action)) return { state, sound: 'miss' };
-  if(['havel_strike','scribe_trip','player_torch','player_tactic'].includes(action)&&provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
+  if(['havel_strike','scribe_trip','player_torch','player_tactic','spell_aqua','spell_glacies'].includes(action)&&provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
   const tired= fatiguePenalty(state);
   survivalEffort(next,'fight');
 
@@ -1920,6 +1962,10 @@ export function performCombatAction(
     next.actedThisRound.player = true;
     sound = 'heal';
     lightTorch(next,undefined,true);
+  } else if (action === 'spell_lux' || action === 'spell_aqua' || action === 'spell_glacies') {
+    next.actedThisRound.player = true;
+    sound = action === 'spell_lux' ? 'heal' : 'combo';
+    spellAtFoe(next, action.slice(6) as SpellId, enemy, roll);
   } else if (action === 'player_tactic') {
     const meta = getTacticalActionMeta(enemy, next);
     next.actedThisRound.player = true;
@@ -2889,7 +2935,10 @@ export type RealtimeScribeActionId =
   | 'player_smoke'
   | 'player_bandage'
   | 'player_torch'
-  | 'player_tactic';
+  | 'player_tactic'
+  | 'spell_lux'
+  | 'spell_aqua'
+  | 'spell_glacies';
 
 /**
  * Resolves Písař's real-time tactical cooldown skills against the focused/nearest 3D enemy
@@ -2930,6 +2979,20 @@ export function resolveRealtimeScribeAction(
       raised ? `Stáhl jsi Havlovi ránu a postavil ho na nohy (+${heal} HP)!` : `Bylinným obvazem jsi ošetřil (${target.name} +${heal} HP, +6 Klid).`
     );
     return { state: next, ok: true, interrupted: false, sound: 'heal' };
+  }
+
+  if (action === 'spell_lux' || action === 'spell_aqua' || action === 'spell_glacies') {
+    const id = action.slice(6) as SpellId;
+    // Without a foe within reach the formula is spoken as in peace: a light, a blessed sip, ice on the pool.
+    if (id === 'lux' || !enemy || Math.hypot(enemy.x - next.x, enemy.y - next.y) > SPELL_RANGE[id]) {
+      const cast = castSpell(state, id);
+      return cast === state ? { state, ok: false, interrupted: false, sound: 'miss' } : { state: cast, ok: true, interrupted: false, sound: 'heal' };
+    }
+    if (spellBlocker(state, id, enemy)) return { state, ok: false, interrupted: false, sound: 'miss' };
+    if (provokeSpiderBrood(next, enemy)) appendLog(next, 'warning', 'Pavoučí matka se rozzuřila a brání kokon!');
+    const { interrupted } = spellAtFoe(next, id, enemy, roll);
+    settleSpellKill(next, enemy);
+    return { state: next, ok: true, interrupted, sound: 'combo' };
   }
 
   if (action === 'player_torch') {

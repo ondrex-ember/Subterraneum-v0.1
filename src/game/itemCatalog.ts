@@ -46,6 +46,7 @@ export const ITEM_CATALOG = {
   stone_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Stone Pickaxe',cs:'Kamenný krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
   worn_iron_pickaxe: { category:'quest',icon:'pickaxe',stack:1,scriptorium:true,name:{en:'Worn Pickaxe',cs:'Opotřebený krumpáč'},desc:{en:'Breaks cracked limestone.',cs:'Okamžitě prorazí rozpraskaný vápenec.'} },
   // Materials for assembling a torch inside the dungeon.
+  kettle: { category:'quest',icon:'kettle',stack:0,localOnly:true,name:{en:'Kettle',cs:'Kotlík'},desc:{en:'Water boiled in it over a stone hearth no longer unsettles the mind.',cs:'Voda převařená v něm na kamenném ohništi už neubírá Klid.'} },
   ember_coal: { category:'material',icon:'ember_coal',stack:5,localOnly:true,name:{en:'Glowing Ember',cs:'Žhavý uhlík'},desc:{en:'A living ember. Combine with charred wood to make a torch.',cs:'Doutnající uhlík. S ohořelým dřevem z něj složíš louč.'} },
   charred_wood: { category:'material',icon:'charred_wood',stack:5,localOnly:true,name:{en:'Charred Wood',cs:'Ohořelé dřevo'},desc:{en:'A scorched piece of wood for a torch.',cs:'Ohořelý kus dřeva, základ nové louče.'} },
   cave_root: {category:'material',icon:'cave_root',stack:5,localOnly:true,name:{en:'Dry root',cs:'Suchý kořen'},desc:{en:'Trim into one stick.',cs:'Opracuj na jeden klacek pro výrobu louče.'}},

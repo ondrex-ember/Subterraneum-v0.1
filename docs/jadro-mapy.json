@@ -60,6 +60,10 @@
    "dx": 4,
    "dy": -5
   },
+  "patro4": {
+   "dx": -8,
+   "dy": 11
+  },
   "poznamka": "souřadnice patra + posun = souřadnice plánu"
  },
  "rooms": {

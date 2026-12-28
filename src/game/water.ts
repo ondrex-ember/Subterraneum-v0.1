@@ -1,0 +1,70 @@
+import {appendLog,cloneState} from './engine';
+import {onMap} from './precinctData';
+import type {Direction,GameState,Waterskin} from './types';
+import {getTile} from './world/worldStore';
+
+/** The waterskin: three sips. It is filled at the two wells above, at the one stone basin of every built floor below and,
+ * in the cave, from any standing water. Untreated water costs Calm; boiled or blessed water does not. */
+export const SKIN_SIPS=3;
+export const SIP_THIRST=35;
+export const RAW_CALM=5;
+export type WaterKind=keyof Waterskin;
+export const WATER_NAMES:Readonly<Record<WaterKind,string>>={raw:'Syrová',boiled:'Převařená',holy:'Svěcená'};
+
+export const skinOf=(s:Pick<GameState,'water'>):Waterskin=>s.water??{raw:0,boiled:0,holy:0};
+export const sips=(s:Pick<GameState,'water'>):number=>{const w=skinOf(s);return w.raw+w.boiled+w.holy;};
+
+/** Where one stands to fill at the basin, and which wall the tap is on. One to a floor. */
+export const BASINS:readonly {floor:number;x:number;y:number;dir:Direction}[]=[
+ {floor:1,x:3,y:1,dir:1},
+ {floor:2,x:3,y:3,dir:2},
+ {floor:4,x:20,y:14,dir:0},
+];
+export const basinAt=(floor:number,x:number,y:number)=>BASINS.find(b=>b.floor===floor&&b.x===x&&b.y===y);
+
+const VEC=[[0,-1],[1,0],[0,1],[-1,0]] as const;
+export type WaterSource='basin'|'pool';
+/** A source that is used on the spot. The wells have their own plaque instead. */
+export function waterSource(s:GameState):WaterSource|null{
+ const basin=basinAt(s.floor,s.x,s.y);
+ if(basin&&s.dir===basin.dir)return 'basin';
+ if(s.floor===3){
+  const [dx,dy]=VEC[s.dir];
+  if(getTile(s,s.x+dx,s.y+dy)?.kind==='water'||getTile(s,s.x,s.y)?.kind==='water')return 'pool';
+ }
+ return null;
+}
+export const fillBlocker=(s:GameState):string|null=>s.mode!=='playing'||s.activeEnemyId?'Teď nelze':sips(s)>=SKIN_SIPS?'Měch je plný':null;
+const FILLED:Readonly<Record<WaterSource|'well',string>>={
+ well:'Spustil jsi vědro a naplnil měch ze studny.',
+ basin:'Kapku po kapce jsi naplnil měch z kamenného umyvadélka.',
+ pool:'Nabral jsi do měchu vodu z jeskynní tůně. Chutná po kamení.',
+};
+/** Tops the skin up with untreated water; what was boiled or blessed stays. */
+export function fillSkin(s:GameState,from:WaterSource|'well'):GameState{
+ if(fillBlocker(s))return s;
+ const next=cloneState(s),w=skinOf(next);
+ next.water={...w,raw:SKIN_SIPS-w.boiled-w.holy};
+ appendLog(next,'narrative',`${FILLED[from]} (${SKIN_SIPS}/${SKIN_SIPS})`);
+ return next;
+}
+export const thirstOf=(s:GameState):number=>s.survival?.thirst??0;
+export function drinkBlocker(s:GameState,kind:WaterKind):string|null{
+ if(s.mode!=='playing'||s.activeEnemyId)return 'V boji se nepije';
+ if(!skinOf(s)[kind])return 'Tahle v měchu není';
+ if(thirstOf(s)<=0)return 'Družina nemá žízeň';
+ return null;
+}
+export function drink(s:GameState,kind:WaterKind):GameState{
+ if(drinkBlocker(s,kind))return s;
+ const next=cloneState(s),w=skinOf(next),before=thirstOf(next);
+ next.water={...w,[kind]:w[kind]-1};
+ const a=next.survival!;
+ a.thirst=Math.max(0,before-SIP_THIRST);if(a.thirst<100)delete a.parched;
+ if(kind==='raw')next.calm=Math.max(0,next.calm-RAW_CALM);
+ appendLog(next,'narrative',`Napili jste se (${WATER_NAMES[kind].toLowerCase()} voda, žízeň −${Math.round(before-a.thirst)} %${kind==='raw'?`, −${RAW_CALM} Klid`:''}).`);
+ return next;
+}
+
+/** Where the party comes out when it climbs up the garden well: on the grass north of the curb, the only open side. */
+export const WELL_EXIT={...onMap(0,11),dir:0 as Direction};

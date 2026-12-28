@@ -16,7 +16,7 @@
 1. **Místa se neposouvají, nezmenšují a nemizí.** Test spadne, když se to stane.
 2. **Nová budova nahradí staveniště na stejném půdorysu.** Vnitřek se kreslí dovnitř půdorysu, zeď zabírá jedno pole.
 3. **Nové místo** se přidá do `SITES` na volnou plochu (vyhrazené je pole „volné místo“), potom `npx tsx qa/mapa.mts`. Skript překreslí plán a odmítne zápis, pokud se pohnulo něco starého.
-4. **Podzemí leží přesně pod povrchem.** Žebřík ve sklepě (1,1) vychází v křovinách (-1,-4), poklop Focula (1,3) vede na (3,8). Nové schody dolů musí tenhle posun dodržet.
+4. **Podzemí leží přesně pod povrchem.** Žebřík ve sklepě (1,1) vychází v křovinách (-1,-4), poklop Focula (1,3) vede na (3,8). Nové schody dolů musí tenhle posun dodržet. Studniční chodby (patro 4, hloubka krypty) mají posun x − 8, y + 11: kramle v zahradní studni (8,1) leží na (0,12), umyvadélko pod kašnou (12,25).
 5. **Uvnitř zdí nejsou nepřátelé.** Zvěř brankou ani bránou neprojde.
 6. **Křoviny (patro 0) se dál kreslí v editoru.** Musí zůstat 9 × 8 polí a poklop na (4,6). Do velké mapy se vlepí samy.
 7. **Změna jádra** je možná jen po výslovném rozhodnutí autora a zapíše se sem.
@@ -40,7 +40,8 @@ Místa, která už mají příběh. V závorce je, odkud pochází.
 | Boží muka | stezka k Moravě, čerstvé vlčí stopy (Subterraneum) |
 | Vlk | v noci obchází klášterní zeď, u brány je slyšet vytí (Chronicon, zápis vrátného) |
 | Brod pod klášterem | led je tenký, probořil se vůz (Chronicon, dopis formanů) |
-| Zahradní studna | za husitských válek v ní tři léta ležely ostatky patrona (Chronicon, zápis převora) |
+| Zahradní studna | za husitských válek v ní tři léta ležely ostatky patrona (Chronicon, zápis převora). Nad hladinou je vchod do Studničních chodeb (Subterraneum, herní smyšlenka) |
+| Studniční chodby | vodní dílo pod zahradou a rajským dvorem: studnař, jeho zpráva o tichu nad vodou a zazděná chodba ke kostelu s nápisem NONDUM TEMPUS (herní smyšlenka). **Chodba je volná, čeká na příběh.** |
 | Vinohrad u jižní zdi | víno na svatého Martina (Chronicon, zápis sklepmistra) |
 | Pec za zdí | „Jest místo za zdí, kde oheň nespí“ (Scriptorium, dopis o athanoru) |
 | Starý kostel | první kamenný kostel, postavil ho opat Godefrid (Scriptorium) |
@@ -60,6 +61,12 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 **Za okrajem mapy, protože tak leží i ve Scriptoriu:** na východ podél řeky mlýnský náhon, lom, vápenice a důl; na západ pole, obě chmelnice, hvozd a ves; na jih návrší a Prazdroj s pivovarem; za řekou velká vinice. Na mapě k nim vede rozcestník.
 
 **Co mapa říká a ve Scriptoriu to není:** Dům opata, Starý kostel, hovorna, sakristie a severní křídlo. Nic tím neodporuje, opat tu bývá jen na návštěvě.
+
+## Změny jádra
+
+| Kdy | Co | Rozhodl |
+|---|---|---|
+| 28. 12. 2026 | Přidáno podzemí pod zahradou a rajským dvorem (Studniční chodby) se vchodem ze zahradní studny. Na povrchu se nic nepohnulo. | autor |
 
 ## Seznam míst
 

@@ -5,6 +5,7 @@
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {HOME_DOORS,LADDER,MAIN_GATE,PLAN,POSTERN,PRECINCT,RESERVE,SCRUB,SITES,WALLS,createPrecinct,enclosed} from '../src/game/precinctData';
 import {HOME_POS,WING} from '../src/game/monasteryData';
+import {GALLERY_PLAN} from '../src/game/galleryData';
 import {isPassable} from '../src/game/engine';
 const docs=new URL('../docs/',import.meta.url),file=(n:string)=>new URL(n,docs);
 const map=createPrecinct();
@@ -16,7 +17,7 @@ const extra=[
 const core={
  schema:'subterra-core-map/1',frozen:'2026-12-27',tile:'3 × 3 m',axes:'x roste na východ, y na jih, Foculus začíná na 1,1',floor:PRECINCT,bounds:PLAN,walls:WALLS,reserve:RESERVE,
  anchors:{ladder:{x:LADDER.x,y:LADDER.y},postern:POSTERN,mainGate:MAIN_GATE,scrub:SCRUB,foculusHatch:{x:HOME_POS.hatch.x,y:HOME_POS.hatch.y}},
- underground:{patro1:{dx:HOME_POS.hatch.x-HOME_POS.cellar.x,dy:HOME_POS.hatch.y-HOME_POS.cellar.y},patro2:{dx:4,dy:-5},poznamka:'souřadnice patra + posun = souřadnice plánu'},
+ underground:{patro1:{dx:HOME_POS.hatch.x-HOME_POS.cellar.x,dy:HOME_POS.hatch.y-HOME_POS.cellar.y},patro2:{dx:4,dy:-5},patro4:GALLERY_PLAN,poznamka:'souřadnice patra + posun = souřadnice plánu'},
  rooms:{patro:-1,poznamka:'místnosti mají stejné souřadnice jako plán, severní křídlo je v datech posunuté',severniKridlo:{dx:-WING.dx,dy:-WING.dy}},
  doors:HOME_DOORS.map(d=>({inside:d.inside,floor:d.floor,door:d.door,label:d.leave})),
  places,points:extra,

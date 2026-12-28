@@ -84,12 +84,13 @@ export const SITES:readonly Site[]=[
 export const siteById=(id:string)=>SITES.find(s=>s.id===id);
 const NOTES:Record<string,TileNote>={...Object.fromEntries(SITES.map(s=>[s.id,{title:s.name,latin:s.latin,body:s.body}])),
  morava:{title:'Řeka Morava',latin:'MARCHA',body:'Voda je šedá a rychlá. Ve sněhu na břehu jsou stopy velkého vlka: obchází zeď a vrací se do křovin.'},
- studnaZahradni:{title:'Zahradní studna',latin:'PUTEUS HORTI',body:'Za husitských válek v ní tři léta ležely ostatky patrona, než je opat dal vyzvednout. Kámen dosud nese stopu vlhka.'},
+ studnaZahradni:{title:'Zahradní studna',latin:'PUTEUS HORTI',body:'Za husitských válek v ní tři léta ležely ostatky patrona, než je opat dal vyzvednout. Kámen dosud nese stopu vlhka. Nad hladinou zeje v šachtě otvor a od roubení k němu vedou zarezlé kramle.',well:'garden'},
  brod:{title:'Brod pod klášterem',latin:'VADUM',body:'Led je tenký a zrádný, nedávno se tu probořil vůz a kůň jen taktak vyvázl. Formani radí jít oklikou přes most.'},
  mlyn:{title:'Cesta k mlýnu',latin:'AD MOLENDINUM',body:'Podél řeky se jde k mlýnskému náhonu, dál k lomu, vápenici a dolu. Dnes ti stačí doly pod klášterem.'},
  lavabo:{title:'Kašna',latin:'LAVATORIUM',body:'Bratři si tu před jídlem budou mýt ruce. Trubky od studny teprve vedou.'},
  cesta:{title:'Cesta do vsi',latin:'VIA PUBLICA',body:'Cesta běží do vsi a k Olomouci, odbočky vedou k polím, chmelnici a do hvozdu. Dnes po ní nepůjdeš, práce čeká dole.'},
 };
+NOTES.studna={...NOTES.studna,well:'yard'};
 const rects=(s:Site)=>[[s.x,s.y,s.w,s.h] as const,...(s.more??[])];
 
 /** Doors between the rooms of the monastery and the open air. `inside` is the door square in the rooms (floor -1), `door`

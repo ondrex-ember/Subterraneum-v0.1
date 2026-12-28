@@ -217,6 +217,8 @@ export interface TileNote {
   latin?: string;
   /** Opens the book of creatures instead of a plaque. */
   book?: 'bestiary';
+  /** A well: the plaque offers to fill the waterskin, the garden one also to climb down. */
+  well?: 'garden' | 'yard';
   facility?: FacilityId;
 }
 
@@ -356,7 +358,9 @@ export type GameMode = 'title' | 'playing' | 'paused' | 'gameover';
 export type EndOutcome = 'victory' | 'defeat' | 'retreat' | 'returned' | null;
 
 /** Optional for saves from Castra and earlier. */
-export interface SurvivalState {hunger:number;fatigue:number;starvationTicks:number}
+export interface SurvivalState {hunger:number;fatigue:number;starvationTicks:number;thirst?:number;parched?:number}
+/** The sips in the waterskin by what was done to them; together at most three. */
+export interface Waterskin {raw:number;boiled:number;holy:number}
 
 export interface GameState {
   stateVersion: number;
@@ -419,6 +423,12 @@ export interface GameState {
     player: boolean;
     havel: boolean;
   };
+  /** Missing = the skin is empty. */
+  water?: Waterskin;
+  /** Steps left of the light of Lux. */
+  lux?: number;
+  /** Water frozen by Glacies, and for how many steps it stays so. */
+  ice?: {floor:number;cells:string[];left:number};
   activeInscription: TileNote | null;
   logs: LogEntry[];
   nextLogId: number;

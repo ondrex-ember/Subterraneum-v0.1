@@ -102,7 +102,14 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
   const v=s.survival;
   const percent=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100&&Number.isInteger(n*4);
   if(!record(v)||!percent(v.hunger)||!percent(v.fatigue)||!int(v.starvationTicks)||v.starvationTicks<0||v.starvationTicks>=STARVATION_INTERVAL||v.hunger<100&&v.starvationTicks!==0)return bad('hlad a únava');
+  if(v.thirst!==undefined&&!percent(v.thirst)||v.parched!==undefined&&(!int(v.parched)||v.parched<0||v.parched>=STARVATION_INTERVAL||v.thirst!==100))return bad('žízeň');
  }
+ if(s.water!==undefined){
+  const w=s.water;
+  if(!record(w)||![w.raw,w.boiled,w.holy].every(n=>int(n)&&n>=0)||w.raw+w.boiled+w.holy>3)return bad('měch');
+ }
+ if(s.lux!==undefined&&(!int(s.lux)||s.lux<1||s.lux>200))return bad('světlo');
+ if(s.ice!==undefined&&(!record(s.ice)||!int(s.ice.floor)||!int(s.ice.left)||s.ice.left<1||!Array.isArray(s.ice.cells)||s.ice.cells.length>12||!s.ice.cells.every((c:unknown)=>typeof c==='string'&&c.length<16)))return bad('led');
  if(s.slingReady!==undefined&&s.slingReady!==true||s.rangedEnemyId!==undefined&&(typeof s.rangedEnemyId!=='string'||s.rangedEnemyId.length>200))return bad('prak');
  if(s.torchKind!==undefined&&!isTorch(s.torchKind))return bad('louč');
  if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return bad('louč');

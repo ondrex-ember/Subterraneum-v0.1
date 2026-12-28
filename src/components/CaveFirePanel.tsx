@@ -3,7 +3,8 @@ import type {GameState} from '../game/types';
 import {bagCount} from '../game/inventory';
 import {itemDef,itemName} from '../game/itemCatalog';
 import {FIRE_RULES,fireInReach,fireRemaining,frontFirePosition,nearbyLitFire,CAMP_REST_FUEL,CAMP_REST_CALM,campMeal} from '../game/caveFire';
-import {FIRE_COSTS,COOK_FUEL,MUSHROOM_COOK_FUEL,fireActionBlocker,type FireAction} from '../game/caveFireActions';
+import {FIRE_COSTS,BOIL_FUEL,COOK_FUEL,MUSHROOM_COOK_FUEL,fireActionBlocker,type FireAction} from '../game/caveFireActions';
+import {skinOf} from '../game/water';
 import {ItemIcon,type ItemIconName} from './ItemIcon';
 export function CaveFirePanel({state,onAction}:{state:GameState;onAction:(a:FireAction)=>void}){
  const fire=fireInReach(state),left=fire?fireRemaining(state,fire):0,front=frontFirePosition(state);
@@ -12,6 +13,7 @@ export function CaveFirePanel({state,onAction}:{state:GameState;onAction:(a:Fire
   ...(fire.stage==='fire'?[{id:'upgrade' as const,label:'Vylepšit na ohniště',detail:'Kamenný kruh, vaření a delší výdrž při přikládání.'}]:[
     {id:'cook' as const,label:'Opéct maso',detail:`−${FOOD_PROFILES.cooked_meat.satiety} Hlad · +8 HP do 80 % · ${COOK_FUEL} kroků paliva`},
     {id:'cook_mushrooms' as const,label:'Opéct houby',detail:`−${FOOD_PROFILES.cooked_mushrooms.satiety} Hlad · +4 HP do 80 % · ${MUSHROOM_COOK_FUEL} kroky paliva`},
+    {id:'boil' as const,label:'Převařit vodu',detail:`Syrové doušky z měchu přestanou ubírat Klid · ${BOIL_FUEL} kroky paliva.`},
     {id:'short_rest' as const,label:'Krátce si odpočinout',detail:`Únava −${SHORT_REST_RECOVERY} bodů · ${SHORT_REST_FUEL} kroků paliva. Bez jídla, bez léčení. Riziko přepadení.`},
     ...(fire.stage==='hearth'?[{id:'camp' as const,label:'Zřídit tábořiště',detail:'Lože a zásoby u ohniště. Umožní dlouhý odpočinek.'}]:[{id:'rest' as const,label:'Odpočinout si',detail:`Plné HP, Únava 0, +${CAMP_REST_CALM} Klid. Cena: 1 jídlo a ${CAMP_REST_FUEL} kroků paliva. Pozor na přepadení.`}])
   ]),
@@ -24,7 +26,10 @@ export function CaveFirePanel({state,onAction}:{state:GameState;onAction:(a:Fire
   {!fire&&nearbyLitFire(state)&&<p>V okolí hoří jiný oheň. Přistup k němu pro obsluhu.</p>}
   {rows.map(({id,label,detail})=>{const blocker=fireActionBlocker(state,id),meal=campMeal(state);return <div key={id} className="focus-fire-recipe">
    <h4>{label}</h4><p>{detail}</p>
-   <div className="focus-fire-cost">{id==='rest'?<>
+   <div className="focus-fire-cost">{id==='boil'?<>
+      <span data-ready={bagCount(state,'kettle')>0}><ItemIcon name="kettle"/>Kotlík <b>{bagCount(state,'kettle')}/1</b></span>
+      <span data-ready={skinOf(state).raw>0}>Syrová voda <b>{skinOf(state).raw}</b></span>
+    </>:id==='rest'?<>
       <span data-ready={!!meal}><ItemIcon name={meal?itemDef(meal).icon:'bread'}/>{meal?itemName(meal):'Jídlo'} <b>{meal?bagCount(state,meal):0}/1</b></span>
       <span data-ready={left>=CAMP_REST_FUEL}><ItemIcon name="torch"/> Palivo <b>{left}/{CAMP_REST_FUEL}</b></span>
     </>:id==='short_rest'?<span data-ready={left>=SHORT_REST_FUEL}><ItemIcon name="torch"/> Palivo <b>{left}/{SHORT_REST_FUEL}</b></span>:FIRE_COSTS[id].map(({item,amount})=><span key={item} data-ready={bagCount(state,item)>=amount}><ItemIcon name={itemDef(item).icon as ItemIconName}/>{itemName(item)} <b>{bagCount(state,item)}/{amount}</b></span>)}</div>

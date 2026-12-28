@@ -56,6 +56,7 @@ import {
 } from '../game/catPowers';
 import { catCanStep, threadHole } from '../game/catWays';
 import { CatHud, CatHudSnapshot } from './CatHud';
+import {spellBlocker,spellByKey,SPELL_RANGE,type SpellId} from '../game/spells';
 
 /** Holding [8] this long asks for the great cat instead. */
 const CAT_HOLD_MS = 450;
@@ -362,6 +363,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           );
         }
         pushHudNow();
+      } else if (action.startsWith('spell_')) {
+        // A formula that did not happen says why, over the view
+        const id = action.slice(6) as SpellId;
+        const foe = id === 'lux' ? undefined : s.enemies.find((e) => e.id === targetId && !e.defeated && e.floor === s.floor);
+        const why = spellBlocker(s, id, foe && Math.hypot(foe.x - s.x, foe.y - s.y) <= SPELL_RANGE[id] ? foe : null);
+        if (why) animRef.current.floatingText = { text: why, tone: 'miss', life: 1 };
       }
     },
     [stateRef, chunkReadyRef, pushHudNow]
@@ -647,6 +654,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         if (e.code === 'Digit7') {
           e.preventDefault();
           handleScribeSkill('player_tactic');
+          return;
+        }
+        const spell = !e.repeat && spellByKey(e.key);
+        if (spell) {
+          e.preventDefault();
+          handleScribeSkill(`spell_${spell}`);
           return;
         }
         if (e.code === 'Tab') {
@@ -1158,8 +1171,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         anim.torchView = curSettings.torchView;
         anim.weaponsAway = curSettings.weaponsAway;
         // Below 640 px the real-time panel spans the whole view, see RealtimeCombatHud.
-        anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 132 / Math.max(1, container.clientHeight)) : 0;
-        anim.panelBelow = curRt ? Math.min(0.4, 118 / Math.max(1, container.clientHeight)) : 0;
+        anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 164 / Math.max(1, container.clientHeight)) : 0;
+        anim.panelBelow = curRt ? Math.min(0.4, 148 / Math.max(1, container.clientHeight)) : 0;
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose, atmosphereRef.current);
         actorIdsRef.current = renderer.activeActorIds();
         const falls = renderer.drainActorContacts();

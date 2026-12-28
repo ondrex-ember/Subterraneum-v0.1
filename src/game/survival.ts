@@ -5,7 +5,8 @@ import type {GameState,SurvivalState} from './types';
 export const survivalEnabled=(s:GameState)=>s.floor===3&&s.world.generatorVersion===2;
 export const freshSurvival=():SurvivalState=>({hunger:0,fatigue:0,starvationTicks:0});
 export const survivalStatus=(s:GameState):Readonly<SurvivalState>=>s.survival??freshSurvival();
-export const survivalNeeded=(s:GameState)=>{const a=survivalStatus(s);return a.hunger>0||a.fatigue>0;};
+export const survivalNeeded=(s:GameState)=>{const a=survivalStatus(s);return a.hunger>0||a.fatigue>0||(a.thirst??0)>0;};
+export const thirstLabel=(value:number)=>value>=100?'Vyprahlost':value>=70?'Velká žízeň':value>=40?'Žízeň':'Napitá';
 export const HUNGER_LIMIT=100;
 export const STARVATION_INTERVAL=8;
 export const SHORT_REST_FUEL=8;
@@ -26,20 +27,24 @@ export function fatiguePenalty(s:GameState):number{
 }
 export type SurvivalEffort='step'|'water'|'fight'|'shot'|'light'|'force';
 export const EFFORT={
- step:{hunger:.5,fatigue:.75},water:{hunger:.5,fatigue:1.5},
- fight:{hunger:1,fatigue:2},shot:{hunger:.5,fatigue:1.5},
- light:{hunger:.25,fatigue:.5},force:{hunger:.5,fatigue:2},
+ step:{hunger:.5,fatigue:.75,thirst:.75},water:{hunger:.5,fatigue:1.5,thirst:.5},
+ fight:{hunger:1,fatigue:2,thirst:1.5},shot:{hunger:.5,fatigue:1.5,thirst:.75},
+ light:{hunger:.25,fatigue:.5,thirst:.5},force:{hunger:.5,fatigue:2,thirst:1},
 } as const;
 /** Mutates only a caller-owned state. Returns messages for the existing chronicle.
  * Starvation is attrition, not an untimely death or resurrection. */
 export function applySurvivalEffort(s:GameState,kind:SurvivalEffort):string[]{
  if(!survivalEnabled(s)||s.mode!=='playing')return [];
- const a=s.survival??=freshSurvival(),h=a.hunger,f=a.fatigue,cost=EFFORT[kind],messages:string[]=[];
+ const a=s.survival??=freshSurvival(),h=a.hunger,f=a.fatigue,t=a.thirst??0,cost=EFFORT[kind],messages:string[]=[];
+ a.thirst=Math.min(100,t+cost.thirst);
  a.hunger=Math.min(HUNGER_LIMIT,h+cost.hunger);
- a.fatigue=Math.min(100,f+cost.fatigue+(h>=70?.25:0)+(kind==='step'||kind==='water'?s.party.havel.gear.armor==='mail_shirt'?.25:0:0));
+ a.fatigue=Math.min(100,f+cost.fatigue+(h>=70?.25:0)+(t>=70?.25:0)+(kind==='step'||kind==='water'?s.party.havel.gear.armor==='mail_shirt'?.25:0:0));
  if(h<40&&a.hunger>=40)messages.push('Družina má hlad. Jídlo v batohu hlad sníží i při plném zdraví.');
  if(h<70&&a.hunger>=70)messages.push('Velký hlad zrychluje únavu. Najdi jídlo.');
  if(h<100&&a.hunger>=100)messages.push('Družina hladoví. Každých osm dalších náročných akcí může ubrat 1 HP oběma.');
+ if(t<40&&a.thirst>=40)messages.push('Družina má žízeň. Napij se z měchu (Batoh).');
+ if(t<70&&a.thirst>=70)messages.push('Velká žízeň zrychluje únavu. Doplň a vypij vodu.');
+ if(t<100&&a.thirst>=100)messages.push('Družina je vyprahlá. Každých osm dalších náročných akcí může ubrat 1 HP oběma.');
  if(f<55&&a.fatigue>=55)messages.push('Únava družiny: −1 k fyzickým hodům (útok, podražení, prak, páčení).');
  if(f<85&&a.fatigue>=85)messages.push('Družina je vyčerpaná: −2 k fyzickým hodům. Vyhledej ohniště nebo tábořiště.');
  // Count only actions begun at maximum hunger. No health loss while reading menus,
@@ -53,6 +58,16 @@ export function applySurvivalEffort(s:GameState,kind:SurvivalEffort):string[]{
    if(damage)messages.push('Hladovění vyčerpává družinu (−1 HP každému, kdo má více než 1 HP).');
   }
  }else a.starvationTicks=0;
+ // Thirst wears the party down the same way, on its own count.
+ if(t>=100){
+  a.parched=(a.parched??0)+1;
+  if(a.parched>=STARVATION_INTERVAL){
+   delete a.parched;
+   let damage=false;
+   for(const m of Object.values(s.party))if(m.hp>1){m.hp--;damage=true;}
+   if(damage)messages.push('Žízeň vyčerpává družinu (−1 HP každému, kdo má více než 1 HP).');
+  }
+ }else delete a.parched;
  return messages;
 }
 export function feedSurvival(s:GameState,id:FoodId):number{

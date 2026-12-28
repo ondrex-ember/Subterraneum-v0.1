@@ -57,10 +57,12 @@ export function nearbyLitFire(s:GameState):CaveFire|undefined{
  return Object.values(s.world.fires??{}).filter(f=>Math.abs(f.x-s.x)+Math.abs(f.y-s.y)<=FIRE_RULES[f.stage].radius&&fireRemaining(s,f)>0&&seesFire(s,f))
   .sort((a,b)=>Math.abs(a.x-s.x)+Math.abs(a.y-s.y)-Math.abs(b.x-s.x)-Math.abs(b.y-s.y))[0];
 }
+/** The light of the formula Lux: enough to see by and to be seen by, a little more than the cat's eyes. */
+export const LUX_LIGHT=55;
 /** While her eyes glow, the party sees as by half a torch. */
 export const CAT_EYES_LIGHT=50;
 export function effectiveLight(s:GameState):number{
- const f=nearbyLitFire(s),own=s.catBond?.shining?Math.max(s.torchFuel,CAT_EYES_LIGHT):s.torchFuel;
+ const f=nearbyLitFire(s),own=Math.max(s.torchFuel,s.catBond?.shining?CAT_EYES_LIGHT:0,s.lux?LUX_LIGHT:0);
  if(!f)return own;
  const d=Math.abs(f.x-s.x)+Math.abs(f.y-s.y);
  return Math.max(own,(f.stage==='fire'?67:85)-d*16);

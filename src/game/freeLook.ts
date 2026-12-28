@@ -158,7 +158,7 @@ export function createFreeCameraFromState(state: GameState): FreeCameraPose {
 export function getTileEyeOffsetY(state: GameState, tx: number, ty: number): number {
   const tile = getTileAt(state, state.floor, tx, ty);
   if (!tile) return 0;
-  if ((state.floor === 1 || state.floor === 2) && (tile.kind === 'water' || tile.kind === 'gas')) {
+  if ((state.floor === 1 || state.floor === 2 || state.floor === 4) && (tile.kind === 'water' || tile.kind === 'gas')) {
     return -0.24;
   }
   if (tile.kind === 'stairs_up') return 0.14;

@@ -8,6 +8,7 @@ import { getTacticalActionMeta } from '../game/dndRules';
 import { RealtimeHudSnapshot, STRIKE_SPECS } from '../game/realtimeCombat';
 import { GameState } from '../game/types';
 import { ItemIcon } from './ItemIcon';
+import { spellBlocker, SPELLS, SPELL_IDS } from '../game/spells';
 
 interface RealtimeCombatHudProps {
   state: GameState;
@@ -371,6 +372,19 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
               title={tacticMeta?.disabledReason ?? tacticMeta?.tooltip ?? 'Zamiř na nepřítele pro modlitbu, oheň či jednání'}
               onClick={() => onScribeAction('player_tactic')}
             />
+          </div>
+          <div className="formule-row w-full" role="group" aria-label="Formule">
+            {SPELL_IDS.map((id) => {
+              const cooling = hud.scribeCooldowns[`spell_${id}`];
+              const why = hud.focusedEnemy ? null : spellBlocker(state, id);
+              return (
+                <button key={id} type="button" data-testid={'rt-spell-' + id} disabled={cooling > 0.05} data-blocked={why ? 'true' : undefined} title={why ?? (hud.focusedEnemy ? SPELLS[id].fight : SPELLS[id].hint)} onClick={() => onScribeAction(`spell_${id}`)}>
+                  <span>{cooling > 0.05 ? `${cooling.toFixed(1)}s` : SPELLS[id].latin}</span>
+                  <small>−{SPELLS[id].cost}</small>
+                  <kbd>{SPELLS[id].key.toUpperCase()}</kbd>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

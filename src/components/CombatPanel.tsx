@@ -8,6 +8,7 @@ import { itemDef } from '../game/itemCatalog';
 import { formatIntentDetail, getIntelligenceProfile, getTacticalActionMeta } from '../game/dndRules';
 import { DungeonEnemy, GameState } from '../game/types';
 import { ItemIcon, ItemIconName } from './ItemIcon';
+import { SPELLS, SPELL_IDS } from '../game/spells';
 
 const QUICK_LABEL = { player_smoke: 'Dým', player_bandage: 'Obvaz', player_torch: 'Louč' };
 
@@ -210,6 +211,18 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
               title={tactic.disabledReason ?? tactic.tooltip}
             />
             <Action name="Ustoupit" hotkey="R" onClick={() => onAction('retreat')} />
+          </div>
+          <div className="formule-row" role="group" aria-label="Formule">
+            {SPELL_IDS.map((id) => {
+              const why = combatActionBlocker(state, `spell_${id}`);
+              return (
+                <button key={id} type="button" data-testid={'combat-spell-' + id} disabled={why !== null} title={why ?? SPELLS[id].fight} onClick={() => onAction(`spell_${id}`)}>
+                  <span>{SPELLS[id].latin}</span>
+                  <small>−{id === 'aqua' && state.water?.holy ? 0 : SPELLS[id].cost}</small>
+                  <kbd>{SPELLS[id].key.toUpperCase()}</kbd>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

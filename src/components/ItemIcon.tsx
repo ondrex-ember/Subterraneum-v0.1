@@ -46,6 +46,7 @@ const assets = {
   lockpick: new URL('../assets/subterraneum/interface/lockpick.png', import.meta.url).href,
   bread: new URL('../assets/subterraneum/interface/bread.png', import.meta.url).href,
   pickaxe: '',
+  kettle: new URL('../assets/subterraneum/interface/kettle.png', import.meta.url).href,
   bag: new URL('../assets/subterraneum/interface/bag.png', import.meta.url).href,
 } as const;
 
