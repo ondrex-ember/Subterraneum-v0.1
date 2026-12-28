@@ -4,6 +4,7 @@ import {Map as MapIcon,X} from 'lucide-react';
 import './Journal.css';
 import {Bag,FILTERS,Gear,Sheet,portraits,type BookTab,type PartyBookActions} from './PartyBook';
 import {ItemIcon} from './ItemIcon';
+import {ConditionPage} from './ConditionPage';
 import {CatBook} from './FriendlyCatPanel';
 import {CaveFirePanel} from './CaveFirePanel';
 import {ChroniclePage} from './journal/ChroniclePage';
@@ -18,12 +19,12 @@ import type {MemberId} from '../game/itemCatalog';
 import type {GameState} from '../game/types';
 
 export type JournalSection='quests'|'party'|'bag'|'map'|'chronicle'|'lore';
-const SECTION:Record<BookTab,JournalSection>={quests:'quests',sheet:'party',gear:'party',spells:'party',cat:'party',bag:'bag',fire:'bag',map:'map',chronicle:'chronicle',lore:'lore'};
-const FIRST:Record<JournalSection,BookTab>={quests:'quests',party:'sheet',bag:'bag',map:'map',chronicle:'chronicle',lore:'lore'};
+const SECTION:Record<BookTab,JournalSection>={quests:'quests',condition:'party',sheet:'party',gear:'party',spells:'party',cat:'party',bag:'bag',fire:'bag',map:'map',chronicle:'chronicle',lore:'lore'};
+const FIRST:Record<JournalSection,BookTab>={quests:'quests',party:'condition',bag:'bag',map:'map',chronicle:'chronicle',lore:'lore'};
 const SECTIONS:{id:JournalSection;label:string}[]=[
   {id:'quests',label:'Zakázky'},{id:'party',label:'Družina'},{id:'bag',label:'Batoh'},{id:'map',label:'Mapa'},{id:'chronicle',label:'Kronika'},{id:'lore',label:'Popisy'},
 ];
-const PARTY:{id:BookTab;label:string}[]=[{id:'sheet',label:'List'},{id:'gear',label:'Výbava'},{id:'spells',label:'Formule'},{id:'cat',label:'Kočka'}];
+const PARTY:{id:BookTab;label:string}[]=[{id:'condition',label:'Stav'},{id:'sheet',label:'List'},{id:'gear',label:'Výbava'},{id:'spells',label:'Formule'},{id:'cat',label:'Kočka'}];
 
 function SectionIcon({id}:{id:JournalSection}){
   if(id==='quests')return <span className="jr-flag" aria-hidden="true">⚑</span>;
@@ -78,6 +79,7 @@ export function Journal({state,member,tab,onMember,onTab,onClose,quests,onSpell,
           </div>}
 
           {tab==='quests'&&<QuestsPage state={state} locked={locked} actions={quests} onMap={id=>{setFocus(id);onTab('map');}}/>}
+          {tab==='condition'&&<ConditionPage state={state} onOpen={onTab}/>}
           {tab==='sheet'&&<Sheet state={state} m={m}/>}
           {tab==='gear'&&<Gear state={state} m={m} locked={locked} actions={actions}/>}
           {tab==='spells'&&<SpellsPage state={state} locked={locked} onSpell={onSpell}/>}

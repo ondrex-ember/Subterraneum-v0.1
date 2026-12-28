@@ -173,3 +173,28 @@ test('a game saved before the water keeps playing and can go down the well',()=>
   assert.ok(saveExpeditionState(down),getSaveIssue()??'');assert.ok(loadExpeditionState(),getSaveIssue()??'');
  }
 }));
+
+test('a tap serves from its square whichever way one looks, and from one step away',()=>{
+ const s=cellar();installGallery(s);
+ for(const b of BASINS){
+  const at={...cloneState(s),floor:b.floor,x:b.x,y:b.y},[dx,dy]=VEC[b.dir];
+  for(const dir of [0,1,2,3] as Direction[])assert.equal(waterSource({...at,dir}),'basin');
+  const back={...at,x:b.x-dx,y:b.y-dy,dir:b.dir};
+  assert.equal(waterSource(back),'basin');assert.equal(waterSource({...back,dir:((b.dir+2)%4) as Direction}),null);
+ }
+});
+test('at any water the party drinks its fill and tops the skin up; a full skin does not stand in the way',()=>{
+ const s=cellar(),b=BASINS[0];Object.assign(s,{floor:b.floor,x:b.x,y:b.y,dir:b.dir});
+ s.survival={hunger:0,fatigue:0,starvationTicks:0,thirst:100,parched:4};
+ assert.equal(getContextualInteractLabel(s),'Napít se a naplnit měch');
+ const a=interactDungeon(s).state;assert.equal(a.survival!.thirst,0);assert.equal(a.survival!.parched,undefined);assert.equal(sips(a),SKIN_SIPS);assert.equal(a.calm,s.calm);
+ a.survival!.thirst=30;assert.equal(getContextualInteractLabel(a),'Napít se');assert.equal(interactDungeon(a).state.survival!.thirst,0);
+ a.survival!.thirst=0;assert.equal(getContextualInteractLabel(a),'Kohoutek · měch je plný');assert.equal(sips(interactDungeon(a).state),SKIN_SIPS);
+ const deep=cave();deep.survival={hunger:0,fatigue:0,starvationTicks:0,thirst:80};
+ deep.x=11;deep.y=8;deep.dir=3;assert.equal(waterSource(deep),'pool','the pool by the camp');
+ const d=interactDungeon(deep).state;assert.equal(d.survival!.thirst,0);assert.equal(d.calm,deep.calm-RAW_CALM);
+});
+test('from quenched to parched it takes at least four hundred steps',()=>{
+ const s=cave();let n=0;while((survivalStatus(s).thirst??0)<100){applySurvivalEffort(s,'step');n++;}
+ assert.equal(n,400);
+});

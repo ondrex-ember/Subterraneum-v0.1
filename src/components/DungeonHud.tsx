@@ -1,3 +1,4 @@
+import {SKIN_SIPS,sips} from '../game/water';
 import {survivalEnabled,survivalStatus,hungerLabel,fatigueLabel,thirstLabel,fatiguePenalty} from '../game/survival';
 import {spellBlocker,SPELLS,SPELL_DEGREE,SPELL_IDS,type SpellId} from '../game/spells';
 import {canPrepareSling,slingBlocker,slingTarget} from '../game/slingSystem';
@@ -166,11 +167,11 @@ function Vital({
   );
 }
 
-function NeedGauge({label,value,tier,onOpen,kind,hint}:{label:string;value:number;tier:string;onOpen:()=>void;kind:'hunger'|'fatigue'|'thirst';hint:string}){
+function NeedGauge({label,value,tier,onOpen,kind,hint,skin}:{skin?:string;label:string;value:number;tier:string;onOpen:()=>void;kind:'hunger'|'fatigue'|'thirst';hint:string}){
  const severity=kind==='hunger'||kind==='thirst'?(value>=100?'critical':value>=70?'high':value>=40?'medium':'normal'):(value>=85?'critical':value>=55?'high':value>=25?'medium':'normal');
  return <button type="button" className={'superstes-need superstes-'+kind} data-severity={severity}
    data-testid={'need-'+kind} aria-label={`${label}: ${Math.floor(value)} %. ${tier}. ${hint}`} title={`${tier} · ${hint}`} onClick={onOpen}>
-   <span className="superstes-need-label"><span>{label}</span><b>{Math.floor(value)}%</b></span>
+   <span className="superstes-need-label"><span>{label}{skin&&<small className="vak-mini"><i aria-hidden="true"/>{skin}</small>}</span><b>{Math.floor(value)}%</b></span>
    <span className="superstes-need-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(value)}><i style={{width:value+'%'}}/></span>
  </button>;
 }
@@ -310,7 +311,7 @@ export function DungeonHud({
         )}
         {survivalEnabled(game)&&<div className="superstes-needs" aria-label="Stav družiny">
           <NeedGauge label="Hlad" value={needs.hunger} tier={hungerLabel(needs.hunger)} kind="hunger" hint="Otevřít zásoby jídla" onOpen={()=>onBook('bag')}/>
-          <NeedGauge label="Žízeň" value={needs.thirst??0} tier={thirstLabel(needs.thirst??0)} kind="thirst" hint="Otevřít měch" onOpen={()=>onBook('bag')}/>
+          <NeedGauge label="Žízeň" skin={`${sips(game)}/${SKIN_SIPS}`} value={needs.thirst??0} tier={thirstLabel(needs.thirst??0)} kind="thirst" hint={`Měch ${sips(game)}/${SKIN_SIPS} · otevřít batoh`} onOpen={()=>onBook('bag')}/>
           <NeedGauge label={tired?'Únava '+tired:'Únava'} value={needs.fatigue} tier={fatigueLabel(needs.fatigue)} kind="fatigue" hint="Otevřít oheň a odpočinek" onOpen={()=>onBook('fire')}/>
         </div>}
         <div className="ap03-party-compact">{members.map(m=><MemberCard key={m.id} member={m} compact impact={impactFor(m)} onOpen={()=>onBook('gear',m.id)}/>)}</div>

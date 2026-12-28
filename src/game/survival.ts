@@ -26,10 +26,11 @@ export function fatiguePenalty(s:GameState):number{
  return fatigue>=85?-2:fatigue>=55?-1:0;
 }
 export type SurvivalEffort='step'|'water'|'fight'|'shot'|'light'|'force';
+/** Thirst was cut to a third on 29. 12. 2026: a walk of 400 steps from quenched to parched. Quarters only, a save checks that. */
 export const EFFORT={
- step:{hunger:.5,fatigue:.75,thirst:.75},water:{hunger:.5,fatigue:1.5,thirst:.5},
- fight:{hunger:1,fatigue:2,thirst:1.5},shot:{hunger:.5,fatigue:1.5,thirst:.75},
- light:{hunger:.25,fatigue:.5,thirst:.5},force:{hunger:.5,fatigue:2,thirst:1},
+ step:{hunger:.5,fatigue:.75,thirst:.25},water:{hunger:.5,fatigue:1.5,thirst:.25},
+ fight:{hunger:1,fatigue:2,thirst:.5},shot:{hunger:.5,fatigue:1.5,thirst:.25},
+ light:{hunger:.25,fatigue:.5,thirst:.25},force:{hunger:.5,fatigue:2,thirst:.25},
 } as const;
 /** Mutates only a caller-owned state. Returns messages for the existing chronicle.
  * Starvation is attrition, not an untimely death or resurrection. */
@@ -42,7 +43,7 @@ export function applySurvivalEffort(s:GameState,kind:SurvivalEffort):string[]{
  if(h<40&&a.hunger>=40)messages.push('Družina má hlad. Jídlo v batohu hlad sníží i při plném zdraví.');
  if(h<70&&a.hunger>=70)messages.push('Velký hlad zrychluje únavu. Najdi jídlo.');
  if(h<100&&a.hunger>=100)messages.push('Družina hladoví. Každých osm dalších náročných akcí může ubrat 1 HP oběma.');
- if(t<40&&a.thirst>=40)messages.push('Družina má žízeň. Napij se z měchu (Batoh).');
+ if(t<40&&a.thirst>=40)messages.push('Družina má žízeň. Napij se z měchu (Deník, Batoh) nebo u vody.');
  if(t<70&&a.thirst>=70)messages.push('Velká žízeň zrychluje únavu. Doplň a vypij vodu.');
  if(t<100&&a.thirst>=100)messages.push('Družina je vyprahlá. Každých osm dalších náročných akcí může ubrat 1 HP oběma.');
  if(f<55&&a.fatigue>=55)messages.push('Únava družiny: −1 k fyzickým hodům (útok, podražení, prak, páčení).');

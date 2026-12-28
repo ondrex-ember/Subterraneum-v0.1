@@ -7,7 +7,7 @@ import {getTile} from './world/worldStore';
 /** The waterskin: three sips. It is filled at the two wells above, at the one stone basin of every built floor below and,
  * in the cave, from any standing water. Untreated water costs Calm; boiled or blessed water does not. */
 export const SKIN_SIPS=3;
-export const SIP_THIRST=35;
+export const SIP_THIRST=50;
 export const RAW_CALM=5;
 export type WaterKind=keyof Waterskin;
 export const WATER_NAMES:Readonly<Record<WaterKind,string>>={raw:'Syrová',boiled:'Převařená',holy:'Svěcená'};
@@ -25,10 +25,14 @@ export const basinAt=(floor:number,x:number,y:number)=>BASINS.find(b=>b.floor===
 
 const VEC=[[0,-1],[1,0],[0,1],[-1,0]] as const;
 export type WaterSource='basin'|'pool';
+/** Within reach of a tap: on its square whichever way one looks, or a step away and facing it. */
+function atBasin(s:GameState):boolean{
+ if(basinAt(s.floor,s.x,s.y))return true;
+ const [dx,dy]=VEC[s.dir];return basinAt(s.floor,s.x+dx,s.y+dy)?.dir===s.dir;
+}
 /** A source that is used on the spot. The wells have their own plaque instead. */
 export function waterSource(s:GameState):WaterSource|null{
- const basin=basinAt(s.floor,s.x,s.y);
- if(basin&&s.dir===basin.dir)return 'basin';
+ if(atBasin(s))return 'basin';
  if(s.floor===3){
   const [dx,dy]=VEC[s.dir];
   if(['water','cave_pool'].includes(getTile(s,s.x+dx,s.y+dy)?.kind??'')&&!onLevel(s)||getTile(s,s.x,s.y)?.kind==='water')return 'pool';
@@ -50,6 +54,20 @@ export function fillSkin(s:GameState,from:WaterSource|'well'):GameState{
  return next;
 }
 export const thirstOf=(s:GameState):number=>s.survival?.thirst??0;
+/** At a source everybody drinks their fill first, then the skin is topped up. */
+export const sourceBlocker=(s:GameState):string|null=>s.mode!=='playing'||s.activeEnemyId||thirstOf(s)<=0?fillBlocker(s):null;
+export const sourceLabel=(s:GameState):string=>sourceBlocker(s)?'Kohoutek · měch je plný':
+ thirstOf(s)<=0?`Naplnit měch (${sips(s)}/${SKIN_SIPS})`:sips(s)>=SKIN_SIPS?'Napít se':'Napít se a naplnit měch';
+export function useSource(s:GameState,from:WaterSource|'well'):GameState{
+ if(sourceBlocker(s))return s;
+ if(thirstOf(s)<=0)return fillSkin(s,from);
+ const next=cloneState(s),a=next.survival!;
+ a.thirst=0;delete a.parched;
+ // Still water in the rock is not to everybody's liking; the well and the pipes run clean
+ if(from==='pool')next.calm=Math.max(0,next.calm-RAW_CALM);
+ appendLog(next,'narrative',`Napili jste se dosyta, žízeň je pryč${from==='pool'?` (−${RAW_CALM} Klid)`:''}.`);
+ return fillSkin(next,from);
+}
 export function drinkBlocker(s:GameState,kind:WaterKind):string|null{
  if(s.mode!=='playing'||s.activeEnemyId)return 'V boji se nepije';
  if(!skinOf(s)[kind])return 'Tahle v měchu není';

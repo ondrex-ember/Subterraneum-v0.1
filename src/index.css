@@ -1375,6 +1375,7 @@
   text-align: left;
   cursor: pointer;
 }
+.vdraw-needs-strip button[data-severity="bad"],.vdraw-needs-strip button[data-severity="critical"] { color:#ffb089; border-color:#b05a24; }
 @media (prefers-reduced-motion: reduce) {
   .vdraw-panel {
     transition: none;
@@ -1720,6 +1721,8 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 /* The waterskin */
 .vak-drops{display:flex;gap:5px}
 .vak-drops i{width:11px;height:14px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:1px solid #6d8288}
+.vak-mini{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font:10px var(--font-mono);color:#9cc7d3;white-space:nowrap}
+.vak-mini i{width:6px;height:8px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:#6fa9b8}
 .vak-drops i[data-kind="raw"]{background:#4f7884}
 .vak-drops i[data-kind="boiled"]{background:#8fc4d0}
 .vak-drops i[data-kind="holy"]{background:#e9dfa0;border-color:#c9b765}

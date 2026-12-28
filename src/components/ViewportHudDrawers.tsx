@@ -6,7 +6,9 @@ import { speciesOfEnemy } from '../game/enemyCatalog';
 import { getEnemyCurrentIntent } from '../game/engine';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import { isSpider, sameBrood } from '../game/spiderNest';
-import { fatigueLabel, hungerLabel, survivalEnabled, survivalStatus } from '../game/survival';
+import { survivalEnabled } from '../game/survival';
+import { conditionOf } from '../game/condition';
+import { SKIN_SIPS, sips } from '../game/water';
 import { torchRemaining } from '../game/torchSystem';
 import { DungeonEnemy, GameState, PartyMember } from '../game/types';
 import type { BookTab } from './PartyBook';
@@ -59,7 +61,7 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({
   const impactFor = (m: PartyMember) =>
     game.lastFx?.target === m.id && game.lastFx.hitFlash ? game.lastFx.id : undefined;
 
-  const needs = survivalEnabled(game) ? survivalStatus(game) : null;
+  const needs = survivalEnabled(game) ? conditionOf(game).body : null;
   const partyExpanded = openDrawer === 'party';
   const enemyExpanded = openDrawer === 'enemy' && enemy !== null;
 
@@ -347,25 +349,30 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({
                 );
               })}
             </div>
-            {needs && (needs.hunger >= 35 || needs.fatigue >= 25) && (
+            {needs && (
               <div className="vdraw-needs-strip">
+                {needs.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    data-severity={n.severity}
+                    onClick={() => {
+                      setOpenDrawer(null);
+                      onOpenBook(n.page);
+                    }}
+                  >
+                    {n.label} {Math.floor(n.value)}% · {n.tier}
+                  </button>
+                ))}
                 <button
                   type="button"
+                  data-testid="drawer-skin"
                   onClick={() => {
                     setOpenDrawer(null);
                     onOpenBook('bag');
                   }}
                 >
-                  Hlad {Math.floor(needs.hunger)}% · {hungerLabel(needs.hunger)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenDrawer(null);
-                    onOpenBook('fire');
-                  }}
-                >
-                  Únava {Math.floor(needs.fatigue)}% · {fatigueLabel(needs.fatigue)}
+                  Měch {sips(game)}/{SKIN_SIPS}
                 </button>
               </div>
             )}

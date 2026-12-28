@@ -64,7 +64,7 @@ import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,che
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
 import {passageCrossing} from './wellPassage';
-import {fillBlocker,fillSkin,sips,waterSource,SKIN_SIPS,WELL_EXIT} from './water';
+import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
 import {provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
@@ -986,7 +986,8 @@ export function getContextualInteractLabel(state: GameState,realtimeMode=false):
 
   const forage=!front?.note&&forageInReach(state,frontPos);
   if(forage)return forage.label;
-  if(waterSource(state)&&!fillBlocker(state))return `Naplnit měch (${sips(state)}/${SKIN_SIPS})`;
+  const water=waterSource(state);
+  if(water&&(water==='basin'||!sourceBlocker(state)))return sourceLabel(state);
   const pack = findContainerInReach(state, true);
   if (pack) return `Otevřít: ${pack.label}`;
   if(fireInReach(state))return FIRE_INTERACT_LABEL;
@@ -1632,8 +1633,8 @@ function interactDungeonCore(
   }
 
   const water=waterSource(next);
-  if(water&&!fillBlocker(next))return {state:fillSkin(next,water),sound:'loot'};
-  if(water==='basin'&&sips(next)>=SKIN_SIPS){
+  if(water&&!sourceBlocker(next))return {state:useSource(next,water),sound:'loot'};
+  if(water==='basin'){
     const text='Z kohoutku kape voda. Měch už je plný.';
     if(next.logs[0]?.text!==text)appendLog(next,'narrative',text);
     return {state:next,sound:'none'};

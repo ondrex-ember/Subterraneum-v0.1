@@ -128,7 +128,7 @@ import { ViewportAnimState } from './game/viewportAnimState';
 import {combatVisualMoments,readRollBadge} from './game/combatPresentation';
 import { Direction, EnemyCondition, GameState } from './game/types';
 import {speak,spellByKey,type SpellId} from './game/spells';
-import {drink,fillBlocker,fillSkin,sips,SKIN_SIPS} from './game/water';
+import {drink,sourceBlocker,sourceLabel,useSource} from './game/water';
 import {GALLERY,installGallery} from './game/galleryData';
 
 interface PlaytestParams {
@@ -1093,7 +1093,7 @@ function Game() {
     void audioRef.current?.unlock();
     const before=stateRef.current;
     // The plaque stays open after filling, so the way down is still at hand
-    const after=what==='descend'?descendWell(before):fillSkin(before,'well');
+    const after=what==='descend'?descendWell(before):useSource(before,'well');
     if(after===before)return;
     commit(before,after,what==='descend'?{kind:'interact',result:'stairs'}:{kind:'gear'});
   },[commit]);
@@ -1633,7 +1633,7 @@ function Game() {
                 <button type="button" data-testid="refuge-quests" onClick={openQuests} className="cursor-pointer border border-[#6e5232] bg-[#3b2415] px-3 py-1.5 text-xs font-semibold text-[#f4e6ca] hover:bg-[#53341f]">Zakázky</button>
               </div>}
               {game.activeInscription.well&&<div className="mt-3 flex flex-wrap gap-2" data-testid="well-actions">
-                <button type="button" data-testid="well-fill" disabled={!!fillBlocker(game)} onClick={()=>handleWell('fill')} className="cursor-pointer border border-[#6e5232] bg-[#e4d2ac] px-3 py-1.5 text-xs font-semibold text-[#3b2415] hover:bg-[#d8c193] disabled:cursor-default disabled:opacity-50">Naplnit měch ({sips(game)}/{SKIN_SIPS})</button>
+                <button type="button" data-testid="well-fill" disabled={!!sourceBlocker(game)} onClick={()=>handleWell('fill')} className="cursor-pointer border border-[#6e5232] bg-[#e4d2ac] px-3 py-1.5 text-xs font-semibold text-[#3b2415] hover:bg-[#d8c193] disabled:cursor-default disabled:opacity-50">{sourceLabel(game).replace("Kohoutek · m","M")}</button>
                 {game.activeInscription.well==='garden'&&<button type="button" data-testid="well-descend" onClick={()=>handleWell('descend')} className="cursor-pointer border border-[#6e5232] bg-[#3b2415] px-3 py-1.5 text-xs font-semibold text-[#f4e6ca] hover:bg-[#53341f]">Slézt do studny</button>}
               </div>}
               {gateNote&&<blockquote data-testid="gate-sentence" className="mt-2 border-t border-[#6e5232]/40 pt-2 text-xs leading-relaxed text-[#3b2415]"><p lang="la" className="font-semibold italic">{gateNote.latin}</p><p className="mt-1">{gateNote.meaning}</p><p className="mt-1 text-[#6e5232]">{gateNote.work}</p></blockquote>}

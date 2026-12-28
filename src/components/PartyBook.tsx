@@ -1,4 +1,5 @@
 import {canPrepareSling,isSlingReady} from '../game/slingSystem';
+import {Needs} from './ConditionPage';
 import {thirstLabel,FOOD_PROFILES,isFood,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty,type FoodId} from '../game/survival';
 import {caveFireEnabled,effectiveLight} from '../game/caveFire';
 import type {FireAction} from '../game/caveFireActions';
@@ -15,7 +16,7 @@ import {SURVIVAL_RECIPES,SURVIVAL_RECIPE_IDS,type SurvivalRecipeId} from '../gam
 import {WaterSkin} from './WaterSkin';
 import type {WaterKind} from '../game/water';
 
-export type BookTab = 'quests' | 'sheet' | 'gear' | 'spells' | 'cat' | 'bag' | 'fire' | 'map' | 'chronicle' | 'lore';
+export type BookTab = 'quests' | 'condition' | 'sheet' | 'gear' | 'spells' | 'cat' | 'bag' | 'fire' | 'map' | 'chronicle' | 'lore';
 
 export interface PartyBookActions {
   onEquip: (member: MemberId, id: ItemId) => void;
@@ -242,6 +243,10 @@ export function Bag({ state, locked, actions, filter }: { state: GameState; lock
   );
   return (
     <>
+      {(filter === 'all' || filter === 'use') && <>
+        <Needs state={state}/>
+        <WaterSkin state={state} onDrink={actions.onDrink}/>
+      </>}
       <h4 className="pb09-count">Batoh <span data-full={used >= BAG_PLACES ? 'true' : undefined}>{used}/{BAG_PLACES} míst</span></h4>
       <div className="pb09-grid" data-testid="bag-grid">
         {shown.map((id) => (
@@ -282,7 +287,6 @@ export function Bag({ state, locked, actions, filter }: { state: GameState; lock
       )}
       {(filter === 'all' || filter === 'use') && <>
         {caveFireEnabled(state)&&<SurvivalFood state={state} actions={actions}/>}
-        <WaterSkin state={state} onDrink={actions.onDrink}/>
       </>}
       {(filter === 'all' || filter === 'material') && (coal>0||wood>0) && torchCraft}
       <h4>Groše a klíčová výbava <small>(nezabírají místo)</small></h4>

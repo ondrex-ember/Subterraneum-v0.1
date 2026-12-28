@@ -55,3 +55,10 @@ Závazná zbývající akceptace před merge: deset minut chůze na skutečném 
 - Mladý pavouk nechá v 35 % případů 1 pavučinu. Matka nechá vždy 1–3 a v jejím hnízdě jsou vždy další 1–4. Obojí leží v kokonu.
 - Čísla jsou v `src/game/spiderSilk.ts` (`SILK`). Losuje se při smrti pavouka; zkoušky v Bestiáři nic nedávají.
 - Výroba v jeskyni: 1 pavučina → 1 vlákno, 3 vlákna → 1 obvaz (`survivalRecipes.ts`). Pavučina ani vlákno se nepřenáší do Scriptoria, obvaz ano.
+
+## Voda, žízeň a stav družiny (29. 12. 2026)
+
+- Žízeň přibývá třetinovým tempem (0,25 % na krok, 400 kroků od napití k vyprahlosti). Doušek z měchu ubírá 50 %.
+- U každé vody se stiskem F družina napije dosyta a měch se doplní (`useSource` ve `water.ts`). Tůň v jeskyni stojí 5 Klidu, studna a kohoutek nic. Kohoutek slouží z celého svého pole a z pole před ním.
+- **Pravidlo autora:** když se v jeskyni objeví kohoutky, musí také dávat vodu. Stačí je zapsat do `BASINS`.
+- Stav družiny skládá `src/game/condition.ts`: tělo, mysl, co právě působí, neduhy. Deník a batoh ho jen ukazují. Neduhy zatím žádné nejsou; až přijdou, mají převzít id a model z Valetudo ve Scriptoriu (`src/data/health.js`: příčina, rada, léčba).
