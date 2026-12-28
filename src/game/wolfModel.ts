@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {PaintAtlas,readPaint,V,ringY,ringZ,loft,sample,mapGeo,solid,joint,paintedMaterial,limb,solveLimb,key,clamp,tintMaterial,disposeActor,softenOrganic,type Mapping,type Limb} from './enemyModelArt';
 import {WolfLocomotion,WOLF_ANKLE,WOLF_PAWS,wolfStanding,type WolfGround} from './bestiaryLocomotion';
 import type {EnemyIntentKind} from './types';
+import {loadCreatureSkin,SkinRig} from './creatureSkin';
 const SWATCHES=[
  {key:'back',rect:[192,83,242,106] as [number,number,number,number],base:0x65594f,fur:true},
  {key:'ruff',rect:[151,71,179,128] as [number,number,number,number],base:0x5e554d,tip:0x93806a,fur:true},
@@ -22,6 +23,7 @@ export class WolfModel{
  private readonly body=new THREE.Group();private readonly neck:THREE.Group;private readonly head:THREE.Group;private readonly jaw:THREE.Group;
  private readonly ears:THREE.Group[]=[];private readonly tail:THREE.Group;private readonly tip:THREE.Group;
  private readonly legs:Limb[]=[];private readonly paws:THREE.Group[]=[];
+ private skin?:SkinRig;
  private readonly jawTeeth:THREE.Mesh[]=[];private readonly accent:THREE.MeshStandardMaterial;private readonly teeth:THREE.MeshStandardMaterial;private disposed=false;
  constructor(source:THREE.Texture,id='wolf_morava'){
   this.root.name='Vlk · four articulated paws / painted fur';this.locomotion=new WolfLocomotion(id);
@@ -94,6 +96,21 @@ export class WolfModel{
   const tip=V(0,.43,-.96);this.tip=joint(this.tail,tip,tail,'tail tip');
   m(this.tip,'dark tail tip',tip,[loft([ringZ(-.90,0,.49,.103,.115),ringZ(-1.035,0,.34,.087,.103),ringZ(-1.095,0,.26,.052,.061),ringZ(-1.13,0,.22,.006,.010)],sample(a,'tail'),12)]);
   this.pose({time:0,attackElapsed:Infinity,blocked:false,windup:0,wounded:false,unbalanced:false,hit:0});
+  // A sculpted model from a file replaces the built figure once it has loaded.
+  void loadCreatureSkin('wolf').then(scene=>{if(scene&&!this.disposed)this.adoptSkin(scene);});
+ }
+ /** Returns false (and keeps the built figure) when the file has no usable skeleton. */
+ adoptSkin(scene:THREE.Object3D){
+  const rig=SkinRig.bind(scene,[{bone:'body',source:this.body,required:true},{bone:'neck',source:this.neck,lift:.3},{bone:'head',source:this.head,required:true,lift:.4},{bone:'jaw',source:this.jaw,lift:.4},
+   {bone:'earL',source:this.ears[0]},{bone:'earR',source:this.ears[1]},{bone:'tail1',source:this.tail},{bone:'tail3',source:this.tip}],
+   ['FL','FR','BL','BR'],this.paws.map((foot,i)=>({foot,rest:V(WOLF_PAWS[i].x,WOLF_ANKLE,WOLF_PAWS[i].z)})));
+  if(typeof rig==='string'){console.warn('[wolf] model from file not used: '+rig);return false;}
+  // Seen from above the ears are what says "wolf", so they are drawn larger; and the
+  // coat is cooled down, or in torchlight it passes for the brown cave dog.
+  for(const n of ['earL','earR'])rig.container.getObjectByName(n)?.scale.setScalar(1.3);
+  rig.container.traverse(o=>{const m=(o as THREE.Mesh).material as THREE.MeshStandardMaterial|undefined;if(m?.name==='skin')m.color.setRGB(.82,.92,1.12);});
+  rig.eyes(0xffa916);
+  this.skin?.dispose();this.skin=rig;rig.attach(this.root);rig.sync(this.root);return true;
  }
  advance(t:number,x:number,z:number,yaw:number,engaged=false,realtime=false){return realtime?this.locomotion.updateContinuous(t,x,z,yaw):this.locomotion.update(t,x,z,yaw,engaged);}
  pose(a:WolfPose){
@@ -111,7 +128,7 @@ export class WolfModel{
   this.neck.rotation.set(.052*Math.sin(a.time*3)+.26*growl+.16*load-.27*strike,.032*Math.sin(a.time*2),0);
   this.head.rotation.set(-.08*growl-.10*load+.22*strike-.15*a.hit,0,(a.unbalanced?.13:0));
   this.jaw.rotation.x=.012+.010*Math.sin(a.time*3.1)+growl*.48+key(k,[[0,0],[.13,0],[.19,.67],[.245,.19],[.32,.42],[.55,0]])*(active&&!threat?1:0);
-  this.jawTeeth.forEach(m=>{m.visible=this.jaw.rotation.x>.17;});
+  this.jawTeeth.forEach(m=>{m.visible=!this.skin&&this.jaw.rotation.x>.17;});
   this.ears.forEach((e,i)=>{e.rotation.set(-.26*growl-.38*load+.14*strike+.07*Math.sin(a.time*3+i*1.7),.12*Math.sin(a.time*2.7+i*2),i===0?-.12*load:.12*load);});
   this.tail.rotation.set(.09*Math.sin(a.time*2.3)+.43*strike-.36*growl,.16*Math.sin(a.time*3.0)+(.12*(g.pair===0?1:-1)*stride),.08*Math.sin(a.time*2));
   this.tip.rotation.set(.14*Math.sin(a.time*3+1),.18*Math.sin(a.time*3.0+1),0);
@@ -128,8 +145,10 @@ export class WolfModel{
    this.paws[i].position.copy(target);this.paws[i].rotation.set(pitch,f.yaw-g.yaw,0,'YXZ');
    solveLimb(this.legs[i],target.clone().sub(this.body.position),V((i%2?1:-1)*.09,0,i<2?-.9:1));
   }
+  this.skin?.sync(this.root,{time:a.time,attack:active?t:-1});
  }
- appearance(c:THREE.Color,e:THREE.Color,emission:number,opacity=1){tintMaterial(this.material,c,e,Math.max(.15,emission+.03),opacity);this.accent.opacity=this.teeth.opacity=opacity;for(const m of [this.accent,this.teeth]){const fade=opacity<.999;if(fade!==m.transparent){m.transparent=fade;m.depthWrite=!fade;m.needsUpdate=true;}}}
- fall(t:number){this.root.position.y=key(t,[[0,0],[.35,.10],[.8,-.25],[1,-.28]]);this.root.rotation.z=key(t,[[0,0],[.25,.25],[.8,1.42],[1,1.49]]);this.jaw.rotation.x=.28*(1-t);}
- dispose(){if(this.disposed)return;this.disposed=true;disposeActor(this.root,[this.material,this.accent,this.teeth],this.atlas);}
+ appearance(c:THREE.Color,e:THREE.Color,emission:number,opacity=1){this.skin?.tint(c,e,emission,opacity);tintMaterial(this.material,c,e,Math.max(.15,emission+.03),opacity);this.accent.opacity=this.teeth.opacity=opacity;for(const m of [this.accent,this.teeth]){const fade=opacity<.999;if(fade!==m.transparent){m.transparent=fade;m.depthWrite=!fade;m.needsUpdate=true;}}}
+ fall(t:number){this.root.position.y=key(t,[[0,0],[.35,.10],[.8,-.25],[1,-.28]]);this.root.rotation.z=key(t,[[0,0],[.25,.25],[.8,1.42],[1,1.49]]);this.jaw.rotation.x=.28*(1-t);// The model is stockier than the built wolf: it lies on the floor, not in it.
+  if(this.skin){this.root.position.y=key(t,[[0,0],[.35,.2],[.8,.17],[1,.17]]);this.skin.sync(this.root,{curl:key(t,[[0,0],[.5,.6],[1,.6]])});}}
+ dispose(){if(this.disposed)return;this.disposed=true;this.skin?.dispose();this.skin=undefined;disposeActor(this.root,[this.material,this.accent,this.teeth],this.atlas);}
 }

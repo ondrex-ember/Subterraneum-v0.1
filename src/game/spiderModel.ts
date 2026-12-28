@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {hash32} from './world/coords';
 import {ContinuousGait} from './continuousGait';
 import {makeMatte} from './matteMaterial';
+import {loadCreatureSkin,SkinRig} from './creatureSkin';
 import type {ActorContact} from './bestiaryLocomotion';
 import type {EnemyIntentKind} from './types';
 const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -99,6 +100,9 @@ export class SpiderModel{
  private readonly legs:Leg[]=[];private readonly legBatches:THREE.InstancedMesh[]=[];private readonly fangs:THREE.Group[]=[];private readonly palps:THREE.Group[]=[];
  private readonly materials:THREE.MeshStandardMaterial[]=[];private readonly materialColors=new Map<THREE.MeshStandardMaterial,THREE.Color>();private readonly geos=new Set<THREE.BufferGeometry>();private readonly maps:THREE.Texture[]=[];
  private ground?:SpiderGround;private dead=false;private fallStart?:THREE.Vector3[];
+ private skin?:SkinRig;private disposed=false;
+ /** Where each foot is, and how its last segment has turned since standing. */
+ private readonly tips:{foot:THREE.Object3D;rest:THREE.Vector3;along:THREE.Vector3}[]=[];
  constructor(readonly mother:boolean,id:string){
   this.scale=mother?1:.46;this.locomotion=new SpiderLocomotion(id,this.scale);
   this.root.name=mother?'Aranea / Matka':'Aranea / mládě';this.root.scale.setScalar(this.scale);this.root.add(this.body);
@@ -194,6 +198,15 @@ export class SpiderModel{
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.computeVertexNormals();this.geos.add(g);const m=material(0xffffff);m.side=THREE.DoubleSide;m.vertexColors=true;this.body.add(new THREE.Mesh(g,m));
   }
   this.pose({time:0,attackElapsed:-1,windup:0,blocked:false,wounded:false,unbalanced:false,hit:0,ground:spiderStanding(0,0,0,this.scale)});
+  // A sculpted model from a file replaces the built figure once it has loaded.
+  void loadCreatureSkin(mother?'spider_mother':'spiderling').then(scene=>{if(scene&&!this.disposed)this.adoptSkin(scene);});
+ }
+ /** Returns false (and keeps the built figure) when the file has no usable skeleton. */
+ adoptSkin(scene:THREE.Object3D){
+  const rig=SkinRig.bind(scene,[{bone:'body',source:this.body,required:true},{bone:'fangL',source:this.fangs[0]},{bone:'fangR',source:this.fangs[1]},{bone:'palpL',source:this.palps[0]},{bone:'palpR',source:this.palps[1]}],
+   ['1L','2L','3L','4L','1R','2R','3R','4R'],this.tips,this.root.scale);
+  if(typeof rig==='string'){console.warn('[spider] model from file not used: '+rig);return false;}
+  this.skin?.dispose();this.skin=rig;rig.attach(this.root);rig.sync(this.root);return true;
  }
  advance(time:number,x:number,z:number,yaw:number,engaged=false,realtime=false){this.dead=false;this.fallStart=undefined;return this.ground=realtime?this.locomotion.updateContinuous(time,x,z,yaw):this.locomotion.update(time,x,z,yaw,engaged);}
  pose(p:SpiderPose){
@@ -220,14 +233,19 @@ export class SpiderModel{
    const knee=vec(sign*(.71+.12*(k===1||k===2?1:0))+(foot.x-FEET[i][0])*.25,(this.mother?.82:.70)+(front?prep*.27:0)+f.lift*.22,[.85,.40,-.23,-.70][k]+(foot.z-FEET[i][1])*.30+reach*.22);
    const ankle=vec(lerp(knee.x,foot.x,.73),lerp(knee.y,foot.y,.71)+.03,lerp(knee.z,foot.z,.72));
    this.legs[i].joints[0].position.copy(hip);this.legs[i].joints[1].position.copy(knee);this.legs[i].joints[2].position.copy(ankle);
+   const along=foot.clone().sub(ankle).normalize();
+   if(!this.tips[i])this.tips[i]={foot:new THREE.Object3D(),rest:foot.clone(),along};
+   this.tips[i].foot.position.copy(foot);this.tips[i].foot.quaternion.setFromUnitVectors(this.tips[i].along,along);
    setSegment(this.legs[i].segments[0],hip,knee);setSegment(this.legs[i].segments[1],knee,ankle);setSegment(this.legs[i].segments[2],ankle,foot);
   }
   this.syncLegs();
+  this.skin?.sync(this.root,{time:p.time,attack:a>=0&&a<.84?a:-1});
  }
  private syncLegs(){for(let k=0;k<6;k++){const batch=this.legBatches[k];for(let i=0;i<8;i++){const m=k<3?this.legs[i].segments[k]:this.legs[i].joints[k-3];m.updateMatrix();batch.setMatrixAt(i,m.matrix);}batch.instanceMatrix.needsUpdate=true;}}
  appearance(color:THREE.Color,emissive:THREE.Color,intensity:number,opacity=1){
+  this.skin?.tint(color,emissive,intensity,opacity);
   for(const m of this.materials){m.color.copy(this.materialColors.get(m)!).multiply(color);m.opacity=opacity;m.transparent=opacity<.999;m.depthWrite=opacity>=.999;}
  }
- fall(t:number){const parts=this.legs.flatMap(l=>[...l.joints,...l.segments]);this.fallStart??=parts.map(m=>m.position.clone());this.dead=true;this.root.rotation.z=t*.60;this.body.position.y=-t*.32;this.body.rotation.x=t*.43;parts.forEach((m,i)=>{const a=this.fallStart![i];m.position.copy(a);m.position.y=Math.max(.035,a.y*(1-t*.58));m.position.x*=1+t*.09;});this.syncLegs();}
- dispose(){this.legBatches.forEach(m=>m.dispose());this.geos.forEach(g=>g.dispose());this.maps.forEach(t=>t.dispose());this.materials.forEach(m=>m.dispose());this.root.removeFromParent();}
+ fall(t:number){const parts=this.legs.flatMap(l=>[...l.joints,...l.segments]);this.fallStart??=parts.map(m=>m.position.clone());this.dead=true;this.root.rotation.z=t*.60;this.body.position.y=-t*.32;this.body.rotation.x=t*.43;parts.forEach((m,i)=>{const a=this.fallStart![i];m.position.copy(a);m.position.y=Math.max(.035,a.y*(1-t*.58));m.position.x*=1+t*.09;});this.syncLegs();this.skin?.sync(this.root,{curl:t});}
+ dispose(){if(this.disposed)return;this.disposed=true;this.skin?.dispose();this.skin=undefined;this.legBatches.forEach(m=>m.dispose());this.geos.forEach(g=>g.dispose());this.maps.forEach(t=>t.dispose());this.materials.forEach(m=>m.dispose());this.root.removeFromParent();}
 }

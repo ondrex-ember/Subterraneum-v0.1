@@ -97,18 +97,19 @@ test('a rigged model file follows the game joints; an unusable one is refused',(
  const rest=['FL','FR','BL','BR'].map(n=>at(bone('foot_'+n))),built=[0,1,2,3].map(i=>paw(m,i));
  const pair=built.map(p=>{let best=0;rest.forEach((r,j)=>{if(Math.hypot(r.x-p.x,r.z-p.z)<Math.hypot(rest[best].x-p.x,rest[best].z-p.z))best=j;});return best;});
  assert.equal(new Set(pair).size,4);
- let worst=0,turned=0;
+ let worst=0,leaping=0,turned=0;
  for(let f=1;f<=120;f++){
   frame(m,group,f/60,f/300,f/30,Math.min(.8,f/100),{attackElapsed:(f-60)/60,attackKind:'heavy'});
   const names=['FL','FR','BL','BR'];
   for(let i=0;i<4;i++){
-   // Feet move in the file exactly as far as in the game figure.
+   // On the floor the feet move in the file exactly as far as in the game figure.
+   // In a leap the file's paws come along with the body, so its skin does not stretch.
    const own=at(bone('foot_'+names[pair[i]])).sub(paw(m,i));const start=rest[pair[i]].clone().sub(built[i]).applyAxisAngle(new THREE.Vector3(0,1,0),m.root.rotation.y);
-   worst=Math.max(worst,own.distanceTo(start));
+   const off=own.distanceTo(start);if(m.root.position.y<.005)worst=Math.max(worst,off);else leaping=Math.max(leaping,off);
   }
   turned=Math.max(turned,bone('head').quaternion.angleTo(new THREE.Quaternion()));
   skin.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
  }
- assert.ok(worst<.08,'feet differ by '+worst.toFixed(3));assert.ok(turned>.1);
+ assert.ok(worst<.08,'feet differ by '+worst.toFixed(3));assert.ok(leaping<.2,'feet in a leap differ by '+leaping.toFixed(3));assert.ok(turned>.1);
  m.appearance(new THREE.Color(1,.5,.5),new THREE.Color(1,1,1),.2,.4);m.fall(1);m.dispose();m.dispose();
 });

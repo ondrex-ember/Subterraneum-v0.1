@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {PaintAtlas,readPaint,V,ringY,ringZ,loft,sample,solid,joint,rod,mapGeo,paintedMaterial,softenOrganic,tintMaterial,disposeActor,limb,solveLimb,clamp,ease,key,type Mapping,type Swatch,type Limb} from './enemyModelArt';
 import {CreatureLocomotion,standing,type CreatureGround,type GaitStyle} from './creatureLocomotion';
-import {loadCreatureSkin,SkinRig} from './creatureSkin';
+import {loadCreatureSkin,SkinRig,type SkinJoint} from './creatureSkin';
 import type {EnemyArtId} from './authoredEnemies';
 import type {EnemyIntentKind} from './types';
 import type {ActorContact} from './bestiaryLocomotion';
@@ -68,18 +68,20 @@ export class CaveCreatureModel{
  }
  /** Returns false (and keeps the built figure) when the file has no usable skeleton. */
  adoptSkin(scene:THREE.Object3D){
-  const four=this.legs.length===4;
-  const joints:{bone:string;source:THREE.Object3D;required?:boolean}[]=[{bone:'body',source:this.body,required:true}];
-  if(this.head)joints.push({bone:'head',source:this.head,required:true});
-  if(this.jaw)joints.push({bone:'jaw',source:this.jaw});
-  this.tail.slice(0,4).forEach((t,i)=>joints.push({bone:'tail'+(i+1),source:t}));
+  const four=this.legs.length===4,snake=this.type==='snake';
+  const joints:SkinJoint[]=[{bone:'body',source:this.body,required:true}];
+  // The dog and the rat carry their heads low; raised a little, their faces show.
+  const neck=this.type==='dog'?.3:this.type==='rat'?.15:0,lift=this.type==='dog'?.4:this.type==='rat'?.2:0;
+  // The snake strikes from the foot of its raised neck; the loose coils stay as sculpted.
+  if(snake&&this.head)joints.push({bone:'neck',source:this.head,required:true});
+  else if(this.head)joints.push({bone:'neck',source:this.head,share:.4,lift:neck},{bone:'head',source:this.head,required:true,lift});
+  if(this.jaw)joints.push({bone:'jaw',source:this.jaw,lift});
+  this.tail.forEach((t,i)=>joints.push({bone:'tail'+(i+1),source:t}));
   this.arms.forEach((a,i)=>joints.push({bone:'arm_'+(i?'L':'R'),source:a,required:true},{bone:'forearm_'+(i?'L':'R'),source:this.forearms[i]}));
-  // The snake is a chain of loose coils; it has no skeleton mapping yet.
-  const rig=this.type==='snake'?'no skeleton mapping for the snake yet':SkinRig.bind(scene,joints,four?['FL','FR','BL','BR']:['L','R'],this.legs);
+  const rig=SkinRig.bind(scene,joints,four?['FL','FR','BL','BR']:snake?[]:['L','R'],this.legs,this.root.scale);
   if(typeof rig==='string'){console.warn('['+this.art+'] model from file not used: '+rig);return false;}
-  this.root.traverse(o=>{if((o as THREE.Mesh).isMesh&&!this.flames.includes(o as THREE.Mesh))o.visible=false;});
-  this.skin?.dispose();this.skin=rig;rig.container.scale.set(1/this.root.scale.x,1/this.root.scale.y,1/this.root.scale.z);
-  this.root.add(rig.container);rig.sync(this.root);return true;
+  if(this.type==='dog')rig.eyes(0xd8461a);
+  this.skin?.dispose();this.skin=rig;rig.attach(this.root,this.flames);rig.sync(this.root);return true;
  }
  private sculpt(parent:THREE.Object3D,n:string,p:THREE.Vector3,g:THREE.BufferGeometry[],organic=true){return solid(parent,n,this.material,p,organic?g.map(softenOrganic):g);}
  private patch(r:Rect,axis:'front'|'side',minX:number,maxX:number,minY:number,maxY:number,k:string):Mapping{
@@ -284,7 +286,7 @@ export class CaveCreatureModel{
    s.position.set(THREE.MathUtils.lerp(curlX,Math.sin(u*8-phase)*Math.sin(u*Math.PI)*.21,pace),.14+Math.max(0,Math.sin(angle))* .13*(1-pace)+.006*breath*calm*u,THREE.MathUtils.lerp(curlZ,.24-(1-u)*1.8,pace));s.rotation.y=THREE.MathUtils.lerp(angle+Math.PI/2,Math.cos(u*8-phase)*.52,pace);
   });
   this.flames.forEach((f,i)=>{const {j,y}=f.userData;const p=((a.time*(1.9+(i%4)*.18)+i*.37)%1);f.position.set(Math.sin(a.time*9+i)*.052,y+p*.35,Math.cos(a.time*7+i)*.056);f.scale.set(1-p*.65,.75+(1-p)*1.4,1-p*.6);f.rotation.z=Math.sin(a.time*7+i)*.24;f.visible=p<.89;});
-  this.skin?.sync(this.root);
+  this.skin?.sync(this.root,{time:a.time,attack:k});
  }
  appearance(c:THREE.Color,e:THREE.Color,emission:number,opacity=1){
   tintMaterial(this.material,c,e,Math.max(this.type==='guardian'?.42:this.type==='ghost'?.27:.20,emission+.065),opacity);
@@ -304,10 +306,11 @@ export class CaveCreatureModel{
    this.root.position.y=this.type==='ghost'?-.2*k:k*(this.type==='toad'?.2:.17)+.07*Math.sin(Math.PI*clamp(t/.3));
   }
   // A snake stays coiled and only its neck comes down.
-  if(this.head)this.head.rotation.x=this.type==='snake'?lerp(this.head.rotation.x,1.45,k):.28*k;
+  // (A model's neck is longer: it stops sooner, so the head rests on the coils in sight.)
+  if(this.head)this.head.rotation.x=this.type==='snake'?lerp(this.head.rotation.x,this.skin?1.15:1.45,k):.28*k;
   if(this.jaw)this.jaw.rotation.x=.04+.3*k;
   this.flames.forEach((f,i)=>f.visible=t<.7&&i%2===0);
-  this.skin?.sync(this.root);
+  this.skin?.sync(this.root,{curl:ease(t/.55)*.6});
  }
  dispose(){if(this.disposed)return;this.disposed=true;const cached=artCache.get(this.source);if(cached&&--cached.refs===0){cached.atlas.texture.dispose();artCache.delete(this.source);}this.skin?.dispose();this.skin=undefined;disposeActor(this.root,this.mats,this.atlas,false);}
 }
