@@ -56,8 +56,7 @@ import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audi
 import { AudioAction, actorContactCues, dripCues, deriveAudioCues, deriveEnemyRetreatCues, footstep } from './game/audio/events';
 import { combatSoundTrace } from './game/audio/combatTrace';
 import { modelApproachDelay, modelAudible } from './game/bestiaryLocomotion';
-import { AudioSettingsPanel } from './components/AudioSettingsPanel';
-import { ControlSettingsPanel } from './components/ControlSettingsPanel';
+import { PauseMenu } from './components/PauseMenu';
 import type { HomeAction } from './game/monasteryData';
 import { descendWell,
   appendLog,
@@ -1754,53 +1753,23 @@ function Game() {
 
       {/* ── PAUSE MODAL ───────────────────────────────────────────────────── */}
       {game.mode === 'paused' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="ap05-dialog musica-pause-dialog w-full max-w-sm border border-[#c5a059] bg-[#1a1410] p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-label="Pozastaveno">
-            <h2 className="font-display text-xl font-semibold tracking-wider text-[#f4e6ca] uppercase">
-              Pozastaveno
-            </h2>
-            <p className="mt-2 text-xs text-[#bfb097]">
-              {currentFloor.name} · Kroků: <span className="font-mono-num">{game.steps}</span> ·
-              Tajemství: <span className="font-mono-num">{game.secretsFound}/{game.totalSecrets}</span>
-            </p>
-            <ControlSettingsPanel settings={controlSettings} onChange={changeControlSettings} />
-            <MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>
-            <AudioSettingsPanel settings={audioSettings} onChange={changeAudioSettings} musicConfigured={audioRef.current.musicConfigured} />
-            {readStartMode()!=='cave-dev'&&<SaveFilePanel place="pause" state={game} canLoad={!linked} onLoaded={continueRun}/>}
-            <div className="mt-4 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={togglePause}
-                className="font-display cursor-pointer border border-[#c5a059] bg-[#6e241b] px-4 py-2.5 text-xs font-semibold tracking-widest text-[#f7ecd7] uppercase hover:bg-[#822c21]"
-              >
-                Pokračovat
-              </button>
-              {!linked && (<>
-              <button
-                type="button"
-                onClick={() => restartRun(seed)}
-                className="cursor-pointer border border-[#c5a059]/40 bg-[#241c16] px-4 py-2 text-xs text-[#e2d4bc] hover:border-[#c5a059]"
-              >
-                Restartovat stejnou mapu
-              </button>
-              <button
-                type="button"
-                onClick={() => restartRun(1400 + Math.floor(Math.random() * 900))}
-                className="cursor-pointer border border-[#c5a059]/35 bg-[#241c16] px-4 py-2 text-xs text-[#d7c4a5] hover:border-[#c5a059]"
-              >
-                Nová výprava (nová žíla)
-              </button>
-              <button
-                type="button"
-                onClick={() => setGame(awaitWorld(createInitialGameState(seed, false)))}
-                className="cursor-pointer border border-[#c5a059]/25 bg-transparent px-4 py-2 text-xs text-[#b5a58d] hover:text-[#f2e4c9]"
-              >
-                Zpět na úvod
-              </button>
-              </>)}
-            </div>
-          </div>
-        </div>
+        <PauseMenu
+          place={currentFloor.name}
+          state={game}
+          controls={controlSettings}
+          onControls={changeControlSettings}
+          audio={audioRef.current}
+          sound={audioSettings}
+          onSound={changeAudioSettings}
+          onUnlock={unlockAudio}
+          showSave={readStartMode()!=='cave-dev'}
+          linked={!!linked}
+          onLoaded={continueRun}
+          onResume={togglePause}
+          onRestart={() => restartRun(seed)}
+          onNewRun={() => restartRun(1400 + Math.floor(Math.random() * 900))}
+          onTitle={() => setGame(awaitWorld(createInitialGameState(seed, false)))}
+        />
       )}
 
       {/* ── GAME OVER / VICTORY MODAL ─────────────────────────────────────── */}

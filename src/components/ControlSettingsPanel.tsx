@@ -1,27 +1,32 @@
 import { ControlSettings, DEFAULT_CONTROL_SETTINGS, defaultHudLayout, isSanctuarySkin, SANCTUARY_MATERIAL_LABELS, SANCTUARY_VARIANT_SKINS, sanctuaryMaterialOf, TORCH_VIEW_LABELS, TORCH_VIEWS, UI_SKIN_LABELS, UI_SKINS } from '../game/freeLook';
 
+/** Which tab of the pause window the panel stands on. */
+export type ControlSection = 'play' | 'controls' | 'look';
+
 export function ControlSettingsPanel({
   settings,
   onChange,
+  section,
 }: {
   settings: ControlSettings;
   onChange: (settings: ControlSettings) => void;
+  section: ControlSection;
 }) {
   const isFree = settings.cameraMode === 'free3d';
   const isRt = settings.combatMode === 'realtime3d';
   const isCompact = settings.hudLayout === 'compact';
 
   return (
-    <details className="ap07-audio-settings" open data-testid="control-settings">
-      <summary>Pohled a bojový systém</summary>
+    <div className="pm-group" data-testid="control-settings">
       <div className="ap07-audio-channels">
+        {section === 'play' && (<>
         <div className="text-[10px] tracking-wider text-[#b6a384]">Bojový model</div>
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             data-testid="combat-realtime-btn"
             onClick={() => onChange({ ...settings, combatMode: 'realtime3d', cameraMode: 'free3d' })}
-            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] sm:text-xs transition-colors ${
               isRt
                 ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                 : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -34,7 +39,7 @@ export function ControlSettingsPanel({
             type="button"
             data-testid="combat-turnbased-btn"
             onClick={() => onChange({ ...settings, combatMode: 'turn_based' })}
-            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] sm:text-xs transition-colors ${
               !isRt
                 ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                 : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -51,7 +56,7 @@ export function ControlSettingsPanel({
             type="button"
             data-testid="mode-free3d-btn"
             onClick={() => onChange({ ...settings, cameraMode: 'free3d' })}
-            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] sm:text-xs transition-colors ${
               isFree
                 ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                 : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -64,7 +69,7 @@ export function ControlSettingsPanel({
             type="button"
             data-testid="mode-grid-btn"
             onClick={() => onChange({ ...settings, cameraMode: 'grid', combatMode: 'turn_based' })}
-            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] sm:text-xs transition-colors ${
               !isFree
                 ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                 : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -75,6 +80,46 @@ export function ControlSettingsPanel({
           </button>
         </div>
 
+        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Rozložení obrazovky (HUD)</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            data-testid="hud-compact-btn"
+            onClick={() => onChange({ ...settings, hudLayout: 'compact' })}
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] sm:text-xs transition-colors ${
+              isCompact
+                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+            }`}
+          >
+            <div>Kompaktní (více 3D)</div>
+            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Vysouvací panely v 3D okně</div>
+          </button>
+          <button
+            type="button"
+            data-testid="hud-classic-btn"
+            onClick={() => onChange({ ...settings, hudLayout: 'classic' })}
+            className={`cursor-pointer border px-2 py-2 text-left text-[11px] sm:text-xs transition-colors ${
+              !isCompact
+                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
+                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
+            }`}
+          >
+            <div>Klasický</div>
+            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Plná spodní lišta a hlavička</div>
+          </button>
+        </div>
+
+        <div className="ap07-audio-actions">
+          <button
+            type="button"
+            onClick={() => onChange({ ...DEFAULT_CONTROL_SETTINGS, hudLayout: defaultHudLayout(), uiSkin: settings.uiSkin })}
+          >
+            Výchozí (UW2 3D)
+          </button>
+        </div>
+        </>)}
+        {section === 'controls' && (<>
         <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Myš nahoru a dolů (3D)</div>
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Obrátit svislou osu myši">
           {([[false, 'Běžně', 'Myš vpřed = pohled nahoru'], [true, 'Obráceně', 'Myš vpřed = pohled dolů']] as const).map(([invert, name, hint]) => (
@@ -84,7 +129,7 @@ export function ControlSettingsPanel({
               data-testid={invert ? 'mouse-y-inverted' : 'mouse-y-normal'}
               aria-pressed={settings.invertY === invert}
               onClick={() => onChange({ ...settings, invertY: invert })}
-              className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
+              className={`cursor-pointer border px-2 py-2 text-left text-[11px] sm:text-xs transition-colors ${
                 settings.invertY === invert
                   ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                   : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -112,7 +157,6 @@ export function ControlSettingsPanel({
           />
         </label>
 
-
         <small className="block leading-relaxed text-[#a9997e]">
           {isRt
             ? 'Klik zamkne myš · Drž LMB (nebo J) = rozmach a úder · Drž RMB = štít / dokonalý kryt · G = zasunout či vzít zbraň, s volnou rukou LMB sahá na věci · 1–3 druh úderu · Space úskok · 4–7 Písař · Tab taktická pauza · F interakce.'
@@ -120,37 +164,8 @@ export function ControlSettingsPanel({
               ? 'WASD plynulý pohyb · Shift běh · Klik zamkne myš nebo táhni pohled · F akce · Tahový boj při střetu.'
               : 'Klasický krokový režim Dungeon Master / Grimrock — ideální i pro dotykové obrazovky.'}
         </small>
-
-        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Rozložení obrazovky (HUD)</div>
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            data-testid="hud-compact-btn"
-            onClick={() => onChange({ ...settings, hudLayout: 'compact' })}
-            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
-              isCompact
-                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
-                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
-            }`}
-          >
-            <div>Kompaktní (více 3D)</div>
-            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Vysouvací panely v 3D okně</div>
-          </button>
-          <button
-            type="button"
-            data-testid="hud-classic-btn"
-            onClick={() => onChange({ ...settings, hudLayout: 'classic' })}
-            className={`cursor-pointer border px-2 py-2 text-left text-[11px] transition-colors ${
-              !isCompact
-                ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
-                : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
-            }`}
-          >
-            <div>Klasický</div>
-            <div className="mt-0.5 text-[10px] font-normal text-[#a8987d]">Plná spodní lišta a hlavička</div>
-          </button>
-        </div>
-
+        </>)}
+        {section === 'look' && (<>
         <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Vzhled rozhraní</div>
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6" role="group" aria-label="Vzhled rozhraní">
           {UI_SKINS.map((skin) => {
@@ -162,7 +177,7 @@ export function ControlSettingsPanel({
                 data-testid={`ui-skin-${skin}`}
                 aria-pressed={active}
                 onClick={() => onChange({ ...settings, uiSkin: skin })}
-                className={`cursor-pointer border px-1 py-2 text-center text-[11px] transition-colors first-letter:uppercase whitespace-nowrap ${
+                className={`cursor-pointer border px-1 py-2 text-center text-[11px] sm:text-xs transition-colors first-letter:uppercase whitespace-nowrap ${
                   active
                     ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                     : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -186,7 +201,7 @@ export function ControlSettingsPanel({
                 data-testid={`ui-skin-variant-${mat}`}
                 aria-pressed={active}
                 onClick={() => onChange({ ...settings, uiSkin: skin })}
-                className={`cursor-pointer border px-1 py-1.5 text-center text-[11px] transition-colors first-letter:uppercase whitespace-nowrap ${
+                className={`cursor-pointer border px-1 py-1.5 text-center text-[11px] sm:text-xs transition-colors first-letter:uppercase whitespace-nowrap ${
                   active
                     ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                     : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -207,7 +222,7 @@ export function ControlSettingsPanel({
               data-testid={`torch-view-${view}`}
               aria-pressed={settings.torchView === view}
               onClick={() => onChange({ ...settings, torchView: view })}
-              className={`cursor-pointer border px-2 py-2 text-center text-[11px] transition-colors first-letter:uppercase ${
+              className={`cursor-pointer border px-2 py-2 text-center text-[11px] sm:text-xs transition-colors first-letter:uppercase ${
                 settings.torchView === view
                   ? 'border-[#c5a059] bg-[#362519] font-semibold text-[#f7ecd7]'
                   : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c] hover:border-[#c5a059]/60'
@@ -217,16 +232,8 @@ export function ControlSettingsPanel({
             </button>
           ))}
         </div>
-
-        <div className="ap07-audio-actions">
-          <button
-            type="button"
-            onClick={() => onChange({ ...DEFAULT_CONTROL_SETTINGS, hudLayout: defaultHudLayout(), uiSkin: settings.uiSkin })}
-          >
-            Výchozí (UW2 3D)
-          </button>
-        </div>
+        </>)}
       </div>
-    </details>
+    </div>
   );
 }

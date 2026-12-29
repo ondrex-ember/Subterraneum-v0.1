@@ -8,8 +8,7 @@ const channels: readonly {id:AudioChannel;label:string}[]=[
   {id:'music',label:'Hudba'},
 ];
 export function AudioSettingsPanel({settings,onChange,musicConfigured}:{settings:AudioSettings;onChange:(settings:AudioSettings)=>void;musicConfigured:boolean}){
-  return <details className="ap07-audio-settings" data-testid="audio-settings">
-    <summary>Zvuk</summary>
+  return <div className="pm-group" data-testid="audio-settings">
     <div className="ap07-audio-channels">
       {channels.map(({id,label})=><label key={id} className="ap07-audio-channel">
         <span>{label}</span><output>{Math.round(settings[id]*100)} %</output>
@@ -22,5 +21,5 @@ export function AudioSettingsPanel({settings,onChange,musicConfigured}:{settings
         <button type="button" onClick={()=>onChange({...DEFAULT_AUDIO_SETTINGS})}>Výchozí</button>
       </div>
     </div>
-  </details>;
+  </div>;
 }

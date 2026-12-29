@@ -1,0 +1,50 @@
+/* Okno pauzy: hlavička, záložky s obsahem, tlačítka dole. Roluje jen obsah záložky. */
+.pm-shade{padding:12px}
+/* The height stays the same on every tab, so the buttons never jump */
+.ap05-dialog.pm-window{display:flex;flex-direction:column;width:100%;max-width:780px;height:600px;max-height:calc(100dvh - 24px);overflow:hidden;border:1px solid #c5a059;text-align:left;color:#e3d3b3}
+.pm-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px;padding:14px 20px;border-bottom:1px solid #8e6e423f}
+.pm-head h2{margin:0;font-size:1.15rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#f4e6ca}
+.pm-head p{margin:0;font-size:12px;color:#bfb097}
+.pm-main{display:flex;flex:1;min-height:0}
+.pm-tabs{display:flex;flex-direction:column;flex:0 0 156px;padding:8px 0;border-right:1px solid #8e6e423f;overflow-y:auto;scrollbar-width:none}
+.pm-tabs button{flex:0 0 auto;padding:11px 18px;border:0;border-left:3px solid transparent;background:none;text-align:left;font-size:13px;color:#b5a58d;cursor:pointer}
+.pm-tabs button:hover{color:#f2e4c9;background:#2a1e15}
+.pm-tabs button[aria-selected='true']{border-left-color:#c5a059;background:#362519;color:#f7ecd7;font-weight:600}
+.pm-body{flex:1;min-width:0;overflow-y:auto;padding:16px 22px;scrollbar-width:thin;scrollbar-color:#775738 transparent}
+.pm-body .pm-group{font-size:.75rem}
+.pm-body .ap07-audio-channels{padding:0;gap:.55rem}
+.pm-body .musica-player{margin:0 0 14px}
+.pm-body .save-file[data-place='pause']{margin-top:0}
+.pm-note{margin:0;font-size:12px;color:#baa98e}
+.pm-foot{display:grid;grid-template-columns:1.6fr 1.2fr 1.2fr 1fr;gap:8px;padding:12px 20px;border-top:1px solid #8e6e423f}
+.pm-foot[data-linked]{grid-template-columns:1fr}
+.pm-foot button{min-height:40px;padding:6px 8px;border:1px solid #c5a05959;background:#241c16;font-size:12px;line-height:1.25;color:#d7c4a5;cursor:pointer}
+.pm-foot button:hover{border-color:#c5a059;color:#f2e4c9}
+.pm-foot .pm-go{border-color:#c5a059;background:#6e241b;color:#f7ecd7;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+.pm-foot .pm-go:hover{background:#822c21}
+.pm-window button:focus-visible{outline:2px solid #e6bd77;outline-offset:-2px}
+
+@media (max-width:639px){
+ .pm-shade{padding:8px}
+ .ap05-dialog.pm-window{height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}
+ .pm-head{justify-content:center;text-align:center;padding:11px 12px}
+ .pm-main{flex-direction:column}
+ .pm-tabs{flex-direction:row;flex:0 0 auto;padding:0;border-right:0;border-bottom:1px solid #8e6e423f}
+ .pm-tabs button{flex:1 1 0;min-width:0;min-height:44px;padding:0 2px;border-left:0;border-bottom:3px solid transparent;text-align:center;font-size:12px}
+ .pm-tabs button[aria-selected='true']{border-bottom-color:#c5a059}
+ .pm-body{padding:12px}
+ .pm-foot,.pm-foot[data-linked]{grid-template-columns:1fr;padding:10px 12px}
+ /* On a phone the other ways out stand with the saved game */
+ .pm-window:not([data-tab='save']) .pm-more{display:none}
+}
+/* A phone on its side */
+@media (max-height:480px){
+ .pm-shade{padding:6px}
+ .ap05-dialog.pm-window{height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}
+ .pm-head{padding:6px 14px}
+ .pm-tabs{padding:0}
+ .pm-tabs button{padding:8px 14px}
+ .pm-body{padding:8px 14px}
+ .pm-foot{padding:6px 14px}
+ .pm-foot button{min-height:32px}
+}
