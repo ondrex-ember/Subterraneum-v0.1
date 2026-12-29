@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {CLOISTER,LINDENS,SIDE_TURN,turned} from './cloisterData';
 import {buildCloister} from './cloisterView';
-import {buildChurch} from './churchView';
+import {ROOFED,buildChurch} from './churchView';
 import {BIRCHES,GRAVE_COLS,GRAVE_ROWS} from './cemeteryData';
 import {WALL_LINES,buildCemetery} from './cemeteryView';
 import {GARDEN_BEDS,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
@@ -25,6 +25,8 @@ export interface PrecinctLight {x:number;y:number;z:number;color:number;baseInte
 export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState,sunk?:readonly string[],frost?:boolean)=>void;
  /** How bright the day is behind the windows. */
  daylight:(day:number)=>void;
+ /** The church: how far under its roof the eye is, whether what is under it is in sight, and the ground it keeps dry. */
+ church:()=>{under:number;seen:boolean;dry:ReadonlyArray<readonly [number,number,number,number]>};
 dispose:()=>void}
 const C=CELL_SIZE,wx=(x:number)=>(x-PLAN.x0)*C,wz=(y:number)=>(y-PLAN.y0)*C;
 const hash=(x:number,y:number,s=0)=>{let n=Math.imul(x+211,374761393)^Math.imul(y+619,668265263)^Math.imul(s+17,1274126177);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
@@ -307,6 +309,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  };
  const pegs=(s:Site)=>{const x0=wx(s.x)+.3,z0=wz(s.y)+.3,x1=wx(s.x+s.w)-.3,z1=wz(s.y+s.h)-.3,c=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];c.forEach(([x,z],i)=>{cyl(pale,.05,.05,.8,x,.4,z,5);const [a,b]=c[(i+1)%4];stick(rope,[x,.68,z],[a,.68,b],.016);});};
  let ambit:ReturnType<typeof buildCloister>|null=null,churchyard:ReturnType<typeof buildCemetery>|null=null,church:ReturnType<typeof buildChurch>|null=null;
+ let dry:ReadonlyArray<readonly [number,number,number,number]>=[];
  /** The churchyard: wall, graves and chapel come from the model, the birches and the snow are added here. */
  const buildChurchyard=(s:Site)=>{
   const ox=wx(s.x),oz=wz(s.y);
@@ -418,6 +421,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
    ambit=buildAmbit();lights.push(...ambit.lights);
   }else if(s.style==='church'){
    church=buildChurch(root,wx(s.x),wz(s.y),[[s.x,s.y,s.w,s.h],...(s.more??[])].map(([px,py,w,h])=>({x:wx(px)-wx(s.x),z:wz(py)-wz(s.y),w:w*C,d:h*C})),snow);
+   lights.push(...church.lights);dry=ROOFED.map(([x0,x1,z0,z1])=>[wx(s.x)+x0,wz(s.y)+z0,wx(s.x)+x1,wz(s.y)+z1] as const);
   }else if(s.style==='graves'){
    churchyard=buildChurchyard(s);lights.push(...churchyard.lights);
   }else if(s.style==='beds'){
@@ -480,5 +484,5 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;
- },daylight:day=>church?.daylight(day),dispose:()=>{ambit?.dispose();churchyard?.dispose();church?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+ },daylight:day=>church?.daylight(day),church:()=>({under:church?.under()??0,seen:!!church?.seen(),dry}),dispose:()=>{ambit?.dispose();churchyard?.dispose();church?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }

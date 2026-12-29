@@ -2,6 +2,7 @@ import staticFloors from '../maps/static-floors.json';
 import shippedEdits from '../maps/precinct-edits.json';
 import {blocks,editsKey,noEdits,readPrecinctEdits,type PrecinctBrush,type PrecinctEdits} from './precinctEdits';
 import {cemeterySquare} from './cemeteryData';
+import {churchSquare} from './churchData';
 import {PONDS,SLUICES,depthAt,readPonds,wadeable,type PondState} from './ponds';
 import {CELLA,HOME_POS,MONASTERY_FLOOR,WING} from './monasteryData';
 import {SILVA_ARBORETUM_ROWS,SILVA_EXTENSION_ROWS,silvaArboretumTile,silvaAsset,silvaSampleTile,type SilvaTile} from './silvaData';
@@ -59,7 +60,7 @@ export const SITES:readonly Site[]=[
  {id:'kapitula',x:17,y:25,w:7,h:5,style:'found',name:'Kapitulní síň',latin:'CAPITULUM',body:'Tady se bude každý den číst kapitola řehole a soudit spory. Nad celým východním křídlem má být dormitář bratří.',keys:['kapitula','dormitorium']},
  {id:'scrinium',x:17,y:30,w:7,h:3,style:'found',name:'Scrinium Abbatis',latin:'SCRINIUM ABBATIS',body:'Malá pevná místnost pro listiny. Zdi budou silnější než u sousedů.',keys:['scrinium']},
  {id:'sakristie',x:17,y:33,w:7,h:5,style:'found',name:'Sakristie',latin:'SACRISTIA',body:'Přiléhá ke kostelu. Budou v ní roucha a nádoby.'},
- {id:'kostel',x:-9,y:40,w:24,h:11,more:[[15,41,6,9]],style:'church',name:'Kostel',latin:'ECCLESIA',body:'Chrám stojí celý. Západní portál je otevřený a uvnitř hoří svíce.',sign:false,keys:['templum']},
+ {id:'kostel',x:-9,y:40,w:24,h:11,more:[[15,41,6,9]],style:'church',name:'Kostel',latin:'ECCLESIA',body:'Chrám stojí celý. Dveře jsou otevřené a uvnitř hoří svíce.',sign:false,keys:['templum']},
  {id:'hrbitov',x:-17,y:53,w:31,h:14,style:'graves',name:'Hřbitov vsi',latin:'COEMETERIUM',body:'Dřevěné kříže, jména na nich déšť už skoro smyl.',keys:['cemetery']},
  {id:'kridlo',x:3,y:-11,w:5,h:11,style:'built',name:'Severní křídlo',latin:'ALA SEPTENTRIONALIS',body:'Za tlustou zdí vedou schody dolů do Foculu a kuchyně. Dveře má na západ, do křovin.',sign:false},
  {id:'staryKostel',x:9,y:-9,w:9,h:8,style:'ruin',name:'Starý kostel',latin:'ECCLESIA GODEFRIDI',body:'Zbytky prvního kamenného kostela, který dal postavit opat Godefrid. Kámen z něj mizí do nových staveb.'},
@@ -162,6 +163,8 @@ const ROOMS:FloorRoomZone[]=[
  {id:'forest',name:'Les',color:'#7f9a68',x0:13,y0:10,x1:24,y1:19},
  {id:'garth',name:'Rajský dvůr',color:'#b9c78f',x0:3,y0:24,x1:13,y1:34},
  {id:'ambit',name:'Ambit',color:'#c9b48a',x0:1,y0:22,x1:15,y1:36},
+ {id:'church',name:'Kostel',color:'#d6c9a8',x0:-9,y0:40,x1:14,y1:50},
+ {id:'church_east',name:'Kostel',color:'#d6c9a8',x0:15,y0:41,x1:20,y1:49},
  {id:'cemetery',name:'Hřbitov vsi',color:'#c9d0a6',x0:-16,y0:54,x1:12,y1:65},
  {id:'farmyard',name:'Hospodářský dvůr',color:'#c9b48a',x0:-41,y0:0,x1:-26,y1:15},
  {id:'ponds',name:'U rybníků',color:'#a9c4cc',x0:-34,y0:-12,x1:-9,y1:-3},
@@ -243,6 +246,9 @@ export function createPrecinct(scrub?:FloorMap,edits:PrecinctEdits=painted):Floo
  const yard=siteById('dvur')!;
  for(let y=yard.y+1;y<yard.y+yard.h-1;y++)for(let x=yard.x+1;x<yard.x+yard.w-1;x++)if(sites.get(x+','+y)===yard)sites.delete(x+','+y);
  for(const k of YARD_GATES)sites.delete(k);
+ // The church is walked inside: its walls, pillars, stalls and altar stay
+ const church=siteById('kostel')!,paved=new Set<string>();
+ for(const [x0,y0,w,h] of rects(church))for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++)if(churchSquare(x-church.x,y-church.y)==='floor'){sites.delete(x+','+y);paved.add(x+','+y);}
  // The churchyard is walked: its wall, its chapel and its graves stay
  const churchyard=siteById('hrbitov')!,walked=new Map<string,string>();
  for(let row=0;row<churchyard.h;row++)for(let col=0;col<churchyard.w;col++){const q=cemeterySquare(col,row),k=(churchyard.x+col)+','+(churchyard.y+row);if(q==='path'||q==='grass'){sites.delete(k);walked.set(k,q);}}
@@ -258,6 +264,7 @@ export function createPrecinct(scrub?:FloorMap,edits:PrecinctEdits=painted):Floo
   if(onWall(x,y))return {kind:'wall'};
   if(enclosed(x,y)){
    if(w)return {kind:w.free?'floor':'bush_wall',silva:w.silva};
+   if(paved.has(k))return {kind:'floor',yard:'walk'};
    const green=walked.get(k);if(green)return {kind:'floor',yard:green as 'path'|'grass'};
    if(block(BEDS,x,y))return {kind:'bush_wall',yard:'bed'};
    if(y===HEDGE.y&&x>=GARDEN.x0&&x<=GARDEN.x1&&!(HEDGE.gaps as readonly number[]).includes(x))return {kind:'bush_wall',yard:'hedge'};

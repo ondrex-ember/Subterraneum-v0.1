@@ -79,6 +79,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | 29. 12. 2026 | Z křovin vede nová pěšina na západ a na jih ke stezce pod rybníky (jedno proklestěné pole v trní, plán −5, −6). Žádné místo se nepohnulo. | autor |
 | 29. 12. 2026 | **Hřbitov vsi se zvětšil** z 23 × 6 na 31 × 14 polí (plán x −17 až 13, y 53 až 66) a dá se po něm chodit: nízká zeď s brankou na severu, uličky, hroby a kostnice podle autorova modelu. **Jižní klášterní zeď za ním ustoupila o 8 polí** (x −19 až 14 na y = 68), mapa je na jih o 10 polí delší. Ostatní místa se nepohnula. Uložené hry platí; kdo stál na poli, kde je dnes zeď nebo hrob, stojí po nahrání vedle. | autor |
 | 29. 12. 2026 | **Kostel je dostavěný.** Staveniště nahradil autorův model (Carbunculi v0.6) na stejném půdorysu 24 × 11 + 6 × 9 polí. Dovnitř se zatím nedá; přízemí a podzemí s chodbou NONDUM TEMPUS přijdou v dalších krocích. Horní podlaží jsou fáze 2. | autor |
+| 29. 12. 2026 | **Do kostela se dá vejít** všemi čtyřmi portály: loď, boční lodě, chór a kněžiště s oltářem. Zdi, sloupy, chórové lavice a oltář stojí, uvnitř neprší a svítí svíce. Půdorys je v `src/game/churchData.ts`. Na mapě se nic nepohnulo ani nezměnilo velikost. Podzemí a nápis NONDUM TEMPUS přijdou v dalším kroku. | autor |
 
 ## Seznam míst
 

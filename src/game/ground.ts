@@ -2,6 +2,7 @@
  * the body walks and jumps on it, and whatever is drawn there is drawn from the same numbers.
  * Plain arithmetic, no drawing and no changes of the state. */
 import {PLAN,PRECINCT} from './precinctData';
+import {churchGround} from './churchSolids';
 import {PONDS,groundAt,pondAt} from './ponds';
 import {isIced} from './spells';
 import {frozenPond,openHole} from './swim';
@@ -23,7 +24,7 @@ export function terrainHeight(state:GroundState,x:number,z:number):number{
  const at=pondAt(u,v);
  if(at&&((state.frost&&frozenPond(state.ponds,at.index)&&!openHole(state,Math.floor(x/S),Math.floor(z/S)))||isIced(state,PRECINCT,Math.floor(x/S),Math.floor(z/S))))
   h=Math.max(h,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
- return h;
+ return h+churchGround(state,x,z);
 }
 
 /** A block in the world. Without `bottom` it stands on the ground; with it there is room underneath. */

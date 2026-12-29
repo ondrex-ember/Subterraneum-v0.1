@@ -103,7 +103,20 @@ export function createFallingWeather(){
  const rain=new THREE.LineSegments(scatter(1500,(x,y,z,o)=>o.push(x,y,z,x-.04,y-.34,z)),rainMat);
  const snow=new THREE.Points(scatter(1700,(x,y,z,o)=>o.push(x,y,z)),snowMat);
  rain.frustumCulled=snow.frustumCulled=false;rain.visible=snow.visible=false;root.add(rain,snow);
+ // Under a roof nothing falls: up to two rectangles of the world (x0,z0,x1,z1) where drops and flakes are not drawn
+ const roofs={value:[new THREE.Vector4(),new THREE.Vector4()]};
+ for(const m of [rainMat,snowMat]){
+  m.onBeforeCompile=shader=>{
+   shader.uniforms.roofs=roofs;
+   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vOver;')
+    .replace('#include <project_vertex>','#include <project_vertex>\nvOver=(modelMatrix*vec4(transformed,1.0)).xz;');
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vOver;\nuniform vec4 roofs[2];')
+    .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nfor(int i=0;i<2;i++)if(vOver.x>roofs[i].x&&vOver.y>roofs[i].y&&vOver.x<roofs[i].z&&vOver.y<roofs[i].w)discard;');
+  };
+  m.customProgramCacheKey=()=>'falling-under-roofs';
+ }
  return {root,
+  keepDry(rects:ReadonlyArray<readonly [number,number,number,number]>){roofs.value.forEach((v,i)=>{const r=rects[i];if(r)v.set(r[0],r[1],r[2],r[3]);else v.set(0,0,0,0);});},
   update(sky:Sky,time:number,x:number,z:number){
    const flash=lightning(sky,time),light=.22+sky.daylight*.72+flash;
    rain.visible=sky.rain>0;snow.visible=sky.snowfall>0;

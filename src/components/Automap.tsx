@@ -39,7 +39,7 @@ const SPAN = 37, STEP = 6;
 const HOUSES = new Set(['foculus', 'hibernaculum', 'refectorium', 'kridlo']);
 function groundFill(t: DungeonTile): string {
   if (t.gate) return t.site ? '#6e4a2c' : '#efe3c4';
-  if (t.site) return HOUSES.has(t.site) ? '#8a4a38' : t.site === 'morava' || t.site.startsWith('piscina') ? '#9ab9bd' : t.site === 'brod' ? '#c3cfc4' : t.site === 'vinohrad' || t.site === 'sad' || t.site === 'zelna' || t.site === 'zahradaOsetrovny' ? '#aebb86' : '#c9b48a';
+  if (t.site) return HOUSES.has(t.site) || t.site === 'kostel' ? '#8a4a38' : t.site === 'morava' || t.site.startsWith('piscina') ? '#9ab9bd' : t.site === 'brod' ? '#c3cfc4' : t.site === 'vinohrad' || t.site === 'sad' || t.site === 'zelna' || t.site === 'zahradaOsetrovny' ? '#aebb86' : '#c9b48a';
   if (t.kind === 'wall') return '#4a3b2c';
   if (t.kind === 'monastery_up') return '#d9a441';
   switch (t.yard) {

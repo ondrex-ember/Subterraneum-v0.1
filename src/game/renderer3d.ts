@@ -1171,6 +1171,9 @@ export class Dungeon3DRenderer {
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,false,!!getTile(state,state.x,state.y)?.silva);
     this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,false,!!getTile(state,state.x,state.y)?.silva,floorMap as FloorMap,state.ponds,state.sunk,state.frost);
     if(this.skyline){this.skyline.position.set(this.camera.position.x,0,this.camera.position.z);}
+    // The church is longer than one sees out of doors: with its inside in sight the camera has to reach further
+    const roofed=state.floor===PRECINCT?this.precinctVisual?.church():undefined;
+    if(state.floor!==3){const far=roofed?.seen?125:85;if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix();}}
     if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
 
     // 2. Smooth 3D grid camera glide or Free 3D Look pose
@@ -1302,11 +1305,13 @@ export class Dungeon3DRenderer {
       const dome=this.skyDome(sky);
       if(dome){this.scene.background=dome;this.scene.backgroundIntensity=wooded?.82:1;}
       if(this.scene.fog instanceof THREE.FogExp2){
-        this.scene.fog.color.setHex(sky.horizon);
+        const under=roofed?.under??0;
+        this.scene.fog.color.setHex(sky.horizon).lerp(_sky.setHex(0x17110c),under);
         const thick=fogDensity(sky)+(state.floor===PRECINCT?0:wooded?.022:.012);
-        this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,thick,Math.min(1,dt*1.1));
+        this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,THREE.MathUtils.lerp(thick,.006,under),Math.min(1,dt*(under?3:1.1)));
       }
       if(this.outdoor){
+        this.outdoor.falling.keepDry(roofed?.dry??[]);
         this.outdoor.falling.update(sky,timeSec,this.camera.position.x,this.camera.position.z);
         this.outdoor.dress.apply(sky,timeSec);
         this.precinctVisual?.daylight(sky.daylight);

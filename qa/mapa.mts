@@ -35,7 +35,7 @@ writeFileSync(file('jadro-mapy.json'),JSON.stringify(core,null,1)+'\n');
 
 // ---------- the picture
 const T=18,TOP=96,px=(x:number)=>40+(x-PLAN.x0)*T,py=(y:number)=>TOP+(y-PLAN.y0)*T,o:string[]=[];
-const built=new Set(['foculus','cella','hibernaculum','refectorium','kridlo']),green=new Set(['zahradaOsetrovny','zelna','sad','vinohrad']),water=new Set(['piscinaI','piscinaII','piscinaIII']);
+const built=new Set(['foculus','cella','hibernaculum','refectorium','kridlo','kostel']),green=new Set(['zahradaOsetrovny','zelna','sad','vinohrad']),water=new Set(['piscinaI','piscinaII','piscinaIII']);
 const fill=(x:number,y:number)=>{
  const t=map.tiles[y-PLAN.y0][x-PLAN.x0],s=t.site;
  if(t.gate)return '#7b2a1d';if(s)return built.has(s)?'#c9826a':green.has(s)?'#b9cc97':water.has(s)||s==='morava'?'#a9c4cc':s==='brod'?'#cfd6c4':s==='athanor'?'#d98a4c':s==='cesta'||s==='mlyn'?'#7b2a1d':'#eadfc6';
