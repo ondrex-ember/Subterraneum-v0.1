@@ -1,9 +1,9 @@
 /** The brothers in the refectory: the author's sculpts, cut down with their colour and folds baked
  * into textures. They are there only to be seen: no rules, no square of their own and nothing of them
  * in a save.
- * Abbot Bernard sits in his great chair. His sculpt has a skeleton, the clips of standing, walking and
- * sitting and a second shape of the habit folded over the seat; while he sits, his staff leans on the
- * wall and his book lies on the table.
+ * Abbot Bernard sits in his great chair and now and then walks a round of the hall (bernardRound.ts).
+ * His sculpt has a skeleton, the clips of standing, walking and sitting and a second shape of the habit
+ * folded over the seat; while he sits, his staff leans on the wall and his book lies on the table.
  * A brother not yet named walks the hall, deep in thought (monasteryWalk.ts). His sculpt has no
  * skeleton: the pace is in the sway of the body and in the lower folds and shoes, which swing under
  * the habit.
@@ -13,6 +13,7 @@ import {GLTFLoader,type GLTF} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {makeMatte} from './matteMaterial';
 import {createWalk,stepWalk} from './monasteryWalk';
+import {createBernard,stepBernard,floorUnder,STRIDE,type BernardState} from './bernardRound';
 
 export type Brother='bernard'|'brother';
 /** `x`, `y`, `z` are metres in the house, `y` under the floor for one who sits; a figure faces +z. */
@@ -42,24 +43,32 @@ function load(name:Brother):Promise<GLTF|null>{
  return p;
 }
 
-/** Sets a copy of Bernard into `into` as he sits, and lays his staff and book into `things`, which
- * stands at the same place and stays there. Returns what moves him to a moment of time. */
-export function seatBernard(scene:THREE.Object3D,clips:THREE.AnimationClip[],into:THREE.Group,things:THREE.Group):(time:number)=>void{
- const own=cloneSkinned(scene);
+/** Sets a copy of Bernard into `into` and lays his staff and book into `things`, which stands at his
+ * place and stays there. Returns what shows him as he is at a moment. */
+export function dressBernard(scene:THREE.Object3D,clips:THREE.AnimationClip[],into:THREE.Group,things:THREE.Group):(state:BernardState,time:number)=>void{
+ const own=cloneSkinned(scene),folding:{weights:number[];at:number}[]=[];
  own.traverse(o=>{
   const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;
   // Its bounds are those of the standing rest pose: a seated man would be thrown out too soon
   mesh.frustumCulled=false;
-  const folded=mesh.morphTargetDictionary?.sit;
-  if(folded!==undefined)mesh.morphTargetInfluences![folded]=1;
+  const at=mesh.morphTargetDictionary?.sit;
+  if(at!==undefined)folding.push({weights:mesh.morphTargetInfluences!,at});
  });
- for(const name of BERNARD_HELD){const o=own.getObjectByName(name);if(o)o.visible=false;}
- for(const name of BERNARD_LAID){const o=own.getObjectByName(name);if(o)things.add(o);}
+ const [staff,book]=BERNARD_HELD.map(n=>own.getObjectByName(n)),[leaning,lying]=BERNARD_LAID.map(n=>own.getObjectByName(n));
+ for(const o of [leaning,lying])if(o)things.add(o);
  into.add(own);
- const mixer=new THREE.AnimationMixer(own),sit=THREE.AnimationClip.findByName(clips,'Sit');
- if(sit)mixer.clipAction(sit).play();
- mixer.update(0);
- return time=>{mixer.setTime(time);};
+ const mixer=new THREE.AnimationMixer(own);
+ const [sit,stand,walk]=['Sit','Stand','Walk'].map(n=>{const c=THREE.AnimationClip.findByName(clips,n);return c?mixer.clipAction(c).play():null;});
+ const set=(a:THREE.AnimationAction|null,weight:number,time:number)=>{if(a){a.weight=weight;a.time=time%a.getClip().duration;}};
+ return (b,time)=>{
+  set(sit,1-b.up,time);set(stand,b.up*(1-b.gait),time);
+  // The clip turns with the way he has made, so his feet do not slide
+  if(walk)set(walk,b.up*b.gait,(b.walked/STRIDE%1)*walk.getClip().duration);
+  mixer.update(0);
+  for(const f of folding)f.weights[f.at]=1-b.up;
+  if(staff)staff.visible=b.staff;if(leaning)leaning.visible=!b.staff;
+  if(book)book.visible=b.book;if(lying)lying.visible=!b.book;
+ };
 }
 
 /** Below this height the habit moves with the legs, metres above the soles. */
@@ -97,37 +106,48 @@ function legs(model:THREE.Object3D):(stride:number,gait:number)=>void{
  };
 }
 
-// One walk for the whole visit: the house may be built anew without him jumping back.
-const walk=createWalk();
+// One walk each for the whole visit: the house may be built anew without anybody jumping back.
+const walk=createWalk(),abbot=createBernard();
 
 export interface Brothers {group:THREE.Group;
  /** `time` in seconds, `eye` where the player looks from, in metres. */
  update:(time:number,eye:{x:number;z:number}|null)=>void}
 
-/** A place for each brother at once; the sculpt steps into it when its file arrives. */
-export function refectoryBrothers(shadow?:THREE.Material):Brothers{
+/** A place for each brother at once; the sculpt steps into it when its file arrives. `chair` is the
+ * abbot's, which he pushes back to get up. */
+export function refectoryBrothers(shadow?:THREE.Material,chair?:THREE.Object3D):Brothers{
  const group=new THREE.Group();group.name='refectory-figures';
  const bernard=new THREE.Group(),things=new THREE.Group();bernard.name='bernard';things.name='bernard-things';
- for(const g of [bernard,things]){g.position.set(BERNARD_PLACE.x,BERNARD_PLACE.y,BERNARD_PLACE.z);g.rotation.y=BERNARD_PLACE.yaw;}
+ things.position.set(BERNARD_PLACE.x,BERNARD_PLACE.y,BERNARD_PLACE.z);things.rotation.y=BERNARD_PLACE.yaw;
  // The walking brother: the whole of him travels over the floor, only the body sways above his shadow
  const brother=new THREE.Group(),body=new THREE.Group();brother.name='brother';brother.add(body);
- if(shadow){const s=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),shadow);s.rotation.x=-Math.PI/2;s.position.y=.012;brother.add(s);}
+ const under=(on:THREE.Group)=>{if(!shadow)return null;const s=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),shadow);s.rotation.x=-Math.PI/2;s.position.y=.012;on.add(s);return s;};
+ under(brother);const bernardShadow=under(bernard);
  group.add(bernard,things,brother);
  // A copy of the loaded scene shares its mesh and textures; if the level is thrown away they upload again.
- let breathe:((time:number)=>void)|null=null;
- void load('bernard').then(g=>{if(g)breathe=seatBernard(g.scene,g.animations,bernard,things);});
+ let show:((state:BernardState,time:number)=>void)|null=null;
+ void load('bernard').then(g=>{if(g){show=dressBernard(g.scene,g.animations,bernard,things);show(abbot,0);}});
  let pace:((stride:number,gait:number)=>void)|null=null;
  void load('brother').then(g=>{if(!g)return;const own=g.scene.clone(true);pace=legs(own);body.add(own);});
+ const chairAt=chair?.position.z??0;
  let last:number|null=null;
- const place=()=>{
+ const place=(time:number)=>{
+  bernard.position.set(abbot.x,floorUnder(abbot.x,abbot.z),abbot.z);bernard.rotation.y=abbot.yaw;
+  if(bernardShadow)bernardShadow.visible=abbot.up>.5;
+  if(chair)chair.position.z=chairAt-abbot.chair;
+  show?.(abbot,time);
   brother.position.set(walk.x,0,walk.z);brother.rotation.y=walk.yaw;
   // Up as the feet pass, over towards the foot he stands on, and a little stooped
   body.position.y=.022*walk.gait*Math.abs(Math.cos(walk.stride));
   body.rotation.set(.04,0,.028*walk.gait*Math.cos(walk.stride));
   pace?.(walk.stride,walk.gait);
  };
- place();
+ place(0);
  return {group,update:(time,eye)=>{
-  breathe?.(time);stepWalk(walk,last===null?0:time-last,eye);last=time;place();
+  const dt=last===null?0:time-last;last=time;
+  // Each goes round the other: the abbot has the right of way, being the slower to give it up
+  stepBernard(abbot,dt,eye,[walk]);
+  stepWalk(walk,dt,eye,{others:abbot.phase==='sitting'?[]:[abbot]});
+  place(time);
  }};
 }

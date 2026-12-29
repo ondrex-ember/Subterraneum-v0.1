@@ -46,24 +46,29 @@ const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 /** Distance along the oval from `from` to `to` going `way`. */
 const ahead=(from:number,to:number,way:1|-1)=>(((to-from)*way)%WALK_LENGTH+WALK_LENGTH)%WALK_LENGTH;
 
+export interface Point {x:number;z:number}
 /** Somebody at `eye` stands in front of him when he would walk with the heading `yaw`. */
-function inTheWay(w:WalkState,eye:{x:number;z:number},yaw:number):boolean{
+export function inTheWay(w:Point,eye:Point,yaw:number):boolean{
  const dx=eye.x-w.x,dz=eye.z-w.z,d=Math.hypot(dx,dz);
  if(d>1.9)return false;
  const facing=d<.01?1:(dx*Math.sin(yaw)+dz*Math.cos(yaw))/d;
  return facing>(d<1.2?-.2:.45);
 }
 
+/** Who else walks or stands in the hall, how fast this one goes and how long he waits. */
+export interface Manner {others?:readonly Point[];speed?:number;patience?:number}
+
 /** One step of time. `eye` is where the player looks from, in metres. */
-export function stepWalk(w:WalkState,dt:number,eye:{x:number;z:number}|null):void{
+export function stepWalk(w:WalkState,dt:number,eye:Point|null,{others=[],speed=WALK_SPEED,patience=PATIENCE}:Manner={}):void{
  dt=Math.max(0,Math.min(.1,dt));
  if(!dt)return;
- const heading=walkPoint(w.s).yaw+(w.way<0?Math.PI:0),blocked=!!eye&&inTheWay(w,eye,heading);
+ const heading=walkPoint(w.s).yaw+(w.way<0?Math.PI:0);
+ const blocked=(!!eye&&inTheWay(w,eye,heading))||others.some(o=>inTheWay(w,o,heading));
  let target=heading,walking=false;
  if(w.rest>0){w.rest-=dt;target=WALK_STOPS[w.stop].yaw;w.waited=0;}
  else if(blocked){
   w.waited+=dt;target=w.yaw;
-  if(w.waited>PATIENCE){w.way=w.way>0?-1:1;w.waited=0;w.stop=-1;}
+  if(w.waited>patience){w.way=w.way>0?-1:1;w.waited=0;w.stop=-1;}
  }else{w.waited=0;walking=true;}
  const turn=wrap(target-w.yaw);
  w.yaw=wrap(w.yaw+Math.sign(turn)*Math.min(Math.abs(turn),TURN*dt));
@@ -71,7 +76,7 @@ export function stepWalk(w:WalkState,dt:number,eye:{x:number;z:number}|null):voi
  if(Math.abs(wrap(target-w.yaw))>.6)walking=false;
  w.gait+=((walking?1:0)-w.gait)*Math.min(1,dt*3);
  if(!walking)return;
- const move=WALK_SPEED*w.gait*dt;
+ const move=speed*w.gait*dt;
  const next=WALK_STOPS.findIndex((p,i)=>i!==w.stop&&ahead(w.s,p.s,w.way)<=move);
  w.s=(w.s+w.way*move+WALK_LENGTH)%WALK_LENGTH;
  // A short, heavy pace: about two thirds of a metre to a step

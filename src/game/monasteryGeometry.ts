@@ -438,8 +438,10 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // No leg in the middle: the abbot's knees are there
   for(const x of [-2.1,-.82,.82,2.1]){box(head,oak,.20,.84,.66,x,.42,0);box(head,trim,.32,.10,.82,x,.05,0);}
   box(head,linen,5.16,.02,.98,0,.97,0);box(head,linen,5.16,.34,.02,0,.80,.49);for(const x of [-2.58,2.58])box(head,linen,.02,.34,.98,x,.80,0);
+  // His own chair is apart from the fixed furniture: he pushes it back to get up
+  const great=group(dyn,DAIS.x,.16,DAIS.z+.82);great.name='abbot-chair';
   for(const x of [-SIDE_CHAIR_X,0,SIDE_CHAIR_X]){
-   const big=x===0,c=group(dais,x,.16,.82);
+   const big=x===0,c=big?great:group(dais,x,.16,.82);
    box(c,oak,big?1.16:.74,.10,.62,0,.50,0);for(const s of [-1,1])box(c,oak,.10,big?1.05:.50,.60,s*(big?.56:.32),big?.52:.25,0);
    box(c,oak,big?1.22:.74,big?1.95:1.25,.10,0,big?1.0:.66,-.28);if(big){pointed(c,trim,0,1.72,-.20,1.0,.42,.04);box(c,linen,.92,.09,.50,0,.58,.02);}
   }
@@ -472,7 +474,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(let i=0;i<5;i++)for(let k=0;k<3;k++)cyl(ware,pot,.15,.09,.07,-.92+i*.40,1.53+k*.055,.27,10);
   sprite(ware,'jug',-.70,2.19,.30,.52);sprite(ware,'pitcher',.02,2.19,.30,.46);sprite(ware,'jug',.72,2.19,.30,.48);
   for(const z of [13.5,19.5])sconce(station(39.08,z,Math.PI/2),0,2.35,.10);
-  brothers=refectoryBrothers(shadowMat);root.add(brothers.group);
+  brothers=refectoryBrothers(shadowMat,great);root.add(brothers.group);
   light(49.4,2.9,16.5,0xbcd0e6,24,14,'moon','E');light(45,2.9,25.4,0xbcd0e6,24,14,'moon','S');light(49.4,2.9,5.5,0xbcd0e6,17,11,'moon','E');
   for(const l of lights.slice(firstLight))hallLights.push({light:l,base:l.full=l.baseIntensity});
  }
