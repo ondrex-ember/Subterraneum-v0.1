@@ -6,7 +6,7 @@ import { CELL_SIZE,createGothicGroinVaultGeometry,createSoftMistTexture,createCo
 import type { FloorMap } from './types';
 import {lightning,windowFactor,type Facing,type Sky} from './sky';
 import {REFECTORY_X,WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella,type MonasteryState} from './monasteryData';
-import {refectoryFigures} from './monasteryFigures';
+import {refectoryBrothers,type Brothers} from './monasteryFigures';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
@@ -14,7 +14,7 @@ export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensit
  facing?:Facing;
  /** What it gives when somebody is in its part of the house. */
  full?:number}
-export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number,viewerY?:number,viewerX?:number,sky?:Sky)=>void;dispose:()=>void}
+export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number,viewerY?:number,viewerX?:number,sky?:Sky,eye?:{x:number;z:number})=>void;dispose:()=>void}
 const H=3.12,R=2.15;
 const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 const elevation=(u:number,w:number)=>{
@@ -403,6 +403,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  };
  // REFECTORIUM — two aisles, tables along the walls as the brothers sit, the abbot's under the cross, a reader's pulpit.
  const hallLights:{light:HomeLight;base:number}[]=[];
+ let brothers:Brothers|null=null;
  if(refectory){
   const firstLight=lights.length;
   const windows:[number,number,number][]=[];
@@ -463,7 +464,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(let i=0;i<5;i++)for(let k=0;k<3;k++)cyl(ware,pot,.15,.09,.07,-.92+i*.40,1.53+k*.055,.27,10);
   sprite(ware,'jug',-.70,2.19,.30,.52);sprite(ware,'pitcher',.02,2.19,.30,.46);sprite(ware,'jug',.72,2.19,.30,.48);
   for(const z of [13.5,19.5])sconce(station(39.08,z,Math.PI/2),0,2.35,.10);
-  root.add(refectoryFigures());
+  brothers=refectoryBrothers(shadowMat);root.add(brothers.group);
   light(49.4,2.9,16.5,0xbcd0e6,24,14,'moon','E');light(45,2.9,25.4,0xbcd0e6,24,14,'moon','S');light(49.4,2.9,5.5,0xbcd0e6,17,11,'moon','E');
   for(const l of lights.slice(firstLight))hallLights.push({light:l,base:l.full=l.baseIntensity});
  }
@@ -651,7 +652,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  collected.forEach(o=>{o.removeFromParent();o.geometry.dispose();});
  for(const [mat,geos] of batches){const g=mergeGeometries(geos);geos.forEach(o=>o.dispose());if(g)stat.add(new THREE.Mesh(g,mat));}
  const daylight=skyOnTheHouse(root,lights,[...(art?Object.values(art.objects).map(o=>o.material):[]),...plantMats.values()],{glow,snowMat,glass,smokeMat},extra);
- return {lights,update:(s,time,viewerY=0,viewerX=0,sky)=>{
+ return {lights,update:(s,time,viewerY=0,viewerX=0,sky,eye)=>{
+  brothers?.update(time,eye??null);
   // Only the five nearest lamps are lit and walls do not stop them: the corridor takes its share only with somebody in it.
   for(const l of corridorLights)l.light.baseIntensity=viewerY>=TROUGH_Y-2&&viewerX<=REFECTORY_X?l.base:0;
   for(const l of hallLights)l.light.baseIntensity=viewerX>=REFECTORY_X-3&&viewerX<CELLA.x0?l.base:0;

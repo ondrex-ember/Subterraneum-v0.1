@@ -1274,7 +1274,7 @@ export class Dungeon3DRenderer {
       this.moonDirLight.intensity = 0;
       if(this.scene.background instanceof THREE.Color)this.scene.background.setHex(0x040408).lerp(_sky.setHex(0x211810),dim);
       if(this.scene.fog instanceof THREE.FogExp2)this.scene.fog.color.setHex(0x040508).lerp(_sky.setHex(0x221b18),dim);
-      this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x, sky);
+      this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x, sky, this.camera.position);
       if(this.cellaViews){const inside=inCella(state.x);for(const v of this.cellaViews.inside)v.visible=inside;for(const v of this.cellaViews.outside)v.visible=!inside;}
       for(const v of this.views)if(v.visible)applySkyToView(v,sky,timeSec);
     } else if (floorMap.isOutdoors) {
