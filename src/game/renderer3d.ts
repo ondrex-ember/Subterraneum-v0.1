@@ -1045,6 +1045,16 @@ export class Dungeon3DRenderer {
     const d=this.camera.getWorldDirection(new THREE.Vector3()),p=this.camera.position;
     return {x:p.x,y:p.y,z:p.z,yaw:Math.atan2(d.z,d.x),pitch:Math.asin(Math.max(-1,Math.min(1,d.y)))};
   }
+  /** Where the top of a foe's head falls in the picture as last drawn, 0..1 across and down; null when he is not
+   * drawn or stands behind the eye. It may lie outside the picture. */
+  public headOnScreen(enemyId:string):{x:number;y:number}|null{
+    const node=this.enemyNodes.get(enemyId);
+    if(!node||!node.group.visible)return null;
+    const p=node.group.position,head=new THREE.Vector3(p.x,p.y+node.baseH,p.z).applyMatrix4(this.camera.matrixWorldInverse);
+    if(head.z>-this.camera.near)return null;
+    head.applyMatrix4(this.camera.projectionMatrix);
+    return {x:(head.x+1)/2,y:(1-head.y)/2};
+  }
   public isPointOnCat(nx:number,ny:number,state:GameState):boolean{
     const c=localFriendlyCat(state);
     if(!c||state.mode!=='playing'||state.activeEnemyId||this.cam.floorId!==state.floor)return false;

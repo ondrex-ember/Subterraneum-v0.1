@@ -116,6 +116,8 @@ import { descendWell,
   canExtinguishTorch,
   canRelight,
 } from './game/engine';
+import { speechOf } from './game/speech';
+import type { HeardSpeech } from './components/Banderole';
 import { stepPonds } from './game/ponds';
 import {
   ControlSettings,
@@ -376,8 +378,14 @@ function Game() {
     };
   },[]);
 
+  /** Words said aloud by the last action, for the scroll in the picture. */
+  const [heard,setHeard]=useState<HeardSpeech|null>(null);
+  const lastHeard=useRef(0);
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
+    // whatever called `speak` has its words hung in the picture; read before the state is copied below
+    const words=speechOf(next);
+    if(words)setHeard({...words,id:++lastHeard.current,at:performance.now()});
     // Whatever just happened may have moved a quest on.
     next=noteJournal(witnessCat(moveIn(reconcileFriendlyCat(advanceQuests(next),before)),before));
     // The chest of the Cella holds a fresh vial once a day, when somebody looks into it
@@ -1520,6 +1528,7 @@ function Game() {
             onStoneThrown={handleStoneThrown}
             onStoneAimed={handleStoneAimed}
             onStoneLanded={handleStoneLanded}
+            heard={heard}
             onStoneSounds={(cues)=>audioRef.current?.emit(cues)}
             onStoneStrike={handleStoneStrike}
             slingShots={slingShots}

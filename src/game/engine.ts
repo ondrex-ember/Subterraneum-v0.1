@@ -66,7 +66,8 @@ import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnem
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './world/caveData';
 import {facesStatue,installSanctum,PORTAL_TILE} from './sanctum';
 import {forageInReach,forageDuration} from './world/caveForage';
-import {TILE_METERS} from './world/coords';
+import {hash32,TILE_METERS} from './world/coords';
+import {pickLine,recordSpeech} from './speech';
 import {restStone,stoneInReach,takeStone,unrestStone} from './looseStones';
 import {ZONE_NAMES,type Zone} from './stoneThrow';
 import {buildOf,canAimAtHead,stoneChance,stoneZone,throwLevel,STONE_RANGE,type StoneAim} from './stoneOdds';
@@ -788,6 +789,15 @@ export function throwStoneAt(state:GameState,aim:StoneAim,customRoll?:RollFn,chu
   return {...thrown,state:next,enemyId:enemy.id,killed};
 }
 
+/** A figure says something aloud: the one way it is done (docs/HLASKY-NPC.md). In sight he is named and the words
+ * hang over his head; out of sight there is only a voice, with no name and no way to him. `aside` follows the words
+ * only when he is named. */
+export function speak(state:GameState,speaker:DungeonEnemy,text:string,aside?:string):void{
+  const shown=visibleEnemyIds(state).has(speaker.id);
+  appendLog(state,'narrative',shown?`${speaker.name}: „${text}“${aside?` ${aside}`:''}`:`Ze tmy: „${text}“`);
+  recordSpeech(state,{speakerId:shown?speaker.id:null,text});
+}
+
 /** A stone that struck nobody clatters down at `spot` (metres) and draws those who hear it (enemyRoaming). By turns
  * the map moves them; in real time the view has already sent them (`walking`) and only the chronicle is told.
  * The state handed in is returned when nobody heard. */
@@ -799,7 +809,15 @@ export function stoneClatter(state:GameState,spot:{x:number;z:number},walking?:r
   if(!drawn.length)return state;
   // only a foe in sight is named: the chronicle never tells where the unseen ones are
   const inSight=visibleEnemyIds(next),seen=drawn.find(e=>inSight.has(e.id));
-  appendLog(next,'narrative',seen?`${seen.name} jde po zvuku kamene.`:'Kámen zarachotil a ve tmě se za ním někdo vydal.');
+  // a man says something, beasts only turn; of several men the one in sight speaks
+  const men=drawn.filter(e=>e.dnd.archetype==='humanoid'),man=men.find(e=>inSight.has(e.id))??men[0];
+  const turned=seen&&`${seen.name} ${gendered(seen,'se otočil','se otočila')} za zvukem.`;
+  if(!man){
+    appendLog(next,'narrative',turned??'Kámen zarachotil a ve tmě se za ním někdo vydal.');
+    return next;
+  }
+  if(!inSight.has(man.id)&&turned)appendLog(next,'narrative',turned);
+  speak(next,man,pickLine('noise',!getLocationInfo(next).isOutdoors,hash32(next.seed,next.nextLogId)),'Jde po zvuku kamene.');
   return next;
 }
 export interface StoneHit{state:GameState;damage:number;killed:boolean;resisted:boolean}

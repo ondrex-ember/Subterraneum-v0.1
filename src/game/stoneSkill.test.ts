@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState,resolveStoneHit,stoneClatter,stoneOdds,throwStoneAt} from './engine';
-import {advanceEnemyExploration,drawToNoise,heardDistance} from './enemyRoaming';
+import {advanceEnemyExploration,drawToNoise,heardDistance,visibleEnemyIds} from './enemyRoaming';
+import {speechOf} from './speech';
+import {PRECINCT} from './precinctData';
 import {createRealtimeCombatRuntime,lureByNoise,stepRealtimeCombat,type RealtimeCombatStepCallbacks} from './realtimeCombat';
 import {buildOf,THROW_PRACTICE,throwLevel} from './stoneOdds';
 import {readExpedition,serializeExpedition} from './saveState';
@@ -93,7 +95,7 @@ test('a noise draws a man to it without telling him of the party, and he goes on
  assert.ok(gap(now,spot)<gap(was,spot),'a step towards the noise');
  assert.equal(now.roam?.awareness?.level,'unaware');
  assert.deepEqual([foeIn(s,id).x,foeIn(s,id).y],[was.x,was.y],'the state handed in is left alone');
- assert.ok(next.logs.some(l=>/po zvuku|Kámen zarachotil/.test(l.text)));
+ assert.ok(next.logs.some(l=>/^Ze tmy: „/.test(l.text)),'a man out of sight is only heard');
  const saved=foeIn(readExpedition(serializeExpedition(next)),id);
  assert.deepEqual([saved.x,saved.y,saved.roam?.investigation],[now.x,now.y,now.roam?.investigation],'the save keeps where he is and what he is after');
  let near=gap(now,spot);
@@ -117,6 +119,43 @@ test('a noise means nothing to one who is already after the party, to one too fa
  assert.equal(drawToNoise(dead,spot).length,0);
  assert.equal(drawToNoise({...structuredClone(s),activeEnemyId:id},spot).length,0,'not while blows are traded');
 });
+const SAID=['Co to cvaklo?','Zas ty krysy…','Jestli se sype strop, končím.'];
+
+test('a man in sight is named with what he says; out of sight there is only the voice',()=>{
+ const {s,id,spot}=watch();
+ const unseen=stoneClatter(s,metres(spot),[id]);
+ assert.equal(speechOf(unseen)?.speakerId,null);
+ assert.ok(SAID.includes(speechOf(unseen)!.text));
+ assert.equal(unseen.logs.find(l=>l.text.includes(speechOf(unseen)!.text))!.text,`Ze tmy: „${speechOf(unseen)!.text}“`,'no name, no way to him');
+ assert.equal(speechOf(s),undefined,'the state handed in said nothing');
+ assert.equal(speechOf(readExpedition(serializeExpedition(unseen))),undefined,'and the words are not saved');
+
+ const near=structuredClone(s),man=foeIn(near,id);
+ let found=false;
+ for(let dy=-2;dy<=2&&!found;dy++)for(let dx=-2;dx<=2&&!found;dx++){
+  if(!dx&&!dy||getTile(near,man.x+dx,man.y+dy)?.kind!=='floor')continue;
+  near.x=man.x+dx;near.y=man.y+dy;found=visibleEnemyIds(near).has(id);
+ }
+ assert.ok(found);
+ const seen=stoneClatter(near,metres(spot),[id]);
+ assert.equal(speechOf(seen)?.speakerId,id);
+ assert.ok(seen.logs.some(l=>l.text===`${man.name}: „${speechOf(seen)!.text}“ Jde po zvuku kamene.`));
+});
+
+test('a beast only turns, and under the open sky nobody fears for the ceiling',()=>{
+ const {s,id,spot}=watch();
+ const beast=structuredClone(s),e=foeIn(beast,id);
+ e.dnd={...e.dnd,archetype:'beast' as DungeonEnemy['dnd']['archetype']};
+ const turned=stoneClatter(beast,metres(spot),[id]);
+ assert.equal(speechOf(turned),undefined);
+ assert.ok(turned.logs.some(l=>l.text.startsWith('Kámen zarachotil')));
+ const out=structuredClone(s);out.floor=PRECINCT;
+ for(let n=0;n<30;n++){
+  out.nextLogId=n;
+  assert.notEqual(speechOf(stoneClatter(out,metres(spot),[id]))!.text,SAID[2]);
+ }
+});
+
 function drawnRoam(s:GameState,id:string,spot:{x:number;y:number}){
  const probe=structuredClone(s);drawToNoise(probe,spot);return foeIn(probe,id).roam!;
 }

@@ -10,6 +10,8 @@ import {stepLeap,takeOff,type Leap} from '../game/leap';
 import {yardSolids,practising} from '../game/physicsYard';
 import {CHARGE_SEC} from '../game/stoneThrow';
 import {knockSound,stoneGround,throwFrom,verdict,THROW_KEY,THROW_PAUSE_SEC,shownThrow} from '../game/stoneHand';
+import {visibleEnemyIds} from '../game/enemyRoaming';
+import {Banderole,placeBanderole,SPEECH_DELAY,SPEECH_FADE,SPEECH_SECONDS,type HeardSpeech} from './Banderole';
 import type {StoneAim} from '../game/stoneOdds';
 import {glance,strikeBetween,ZONE_NAMES,type Zone} from '../game/stoneThrow';
 import {foeBodies} from '../game/throwWorld';
@@ -172,6 +174,8 @@ interface DungeonViewportProps {
   onStoneAimed: (aim: StoneAim) => boolean;
   /** A stone that struck nobody has come down (metres); `walking` names those it has sent off in real time. */
   onStoneLanded: (spot: { x: number; z: number }, walking?: string[]) => void;
+  /** What has just been said aloud: hung on a scroll in the picture. */
+  heard?: HeardSpeech | null;
   /** The stone has left the hand; where it will come to rest (metres), or null when it is gone for good. */
   onStoneThrown: (rest: { x: number; z: number } | null) => void;
   onStoneSounds: (cues: SoundCue[]) => void;
@@ -267,6 +271,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onStoneThrown,
   onStoneAimed,
   onStoneLanded,
+  heard,
   onStoneSounds,
   slingShots,
   onSlingReload,
@@ -296,6 +301,19 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const floatRef = useRef<HTMLDivElement | null>(null);
+  /** The words hanging in the picture: state draws the scroll once, the loop moves it. */
+  type Spoken = HeardSpeech & { born: number | null; mirrored: boolean };
+  const [spoken, setSpoken] = useState<Spoken | null>(null);
+  const spokenRef = useRef<Spoken | null>(null);
+  const banderoleRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    // a view set up later does not bring back old words
+    if (!heard || performance.now() - heard.at > 2000) return;
+    // the low end goes toward the speaker's side of the picture
+    const at = heard.speakerId ? rendererRef.current?.headOnScreen(heard.speakerId) : null;
+    spokenRef.current = { ...heard, born: null, mirrored: !!at && at.x > 0.5 };
+    setSpoken(spokenRef.current);
+  }, [heard]);
   const impactRef = useRef<HTMLDivElement | null>(null);
   const diceRef = useRef<HTMLDivElement | null>(null);
   const diceValueRef = useRef<HTMLSpanElement | null>(null);
@@ -1786,6 +1804,22 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 164 / Math.max(1, container.clientHeight)) : 0;
         anim.panelBelow = curRt ? Math.min(0.4, 148 / Math.max(1, container.clientHeight)) : 0;
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose, atmosphereRef.current);
+        const talk = spokenRef.current;
+        if (talk) {
+          const age = visualTime - (talk.born ??= visualTime) - SPEECH_DELAY;
+          const box = banderoleRef.current;
+          if (age > SPEECH_SECONDS || stateRef.current.mode !== 'playing') {
+            spokenRef.current = null;
+            setSpoken(null);
+          } else if (box) {
+            box.style.opacity = String(Math.max(0, Math.min(1, (SPEECH_SECONDS - age) / SPEECH_FADE)));
+            // a speaker who has gone out of sight keeps his words where they were, so they tell nothing of his way
+            const seen = !!talk.speakerId && visibleEnemyIds(stateRef.current).has(talk.speakerId);
+            if (seen || !talk.speakerId || !box.style.transform) {
+              placeBanderole(box, seen ? renderer.headOnScreen(talk.speakerId!) : null, container.clientWidth, container.clientHeight, anim.panelBelow);
+            }
+          }
+        }
         actorIdsRef.current = renderer.activeActorIds();
         const falls = renderer.drainActorContacts();
         if (falls.length && stateRef.current.mode === 'playing') actorAudioRef.current(falls);
@@ -2147,6 +2181,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         <span ref={diceValueRef} className="subterra-dice-face" />
         <span ref={diceDetailRef} className="subterra-dice-equation" />
       </div>
+      {spoken && (
+        <Banderole key={spoken.id} ref={banderoleRef} text={spoken.text} mirrored={spoken.mirrored} unseen={!spoken.speakerId} />
+      )}
       {/* Crisp floating combat damage / combo callout (pointer-events-none, no backdrop-filter) */}
       <div
         ref={floatRef}

@@ -1778,3 +1778,17 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 @media (pointer:coarse){.subterra-swim-bars .is-key{display:none}}
 .subterra-swim[data-water=swim] .is-down,.subterra-swim[data-water=dive] .is-up{display:none}
 @media (prefers-reduced-motion:reduce){.subterra-swim-veil i{animation:none;display:none}}
+
+/* ─── Speech scrolls (banderoles) ─── */
+/* Grenze Gotisch, SIL OFL 1.1 (assets/fonts/grenze-gotisch-OFL.txt); shipped with the game, so it works offline */
+@font-face{font-family:'Grenze Gotisch';font-style:normal;font-weight:600;font-display:swap;src:url('./assets/fonts/grenze-gotisch-latin-600-normal.woff2') format('woff2');unicode-range:U+20-7E,U+A0-FF,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026}
+@font-face{font-family:'Grenze Gotisch';font-style:normal;font-weight:600;font-display:swap;src:url('./assets/fonts/grenze-gotisch-latin-ext-600-normal.woff2') format('woff2');unicode-range:U+100-130,U+132-151,U+154-17F}
+.subterra-banderole{position:absolute;left:0;top:0;z-index:12;pointer-events:none;filter:drop-shadow(0 4px 4px rgba(0,0,0,.7))}
+.subterra-banderole svg{display:block;width:100%;height:auto;overflow:visible}
+.subterra-banderole[data-unseen="1"] svg{filter:brightness(.74) sepia(.2)}
+.subterra-banderole-words{font:600 21px 'Grenze Gotisch',var(--font-display);fill:#22140a}
+.subterra-banderole-dark{display:block;text-align:center;font:italic 12px/1.2 var(--font-body);color:#cdbb9c;text-shadow:0 1px 3px #000}
+.subterra-banderole-unroll{animation:subterra-unroll .55s ease-out .7s both}
+.subterra-banderole-unroll[data-mirrored="1"]{animation-name:subterra-unroll-back}
+@keyframes subterra-unroll{from{clip-path:inset(-25% 100% -25% -5%);opacity:0}to{clip-path:inset(-25% -5% -25% -5%);opacity:1}}
+@keyframes subterra-unroll-back{from{clip-path:inset(-25% -5% -25% 100%);opacity:0}to{clip-path:inset(-25% -5% -25% -5%);opacity:1}}
