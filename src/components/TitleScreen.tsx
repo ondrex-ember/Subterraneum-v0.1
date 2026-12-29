@@ -169,9 +169,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       <div className="ap05-title-content">
         <header className="ap05-title-header">
-          <div className="ap05-brand">
-            <img className="ap05-brand-logo" src={scriptoriumLogo} alt="" draggable={false} />
-            <span>Scriptorium</span>
+          <div>
+            <div className="ap05-brand">
+              <img className="ap05-brand-logo" src={scriptoriumLogo} alt="" draggable={false} />
+              <span>Scriptorium</span>
+            </div>
+            <nav className="ap05-brand-links" aria-label="Scriptorium na webu">
+              <a href="https://myscriptorium.cz" target="_blank" rel="noopener" title="Hra Scriptorium (nová záložka)">
+                <span className="ap05-brand-link-full">myscriptorium.cz</span>
+                <span className="ap05-brand-link-short">Hra</span>
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="https://blog.myscriptorium.cz" target="_blank" rel="noopener" title="Blog Scriptoria (nová záložka)">
+                <span className="ap05-brand-link-full">blog.myscriptorium.cz</span>
+                <span className="ap05-brand-link-short">Blog</span>
+              </a>
+            </nav>
           </div>
 
           <div className="ap05-title-header-right">
