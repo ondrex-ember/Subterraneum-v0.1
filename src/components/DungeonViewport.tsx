@@ -8,6 +8,7 @@ import {crackAhead,crackBetween,crackDepth,intoCrack,jumpLength,JUMP_MAX,JUMP_RE
 import {BUFFER_SEC,SINK_SEC,STEP_DOWN,aloft,canJump,eyeFeet,landingSink,settle,standing,stops} from '../game/body';
 import {stepLeap,takeOff,type Leap} from '../game/leap';
 import {yardSolids} from '../game/physicsYard';
+import {gardenSolids} from '../game/cloisterData';
 import {TILE_METERS} from '../game/world/coords';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -587,7 +588,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       (x, y) => collidesAt(x, y, FREE_PLAYER_RADIUS, walkable),
       (x, y) => crackDepth(s.floor, x, y, FREE_PLAYER_RADIUS) > 1e-9);
     glideRef.current = null;
-    leapRef.current = takeOff(bodyRef.current, pose.x, pose.y, dx, dy, len, yardSolids(s));
+    leapRef.current = takeOff(bodyRef.current, pose.x, pose.y, dx, dy, len, [...yardSolids(s), ...gardenSolids(s)]);
     if (!leapRef.current) return false;
     jumpWaitRef.current = 0;
     jumpStartRef.current();
@@ -1157,7 +1158,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const cracked = (fx: number, fy: number, tx: number, ty: number) =>
               !soul && (intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS)||stoneGiantBlocks(stateRef.current.enemies,floorNow,fx,fy,tx,ty,FREE_PLAYER_RADIUS));
             const pace = swim ? swimPace : gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
-            const solids = yardSolids(stateRef.current);
+            const yard = yardSolids(stateRef.current);
+            // the yard of the test desk and the trunks of the garth
+            const solids = [...yard, ...gardenSolids(stateRef.current)];
             // a crack or the side of a block; `reach` is what a leap under way is going over
             const barred = (fx: number, fy: number, tx: number, ty: number) => cracked(fx, fy, tx, ty)
               || (!soul && stops(bodyRef.current, solids, fx * TILE_METERS, fy * TILE_METERS, tx * TILE_METERS, ty * TILE_METERS));
@@ -1216,8 +1219,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
             }
             const yardHud = yardHudRef.current;
-            if (yardHud) yardHud.style.display = solids.length ? '' : 'none';
-            if (yardHud && solids.length) {
+            if (yardHud) yardHud.style.display = yard.length ? '' : 'none';
+            if (yardHud && yard.length) {
               if (frameDt > 0) fpsRef.current += (1 / frameDt - fpsRef.current) * 0.05;
               yardHud.textContent = `nohy ${(body.y * 100).toFixed(0)} cm · svisle ${body.vy.toFixed(1)} m/s · ${body.mantle ? 'přitahuje se' : body.grounded ? 'stojí' : 've vzduchu'} · ${fpsRef.current.toFixed(0)} fps`;
             }

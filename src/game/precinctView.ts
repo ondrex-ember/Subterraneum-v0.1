@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {CELL_SIZE} from './gothicVaultGeo';
+import {CLOISTER,LINDENS,SIDE_TURN,turned} from './cloisterData';
+import {buildCloister} from './cloisterView';
 import {GARDEN,GARDEN_BEDS,HEDGE,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
 import {BANK_Z,FAR_Z,bankY,buildPonds,openGround} from './pondView';
 import {RIVER_LEVEL,groundAt,type PondState} from './ponds';
@@ -292,6 +294,36 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   quad(wood,[q(-w/2,h,-d/2),q(-w/2,h,d/2),q(-w/2,h+1.2,0)]);quad(wood,[q(w/2,h,d/2),q(w/2,h,-d/2),q(w/2,h+1.2,0)]);
  };
  const pegs=(s:Site)=>{const x0=wx(s.x)+.3,z0=wz(s.y)+.3,x1=wx(s.x+s.w)-.3,z1=wz(s.y+s.h)-.3,c=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];c.forEach(([x,z],i)=>{cyl(pale,.05,.05,.8,x,.4,z,5);const [a,b]=c[(i+1)%4];stick(rope,[x,.68,z],[a,.68,b],.016);});};
+ let ambit:ReturnType<typeof buildCloister>|null=null;
+ /** Roofs over the ambit, its beds and its two lindens; the stone itself comes from the model (cloisterView.ts). */
+ const buildAmbit=()=>{
+  const built=buildCloister(root,{trim,wall,base,wood,iron,soil:earth,dark,glass:lit,flame:glow,water:dim});
+  const {x:ox,z:oz}=CLOISTER;
+  const cover=snow?own((roof as THREE.MeshStandardMaterial).clone()):roof;if(snow)(cover as THREE.MeshStandardMaterial).color.setHex(0xf0f4fa);
+  const on=(side:number,x:number,y:number,z:number)=>{const [a,b]=turned(side,x,z);return [ox+a,y,oz+b] as const;};
+  for(let side=0;side<4;side++){
+   // Lean-to roof of the walk. On the north it runs up under the library instead of reaching the outer wall
+   const [r,h]=side===0?[18.35,5.7]:[22.3,6.15];
+   quad(cover,[on(side,-16.15,4.8,-16.15),on(side,16.15,4.8,-16.15),on(side,r,h,-r),on(side,-r,h,-r)]);
+   if(side){const [a,,b]=on(side,0,0,-21.7);box(wall,43.8,.66,.45,a,5.83,b,SIDE_TURN[side]);box(top,43.9,.1,.6,a,6.2,b,SIDE_TURN[side]);}
+   // The corner has no vault: a flat ceiling closes it
+   quad(base,[on(side,-19.6,4.62,-19.6),on(side,-19.6,4.62,-16.4),on(side,-16.4,4.62,-16.4),on(side,-16.4,4.62,-19.6)]);
+  }
+  // Roof of the library over the north side
+  for(const [z0,z1] of [[17.8,20.25],[22.6,20.25]] as const){
+   const north=z0>z1,p=[on(0,-21.6,8.72,-z0),on(0,21.6,8.72,-z0),on(0,21.6,9.8,-z1),on(0,-21.6,9.8,-z1)];
+   quad(cover,north?[p[1],p[0],p[3],p[2]]:p);
+  }
+  // Herbs in the beds along the inner edge of the walk; in winter the earth lies bare under patches of snow
+  for(let side=0;side<4;side++)for(let i=0;i<28;i++){
+   const x=-14.6+i*1.08+(hash(i,side,61)-.5)*.4;if(Math.abs(x)<2.2)continue;
+   const [a,,b]=on(side,x,0,-14.9);
+   if(!snow)herb(a,b,.22+hash(i,side,62)*.3,i*7+side*53,.06);else if(hash(i,side,63)>.7)drift(a,b,.45,.07,i+side*31);
+  }
+  if(!snow)for(let i=0;i<6;i++){const a=i*Math.PI/3+.3,x=ox+12+Math.cos(a)*.4,z=oz-12+Math.sin(a)*.4;stick(dim,[ox+12+Math.cos(a)*.3,1.44,oz-12+Math.sin(a)*.3],[x+Math.cos(a)*.3,.58,z+Math.sin(a)*.3],.014);}
+  for(const [x,z] of LINDENS)tree(ox+x,oz+z,8.5);
+  return built;
+ };
  SITES.forEach((s,n)=>{
   const cx=wx(s.x)+s.w*C/2,cz=wz(s.y)+s.h*C/2,ww=s.w*C,hh=s.h*C;
   if(s.style==='found'){
@@ -355,24 +387,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
    const x=wx(s.x+s.w)-.9;box(wall,.9,6.4,2.0,x,3.2,cz-3.2);box(wall,.9,5.4,1.8,x,2.7,cz+3.1);box(wall,.9,1.6,8.2,x,.8,cz);open(x-.46,1.7,cz,WW,2.6,4.2,dim);
    rubble(cx-4,cz+.5,22,41,2.0);rubble(cx+3,cz-1.5,14,42,1.4);tree(cx-1,cz-1,4.6);
   }else if(s.style==='cloister'){
-   // Outer wall of the walk and the plinths of the arcade, some arches already closed on the north side
-   around(s,1.0,(a,b,c,d,i)=>course(a,b,c,d,500+i,.8,1.6,i===2?-1:Math.round(Math.max(c-a,d-b)/1.05/2)-1));
-   const x0=wx(3),x1=wx(14),z0=wz(24),z1=wz(35);
-   // One column in every corner of a square, so nobody walks into them; the arches of the north side are closed
-   const arcade=(ax:number,az:number,bx2:number,bz2:number,side:number)=>{
-    const len=Math.hypot(bx2-ax,bz2-az),k=11,yaw=-Math.atan2(bz2-az,bx2-ax);
-    for(let i=0;i<=k;i++){
-     const x=ax+(bx2-ax)*i/k,z=az+(bz2-az)*i/k,h=side===0?2.5:side===3?[2.5,2.5,2.5,1.7,.9,.5,.5,1.1,.5,.4,.4,.4][i]:.35+hash(i,side,8)*.8;
-     box(base,.62,.24,.62,x,.12,z);cyl(trim,.16,.18,h,x,.24+h/2,z,8);if(h>2.4)box(trim,.52,.22,.52,x,2.86,z);
-     if((side===0||side===3&&i<2)&&i<k){ // pointed arch of two stones per side
-      const m=len/k;for(const q of [0,1])for(const t of [0,1]){const f=(u:number)=>[u*m,2.95+1.15*(1-Math.abs(2*u-1))**.62] as const,u0=q?1-t*.25:t*.25,u1=q?1-(t+1)*.25:(t+1)*.25,[p0,y0]=f(u0),[p1,y1]=f(u1),L=Math.hypot(p1-p0,y1-y0),d=(p0+p1)/2/len;box(trim,L+.05,.28,.40,x+(bx2-ax)*d,(y0+y1)/2,z+(bz2-az)*d,yaw,0,Math.atan2((y1-y0),(p1-p0)));}
-     }
-    }
-   };
-   arcade(x0,z0,x1,z0,0);arcade(x0,z1,x1,z1,2);arcade(x0,z0,x0,z1,3);arcade(x1,z0,x1,z1,1);scaffold(wx(12),wz(22)+1.0,0,5,3.0);
-   for(let i=0;i<5;i++){const x=wx(5+i*2),z=wz(34);box(pale,.09,1.0,.09,x,.5,z);box(pale,.5,.09,.09,x,.75,z);box(earth,.7,.16,1.5,x,.05,z+1.0);}
-   {const x=mid(wx(12)),z=mid(wz(25));cyl(wall,1.1,1.25,.7,x,.35,z,8);cyl(snow?white:dim,.92,.92,.04,x,.70,z,8);cyl(trim,.14,.2,1.3,x,.9,z,8);box(top,.5,.12,.5,x,1.55,z);}
-   lamp(wx(8)-.35,2.2,wz(22)+.7,5);lamp(wx(3)-.1,2.0,wz(29),4);
+   ambit=buildAmbit();lights.push(...ambit.lights);
   }else if(s.style==='church'){
    around(s,.9,(a,b,c,d,i)=>i===1?undefined:course(a,b,c,d,700+i,1.5,1.9,i===3?8:-1));
    const ox=wx(s.x+s.w)-.9;for(const k of [-1,1])course(ox,cz+k*(hh/2-.9),ox,cz+k*12.4,716+k,1.3,1.6);
@@ -436,9 +451,9 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  const {part,woods}=kept!;root.add(part);
  let shown=false;
  return {lights,update:(time,x,z,wet,inside,now,state,sunk,frost)=>{
-  ponds.update(time,state,sunk,frost);
+  ponds.update(time,state,sunk,frost);ambit?.update(x,z);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;
- },dispose:()=>{part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+ },dispose:()=>{ambit?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }
