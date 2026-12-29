@@ -35,7 +35,7 @@ const IN_THE_WAY:readonly Solid[]=[
  hall(DAIS.x-DAIS.width/2,DAIS.x+DAIS.width/2,DAIS.z,DAIS.z+DAIS.depth,DAIS.top),
  // the board with its cloth, the abbot in his great chair, a guest's chair either side, the crozier's foot
  hall(DAIS.x-2.58,DAIS.x+2.58,DAIS.z+1.31,DAIS.z+2.29,DAIS.top+.98),
- chair(DAIS.x,DAIS.z+1.31,DAIS.top+1.95,.49),
+ chair(DAIS.x,DAIS.z+1.31,DAIS.top+1.95,.61),
  chair(DAIS.x-SIDE_CHAIR_X,DAIS.z+1.13,DAIS.top+1.25,.37),
  chair(DAIS.x+SIDE_CHAIR_X,DAIS.z+1.13,DAIS.top+1.25,.37),
  hall(DAIS.x-.86,DAIS.x-.68,3,3.34,2),

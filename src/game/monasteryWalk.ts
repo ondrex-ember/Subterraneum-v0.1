@@ -1,4 +1,4 @@
-/** Brother Bernard's thinking walk round the middle columns of the refectory: a long oval between
+/** A brother's thinking walk round the middle columns of the refectory: a long oval between
  * the abbot's step and the south windows, with a stop now and then. It is only what the eye sees:
  * no rules, no square of the map and nothing in a save. Whoever stands in his way is waited for,
  * and after a while he turns and goes the other way round. */

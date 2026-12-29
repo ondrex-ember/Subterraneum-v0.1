@@ -8,7 +8,7 @@ import {createWalk,stepWalk,walkPoint,WALK_LENGTH,WALK_SPEED,WALK_STOPS,type Wal
 
 const run=(w:WalkState,seconds:number,eye:{x:number;z:number}|null,each?:()=>void)=>{for(let t=0;t<seconds;t+=.05){stepWalk(w,.05,eye);each?.();}};
 
-test('Bernard goes round the hall without a jump and stops to think at every place',()=>{
+test('The walking brother goes round the hall without a jump and stops to think at every place',()=>{
  const w=createWalk(),stops=new Set<number>();let x=w.x,z=w.z,far=0;
  run(w,WALK_LENGTH/WALK_SPEED+40,null,()=>{
   assert.ok(Math.hypot(w.x-x,w.z-z)<=WALK_SPEED*.05+1e-6,'no jump');

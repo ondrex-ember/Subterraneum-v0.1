@@ -435,28 +435,16 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   const dais=group(stat,DAIS.x,0,DAIS.z),behind=group(stat,DAIS.x,0,3);
   box(dais,wall,DAIS.width,DAIS.top,DAIS.depth,0,DAIS.top/2,DAIS.depth/2);box(dais,trim,6.1,.05,.10,0,.165,2.84);
   const head=group(dais,0,.16,1.80);box(head,oak,5.1,.12,.92,0,.90,0);
-  for(const x of [-2.1,0,2.1]){box(head,oak,.20,.84,.66,x,.42,0);box(head,trim,.32,.10,.82,x,.05,0);}
+  // No leg in the middle: the abbot's knees are there
+  for(const x of [-2.1,-.82,.82,2.1]){box(head,oak,.20,.84,.66,x,.42,0);box(head,trim,.32,.10,.82,x,.05,0);}
   box(head,linen,5.16,.02,.98,0,.97,0);box(head,linen,5.16,.34,.02,0,.80,.49);for(const x of [-2.58,2.58])box(head,linen,.02,.34,.98,x,.80,0);
   for(const x of [-SIDE_CHAIR_X,0,SIDE_CHAIR_X]){
    const big=x===0,c=group(dais,x,.16,.82);
-   box(c,oak,big?.92:.74,.10,.62,0,.50,0);for(const s of [-1,1])box(c,oak,.10,big?1.05:.50,.60,s*(big?.44:.32),big?.52:.25,0);
-   box(c,oak,big?.98:.74,big?1.95:1.25,.10,0,big?1.0:.66,-.28);if(big){pointed(c,trim,0,1.72,-.20,.80,.42,.04);box(c,linen,.70,.09,.50,0,.58,.02);}
+   box(c,oak,big?1.16:.74,.10,.62,0,.50,0);for(const s of [-1,1])box(c,oak,.10,big?1.05:.50,.60,s*(big?.56:.32),big?.52:.25,0);
+   box(c,oak,big?1.22:.74,big?1.95:1.25,.10,0,big?1.0:.66,-.28);if(big){pointed(c,trim,0,1.72,-.20,1.0,.42,.04);box(c,linen,.92,.09,.50,0,.58,.02);}
   }
-  cyl(head,pot,.15,.09,.09,0,1.02,-.12,10);sprite(head,'pitcher',.80,.98,.05,.52);sprite(head,'bread',-.82,.98,.10,.46);sprite(head,'cheese',-1.62,.98,.05,.46);sprite(head,'jug',1.62,.98,.02,.46);
-  // He sits with empty hands: his book lies shut before him and his crozier leans on the wall behind.
-  const hide=color(0x7a2a1c),page=color(0xd5c398),gilt=color(0xb8923e,.35),staffWood=color(0x5a3a20);
-  const volume=group(head,.40,.98,-.22,.22);
-  for(const y of [.006,.072])box(volume,hide,.26,.012,.34,0,y,0);
-  box(volume,page,.235,.056,.32,.008,.039,0);box(volume,hide,.022,.078,.34,-.128,.039,0);
-  cyl(volume,gilt,.035,.035,.008,0,.082,0,10);box(volume,gilt,.03,.012,.05,.125,.078,0);
-  const crozier=group(behind,-.76,0,0),foot=v(0,.02,.28),collar=v(0,1.58,.12),neck=v(0,1.90,.10);
-  line(crozier,staffWood,foot,collar,.022,8);line(crozier,gilt,collar,neck,.024,8);
-  cyl(crozier,gilt,.028,.012,.09,0,.045,.279,8);
-  for(const q of [collar,v(0,1.76,.11)])mesh(crozier,new THREE.SphereGeometry(.042,10,8),gilt,q.x,q.y,q.z).scale.y=.75;
-  // the crook turns away from the chair and in on itself
-  const curl=Array.from({length:33},(_,i)=>{const t=i/32,a=Math.PI-t*Math.PI*2.55,r=.125-.088*t;return v(-.125-Math.cos(a)*r,1.90+Math.sin(a)*r,.10);});
-  mesh(crozier,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl),48,.022,8),gilt);
-  mesh(crozier,new THREE.SphereGeometry(.03,8,6),gilt,curl[32].x,curl[32].y,curl[32].z);
+  cyl(head,pot,.15,.09,.09,0,1.02,-.12,10);sprite(head,'pitcher',1.38,.98,.20,.52);sprite(head,'bread',-.82,.98,.10,.46);sprite(head,'cheese',-1.62,.98,.05,.46);sprite(head,'jug',1.90,.98,.02,.46);
+  // His book and his staff come with his figure (monasteryFigures.ts)
   for(const s of [-1,1]){
    const x=s*1.12;cyl(head,copper,.13,.15,.035,x,1.0,-.05,10);cyl(head,copper,.035,.045,.24,x,1.13,-.05,8);cyl(head,copper,.09,.05,.05,x,1.27,-.05,8);cyl(head,wax,.035,.038,.26,x,1.42,-.05,8);flame(head,x,1.55,-.05,.12,.22);
    pointed(behind,relief,s*2.15,2.75,.06,1.05,.75,.05);
