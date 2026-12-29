@@ -710,7 +710,8 @@ function Game() {
       if (!moveKind) return;
       void audioRef.current?.unlock();
       const isRt = controlSettingsRef.current.combatMode === 'realtime3d';
-      const res = moveParty({ ...prev, gait: paceNow() }, moveKind, undefined, chunkReadyRef.current, isRt, leap);
+      // a square crossed by the free view's own legs
+      const res = moveParty({ ...prev, gait: paceNow() }, moveKind, undefined, chunkReadyRef.current, isRt, leap, true);
       if (res.moved) {
         if (prev.floor !== res.state.floor) {
           animRef.current.breach = null;

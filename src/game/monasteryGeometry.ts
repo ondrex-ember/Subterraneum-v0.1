@@ -7,6 +7,7 @@ import type { FloorMap } from './types';
 import {lightning,windowFactor,type Facing,type Sky} from './sky';
 import {REFECTORY_X,WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella,type MonasteryState} from './monasteryData';
 import {refectoryBrothers,type Brothers} from './monasteryFigures';
+import {DAIS,PULPIT,SIDE_CHAIR_X} from './monasterySolids';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
@@ -430,12 +431,13 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    }
   }
   // The abbot's table stands on a step, with the only cloth in the hall.
-  const dais=group(stat,45,0,3);
-  box(dais,wall,6.0,.16,2.86,0,.08,1.45);box(dais,trim,6.1,.05,.10,0,.165,2.84);
+  // It stands off the north wall, there is a way behind the chairs; what hangs on the wall stays on it.
+  const dais=group(stat,DAIS.x,0,DAIS.z),behind=group(stat,DAIS.x,0,3);
+  box(dais,wall,DAIS.width,DAIS.top,DAIS.depth,0,DAIS.top/2,DAIS.depth/2);box(dais,trim,6.1,.05,.10,0,.165,2.84);
   const head=group(dais,0,.16,1.80);box(head,oak,5.1,.12,.92,0,.90,0);
   for(const x of [-2.1,0,2.1]){box(head,oak,.20,.84,.66,x,.42,0);box(head,trim,.32,.10,.82,x,.05,0);}
   box(head,linen,5.16,.02,.98,0,.97,0);box(head,linen,5.16,.34,.02,0,.80,.49);for(const x of [-2.58,2.58])box(head,linen,.02,.34,.98,x,.80,0);
-  for(const x of [-1.75,0,1.75]){
+  for(const x of [-SIDE_CHAIR_X,0,SIDE_CHAIR_X]){
    const big=x===0,c=group(dais,x,.16,.82);
    box(c,oak,big?.92:.74,.10,.62,0,.50,0);for(const s of [-1,1])box(c,oak,.10,big?1.05:.50,.60,s*(big?.44:.32),big?.52:.25,0);
    box(c,oak,big?.98:.74,big?1.95:1.25,.10,0,big?1.0:.66,-.28);if(big){pointed(c,trim,0,1.72,-.20,.80,.42,.04);box(c,linen,.70,.09,.50,0,.58,.02);}
@@ -447,30 +449,33 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(const y of [.006,.072])box(volume,hide,.26,.012,.34,0,y,0);
   box(volume,page,.235,.056,.32,.008,.039,0);box(volume,hide,.022,.078,.34,-.128,.039,0);
   cyl(volume,gilt,.035,.035,.008,0,.082,0,10);box(volume,gilt,.03,.012,.05,.125,.078,0);
-  const crozier=group(dais,-.76,.16,0),foot=v(0,.02,.46),collar=v(0,1.42,.17),neck=v(0,1.74,.10);
+  const crozier=group(behind,-.76,0,0),foot=v(0,.02,.28),collar=v(0,1.58,.12),neck=v(0,1.90,.10);
   line(crozier,staffWood,foot,collar,.022,8);line(crozier,gilt,collar,neck,.024,8);
-  cyl(crozier,gilt,.028,.012,.09,0,.045,.455,8);
-  for(const q of [collar,v(0,1.60,.13)])mesh(crozier,new THREE.SphereGeometry(.042,10,8),gilt,q.x,q.y,q.z).scale.y=.75;
+  cyl(crozier,gilt,.028,.012,.09,0,.045,.279,8);
+  for(const q of [collar,v(0,1.76,.11)])mesh(crozier,new THREE.SphereGeometry(.042,10,8),gilt,q.x,q.y,q.z).scale.y=.75;
   // the crook turns away from the chair and in on itself
-  const curl=Array.from({length:33},(_,i)=>{const t=i/32,a=Math.PI-t*Math.PI*2.55,r=.125-.088*t;return v(-.125-Math.cos(a)*r,1.74+Math.sin(a)*r,.10);});
+  const curl=Array.from({length:33},(_,i)=>{const t=i/32,a=Math.PI-t*Math.PI*2.55,r=.125-.088*t;return v(-.125-Math.cos(a)*r,1.90+Math.sin(a)*r,.10);});
   mesh(crozier,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl),48,.022,8),gilt);
   mesh(crozier,new THREE.SphereGeometry(.03,8,6),gilt,curl[32].x,curl[32].y,curl[32].z);
   for(const s of [-1,1]){
    const x=s*1.12;cyl(head,copper,.13,.15,.035,x,1.0,-.05,10);cyl(head,copper,.035,.045,.24,x,1.13,-.05,8);cyl(head,copper,.09,.05,.05,x,1.27,-.05,8);cyl(head,wax,.035,.038,.26,x,1.42,-.05,8);flame(head,x,1.55,-.05,.12,.22);
-   pointed(dais,relief,s*2.15,2.75,.06,1.05,.75,.05);
+   pointed(behind,relief,s*2.15,2.75,.06,1.05,.75,.05);
   }
-  light(45,2.15,5.7,0xffc890,17,11);
+  light(45,2.15,DAIS.z+2.7,0xffc890,17,11);
   // The cross hangs under the springing of the vault, right above the abbot's seat
-  box(dais,copper,.11,.66,.08,0,2.75,.18);box(dais,copper,.46,.11,.08,0,2.88,.18);
-  // The reader's pulpit in the east wall, three steps lead up from the south.
-  const desk=group(stat,50.98,0,10.5,-Math.PI/2);
+  box(behind,copper,.11,.66,.08,0,2.75,.18);box(behind,copper,.46,.11,.08,0,2.88,.18);
+  // The reader's pulpit in the east wall, three stairs lead up from the south and one may climb them.
+  const desk=group(stat,PULPIT.x,0,PULPIT.z,-Math.PI/2);
   plane(desk,shadowMat,3.4,2.8,0,.009,.8,-Math.PI/2);
-  box(desk,wall,1.50,1.02,1.34,-.32,.51,.68);box(desk,trim,1.62,.12,1.46,-.32,1.06,.70);
-  box(desk,carved,1.52,.86,.13,-.32,1.55,1.30);box(desk,carved,.13,.86,1.30,-1.02,1.55,.68);box(desk,trim,1.62,.09,.22,-.32,2.01,1.30);box(desk,trim,.22,.09,1.40,-1.02,2.01,.68);
-  for(const x of [-.72,-.32,.08])pointed(desk,relief,x,1.45,1.38,.30,.34,.030);
-  for(let i=0;i<3;i++)box(desk,wall,.30,.80-i*.27,1.05,.58+i*.30,.40-i*.135,.60);
+  box(desk,wall,1.50,1.02,1.12,-.32,.51,.57);box(desk,trim,1.62,.12,1.24,-.32,PULPIT.top-.06,.59);
+  box(desk,carved,1.52,.86,.13,-.32,1.55,1.08);box(desk,carved,.13,.86,1.08,-1.02,1.55,.57);box(desk,trim,1.62,.09,.22,-.32,2.01,1.08);box(desk,trim,.22,.09,1.18,-1.02,2.01,.59);
+  for(const x of [-.72,-.32,.08])pointed(desk,relief,x,1.45,1.16,.30,.34,.030);
+  for(const s of PULPIT.stairs){
+   const w=s.x1-s.x0,at=(s.x0+s.x1)/2,d=PULPIT.stairFar-PULPIT.stairNear,z=(PULPIT.stairFar+PULPIT.stairNear)/2;
+   box(desk,wall,w,s.top-.05,d,at,(s.top-.05)/2,z);box(desk,oak,w+.02,.05,d+.03,at,s.top-.025,z);
+  }
   // The board rises away from the reader, resting on the parapet, with a ledge to hold the book.
-  const stand=group(desk,-.32,2.05,1.18);stand.rotation.x=-.42;box(stand,oak,.86,.06,.56,0,.05,0);box(stand,oak,.86,.05,.04,0,.10,-.27);
+  const stand=group(desk,-.32,2.05,.96);stand.rotation.x=-.42;box(stand,oak,.86,.06,.56,0,.05,0);box(stand,oak,.86,.05,.04,0,.10,-.27);
   for(const s of [-1,1]){const leafs=box(stand,linen,.32,.045,.42,s*.165,.10,0);leafs.rotation.z=s*.10;for(let i=0;i<5;i++)box(stand,darkWood,.22,.004,.012,s*.165,.128,-.15+i*.07);}
   pointed(desk,carved,-.32,3.02,.04,1.72,1.05,.09);
   sconce(desk,-1.28,2.75,.02);

@@ -1,4 +1,5 @@
 import {questActionHere,useQuestAction} from './quests/questProgress';
+import {openOnFoot} from './monasterySolids';
 import {leaveRemains} from './remains';
 import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN, applyPonds, footing, pondDepth } from './precinctData';
 import { PONDS, SLUICES, flowing, fullPonds, sluiceAt, stepPonds } from './ponds';
@@ -431,9 +432,9 @@ export function setPartyDirection(state: GameState, dir: Direction): GameState {
 }
 
 export function moveParty(
-  state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean, realtimeMode=false, leap=false
+  state:GameState, moveKind:'forward'|'backward'|'strafe_left'|'strafe_right', customRoll?:RollFn, chunkReady?:(x:number,y:number)=>boolean, realtimeMode=false, leap=false, onFoot=false
 ):ReturnType<typeof movePartyCore>{
-  const result=movePartyCore(state,moveKind,customRoll,chunkReady,realtimeMode,leap);
+  const result=movePartyCore(state,moveKind,customRoll,chunkReady,realtimeMode,leap,onFoot);
   if(result.state===state)return result;
   // Walking home ends the desk's shortcut
   if(result.state.floor===MONASTERY_FLOOR&&result.state.fromDesk){delete result.state.fromDesk;delete result.state.yard;}
@@ -447,7 +448,8 @@ function movePartyCore(
   customRoll?: RollFn,
   chunkReady?: (x:number,y:number)=>boolean,
   realtimeMode = false,
-  leap = false
+  leap = false,
+  onFoot = false
 ): { state: GameState; moved: boolean; bumpReason?: string; steppedWater?: boolean } {
   if (state.mode !== 'playing' || state.activeEnemyId) {
     return { state, moved: false };
@@ -483,7 +485,8 @@ function movePartyCore(
   }
 
   // Deep water is no wall to the party: they swim it (swim.ts)
-  if ((!isPassable(targetTile) && !deepAt(state, tx, ty)) || crateAt(state, state.floor, tx, ty)) {
+  // (the free view also walks the pulpit and behind the abbot's table: monasterySolids keeps it out of the wood)
+  if ((!isPassable(targetTile) && !(onFoot&&openOnFoot(targetTile)) && !deepAt(state, tx, ty)) || crateAt(state, state.floor, tx, ty)) {
     const reason =
       crateAt(state, state.floor, tx, ty)
         ? 'V cestě stojí zatlučená bedna. Něco se v ní hýbe [F].'
@@ -769,7 +772,8 @@ function facingHomeFacility(state:GameState){
   const here=getTileAt(state,state.floor,state.x,state.y);
   if(here?.wallFacility?.face===state.dir)return here.wallFacility.facility;
   const front=getFrontCoords(state);
-  return getTileAt(state,state.floor,front.x,front.y)?.facility;
+  // up in the pulpit or behind the abbot's table one is at it whichever way one looks
+  return getTileAt(state,state.floor,front.x,front.y)?.facility??(openOnFoot(here)?here!.facility:undefined);
 }
 
 /** Down the rungs of the garden well, from the plaque that offers it. */

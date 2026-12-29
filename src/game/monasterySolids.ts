@@ -1,0 +1,44 @@
+/** The furniture of the refectory one can walk about on and behind: the reader's pulpit with its stairs and the abbot's
+ * table on its step. Metres of the monastery floor. The geometry is built from the same numbers, and only the free view
+ * walks here: on the grid these squares stay solid, a party standing in their middle would stand in the woodwork. */
+import type {Solid} from './ground';
+import type {DungeonTile} from './types';
+
+/** May the free view walk onto this square, among the shapes below? */
+export const openOnFoot=(tile:DungeonTile|null|undefined):boolean=>
+ tile?.kind==='fixture'&&(tile.facility==='pulpit'||tile.facility==='abbotTable');
+
+/** The abbot's step: its edge towards the north wall, which leaves a way behind the chairs. */
+export const DAIS={x:45,z:3.8,width:6,depth:2.86,top:.16} as const;
+/** How far either side of the abbot the two guests sit, clear of the middle of their squares. */
+export const SIDE_CHAIR_X=2.25;
+
+/** The pulpit in its own measures: `x` runs south along the wall, `z` out from the east wall into the hall. */
+export const PULPIT={x:50.98,z:10.5,top:1.12,parapet:2.06,
+ /** Outer face of the front parapet, from the wall. */
+ front:1.145,
+ /** Three stairs up from the south, then the floor of the pulpit: four rises of 28 cm. */
+ stairs:[{x0:.43,x1:.73,top:.84},{x0:.73,x1:1.03,top:.56},{x0:1.03,x1:1.33,top:.28}],
+ stairNear:.08,stairFar:1.00} as const;
+
+/** A block of the pulpit, given in its own measures. */
+const desk=(x0:number,x1:number,z0:number,z1:number,top:number):Solid=>
+ ({x0:PULPIT.x-z1,x1:PULPIT.x-z0,z0:PULPIT.z+x0,z1:PULPIT.z+x1,top});
+const hall=(x0:number,x1:number,z0:number,z1:number,top:number):Solid=>({x0,x1,z0,z1,top});
+const chair=(x:number,z1:number,top:number,half:number)=>hall(x-half,x+half,DAIS.z+.49,z1,top);
+
+const IN_THE_WAY:readonly Solid[]=[
+ desk(-1.13,.49,-.03,1.21,PULPIT.top),
+ desk(-1.08,.44,1.015,PULPIT.front,PULPIT.parapet),
+ desk(-1.085,-.955,.03,1.11,PULPIT.parapet),
+ ...PULPIT.stairs.map(s=>desk(s.x0,s.x1,PULPIT.stairNear,PULPIT.stairFar,s.top)),
+ hall(DAIS.x-DAIS.width/2,DAIS.x+DAIS.width/2,DAIS.z,DAIS.z+DAIS.depth,DAIS.top),
+ // the board with its cloth, the abbot in his great chair, a guest's chair either side, the crozier's foot
+ hall(DAIS.x-2.58,DAIS.x+2.58,DAIS.z+1.31,DAIS.z+2.29,DAIS.top+.98),
+ chair(DAIS.x,DAIS.z+1.31,DAIS.top+1.95,.49),
+ chair(DAIS.x-SIDE_CHAIR_X,DAIS.z+1.13,DAIS.top+1.25,.37),
+ chair(DAIS.x+SIDE_CHAIR_X,DAIS.z+1.13,DAIS.top+1.25,.37),
+ hall(DAIS.x-.86,DAIS.x-.68,3,3.34,2),
+];
+const NONE:readonly Solid[]=[];
+export const monasterySolids=(state:{floor:number}):readonly Solid[]=>state.floor===-1?IN_THE_WAY:NONE;

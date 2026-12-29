@@ -9,6 +9,7 @@ import {BUFFER_SEC,SINK_SEC,STEP_DOWN,aloft,canJump,eyeFeet,landingSink,settle,s
 import {stepLeap,takeOff,type Leap} from '../game/leap';
 import {yardSolids} from '../game/physicsYard';
 import {gardenSolids} from '../game/cloisterData';
+import {monasterySolids} from '../game/monasterySolids';
 import {TILE_METERS} from '../game/world/coords';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -588,7 +589,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       (x, y) => collidesAt(x, y, FREE_PLAYER_RADIUS, walkable),
       (x, y) => crackDepth(s.floor, x, y, FREE_PLAYER_RADIUS) > 1e-9);
     glideRef.current = null;
-    leapRef.current = takeOff(bodyRef.current, pose.x, pose.y, dx, dy, len, [...yardSolids(s), ...gardenSolids(s)]);
+    leapRef.current = takeOff(bodyRef.current, pose.x, pose.y, dx, dy, len, [...yardSolids(s), ...gardenSolids(s), ...monasterySolids(s)]);
     if (!leapRef.current) return false;
     jumpWaitRef.current = 0;
     jumpStartRef.current();
@@ -1161,8 +1162,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               !soul && (intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS)||stoneGiantBlocks(stateRef.current.enemies,floorNow,fx,fy,tx,ty,FREE_PLAYER_RADIUS));
             const pace = swim ? swimPace : gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
             const yard = yardSolids(stateRef.current);
-            // the yard of the test desk and the trunks of the garth
-            const solids = [...yard, ...gardenSolids(stateRef.current)];
+            // the yard of the test desk, the trunks of the garth and the furniture of the refectory
+            const solids = [...yard, ...gardenSolids(stateRef.current), ...monasterySolids(stateRef.current)];
             // a crack or the side of a block; `reach` is what a leap under way is going over
             const barred = (fx: number, fy: number, tx: number, ty: number) => cracked(fx, fy, tx, ty)
               || (!soul && stops(bodyRef.current, solids, fx * TILE_METERS, fy * TILE_METERS, tx * TILE_METERS, ty * TILE_METERS));

@@ -14,7 +14,7 @@ export type Brother='abbot'|'bernard';
 export interface FigurePlace {figure:Brother;x:number;y:number;z:number;yaw:number}
 export const ABBOT_PLACE:FigurePlace={
  // In his chair under the cross: the table and the step hide what would be his knees
- figure:'abbot',x:45,y:.03,z:3.98,yaw:0};
+ figure:'abbot',x:45,y:.03,z:4.78,yaw:0};
 
 // Only the bundler knows which files exist; tests run without one.
 const files:Record<string,string>=(()=>{try{return import.meta.glob('../assets/subterraneum/monastery/figures/*.glb',{eager:true,query:'?url',import:'default'}) as Record<string,string>;}catch{return {};}})();
