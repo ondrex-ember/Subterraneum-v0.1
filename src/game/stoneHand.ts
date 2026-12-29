@@ -6,14 +6,13 @@ import {aimPoint,launch,scatter,simulateThrow,throwSpeed,BUILDS,MUZZLE,THROW_SPE
 import {dummyBodies,foeBodies,throwWorld,type MovedFoe} from './throwWorld';
 import {PRECINCT} from './precinctData';
 import {TILE_METERS as S} from './world/coords';
-import {THROW_LEVEL} from './stoneOdds';
+import {throwLevel} from './stoneOdds';
 
 export interface Eye extends V3{yaw:number;pitch:number}
 /** The breath between two throws, seconds. */
 export const THROW_PAUSE_SEC=.9;
 /** The key that swings; [H] already folds the panel away. */
 export const THROW_KEY='y';
-export {THROW_LEVEL};
 
 /** The right hand, a little ahead of the shoulder; straight below the eye when that would be inside something. */
 export function handPoint(world:ThrowWorld,eye:Eye):V3{
@@ -42,7 +41,7 @@ export const worldFor=(state:GameState,eye:Eye,moved?:ReadonlyMap<string,MovedFo
  * stone hurts; this flight is then only what the eye sees. */
 export function throwFrom(state:GameState,eye:Eye,charge:number,rand:()=>number,moved?:ReadonlyMap<string,MovedFoe>,live=false):Flight{
  const world=worldFor(state,eye,moved);
- return handThrow(world,eye,charge,THROW_LEVEL,rand,live?{...world,bodies:dummyBodies(state)}:world);
+ return handThrow(world,eye,charge,throwLevel(state),rand,live?{...world,bodies:dummyBodies(state)}:world);
 }
 
 /** The middle of a part of a body, metres above its feet. */

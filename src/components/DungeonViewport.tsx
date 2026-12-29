@@ -61,6 +61,7 @@ import {
   stoneOnActor,
   startChargeAttack,
   stepRealtimeCombat,
+  lureByNoise,
   triggerDodgeStep,
 } from '../game/realtimeCombat';
 import { DIR_TO_RAD } from '../game/raycasterMath';
@@ -169,6 +170,8 @@ interface DungeonViewportProps {
   throwRef: React.MutableRefObject<ThrowControls | null>;
   /** By turns a throw at the foe ahead goes to the dice; false when there is nobody to aim at. */
   onStoneAimed: (aim: StoneAim) => boolean;
+  /** A stone that struck nobody has come down (metres); `walking` names those it has sent off in real time. */
+  onStoneLanded: (spot: { x: number; z: number }, walking?: string[]) => void;
   /** The stone has left the hand; where it will come to rest (metres), or null when it is gone for good. */
   onStoneThrown: (rest: { x: number; z: number } | null) => void;
   onStoneSounds: (cues: SoundCue[]) => void;
@@ -263,6 +266,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   throwRef,
   onStoneThrown,
   onStoneAimed,
+  onStoneLanded,
   onStoneSounds,
   slingShots,
   onSlingReload,
@@ -329,6 +333,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   stoneThrownRef.current = onStoneThrown;
   const stoneAimedRef = useRef(onStoneAimed);
   stoneAimedRef.current = onStoneAimed;
+  const stoneLandedRef = useRef(onStoneLanded);
+  stoneLandedRef.current = onStoneLanded;
   const aimRef = useRef<StoneAim>('body');
   const stoneSoundsRef = useRef(onStoneSounds);
   stoneSoundsRef.current = onStoneSounds;
@@ -515,7 +521,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const moved = live ? rtRef.current.enemies : undefined;
     const flight = throwFrom(s, renderer.eye(), (performance.now() - since) / 1000 / CHARGE_SEC, Math.random, moved, live);
     const practice = practising(s);
-    animRef.current.stone = { floor: s.floor, flight, t: 0, practice, live, say: !live && flight.hit && !practice ? null : undefined };
+    animRef.current.stone = { floor: s.floor, flight, t: 0, practice, live, say: !live && flight.hit && !practice ? null : undefined, lures: !practice };
     throwPauseRef.current = THROW_PAUSE_SEC;
     if (practice) tallyRef.current.throws++;
     stoneSoundsRef.current([{ id: 'cloth', gain: 0.7, near: true }]);
@@ -1198,6 +1204,14 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           }
           const knocked = air.flight.knocks.filter((k) => (k.at > was && k.at <= air.t) || (!!strike && k === air.flight.knocks[0]));
           if (knocked.length) stoneSoundsRef.current(knocked.map((k) => knockSound(k, k === air.flight.knocks[0])));
+          // the first knock of a stone that met nobody is a noise someone may go after
+          const down = air.flight.knocks[0];
+          if (air.lures && down && down.on !== 'body' && !air.flight.hit && !strike && down.at > was && down.at <= air.t) {
+            const walking = air.live
+              ? lureByNoise(rtRef.current, stateRef.current, { x: Math.floor(down.x / TILE_METERS), y: Math.floor(down.z / TILE_METERS) })
+              : undefined;
+            stoneLandedRef.current({ x: down.x, z: down.z }, walking);
+          }
           // a throw the dice have decided says what they said (nothing in a fight, which tells its own),
           // the others what the flight did
           const said = strike ? null : air.say !== undefined ? air.say : verdict(air.flight, air.practice);

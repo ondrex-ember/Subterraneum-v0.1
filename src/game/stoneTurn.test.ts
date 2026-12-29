@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {combatActionBlocker,createInitialGameState,performCombatAction,revealAround,stoneOdds,throwStoneAt} from './engine';
 import {stoneTarget} from './slingSystem';
-import {STONE_CHANCE,buildOf,stoneChance,stoneZone} from './stoneOdds';
+import {STONE_CHANCE,buildOf,canAimAtHead,stoneChance,stoneZone} from './stoneOdds';
 import {handThrow,shownThrow,type Eye} from './stoneHand';
 import {BUILDS,flightAt,type Build,type ThrowWorld} from './stoneThrow';
 import {chunkEnemies} from './world/populate';
@@ -14,7 +14,7 @@ const open:ThrowWorld={floorAt:()=>({y:0}),wallAt:()=>0,ceiling:Infinity,solids:
 const seeded=(seed:number)=>()=>(seed=(seed*48271)%2147483647)/2147483647;
 /** The d100 answers come in this order, every other die shows its highest face. */
 const dice=(...hundred:number[])=>(sides:number)=>sides===100?hundred.shift()??100:sides;
-const HIT=1,MISS=100,HEAD=5,BODY=50,LEGS=99;
+const HIT=1,MISS=100,HEAD=1,BODY=50,LEGS=99;
 
 /** An animal of the cave so many squares straight ahead of a party that carries stones and a light. */
 function ahead(distance=2):{s:GameState;id:string}{
@@ -37,29 +37,45 @@ function ahead(distance=2):{s:GameState;id:string}{
 }
 const foeIn=(s:GameState,id:string)=>s.enemies.find(e=>e.id===id)!;
 
-test('the dice of the throw by turns keep the chances the flight itself gives',()=>{
+/** The flight measured: how often a full swing at a man's head or anybody's trunk hits, and what it finds. */
+function flown(build:Build,aim:'body'|'head',level:number,distance:number,n:number){
  const trunk:Record<Build,number>={man:1.19,hound:.55,beast:.45,small:.22,giant:1.45};
- for(const build of Object.keys(STONE_CHANCE) as Build[])for(const level of [1,2,3])for(const distance of [1,2,3]){
-  const d=distance*S,rand=seeded(1234567+d*31+level);
-  const world={...open,bodies:[{id:'a',x:d,z:0,base:0,build,front:{x:-1,z:0}}]};
-  const eye:Eye={x:0,y:1.46,z:0,yaw:0,pitch:Math.atan2(trunk[build]-1.46,d-BUILDS[build].at(-1)!.r)};
-  let hits=0;const n=3000;
-  for(let i=0;i<n;i++)if(handThrow(world,eye,1,level,rand).hit)hits++;
-  const flown=hits/n*100,thrown=stoneChance(build,distance,level);
-  assert.ok(Math.abs(flown-thrown)<=5.5,`${build} L${level} ${distance}: flight ${flown.toFixed(1)} %, dice ${thrown} %`);
- }
+ const d=distance*S,rand=seeded(1234567+d*31+level);
+ // the eye rests on the middle of a man's head, or else on the trunk
+ const head=aim==='head'?BUILDS[build].find(p=>p.zone==='head')!:undefined;
+ const height=head?(head.from+head.to)/2:trunk[build],r=head?head.r:BUILDS[build].at(-1)!.r;
+ const world={...open,bodies:[{id:'a',x:d,z:0,base:0,build,front:{x:-1,z:0}}]};
+ const eye:Eye={x:0,y:1.46,z:0,yaw:0,pitch:Math.atan2(height-1.46,d-r)};
+ const zones={head:0,body:0,legs:0};let hits=0;
+ for(let i=0;i<n;i++){const hit=handThrow(world,eye,1,level,rand).hit;if(hit){hits++;zones[hit.zone]++;}}
+ return {chance:hits/n*100,head:zones.head/hits*100,body:zones.body/hits*100,legs:zones.legs/hits*100};
+}
+/** What the dice give: every face of the zone die once. */
+const rolled=(build:Build,aim:'body'|'head',level:number,distance:number)=>{
+ const z={head:0,body:0,legs:0};for(let r=1;r<=100;r++)z[stoneZone(build,aim,level,distance,r)]++;return z;
+};
+
+test('the dice of the throw by turns keep the chances and the zones the flight itself gives',()=>{
+ for(const build of Object.keys(STONE_CHANCE) as Build[])
+  for(const aim of (canAimAtHead(build)?['body','head']:['body']) as ('body'|'head')[])
+   for(const level of [1,2,3])for(const distance of [1,2,3]){
+    const f=flown(build,aim,level,distance,4000),where=`${build} ${aim} L${level} ${distance}`;
+    const chance=stoneChance(build,distance,level,aim);
+    assert.ok(Math.abs(f.chance-chance)<=5.5,`${where}: flight ${f.chance.toFixed(1)} %, dice ${chance} %`);
+    const z=rolled(build,aim,level,distance);
+    for(const zone of ['head','body','legs'] as const)
+     assert.ok(Math.abs(f[zone]-z[zone])<=6,`${where} ${zone}: flight ${f[zone].toFixed(1)} %, dice ${z[zone]} %`);
+   }
 });
 
 test('the zones of a hit, and the head as a harder mark of an upright foe only',()=>{
- assert.equal(stoneChance('man',2,1,'head'),35);assert.equal(stoneChance('man',2,1,'body'),50);
+ assert.equal(stoneChance('man',2,1,'head'),30);assert.equal(stoneChance('man',2,1,'body'),50);
+ assert.equal(stoneChance('man',3,3,'head'),40,'a practised hand finds the head from afar more often');
  assert.equal(stoneChance('beast',2,1,'head'),60,'no separate mark on a low animal');
- const count=(build:Build,aim:'body'|'head',level=1)=>{
-  const z={head:0,body:0,legs:0};for(let r=1;r<=100;r++)z[stoneZone(build,aim,level,r)]++;return z;
- };
- assert.deepEqual(count('man','body'),{head:10,body:80,legs:10});
- assert.deepEqual(count('man','head',3),{head:50,body:50,legs:0});
- assert.deepEqual(count('hound','body'),{head:40,body:45,legs:15});
- assert.deepEqual(count('giant','body'),{head:0,body:100,legs:0});
+ assert.deepEqual(rolled('man','body',1,1),{head:1,body:96,legs:3});
+ assert.deepEqual(rolled('man','head',3,1),{head:91,body:9,legs:0});
+ assert.deepEqual(rolled('hound','body',1,2),{head:38,body:43,legs:19});
+ assert.deepEqual(rolled('giant','body',1,2),{head:0,body:100,legs:0});
 });
 
 test('a throw at the foe ahead spends a stone, hurts it by the dice and lays the stone by it',()=>{

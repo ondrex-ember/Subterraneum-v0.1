@@ -35,6 +35,7 @@ export type AudioAction=
   | {kind:'gear'}
   | {kind:'sling';result:'hit'|'crit'|'miss';target:{id:string;x:number;y:number;distance:number}}
   | {kind:'ranged_wait'}
+  | {kind:'stone_noise'}
   | {kind:'camp_rest'}
   | {kind:'container_take';tookLoot:boolean}
   | {kind:'home';action:HomeAction}
@@ -426,7 +427,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
   }
   // Real map walking, including successful gate actions and combat reinforcements.
   // a stone thrown by turns moves the world like a shot of the sling; in real time nothing has moved with it
-  const thrown=action.kind==='realtime_combat'&&action.sub==='stone_hit';
+  const thrown=action.kind==='realtime_combat'&&action.sub==='stone_hit'||action.kind==='stone_noise';
   if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait'||thrown){
     for(const [index,moving] of roamingEnemies(before,after).entries()){
       // When the real 3D model is present its individual planted steps own this audio.

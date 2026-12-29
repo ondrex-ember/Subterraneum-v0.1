@@ -71,6 +71,7 @@ import { descendWell,
   stoneOdds,
   resolveStoneHit,
   redirectStone,
+  stoneClatter,
   waitRanged,
   CombatActionId,
   createInitialGameState,
@@ -1055,6 +1056,11 @@ function Game() {
     commit(before,redirectStone(shot.state,shot.spot,rest===undefined?shot.spot:rest),{kind:'realtime_combat',sub:'stone_hit',enemyId:shot.enemyId});
     return true;
   },[commit]);
+  /** A stone has come down having struck nobody: its clatter may draw someone off. */
+  const handleStoneLanded=useCallback((spot:{x:number;z:number},walking?:string[])=>{
+    const before=stateRef.current,after=stoneClatter(before,spot,walking);
+    if(after!==before)commit(before,after,{kind:'stone_noise'});
+  },[commit]);
   const handleStoneStrike=useCallback((enemyId:string,zone:Zone,from:{x:number;z:number}|null,to:{x:number;z:number}|null)=>{
     const before=stateRef.current,hit=resolveStoneHit(before,enemyId,zone);
     const after=redirectStone(hit?hit.state:before,from,to);
@@ -1513,6 +1519,7 @@ function Game() {
             throwRef={throwRef}
             onStoneThrown={handleStoneThrown}
             onStoneAimed={handleStoneAimed}
+            onStoneLanded={handleStoneLanded}
             onStoneSounds={(cues)=>audioRef.current?.emit(cues)}
             onStoneStrike={handleStoneStrike}
             slingShots={slingShots}

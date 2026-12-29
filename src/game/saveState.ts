@@ -239,7 +239,8 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
   ...(mended.frost!==undefined&&{frost:mended.frost===true}),
   ...(mended.sunk!==undefined&&{sunk:Array.isArray(mended.sunk)?mended.sunk.filter(id=>typeof id==='string'):[]}),
   ...(mended.stones!==undefined&&{stones:readStones(mended.stones)}),
-  ...(mended.stonesTaken!==undefined&&{stonesTaken:readStonesTaken(mended.stonesTaken)})};
+  ...(mended.stonesTaken!==undefined&&{stonesTaken:readStonesTaken(mended.stonesTaken)}),
+  ...(mended.stoneHits!==undefined&&{stoneHits:Number.isSafeInteger(mended.stoneHits)&&mended.stoneHits>0?mended.stoneHits:0})};
  // A game is always taken up at the surface
  delete state.dive;
  if(state.omen!==undefined&&!validOmen(state.omen))delete state.omen;

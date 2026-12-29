@@ -10,7 +10,7 @@ import { DungeonEnemy, GameState } from '../game/types';
 import { ItemIcon, ItemIconName } from './ItemIcon';
 import { SPELLS, SPELL_IDS } from '../game/spells';
 import { gridDistance } from '../game/enemyRoaming';
-import { buildOf, canAimAtHead, stoneChance, THROW_LEVEL, type StoneAim } from '../game/stoneOdds';
+import { buildOf, canAimAtHead, stoneChance, throwLevel, type StoneAim } from '../game/stoneOdds';
 
 const QUICK_LABEL = { player_smoke: 'Dým', player_bandage: 'Obvaz', player_torch: 'Louč', player_tonic: 'Tonikum' };
 
@@ -80,7 +80,7 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
   const intentDetail = formatIntentDetail(intent, enemy, state);
   const saves = state.deathSaves;
   const stoneHint = (action: CombatActionId, aim: StoneAim) => combatActionBlocker(state, action)
-    ?? `${stoneChance(buildOf(enemy), Math.max(1, gridDistance(state, enemy)), THROW_LEVEL, aim)} % na zásah, 1–3 zranění (do hlavy 2–6)${aim === 'head' ? '; zásah do hlavy naruší těžký úder' : ''}`;
+    ?? `${stoneChance(buildOf(enemy), Math.max(1, gridDistance(state, enemy)), throwLevel(state), aim)} % na zásah (stupeň ${throwLevel(state)}), 1–3 zranění (do hlavy 2–6)${aim === 'head' ? '; zásah do hlavy naruší těžký úder' : ''}`;
   const act = (action: CombatActionId) => ({
     disabled: combatActionBlocker(state, action) !== null,
     title: combatActionBlocker(state, action) ?? undefined,

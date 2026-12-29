@@ -18,7 +18,7 @@ import { isCaged } from './enemyCrates';
 import { itemDef } from './itemCatalog';
 import { Gait, HEAR, hearRadius, SNEAK_SIGHT } from './gait';
 import { intoCrack } from './cracks';
-import { heardDistance } from './enemyRoaming';
+import { heardDistance, followsNoise, routeStep, ENEMY_ROAM } from './enemyRoaming';
 import { isIced } from './spells';
 import { DungeonEnemy, EnemyCondition, GameState } from './types';
 import { DIVE_DRAIN, SWIM_DRAIN, swimming } from './swim';
@@ -57,6 +57,8 @@ export interface RealtimeEnemyActor {
   conditionTimers: Partial<Record<EnemyCondition, number>>;
   /** Seconds left of moving and striking at half speed. */
   slowTimer: number;
+  /** Where a noise drew it (a square) and for how many more seconds it looks; only while it knows of nobody. */
+  lure?: { x: number; y: number; left: number };
 }
 
 export interface RealtimePlayerCombat {
@@ -642,6 +644,25 @@ export interface RealtimeCombatStepCallbacks {
   onDeathSaveTick: () => void;
 }
 
+/** Seconds a creature spends going to a noise, how long it then stands looking, and the pace it walks at. */
+export const LURE_SECONDS = 8;
+const LURE_LOOK_SECONDS = 2.5;
+const LURE_PACE = 0.6;
+/** A stone has clattered down on the square `spot`: those who hunt nobody yet and hear it go to look.
+ * Gives their ids. */
+export function lureByNoise(rt: RealtimeCombatRuntime, state: GameState, spot: { x: number; y: number }): string[] {
+  const drawn: string[] = [];
+  for (const actor of rt.enemies.values()) {
+    const enemy = state.enemies.find((e) => e.id === actor.id);
+    if (!enemy || actor.aiState !== 'idle' || !followsNoise(state, enemy)) continue;
+    const from = { x: Math.floor(actor.wx), y: Math.floor(actor.wz) };
+    if (heardDistance(state, from, spot, ENEMY_ROAM.stoneNoise) > ENEMY_ROAM.stoneNoise) continue;
+    actor.lure = { x: spot.x, y: spot.y, left: LURE_SECONDS };
+    drawn.push(actor.id);
+  }
+  return drawn;
+}
+
 /**
  * Advances one frame of the full 3D real-time combat simulation:
  * player charge/swing/parry/stamina/cooldowns + continuous 3D enemy AI, movement, telegraphs, and attacks.
@@ -879,6 +900,31 @@ export function stepRealtimeCombat(
       if (seen || heard) {
         actor.aiState = 'chase';
         actor.facingYaw = angleToPlayer;
+        delete actor.lure;
+        continue;
+      }
+      const lure = actor.lure;
+      if (!lure) continue;
+      lure.left -= step;
+      if (lure.left <= 0) {
+        delete actor.lure;
+        continue;
+      }
+      const here = { x: Math.floor(actor.wx), y: Math.floor(actor.wz) };
+      const next = here.x === lure.x && here.y === lure.y ? lure : routeStep(here, lure, ENEMY_ROAM.noiseSense + 2, (q) => walksHere(q.x, q.y));
+      const tx = next ? next.x + 0.5 - actor.wx : 0;
+      const tz = next ? next.y + 0.5 - actor.wz : 0;
+      const left = Math.hypot(tx, tz);
+      if (left < 0.2) {
+        // there, or as near as it can get: it looks about for a moment
+        lure.left = Math.min(lure.left, LURE_LOOK_SECONDS);
+        continue;
+      }
+      const stride = Math.min(left, mob.moveSpeed * LURE_PACE * step);
+      actor.facingYaw = Math.atan2(tz, tx);
+      moveActorWithCollision(actor, (tx / left) * stride, (tz / left) * stride, playerX, playerY, actors, walksHere);
+      if (Math.floor(actor.wx) !== enemy.x || Math.floor(actor.wz) !== enemy.y) {
+        callbacks.onEnemyTileMoved(actor.id, Math.floor(actor.wx), Math.floor(actor.wz));
       }
       continue;
     }

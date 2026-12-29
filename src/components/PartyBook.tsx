@@ -14,6 +14,7 @@ import { ItemIcon } from './ItemIcon';
 import type {CatActions} from './FriendlyCatPanel';
 import {SURVIVAL_RECIPES,SURVIVAL_RECIPE_IDS,type SurvivalRecipeId} from '../game/survivalRecipes';
 import {WaterSkin} from './WaterSkin';
+import {THROW_PRACTICE,throwLevel} from '../game/stoneOdds';
 import type {WaterKind} from '../game/water';
 
 export type BookTab = 'quests' | 'condition' | 'sheet' | 'gear' | 'spells' | 'cat' | 'bag' | 'fire' | 'map' | 'chronicle' | 'lore';
@@ -68,6 +69,12 @@ function comparison(m: PartyMember, slot: GearSlot, id: ItemId | null): string {
   return parts.join(' · ');
 }
 
+/** "Házení kamenem · stupeň 1 ze 3 · zásahy 3/10" */
+function throwSkillLine(state: GameState): string {
+  const level = throwLevel(state), hits = state.stoneHits ?? 0;
+  return `Házení kamenem · stupeň ${level} ze 3 · ${level === 3 ? `zásahy ${hits}` : `zásahy ${hits}/${THROW_PRACTICE[level]}`}`;
+}
+
 export function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
   const s = m.stats;
   const calm = getCalmModifiers(state.calm);
@@ -107,6 +114,12 @@ export function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
           </div>
         ))}
       </div>
+      {m.id === 'player' && (
+        <>
+          <h4>Umění</h4>
+          <p className="pb09-muted" data-testid="throw-skill">{throwSkillLine(state)}</p>
+        </>
+      )}
       <h4>Stav</h4>
       {effects.length ? <ul className="pb09-effects">{effects.map((e) => <li key={e}>{e}</li>)}</ul> : <p className="pb09-muted">Nic zvláštního.</p>}
       <p className="pb09-muted">

@@ -69,7 +69,7 @@ import {forageInReach,forageDuration} from './world/caveForage';
 import {TILE_METERS} from './world/coords';
 import {restStone,stoneInReach,takeStone,unrestStone} from './looseStones';
 import {ZONE_NAMES,type Zone} from './stoneThrow';
-import {buildOf,canAimAtHead,stoneChance,stoneZone,STONE_RANGE,THROW_LEVEL,type StoneAim} from './stoneOdds';
+import {buildOf,canAimAtHead,stoneChance,stoneZone,throwLevel,STONE_RANGE,type StoneAim} from './stoneOdds';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
@@ -77,7 +77,7 @@ import {passageCrossing} from './wellPassage';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
-import {provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,gridDistance,type ExplorationTrigger} from './enemyRoaming';
+import {provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,gridDistance,drawToNoise,visibleEnemyIds,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound,recordSpiderSupport} from './audio/combatTrace';
 import {gendered} from './grammar';
 import {
@@ -729,11 +729,17 @@ function stoneStrikes(enemy:DungeonEnemy,zone:Zone,roll:RollFn):{damage:number;r
 }
 const stoneWords=(enemy:DungeonEnemy,zone:Zone,damage:number,resisted:boolean)=>
   `Písař (kámen · ${ZONE_NAMES[zone]}) zasáhl ${enemy.name} za ${damage} HP${resisted?' (odolává)':''}.`;
+/** Every stone that strikes a foe teaches the hand; the dummies of the yard teach nothing. */
+function practiseThrow(state:GameState):void{
+  const before=throwLevel(state);
+  state.stoneHits=(state.stoneHits??0)+1;
+  if(throwLevel(state)>before)appendLog(state,'narrative',`Ruka už ví své: Písař hází kamenem lépe (stupeň ${throwLevel(state)} ze 3).`);
+}
 /** A throw by the dice, at a foe so many squares away: the stone leaves the bag and lies by the foe (`spot`, metres),
  * the chance is the one the flight itself would give, and a second roll says where it landed. */
 export interface StoneRoll{hit:boolean;zone?:Zone;damage:number;spot:{x:number;z:number}}
 function stoneDice(state:GameState,enemy:DungeonEnemy,distance:number,aim:StoneAim,disadvantage:boolean,roll:RollFn):StoneRoll{
-  const build=buildOf(enemy),chance=stoneChance(build,distance,THROW_LEVEL,aim);
+  const build=buildOf(enemy),level=throwLevel(state),chance=stoneChance(build,distance,level,aim);
   const first=roll(100),d100=disadvantage?Math.max(first,roll(100)):first;
   const badge=`${disadvantage?'Nevýhoda · ':''}d100: ${d100} na ${chance} %`;
   const spot={x:(enemy.x+.5)*TILE_METERS,z:(enemy.y+.5)*TILE_METERS};
@@ -742,9 +748,10 @@ function stoneDice(state:GameState,enemy:DungeonEnemy,distance:number,aim:StoneA
     appendLog(state,'roll',`Písařův kámen minul cíl: ${enemy.name}.`,badge);
     return {hit:false,damage:0,spot};
   }
-  const zone=stoneZone(build,aim,THROW_LEVEL,roll(100));
+  const zone=stoneZone(build,aim,level,distance,roll(100));
   const {damage,resisted}=stoneStrikes(enemy,zone,roll);
   appendLog(state,'combat',stoneWords(enemy,zone,damage,resisted),badge);
+  practiseThrow(state);
   return {hit:true,zone,damage,spot};
 }
 /** The foe a stone would go at by turns and the chance in percent; undefined when there is nobody to aim at. */
@@ -754,7 +761,7 @@ export function stoneOdds(state:GameState,aim:StoneAim='body'):{enemy:DungeonEne
   if(!aimed||aim==='head'&&!canAimAtHead(buildOf(aimed.enemy)))return;
   // the rule of the sling: a shot from afar suffers in poor light, a troubled mind or a clouded eye
   const dim=!getLocationInfo(state).isOutdoors&&effectiveLight(state)<=25;
-  return {enemy:aimed.enemy,distance:aimed.distance,chance:stoneChance(buildOf(aimed.enemy),aimed.distance,THROW_LEVEL,aim),
+  return {enemy:aimed.enemy,distance:aimed.distance,chance:stoneChance(buildOf(aimed.enemy),aimed.distance,throwLevel(state),aim),
     disadvantage:dim||getCalmModifiers(state.calm).disadvantage||state.visionCloudedTurns>0};
 }
 export interface StoneShot extends StoneRoll{state:GameState;enemyId:string;killed:boolean}
@@ -781,6 +788,20 @@ export function throwStoneAt(state:GameState,aim:StoneAim,customRoll?:RollFn,chu
   return {...thrown,state:next,enemyId:enemy.id,killed};
 }
 
+/** A stone that struck nobody clatters down at `spot` (metres) and draws those who hear it (enemyRoaming). By turns
+ * the map moves them; in real time the view has already sent them (`walking`) and only the chronicle is told.
+ * The state handed in is returned when nobody heard. */
+export function stoneClatter(state:GameState,spot:{x:number;z:number},walking?:readonly string[]):GameState{
+  if(state.mode!=='playing'||(walking?!walking.length:!!state.activeEnemyId))return state;
+  const next=cloneState(state);
+  const drawn=walking?next.enemies.filter(e=>walking.includes(e.id))
+    :drawToNoise(next,{x:Math.floor(spot.x/TILE_METERS),y:Math.floor(spot.z/TILE_METERS)});
+  if(!drawn.length)return state;
+  // only a foe in sight is named: the chronicle never tells where the unseen ones are
+  const inSight=visibleEnemyIds(next),seen=drawn.find(e=>inSight.has(e.id));
+  appendLog(next,'narrative',seen?`${seen.name} jde po zvuku kamene.`:'Kámen zarachotil a ve tmě se za ním někdo vydal.');
+  return next;
+}
 export interface StoneHit{state:GameState;damage:number;killed:boolean;resisted:boolean}
 /** A thrown stone that has struck a foe in the real-time fight. Physics has already said where; no attack roll.
  * Null when it does nothing: no such foe, or one behind its bars. */
@@ -794,6 +815,7 @@ export function resolveStoneHit(state:GameState,enemyId:string,zone:Zone,customR
   const {damage,resisted}=stoneStrikes(enemy,zone,roll);
   const killed=enemy.hp<=0;
   appendLog(next,'combat',stoneWords(enemy,zone,damage,resisted));
+  practiseThrow(next);
   if(killed){
     grantEnemyResolutionRewards(next,enemy,'killed');
     if(next.deathSaves&&!next.enemies.some(e=>!e.defeated&&e.floor===next.floor&&Math.hypot(e.x-next.x,e.y-next.y)<=4))liftHavel(next);

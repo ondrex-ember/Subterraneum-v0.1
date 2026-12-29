@@ -13,7 +13,7 @@ import {isIced} from './spells';
 
 export const ENEMY_ROAM={beastTerritory:2,guardTerritory:3,wraithTerritory:2,chaseTerritory:6,
  beastSense:3,noiseSense:5,darkSense:5,brightFuel:60,localRadius:9,investigationSteps:3,warningTurns:2,lostTurns:4,
- pickNoise:3,forceNoise:7,breachNoise:7,aidRange:6} as const;
+ pickNoise:3,forceNoise:7,breachNoise:7,aidRange:6,stoneNoise:4} as const;
 type Point={x:number;y:number};
 export type ExplorationTrigger='step'|'lock_noise'|'force_noise'|'pick_noise'|'breach_noise'|'door_noise'|'smoke'|'shot';
 export type ExplorationSignal={kind:'suspicious'|'alerted'|'aid'|'retreat';enemyId:string;x:number;y:number};
@@ -163,6 +163,36 @@ function patrolGoal(state:GameState,e:DungeonEnemy,home:Point,containers:Set<str
  const other=endpoints[hash32(state.seed,idHash(e.id))%Math.max(1,endpoints.length)];
  return dist(e,home)===0?other:home;
 }
+/** Which foes would go and look when a stone clatters down: people and beasts that are not already on to the party.
+ * The dead, the armour of the forge, the giant, spiders and a coiled snake pay a falling stone no mind. */
+export const followsNoise=(state:GameState,e:DungeonEnemy)=>alive(e)&&e.floor===state.floor&&!isCaged(state,e)&&e.moraleState==='steady'&&
+ (kindOf(e)==='humanoid'||kindOf(e)==='beast')&&!isStoneGiant(e)&&!isSpider(e.sprite)&&e.sprite!=='giant_snake'&&e.sprite!=='fire_guardian';
+/** The square next on the way to `to`, or undefined when there is no way within `limit` squares. */
+export const routeStep=(from:Point,to:Point,limit:number,walk:(p:Point)=>boolean):Point|undefined=>
+ bestStep(from,to,limit,neighbors(from).filter(walk),walk);
+/** A noise at `spot` draws those who hear it: they turn to it, take a first step and go on looking on the next
+ * turns. It says nothing of the party, so whoever did not know of it still does not. Writes into the state and gives
+ * those drawn. */
+export function drawToNoise(state:GameState,spot:Point):DungeonEnemy[]{
+ if(state.mode!=='playing'||state.activeEnemyId||state.floor===-1)return [];
+ const active=localEnemies(state),occupied=new Set(active.map(key)),containers=containerKeys(state),party={x:state.x,y:state.y};
+ const drawn:DungeonEnemy[]=[];
+ for(const e of active){
+  if(!followsNoise(state,e)||heardDistance(state,e,spot,ENEMY_ROAM.stoneNoise)>ENEMY_ROAM.stoneNoise)continue;
+  const roam=memory(e,state),a=roam.awareness!;
+  if(a.level==='alerted'||roam.aid||roam.retreat)continue;
+  a.facing=face(e,spot);
+  roam.investigation={x:spot.x,y:spot.y,remaining:ENEMY_ROAM.investigationSteps};
+  const home={x:roam.homeX,y:roam.homeY},walk=walkFor(state,e,occupied,containers);
+  const radius=a.level!=='unaware'&&kindOf(e)==='humanoid'?ENEMY_ROAM.chaseTerritory:radiusOf(e);
+  // it does not step up against the party here: contact is settled by a turn of the map, not by a noise
+  const choices=neighbors(e).filter(p=>dist(p,home)<=Math.max(radius,dist(e,home))&&walk(p)&&!crackBetween(e.floor,e,p)&&dist(p,party)>1);
+  const move=bestStep(e,spot,ENEMY_ROAM.noiseSense+2,choices,walk);
+  if(move)moveActor(state,e,roam,move,occupied);
+  persist(state,e,roam);drawn.push(e);
+ }
+ return drawn;
+}
 /** One map tick, sorted nearest-first. A successful step or a meaningful real
  * noise, never a camera turn, UI click or wall bump. */
 export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigger,shotTargetId?:string,heldId?:string):{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}{
@@ -262,6 +292,12 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
     if(e.sprite!=='giant_snake')a.level='alerted';
     a.last={...party};a.lost=0;
     if(canWalk&&e.sprite!=='giant_snake')move=bestStep(e,party,range,choices,walk,bright);
+   }else if(roam.investigation){
+    // something clattered over there: it goes to look before it turns back to its own affairs
+    const target=roam.investigation;a.level='unaware';a.lost=0;delete a.last;
+    if(canWalk)move=bestStep(e,target,ENEMY_ROAM.noiseSense+2,choices,walk);
+    target.remaining--;
+    if((move&&dist(move,target)===0)||(!move&&dist(e,target)<=1)||target.remaining<=0)delete roam.investigation;
    }else{
     if(e.sprite!=='giant_snake'||a.level!=='alerted')a.level='unaware';a.lost=0;delete a.last;
     if(canWalk&&e.sprite!=='giant_snake'&&(e.sprite==='giant_toad'&&tileAt(state,e.floor,e.x,e.y)?.kind==='water'||state.steps%2===0)){

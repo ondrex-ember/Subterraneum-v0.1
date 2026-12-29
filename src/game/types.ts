@@ -492,6 +492,8 @@ export interface GameState {
    * lies there again (game/looseStones.ts). */
   stones?: import('./looseStones').ThrownStone[];
   stonesTaken?: Record<string,number>;
+  /** Stones of the Scribe's that have struck a foe; the art of throwing grows with them (stoneOdds.ts). */
+  stoneHits?: number;
   activeInscription: TileNote | null;
   logs: LogEntry[];
   nextLogId: number;
