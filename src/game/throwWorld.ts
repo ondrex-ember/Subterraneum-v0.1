@@ -13,7 +13,9 @@ import {crackDepth} from './cracks';
 import {tileAt} from './world/worldStore';
 import {TILE_METERS as S,VECTORS} from './world/coords';
 import {awarenessOf} from './enemyRoaming';
-import {STONE_RADIUS,type Build,type ThrowBody,type ThrowWorld} from './stoneThrow';
+import {STONE_RADIUS,type ThrowBody,type ThrowWorld} from './stoneThrow';
+import {buildOf} from './stoneOdds';
+export {buildOf};
 
 /** Under a vault or a cave roof the stone meets stone overhead. */
 export const INDOOR_CEILING=3;
@@ -31,10 +33,6 @@ function standing(floor:number,t:DungeonTile|undefined):number{
  }
  return t.kind==='wall'?3.3:6;
 }
-
-export const buildOf=(e:Pick<DungeonEnemy,'sprite'|'dnd'>):Build=>
- e.sprite==='stone_giant'?'giant':e.sprite==='spiderling'?'small':e.sprite==='wolf'?'hound'
- :e.dnd.archetype==='beast'||e.sprite==='spider_mother'?'beast':'man';
 
 /** A foe as the real-time fight has it: its place in squares and what it is about. */
 export interface MovedFoe{wx:number;wz:number;aiState?:string}

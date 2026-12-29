@@ -9,6 +9,8 @@ import { formatIntentDetail, getIntelligenceProfile, getTacticalActionMeta } fro
 import { DungeonEnemy, GameState } from '../game/types';
 import { ItemIcon, ItemIconName } from './ItemIcon';
 import { SPELLS, SPELL_IDS } from '../game/spells';
+import { gridDistance } from '../game/enemyRoaming';
+import { buildOf, canAimAtHead, stoneChance, THROW_LEVEL, type StoneAim } from '../game/stoneOdds';
 
 const QUICK_LABEL = { player_smoke: 'Dým', player_bandage: 'Obvaz', player_torch: 'Louč', player_tonic: 'Tonikum' };
 
@@ -77,6 +79,8 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
   const hasDamage = intent.damageRange[1] > 0;
   const intentDetail = formatIntentDetail(intent, enemy, state);
   const saves = state.deathSaves;
+  const stoneHint = (action: CombatActionId, aim: StoneAim) => combatActionBlocker(state, action)
+    ?? `${stoneChance(buildOf(enemy), Math.max(1, gridDistance(state, enemy)), THROW_LEVEL, aim)} % na zásah, 1–3 zranění (do hlavy 2–6)${aim === 'head' ? '; zásah do hlavy naruší těžký úder' : ''}`;
   const act = (action: CombatActionId) => ({
     disabled: combatActionBlocker(state, action) !== null,
     title: combatActionBlocker(state, action) ?? undefined,
@@ -188,6 +192,10 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
           </div>
           <div className="ap05-action-row ap05-player-row">
             <Action name="Podrazit holí" icon="staff" hotkey="3" {...act('scribe_trip')} />
+            {bagCount(state, 'cave_stone') > 0 && <>
+              <Action name={`Kámen (${bagCount(state, 'cave_stone')})`} icon="cave_stone" hotkey="Y" {...act('player_stone')} title={stoneHint('player_stone', 'body')} />
+              {canAimAtHead(buildOf(enemy)) && <Action name="Kámen na hlavu" icon="cave_stone" hotkey="⇧Y" {...act('player_stone_head')} title={stoneHint('player_stone_head', 'head')} />}
+            </>}
             {state.quick.map((id, index) => {
               const quick = id && itemDef(id).quick;
               if (!id || !quick) return null;

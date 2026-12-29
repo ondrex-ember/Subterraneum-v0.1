@@ -165,7 +165,7 @@ function patrolGoal(state:GameState,e:DungeonEnemy,home:Point,containers:Set<str
 }
 /** One map tick, sorted nearest-first. A successful step or a meaningful real
  * noise, never a camera turn, UI click or wall bump. */
-export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigger,shotTargetId?:string):{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}{
+export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigger,shotTargetId?:string,heldId?:string):{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}{
  const result:{moves:number;heardNoise:boolean;approaching?:DungeonEnemy}={moves:0,heardNoise:false};
  if(state.mode!=='playing'||state.activeEnemyId||state.floor===-1)return result;
  const party={x:state.x,y:state.y},indoors=!getLocationInfo(state).isOutdoors;
@@ -180,6 +180,12 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
   if(isStoneGiant(e)){if(!isDormantStoneGiant(e)&&dist(e,party)===1&&!result.approaching)result.approaching=e;continue;}
   const archetype=kindOf(e),roam=memory(e,state),a=roam.awareness!,home={x:roam.homeX,y:roam.homeY};
   const shotTarget=(trigger==='shot'||trigger==='step')&&e.id===shotTargetId;
+  if(e.id===heldId){
+   // hit in the legs: it knows where the stone came from, and stands where it is for this move
+   setLevel(state,e,a,'alerted');a.last={...party};a.lost=0;a.warning=0;a.facing=face(e,party);
+   delete roam.retreat;delete roam.investigation;delete roam.aid;persist(state,e,roam);
+   continue;
+  }
   if(isSpider(e.sprite)){
    if(trigger==='step'||trigger==='shot'){
     const moved=spiderStep(state,e,occupied,containers,shotTarget);

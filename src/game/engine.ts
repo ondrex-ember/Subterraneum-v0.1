@@ -15,7 +15,7 @@ import {drinkTonic,installTonicBrick,TONIC,TONIC_DROP,tonicSource,tonicTarget} f
 import {gardenTime,PREPARATIONS,prepareBandage,tendTrough,troughIndex,troughLabel,type WinterGarden} from './winterGarden';
 import {createFriendlyCat,reconcileFriendlyCat} from './friendlyCat';
 import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survivalNeeded,freshSurvival,SHORT_REST_FUEL,type SurvivalEffort} from './survival';
-import {slingBlocker,slingTarget,rangedOpponent} from './slingSystem';
+import {slingBlocker,slingTarget,rangedOpponent,stoneTarget} from './slingSystem';
 import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM,installCaveCamp} from './caveFire';
 import {onLevel,levelCell,reliefAction,reliefTarget,RELIEF_LABEL} from './world/caveLevels';
 import {CAVE_PIT} from './world/caveRelief';
@@ -66,8 +66,10 @@ import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnem
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './world/caveData';
 import {facesStatue,installSanctum,PORTAL_TILE} from './sanctum';
 import {forageInReach,forageDuration} from './world/caveForage';
+import {TILE_METERS} from './world/coords';
 import {restStone,stoneInReach,takeStone,unrestStone} from './looseStones';
 import {ZONE_NAMES,type Zone} from './stoneThrow';
+import {buildOf,canAimAtHead,stoneChance,stoneZone,STONE_RANGE,THROW_LEVEL,type StoneAim} from './stoneOdds';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
@@ -75,7 +77,7 @@ import {passageCrossing} from './wellPassage';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
-import {provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,type ExplorationTrigger} from './enemyRoaming';
+import {provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,gridDistance,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound,recordSpiderSupport} from './audio/combatTrace';
 import {gendered} from './grammar';
 import {
@@ -665,11 +667,12 @@ function survivalEffort(state:GameState,kind:SurvivalEffort):void{
  for(const msg of applySurvivalEffort(state,kind))appendLog(state,'warning',msg);
 }
 /** Read only actual state transitions; never report precise hidden positions. */
-function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn,shotTargetId?:string,realtimeMode=false):void{
+/** `heldId` names a foe that loses this move: a stone to the legs. */
+function advanceMap(state:GameState,trigger:ExplorationTrigger,roll:RollFn,shotTargetId?:string,realtimeMode=false,heldId?:string):void{
  if(trigger!=='step')survivalEffort(state,trigger==='shot'?'shot':trigger==='force_noise'||trigger==='breach_noise'?'force':'light');
  // In real time the foes move and strike by themselves; a map turn would drop the party into a fight by turns.
  if(realtimeMode)return;
- const reaction=advanceEnemyExploration(state,trigger,shotTargetId??(trigger==='step'?rangedOpponent(state)?.enemy.id:undefined));
+ const reaction=advanceEnemyExploration(state,trigger,shotTargetId??(trigger==='step'?rangedOpponent(state)?.enemy.id:undefined),heldId);
  const events=explorationSignals(state);
  for(const e of events.filter(e=>e.kind==='suspicious'||e.kind==='alerted')){
   const foe=state.enemies.find(a=>a.id===e.enemyId);
@@ -716,10 +719,71 @@ export function redirectStone(state:GameState,from:Spot,to:Spot):GameState{
   if(to)restStone(next,to.x,to.z);
   return next;
 }
+/** What a stone that found its mark does, by the dice or by the flight: two dice for the head, one for the trunk,
+ * a bare point for the legs; no armour; what steel cannot bite, a stone cannot either. */
+function stoneStrikes(enemy:DungeonEnemy,zone:Zone,roll:RollFn):{damage:number;resisted:boolean}{
+  const raw=zone==='head'?roll(3)+roll(3):zone==='body'?roll(3):1;
+  const {damage,resisted}=computeDamageAgainstEnemy(raw,enemy,'steel');
+  enemy.hp=Math.max(0,enemy.hp-damage);
+  return {damage,resisted};
+}
+const stoneWords=(enemy:DungeonEnemy,zone:Zone,damage:number,resisted:boolean)=>
+  `Písař (kámen · ${ZONE_NAMES[zone]}) zasáhl ${enemy.name} za ${damage} HP${resisted?' (odolává)':''}.`;
+/** A throw by the dice, at a foe so many squares away: the stone leaves the bag and lies by the foe (`spot`, metres),
+ * the chance is the one the flight itself would give, and a second roll says where it landed. */
+export interface StoneRoll{hit:boolean;zone?:Zone;damage:number;spot:{x:number;z:number}}
+function stoneDice(state:GameState,enemy:DungeonEnemy,distance:number,aim:StoneAim,disadvantage:boolean,roll:RollFn):StoneRoll{
+  const build=buildOf(enemy),chance=stoneChance(build,distance,THROW_LEVEL,aim);
+  const first=roll(100),d100=disadvantage?Math.max(first,roll(100)):first;
+  const badge=`${disadvantage?'Nevýhoda · ':''}d100: ${d100} na ${chance} %`;
+  const spot={x:(enemy.x+.5)*TILE_METERS,z:(enemy.y+.5)*TILE_METERS};
+  changeBag(state,'cave_stone',-1);restStone(state,spot.x,spot.z);
+  if(d100>chance){
+    appendLog(state,'roll',`Písařův kámen minul cíl: ${enemy.name}.`,badge);
+    return {hit:false,damage:0,spot};
+  }
+  const zone=stoneZone(build,aim,THROW_LEVEL,roll(100));
+  const {damage,resisted}=stoneStrikes(enemy,zone,roll);
+  appendLog(state,'combat',stoneWords(enemy,zone,damage,resisted),badge);
+  return {hit:true,zone,damage,spot};
+}
+/** The foe a stone would go at by turns and the chance in percent; undefined when there is nobody to aim at. */
+export function stoneOdds(state:GameState,aim:StoneAim='body'):{enemy:DungeonEnemy;distance:number;chance:number;disadvantage:boolean}|undefined{
+  if(!canThrowStone(state)||practising(state))return;
+  const aimed=stoneTarget(state);
+  if(!aimed||aim==='head'&&!canAimAtHead(buildOf(aimed.enemy)))return;
+  // the rule of the sling: a shot from afar suffers in poor light, a troubled mind or a clouded eye
+  const dim=!getLocationInfo(state).isOutdoors&&effectiveLight(state)<=25;
+  return {enemy:aimed.enemy,distance:aimed.distance,chance:stoneChance(buildOf(aimed.enemy),aimed.distance,THROW_LEVEL,aim),
+    disadvantage:dim||getCalmModifiers(state.calm).disadvantage||state.visionCloudedTurns>0};
+}
+export interface StoneShot extends StoneRoll{state:GameState;enemyId:string;killed:boolean}
+/** A throw before contact when the game goes by turns. Like a shot of the sling it provokes the target, hit or
+ * miss, and lets the world move once; a foe hit in the legs stays where it is for that move. */
+export function throwStoneAt(state:GameState,aim:StoneAim,customRoll?:RollFn,chunkReady?:(x:number,y:number)=>boolean):StoneShot|null{
+  const aimed=stoneOdds(state,'body');
+  if(!aimed||chunkReady&&!chunkReady(aimed.enemy.x,aimed.enemy.y))return null;
+  // Shift at a low animal is an ordinary throw: it has no head of its own to pick out
+  const at:StoneAim=canAimAtHead(buildOf(aimed.enemy))?aim:'body';
+  const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===aimed.enemy.id)!;
+  if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
+  if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
+  const thrown=stoneDice(next,enemy,aimed.distance,at,aimed.disadvantage,roll),killed=enemy.hp<=0;
+  if(killed){
+    grantEnemyResolutionRewards(next,enemy,'killed');
+  }else{
+    rememberRangedWound(next,enemy);markEnemyEngaged(next,enemy);next.rangedEnemyId=enemy.id;
+    if(thrown.hit)checkMoraleAfterPlayerAttack(next,enemy,thrown.damage,roll);
+  }
+  if(killed)delete next.rangedEnemyId;
+  advanceMap(next,'shot',roll,killed?undefined:enemy.id,false,thrown.zone==='legs'?enemy.id:undefined);
+  ageExplorationSmoke(next);
+  return {...thrown,state:next,enemyId:enemy.id,killed};
+}
+
 export interface StoneHit{state:GameState;damage:number;killed:boolean;resisted:boolean}
-/** A thrown stone that has struck a foe in the real-time fight. Physics has already said where: two dice for the
- * head, one for the trunk, a bare point for the legs. No attack roll and no armour; what steel cannot bite, a stone
- * cannot either. Null when it does nothing: no such foe, or one behind its bars. */
+/** A thrown stone that has struck a foe in the real-time fight. Physics has already said where; no attack roll.
+ * Null when it does nothing: no such foe, or one behind its bars. */
 export function resolveStoneHit(state:GameState,enemyId:string,zone:Zone,customRoll?:RollFn):StoneHit|null{
   if(state.mode!=='playing')return null;
   const target=state.enemies.find(e=>e.id===enemyId&&!e.defeated&&e.floor===state.floor);
@@ -727,11 +791,9 @@ export function resolveStoneHit(state:GameState,enemyId:string,zone:Zone,customR
   const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===enemyId)!;
   if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
   if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
-  const raw=zone==='head'?roll(3)+roll(3):zone==='body'?roll(3):1;
-  const {damage,resisted}=computeDamageAgainstEnemy(raw,enemy,'steel');
-  enemy.hp=Math.max(0,enemy.hp-damage);
+  const {damage,resisted}=stoneStrikes(enemy,zone,roll);
   const killed=enemy.hp<=0;
-  appendLog(next,'combat',`Písař (kámen · ${ZONE_NAMES[zone]}) zasáhl ${enemy.name} za ${damage} HP${resisted?' (odolává)':''}.`);
+  appendLog(next,'combat',stoneWords(enemy,zone,damage,resisted));
   if(killed){
     grantEnemyResolutionRewards(next,enemy,'killed');
     if(next.deathSaves&&!next.enemies.some(e=>!e.defeated&&e.floor===next.floor&&Math.hypot(e.x-next.x,e.y-next.y)<=4))liftHavel(next);
@@ -1828,6 +1890,8 @@ export type CombatActionId =
   | 'havel_strike' // Finisher: +6 and bleeding on Unbalanced, double damage on Blinded
   | 'havel_guard' // Shield wall / Guard party (intercepts clever enemy flanking)
   | 'scribe_trip' // Setup: the Scribe sheds no blood, his staff only takes the enemy's balance
+  | 'player_stone' // A stone at the foe's trunk (the dice stand for the flight)
+  | 'player_stone_head' // ... at an upright foe's head: harder to find, breaks a heavy blow
   | 'player_smoke' // Setup: Blinded (2 turns -> stays active into Písař's next turn!)
   | 'player_bandage' // Heal wounded ally, get the fallen Havel up
   | 'player_tonic' // Strength tonic: a deep heal for one who still stands
@@ -2056,6 +2120,14 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   }
   if (state.actedThisRound.player) return 'Písař už v tomto kole jednal';
   if (action === 'scribe_trip') return enemy.conditions.includes('unbalanced') ? 'Nepřítel už vrávorá' : null;
+  if (action === 'player_stone' || action === 'player_stone_head') {
+    if (bagCount(state, 'cave_stone') <= 0) return 'Chybí kámen';
+    if (swimming(state) || onLevel(state)) return 'Odtud neházíš';
+    if (isCaged(state, enemy)) return 'Kámen mříží neprojde';
+    if (gridDistance(state, enemy) > STONE_RANGE) return 'Mimo dosah kamene';
+    if (action === 'player_stone_head' && !canAimAtHead(buildOf(enemy))) return 'Na hlavu se mířit nedá';
+    return null;
+  }
   if (action === 'player_tactic') return getTacticalActionMeta(enemy, state).disabledReason ?? null;
   if(action==='player_torch')return torchBlocker(state,undefined,true);
   if(action==='spell_lux'||action==='spell_aqua'||action==='spell_glacies')return spellBlocker(state,action.slice(6) as SpellId,enemy);
@@ -2168,7 +2240,7 @@ export function performCombatAction(
   action: CombatActionId,
   customRoll?: RollFn,
   chunkReady?:(x:number,y:number)=>boolean
-): { state: GameState; sound: 'hit' | 'crit' | 'miss' | 'combo' | 'heal' | 'retreat' } {
+): { state: GameState; sound: 'hit' | 'crit' | 'miss' | 'combo' | 'heal' | 'retreat'; stone?: StoneRoll } {
   if (state.mode !== 'playing' || !state.activeEnemyId) {
     return { state, sound: 'miss' };
   }
@@ -2182,7 +2254,7 @@ export function performCombatAction(
   }
 
   if (combatActionBlocker(state, action)) return { state, sound: 'miss' };
-  if(['havel_strike','scribe_trip','player_torch','player_tactic','spell_aqua','spell_glacies'].includes(action)&&provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
+  if(['havel_strike','scribe_trip','player_stone','player_stone_head','player_torch','player_tactic','spell_aqua','spell_glacies'].includes(action)&&provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
   const tired= fatiguePenalty(state);
   survivalEffort(next,'fight');
 
@@ -2209,6 +2281,7 @@ export function performCombatAction(
     next.calm = Math.max(0, next.calm - 8);
     // Smoke clears, fear passes and the enemy finds his feet: nothing carries over to the next clash
     for (const cond of ['blinded', 'frightened', 'unbalanced', 'bleeding'] as EnemyCondition[]) removeEnemyCondition(enemy, cond);
+    delete enemy.stoneDazed;
     liftHavel(next);
     if((enemy.roam?.rangedWound||enemy.roam?.giantProvoked)&&enemy.hp>0)rememberRangedWound(next,enemy);
 
@@ -2234,6 +2307,7 @@ export function performCombatAction(
   const clouded = (next.visionCloudedTurns ?? 0) > 0;
   const partyDisadv = darkPenalty || calmMod.disadvantage || clouded;
   let sound: 'hit' | 'crit' | 'miss' | 'combo' | 'heal' = 'hit';
+  let stone: StoneRoll | undefined;
 
   // ── HAVEL ACTIONS ──────────────────────────────────────────────────────────
   if (action === 'havel_strike') {
@@ -2338,6 +2412,22 @@ export function performCombatAction(
       pushFx(next, { id: next.nextLogId, target: 'enemy', text: 'Vyhnul se', tone: 'miss', shake: 1, hitFlash: false });
       appendLog(next, 'roll', 'Hůl jen zametla dlažbu.', badge);
     }
+  } else if (action === 'player_stone' || action === 'player_stone_head') {
+    next.actedThisRound.player = true;
+    if (provokeStoneGiant(next, enemy)) appendLog(next, 'warning', 'Kamenný obr se probouzí!');
+    const distance = Math.max(1, gridDistance(next, enemy));
+    stone = stoneDice(next, enemy, distance, action === 'player_stone_head' ? 'head' : 'body', partyDisadv, roll);
+    if (stone.zone === 'head') enemy.stoneDazed = true;
+    sound = stone.hit ? 'hit' : 'miss';
+    pushFx(next, {
+      id: next.nextLogId,
+      target: 'enemy',
+      text: stone.zone ? `-${stone.damage} HP · ${ZONE_NAMES[stone.zone]}` : 'Vedle',
+      tone: !stone.hit ? 'miss' : stone.zone === 'head' ? 'combo' : 'hit',
+      shake: stone.hit ? 3 : 1,
+      hitFlash: stone.hit,
+    });
+    if (stone.hit && enemy.hp > 0) checkMoraleAfterPlayerAttack(next, enemy, stone.damage, roll);
   } else if (action === 'player_smoke') {
     next.actedThisRound.player = true;
     changeBag(next, 'smoke_pellet', -1);
@@ -2619,7 +2709,7 @@ export function performCombatAction(
   if (enemy.hp <= 0) {
     grantEnemyResolutionRewards(next, enemy, 'killed');
     if(isSpider(enemy.sprite)&&next.mode==='playing'){const ally=next.enemies.find(e=>!e.defeated&&sameBrood(e,enemy)&&Math.abs(e.x-next.x)+Math.abs(e.y-next.y)===1);if(ally)engageEnemy(next,ally,roll,'Další pavouk z hnízda se vrhá do boje!',false);}
-    return { state: next, sound };
+    return { state: next, sound, stone };
   }
 
   if(enemy.roam?.retreatWound||isSpider(enemy.sprite)&&enemy.roam)rememberEnemyRoam(next,enemy,{x:enemy.roam.homeX,y:enemy.roam.homeY},enemy.roam.investigation);
@@ -2629,7 +2719,7 @@ export function performCombatAction(
     resolveEnemyTurn(next, enemy, roll, false);
   }
 
-  return { state: next, sound };
+  return { state: next, sound, stone };
 }
 
 function resolveEnemyTurn(
@@ -2638,6 +2728,9 @@ function resolveEnemyTurn(
   roll: RollFn,
   isOpportunityAttack = false
 ): void {
+  // a knock on the head counts against this turn alone
+  const dazed = !!enemy.stoneDazed;
+  delete enemy.stoneDazed;
   // Bleeding tick first (only on full enemy turn, not opportunity attack)
   if (!isOpportunityAttack && enemy.conditions.includes('bleeding')) {
     enemy.hp = Math.max(0, enemy.hp - 3);
@@ -2700,7 +2793,7 @@ function resolveEnemyTurn(
   const wasEmpowered = Boolean(enemy.empoweredNextAttack && intent.kind === 'heavy');
   const disrupted =
     Boolean(intent.disruptable) &&
-    (enemy.conditions.includes('blinded') || enemy.conditions.includes('unbalanced'));
+    (dazed || enemy.conditions.includes('blinded') || enemy.conditions.includes('unbalanced'));
 
   // Presentation only: capture the resolved attack before health/guarding changes.
   recordEnemyAttackSound(state,{

@@ -2,18 +2,18 @@
  * to tell while it lasts. Reads the state only; the dice are handed in. */
 import type {GameState} from './types';
 import type {SoundCue} from './audio/events';
-import {aimPoint,launch,scatter,simulateThrow,throwSpeed,STONE_RADIUS,ZONE_NAMES,type Flight,type Knock,type ThrowWorld,type V3} from './stoneThrow';
+import {aimPoint,launch,scatter,simulateThrow,throwSpeed,BUILDS,MUZZLE,THROW_SPEED,STONE_RADIUS,ZONE_NAMES,type Flight,type Knock,type ThrowBody,type ThrowWorld,type V3,type Zone} from './stoneThrow';
 import {dummyBodies,foeBodies,throwWorld,type MovedFoe} from './throwWorld';
 import {PRECINCT} from './precinctData';
 import {TILE_METERS as S} from './world/coords';
+import {THROW_LEVEL} from './stoneOdds';
 
 export interface Eye extends V3{yaw:number;pitch:number}
 /** The breath between two throws, seconds. */
 export const THROW_PAUSE_SEC=.9;
 /** The key that swings; [H] already folds the panel away. */
 export const THROW_KEY='y';
-/** The art as it starts; practice will raise it in a later step. */
-export const THROW_LEVEL=1;
+export {THROW_LEVEL};
 
 /** The right hand, a little ahead of the shoulder; straight below the eye when that would be inside something. */
 export function handPoint(world:ThrowWorld,eye:Eye):V3{
@@ -38,10 +38,35 @@ export const worldFor=(state:GameState,eye:Eye,moved?:ReadonlyMap<string,MovedFo
  throwWorld(state,state.floor===PRECINCT,[...foeBodies(state,moved,eye),...dummyBodies(state)]);
 
 /** The throw on the floor the party is on. A `live` one is aimed at the foes as they stand but flies past them:
- * the view tries it against them frame by frame, wherever they have got to. */
+ * the view tries it against them frame by frame, wherever they have got to. By turns the dice alone say whom a
+ * stone hurts; this flight is then only what the eye sees. */
 export function throwFrom(state:GameState,eye:Eye,charge:number,rand:()=>number,moved?:ReadonlyMap<string,MovedFoe>,live=false):Flight{
  const world=worldFor(state,eye,moved);
  return handThrow(world,eye,charge,THROW_LEVEL,rand,live?{...world,bodies:dummyBodies(state)}:world);
+}
+
+/** The middle of a part of a body, metres above its feet. */
+function heightOf(b:ThrowBody,zone:Zone):number{
+ const slices=BUILDS[b.build],muzzle=MUZZLE[b.build];
+ if(zone==='head'&&muzzle!==undefined)return (muzzle+slices.at(-1)!.to)/2;
+ const s=slices.find(s=>s.zone===zone)??slices.at(-1)!;
+ return (s.from+s.to)/2;
+}
+/** The picture of a throw the dice have already decided: a clean flight into the part struck, or close past the
+ * foe. Null when the foe is not there to be thrown at. */
+export function shownThrow(state:GameState,eye:Eye,enemyId:string,zone:Zone|undefined,rand:()=>number):Flight|null{
+ const world=worldFor(state,eye),foe=foeBodies(state,undefined,eye).find(b=>b.id===enemyId);
+ if(!foe)return null;
+ const from=handPoint(world,eye),dx=foe.x-from.x,dz=foe.z-from.z,d=Math.hypot(dx,dz)||1;
+ if(zone){
+  const to={x:foe.x,y:foe.base+heightOf(foe,zone),z:foe.z},v=launch(from,to,THROW_SPEED.full);
+  // furniture must not stand in the way of a hit already counted, and if a corner of a wall does, it is passed
+  const clean={...world,solids:[],bodies:[foe]},flight=simulateThrow(clean,from,v);
+  return flight.hit?flight:simulateThrow({...clean,wallAt:()=>0},from,v);
+ }
+ const aside=(Math.max(...BUILDS[foe.build].map(s=>s.r))+.45)*(rand()<.5?-1:1);
+ const to={x:foe.x-dz/d*aside,y:foe.base+heightOf(foe,'body')+.1,z:foe.z+dx/d*aside};
+ return simulateThrow({...world,bodies:[]},from,launch(from,to,THROW_SPEED.full));
 }
 
 /** The sound of one knock of a flight. */

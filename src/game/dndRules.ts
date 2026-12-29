@@ -140,7 +140,7 @@ export function formatIntentDetail(intent: EnemyIntent, enemy: DungeonEnemy, sta
     parts.push('posílí další útok (+3 HP a Výhoda)');
   }
   if (intent.disruptable) {
-    parts.push('oslepení nebo rozhození půlí zranění');
+    parts.push(enemy.stoneDazed ? 'kámen do hlavy: poloviční zranění' : 'oslepení, rozhození nebo kámen do hlavy půlí zranění');
   }
   if (enemy.empoweredNextAttack && intent.kind === 'heavy') {
     parts.push('POSÍLENO (+3 HP, Výhoda)');

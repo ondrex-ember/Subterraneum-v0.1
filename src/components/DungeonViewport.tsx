@@ -9,7 +9,8 @@ import {BUFFER_SEC,SINK_SEC,STEP_DOWN,aloft,canJump,eyeFeet,landingSink,settle,s
 import {stepLeap,takeOff,type Leap} from '../game/leap';
 import {yardSolids,practising} from '../game/physicsYard';
 import {CHARGE_SEC} from '../game/stoneThrow';
-import {knockSound,stoneGround,throwFrom,verdict,THROW_KEY,THROW_PAUSE_SEC} from '../game/stoneHand';
+import {knockSound,stoneGround,throwFrom,verdict,THROW_KEY,THROW_PAUSE_SEC,shownThrow} from '../game/stoneHand';
+import type {StoneAim} from '../game/stoneOdds';
 import {glance,strikeBetween,ZONE_NAMES,type Zone} from '../game/stoneThrow';
 import {foeBodies} from '../game/throwWorld';
 import type {SoundCue} from '../game/audio/events';
@@ -166,6 +167,8 @@ interface DungeonViewportProps {
   onLand: () => void;
   /** The swing of a thrown stone from a button: down, up, or given up. */
   throwRef: React.MutableRefObject<ThrowControls | null>;
+  /** By turns a throw at the foe ahead goes to the dice; false when there is nobody to aim at. */
+  onStoneAimed: (aim: StoneAim) => boolean;
   /** The stone has left the hand; where it will come to rest (metres), or null when it is gone for good. */
   onStoneThrown: (rest: { x: number; z: number } | null) => void;
   onStoneSounds: (cues: SoundCue[]) => void;
@@ -182,9 +185,12 @@ interface DungeonViewportProps {
 }
 
 export interface ThrowControls {
-  press: () => boolean;
+  press: (aim?: StoneAim) => boolean;
   release: () => void;
   cancel: () => void;
+  /** Flies the picture of a throw the dice have decided, from the state it was thrown in; where the stone then
+   * lies (metres), null when the water or a hole took it, undefined when there is nothing to show. */
+  show: (before: GameState, enemyId: string, zone: Zone | undefined, say?: { text: string; tone: 'hit' | 'crit' | 'miss' }) => { x: number; z: number } | null | undefined;
 }
 
 const TONE_COLORS: Record<NonNullable<ViewportAnimState['floatingText']>['tone'], string> = {
@@ -256,6 +262,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onPitFall,
   throwRef,
   onStoneThrown,
+  onStoneAimed,
   onStoneSounds,
   slingShots,
   onSlingReload,
@@ -320,6 +327,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const yardHudRef = useRef<HTMLDivElement | null>(null);
   const stoneThrownRef = useRef(onStoneThrown);
   stoneThrownRef.current = onStoneThrown;
+  const stoneAimedRef = useRef(onStoneAimed);
+  stoneAimedRef.current = onStoneAimed;
+  const aimRef = useRef<StoneAim>('body');
   const stoneSoundsRef = useRef(onStoneSounds);
   stoneSoundsRef.current = onStoneSounds;
   const stoneStrikeRef = useRef(onStoneStrike);
@@ -484,8 +494,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     () => canThrowStone(stateRef.current) && !modalOpenRef.current && !soulRef.current && !pitFallRef.current && !sittingRef.current,
     [stateRef]
   );
-  const pressThrow = useCallback(() => {
+  const pressThrow = useCallback((aim: StoneAim = 'body') => {
     if (swingSinceRef.current !== null || throwPauseRef.current > 0 || !mayThrow()) return false;
+    aimRef.current = aim;
     swingSinceRef.current = performance.now();
     return true;
   }, [mayThrow]);
@@ -496,12 +507,15 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     if (since === null || !renderer || !mayThrow()) return;
     const s = stateRef.current;
     const live = settingsRef.current.combatMode === 'realtime3d';
+    // by turns a foe in reach is met by the dice; with none the stone flies where the eye looks, and what it runs
+    // into there it merely glances off, without a word of a hit
+    if (!live && stoneAimedRef.current(aimRef.current)) return;
     // like a blow with the weapon, a throw ends the held breath of a tactical pause
     if (live && rtRef.current.tacticalPaused) rtRef.current.tacticalPaused = false;
     const moved = live ? rtRef.current.enemies : undefined;
     const flight = throwFrom(s, renderer.eye(), (performance.now() - since) / 1000 / CHARGE_SEC, Math.random, moved, live);
     const practice = practising(s);
-    animRef.current.stone = { floor: s.floor, flight, t: 0, practice, live };
+    animRef.current.stone = { floor: s.floor, flight, t: 0, practice, live, say: !live && flight.hit && !practice ? null : undefined };
     throwPauseRef.current = THROW_PAUSE_SEC;
     if (practice) tallyRef.current.throws++;
     stoneSoundsRef.current([{ id: 'cloth', gain: 0.7, near: true }]);
@@ -510,13 +524,23 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const cancelThrow = useCallback(() => {
     swingSinceRef.current = null;
   }, []);
+  const showThrow = useCallback<ThrowControls['show']>((before, enemyId, zone, say) => {
+    const renderer = rendererRef.current;
+    const flight = renderer && shownThrow(before, renderer.eye(), enemyId, zone, Math.random);
+    if (!flight) return undefined;
+    const at = flight.hit?.at ?? flight.knocks[0]?.at ?? flight.duration;
+    animRef.current.stone = { floor: before.floor, flight, t: 0, practice: false, live: false, say: say ? { ...say, at } : null };
+    throwPauseRef.current = THROW_PAUSE_SEC;
+    stoneSoundsRef.current([{ id: 'cloth', gain: 0.7, near: true }]);
+    return flight.rest && { x: flight.rest.x, z: flight.rest.z };
+  }, [animRef]);
 
   useEffect(() => {
-    throwRef.current = { press: pressThrow, release: releaseThrow, cancel: cancelThrow };
+    throwRef.current = { press: pressThrow, release: releaseThrow, cancel: cancelThrow, show: showThrow };
     return () => {
       throwRef.current = null;
     };
-  }, [throwRef, pressThrow, releaseThrow, cancelThrow]);
+  }, [throwRef, pressThrow, releaseThrow, cancelThrow, showThrow]);
 
   // The key of the throw works on the squares as well as in the free view
   useEffect(() => {
@@ -524,7 +548,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const down = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== THROW_KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
-      if (!pressThrow()) return;
+      // with Shift at the head
+      if (!pressThrow(e.shiftKey ? 'head' : 'body')) return;
       e.preventDefault();
       held = e.code;
     };
@@ -1173,7 +1198,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           }
           const knocked = air.flight.knocks.filter((k) => (k.at > was && k.at <= air.t) || (!!strike && k === air.flight.knocks[0]));
           if (knocked.length) stoneSoundsRef.current(knocked.map((k) => knockSound(k, k === air.flight.knocks[0])));
-          const said = strike ? null : verdict(air.flight, air.practice);
+          // a throw the dice have decided says what they said (nothing in a fight, which tells its own),
+          // the others what the flight did
+          const said = strike ? null : air.say !== undefined ? air.say : verdict(air.flight, air.practice);
           // a flight ends on its verdict's own moment, so the end counts as reached
           if (said && said.at > was && said.at <= air.t) {
             anim.floatingText = { text: said.text, tone: said.tone, life: 1 };

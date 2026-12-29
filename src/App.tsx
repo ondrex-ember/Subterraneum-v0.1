@@ -67,6 +67,8 @@ import { descendWell,
   fireSling,
   canThrowStone,
   throwStone,
+  throwStoneAt,
+  stoneOdds,
   resolveStoneHit,
   redirectStone,
   waitRanged,
@@ -124,7 +126,9 @@ import {
 } from './game/freeLook';
 import { bagCount } from './game/inventory';
 import { practising } from './game/physicsYard';
-import type { Zone } from './game/stoneThrow';
+import { ZONE_NAMES, type Zone } from './game/stoneThrow';
+import { THROW_KEY } from './game/stoneHand';
+import type { StoneAim } from './game/stoneOdds';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
@@ -980,6 +984,12 @@ function Game() {
     const prev=stateRef.current;
     const res = performCombatAction(prev,action,undefined,chunkReadyRef.current);
     if (res.state === prev) return;
+    let after = res.state;
+    if (res.stone) {
+      // the dice have spoken; the stone is shown flying and lies where the picture leaves it
+      const rest = throwRef.current?.show(prev, prev.activeEnemyId!, res.stone.zone);
+      if (rest !== undefined) after = redirectStone(after, res.stone.spot, rest);
+    }
     if(res.state.nextLogId>prev.nextLogId){
     const weapon = prev.party.havel.gear.weapon;
     if (action === 'havel_strike') animRef.current.weaponSwing = { kind: (weapon && itemDef(weapon).swing) || 'dagger', life: 1.0 };
@@ -987,7 +997,7 @@ function Game() {
     else if (action === 'havel_guard') animRef.current.weaponSwing = { kind: 'guard', life: 1.0 };
     playFx(prev, res.state,action);
     }
-    commit(prev,res.state,{kind:'combat',action,result:res.sound});
+    commit(prev,after,{kind:'combat',action,result:res.sound});
   },[commit,playFx]);
 
   const handlePrepareSling=useCallback((ready:boolean)=>{
@@ -1035,15 +1045,25 @@ function Game() {
     const before=stateRef.current;
     commit(before,throwStone(before,rest));
   },[commit]);
+  /** By turns the dice decide a throw at the foe ahead; the view only shows it. */
+  const handleStoneAimed=useCallback((aim:StoneAim)=>{
+    const before=stateRef.current,shot=throwStoneAt(before,aim,undefined,chunkReadyRef.current);
+    if(!shot)return false;
+    const rest=throwRef.current?.show(before,shot.enemyId,shot.zone,shot.zone
+      ?{text:`Zásah: ${ZONE_NAMES[shot.zone]} · −${shot.damage} HP${shot.zone==='legs'&&!shot.killed?' · zaostane':''}`,tone:shot.zone==='head'?'crit':'hit'}
+      :{text:'Vedle',tone:'miss'});
+    commit(before,redirectStone(shot.state,shot.spot,rest===undefined?shot.spot:rest),{kind:'realtime_combat',sub:'stone_hit',enemyId:shot.enemyId});
+    return true;
+  },[commit]);
   const handleStoneStrike=useCallback((enemyId:string,zone:Zone,from:{x:number;z:number}|null,to:{x:number;z:number}|null)=>{
     const before=stateRef.current,hit=resolveStoneHit(before,enemyId,zone);
     const after=redirectStone(hit?hit.state:before,from,to);
     if(after!==before)commit(before,after,hit?{kind:'realtime_combat',sub:'stone_hit',enemyId}:undefined);
     return hit&&{damage:hit.damage,killed:hit.killed,resisted:hit.resisted};
   },[commit]);
-  const handleThrowPress=useCallback(()=>{
+  const handleThrowPress=useCallback((aim?:StoneAim)=>{
     void audioRef.current?.unlock();
-    throwRef.current?.press();
+    throwRef.current?.press(aim);
   },[]);
   const handleThrowRelease=useCallback(()=>throwRef.current?.release(),[]);
   const handleThrowCancel=useCallback(()=>throwRef.current?.cancel(),[]);
@@ -1302,6 +1322,7 @@ function Game() {
         if (e.key === '1') handleCombat('havel_strike');
         else if (e.key === '2') handleCombat('havel_guard');
         else if (e.key === '3') handleCombat('scribe_trip');
+        else if (e.key.toLowerCase() === THROW_KEY) { if (!e.repeat) handleCombat(e.shiftKey ? 'player_stone_head' : 'player_stone'); }
         else if (e.key === '4' || e.key === '5') {
           const id = cur.quick[Number(e.key) - 4];
           const quick = id && itemDef(id).quick;
@@ -1491,6 +1512,7 @@ function Game() {
             jumpRef={jumpRef}
             throwRef={throwRef}
             onStoneThrown={handleStoneThrown}
+            onStoneAimed={handleStoneAimed}
             onStoneSounds={(cues)=>audioRef.current?.emit(cues)}
             onStoneStrike={handleStoneStrike}
             slingShots={slingShots}
@@ -1823,6 +1845,8 @@ function Game() {
         stones={practising(game)?Infinity:bagCount(game,'cave_stone')}
         throwOff={!canThrowStone(game)}
         onThrowPress={handleThrowPress}
+        bodyOdds={controlSettings.combatMode!=='realtime3d'?stoneOdds(game,'body'):undefined}
+        headOdds={controlSettings.combatMode!=='realtime3d'?stoneOdds(game,'head'):undefined}
         onThrowRelease={handleThrowRelease}
         onThrowCancel={handleThrowCancel}
         jumpOff={!(controlSettings.combatMode==='realtime3d'||controlSettings.cameraMode==='free3d'||crackAhead(game))}

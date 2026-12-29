@@ -2,6 +2,8 @@ import {SKIN_SIPS,sips} from '../game/water';
 import {survivalEnabled,survivalStatus,hungerLabel,fatigueLabel,thirstLabel,fatiguePenalty,THIRST_STAGES} from '../game/survival';
 import {spellBlocker,SPELLS,SPELL_DEGREE,SPELL_IDS,type SpellId} from '../game/spells';
 import {canPrepareSling,slingBlocker,slingTarget} from '../game/slingSystem';
+import type {stoneOdds} from '../game/engine';
+import type {StoneAim} from '../game/stoneOdds';
 import {caveFireEnabled,fireRemaining} from '../game/caveFire';
 import {torchKind,torchRemaining,torchReserve,torchCount,estimatedTorchSteps,torchBlocker,TORCH_PROFILES} from '../game/torchSystem';
 import {getMapView} from '../game/world/worldStore';
@@ -91,7 +93,10 @@ interface HudProps {
   /** Stones at hand for a throw (Infinity on the yard); the button is there only when there is one. */
   stones: number;
   throwOff?: boolean;
-  onThrowPress: () => void;
+  onThrowPress: (aim?: StoneAim) => void;
+  /** By turns, the foe a stone would go at and the chance; undefined with none ahead or in real time. */
+  bodyOdds?: ReturnType<typeof stoneOdds>;
+  headOdds?: ReturnType<typeof stoneOdds>;
   onThrowRelease: () => void;
   onThrowCancel: () => void;
 }
@@ -217,6 +222,8 @@ export function DungeonHud({
   stones,
   throwOff,
   onThrowPress,
+  bodyOdds,
+  headOdds,
   onThrowRelease,
   onThrowCancel,
 }: HudProps) {
@@ -384,11 +391,16 @@ export function DungeonHud({
               {GAITS.map(g=><button key={g} type="button" data-testid={'gait-'+g} aria-pressed={pace===g} title={GAIT_HINTS[g]} onClick={()=>onPace(g)}>{GAIT_LABELS[g]}</button>)}
               <button type="button" data-testid="jump" disabled={jumpOff&&!swimming(game)} onClick={onJump} title={swimming(game)?'Potopit se a vynořit [Space]':'Skok; v boji úskok [Space]'}>{!swimming(game)?'Skok':game.dive?'Vynořit':'Potopit'}</button>
               {/* held down it draws the arm back, let go it throws; a click from the keyboard is a flick */}
-              {stones>0&&<button type="button" data-testid="throw-stone" disabled={throwOff} title="Hodit kámen: drž a pusť; delší nápřah letí rychleji [Y]" aria-label={`Hodit kámen, ${stones===Infinity?'cvičiště':stones}`}
+              {stones>0&&<button type="button" data-testid="throw-stone" disabled={throwOff} title={bodyOdds?`Hodit kámen: ${bodyOdds.enemy.name} · ${bodyOdds.distance} pole · ${bodyOdds.chance} %${bodyOdds.disadvantage?' (nevýhoda)':''} [Y]`:'Hodit kámen: drž a pusť; delší nápřah letí rychleji [Y]'} aria-label={`Hodit kámen, ${stones===Infinity?'cvičiště':stones}`}
                 onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);onThrowPress();}}
                 onPointerUp={onThrowRelease} onPointerCancel={onThrowCancel} onContextMenu={e=>e.preventDefault()}
                 onClick={e=>{if(e.detail===0){onThrowPress();onThrowRelease();}}}>
                 <ItemIcon name="cave_stone"/> Hodit kámen ({stones===Infinity?'∞':stones}) <small>[Y]</small>
+              </button>}
+              {/* by turns an upright foe ahead may be aimed at the head */}
+              {headOdds&&<button type="button" data-testid="throw-stone-head" title={`Na hlavu: ${headOdds.enemy.name} · ${headOdds.distance} pole · ${headOdds.chance} %${headOdds.disadvantage?' (nevýhoda)':''}. Přeruší těžký úder [Shift+Y]`}
+                onClick={()=>{onThrowPress('head');onThrowRelease();}}>
+                <ItemIcon name="cave_stone"/> Na hlavu {headOdds.chance} %
               </button>}
             </div>}
             {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">

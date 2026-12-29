@@ -675,8 +675,8 @@
 .subterra-gait button[data-testid=jump]{border-style:dashed}
 .subterra-gait button:enabled:hover{border-color:#c49c62}
 .subterra-gait button:disabled{opacity:.42;cursor:default}
-.subterra-gait button[data-testid=throw-stone]{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;touch-action:none;user-select:none;-webkit-touch-callout:none}
-.subterra-gait button[data-testid=throw-stone] img{width:18px;height:18px;object-fit:contain}
+.subterra-gait button[data-testid=throw-stone],.subterra-gait button[data-testid=throw-stone-head]{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.subterra-gait button[data-testid=throw-stone] img,.subterra-gait button[data-testid=throw-stone-head] img{width:18px;height:18px;object-fit:contain}
 .subterra-gait button[data-testid=throw-stone]:enabled:active{background:#654424;border-color:#c49c62}
 @media (max-width:639px){.subterra-gait button[data-testid=throw-stone] small{display:none}}
 

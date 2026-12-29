@@ -3,6 +3,9 @@ import {bagCount} from './inventory';
 import {caveFireEnabled,effectiveLight} from './caveFire';
 import {enemySight,visibleEnemyIds,gridDistance} from './enemyRoaming';
 import {VECTORS} from './world/coords';
+import {getLocationInfo} from './world/worldStore';
+import {isCaged} from './enemyCrates';
+import {STONE_RANGE} from './stoneOdds';
 export const SLING_RANGE=4;
 export const SLING_MIN_RANGE=2;
 export type SlingTarget={enemy:DungeonEnemy;distance:number};
@@ -29,14 +32,25 @@ function clearShot(s:GameState,e:DungeonEnemy,actors:DungeonEnemy[]):boolean{
  }
  return true;
 }
-export function slingTarget(s:GameState):SlingTarget|undefined{
- if(!caveFireEnabled(s)||effectiveLight(s)<=0)return;
+/** The best foe in the cone ahead, `near` to `far` squares off, with nothing in the way. */
+function ahead(s:GameState,near:number,far:number):SlingTarget|undefined{
  const [dx,dy]=VECTORS[s.dir],visible=visibleEnemyIds(s),actors=living(s);
  return actors.map(enemy=>{
   const x=enemy.x-s.x,y=enemy.y-s.y,forward=x*dx+y*dy,side=Math.abs(x*dy-y*dx);
   return {enemy,distance:gridDistance(s,enemy),forward,side};
- }).filter(t=>t.distance>=SLING_MIN_RANGE&&t.distance<=SLING_RANGE&&t.forward>0&&t.side<=t.forward&&visible.has(t.enemy.id)&&clearShot(s,t.enemy,actors))
+ }).filter(t=>t.distance>=near&&t.distance<=far&&t.forward>0&&t.side<=t.forward&&visible.has(t.enemy.id)&&clearShot(s,t.enemy,actors))
  .sort((a,b)=>a.side/a.forward-b.side/b.forward||a.distance-b.distance||a.enemy.id.localeCompare(b.enemy.id))[0];
+}
+export function slingTarget(s:GameState):SlingTarget|undefined{
+ if(!caveFireEnabled(s)||effectiveLight(s)<=0)return;
+ return ahead(s,SLING_MIN_RANGE,SLING_RANGE);
+}
+/** What a stone thrown by hand would go at: the same cone, from contact to three squares. It needs no sling and no
+ * cave, only light enough to see under a roof. */
+export function stoneTarget(s:GameState):SlingTarget|undefined{
+ if(!getLocationInfo(s).isOutdoors&&effectiveLight(s)<=0)return;
+ const found=ahead(s,1,STONE_RANGE);
+ return found&&!isCaged(s,found.enemy)?found:undefined;
 }
 export function rangedOpponent(s:GameState):SlingTarget|undefined{
  if(!caveFireEnabled(s)||!s.rangedEnemyId||s.activeEnemyId||effectiveLight(s)<=0)return;

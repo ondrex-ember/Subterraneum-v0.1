@@ -425,7 +425,9 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     }
   }
   // Real map walking, including successful gate actions and combat reinforcements.
-  if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait'){
+  // a stone thrown by turns moves the world like a shot of the sling; in real time nothing has moved with it
+  const thrown=action.kind==='realtime_combat'&&action.sub==='stone_hit';
+  if(action.kind==='move'&&action.moved||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='combat'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait'||thrown){
     for(const [index,moving] of roamingEnemies(before,after).entries()){
       // When the real 3D model is present its individual planted steps own this audio.
       // Retain original single step for the 2D asset fallback.
@@ -438,7 +440,7 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       if(watery&&moving.dnd.archetype!=='undead')add('stepWater',{delay:delay+.025,position,gain:.48*obstruction.gain,lowpass:obstruction.lowpass,priority:0});
     }
   }
-  const newcomer=!before.activeEnemyId&&(action.kind==='move'||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait')
+  const newcomer=!before.activeEnemyId&&(action.kind==='move'||action.kind==='interact'||action.kind==='smoke_oob'||action.kind==='sling'||action.kind==='camp_rest'||action.kind==='ranged_wait'||thrown)
     ?after.enemies.find(e=>e.id===after.activeEnemyId)??trace.enemyAttack?.enemy:undefined;
   if(newcomer&&newcomer.floor===after.floor){
     const offset=action.kind==='move'&&action.moved ? .09 : action.kind==='interact' ? .16 : 0;

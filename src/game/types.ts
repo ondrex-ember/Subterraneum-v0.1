@@ -168,6 +168,8 @@ export interface DungeonEnemy {
   conditions: EnemyCondition[];
   conditionDurations?: Partial<Record<EnemyCondition, number>>;
   empoweredNextAttack?: boolean;
+  /** A thrown stone to the head: the next telegraphed heavy blow lands at half. Cleared by the enemy turn. */
+  stoneDazed?: boolean;
   intentIndex: number;
   intents: EnemyIntent[];
   defeated: boolean;

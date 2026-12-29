@@ -1,4 +1,5 @@
 /** Draws the stones: those lying about (looseStones.ts) and the one in the air. */
+import type {Verdict} from './stoneHand';
 import * as THREE from 'three';
 import type {GameState} from './types';
 import {stonesNear,type LyingStone} from './looseStones';
@@ -11,7 +12,8 @@ import {TILE_METERS as S,hash32} from './world/coords';
 
 /** A throw under way; `practice` marks one on the movement yard, whose stone is only for the eye. */
 /** `live`: thrown in real time, so the foes are tried frame by frame and the flight may still change. */
-export interface StoneInAir{floor:number;flight:Flight;t:number;practice:boolean;live?:boolean}
+/** `say` is what the dice have to tell about a throw by turns, when the stone gets there. */
+export interface StoneInAir{floor:number;flight:Flight;t:number;practice:boolean;live?:boolean;say?:Verdict|null}
 
 /** Squares around the party within which lying stones are drawn. */
 const REACH=9,ROOM=240,LITTER=12;
