@@ -810,6 +810,17 @@ export function tickPonds(state:GameState,dt:number):GameState{
  return next;
 }
 
+/** The weather freezes the full ponds over or thaws them; whoever stands there is told. */
+export function setFrost(state:GameState,frost:boolean):GameState{
+ if(state.mode!=='playing'||Boolean(state.frost)===frost)return state;
+ const next={...state,frost},swam=swimming(state);
+ if(swam===swimming(next))return next;
+ const told=cloneState(next);
+ if(swam){delete told.dive;appendLog(told,'narrative','Hladina zamrzla a ty stojíš na ledu.');}
+ else appendLog(told,'warning','Led pod tebou povolil. Jsi ve vodě.');
+ return told;
+}
+
 /** Under the surface and back. In the deep only; the torch does not survive it. */
 export function toggleDive(state:GameState):GameState{
  if(state.mode!=='playing'||state.activeEnemyId||state.activeContainerId||state.activeInscription)return state;
@@ -2771,13 +2782,14 @@ export function returnByGate(state:GameState):GameState{
   return next;
 }
 
-/** For testing: whoever set out from the desk may come back to it from the Journal. */
-export const canReturnToDesk=(state:GameState)=>!!state.fromDesk&&state.mode==='playing'&&!state.activeEnemyId&&
+/** For testing: whoever set out from the desk may come back to it from the Journal.
+ * For the time being the way is open from anywhere on the surface as well, set out from the desk or not. */
+export const canReturnToDesk=(state:GameState)=>(!!state.fromDesk||state.floor===PRECINCT)&&state.mode==='playing'&&!state.activeEnemyId&&
   state.floor!==MONASTERY_FLOOR&&state.party.player.hp>0;
 export function returnToDesk(state:GameState):GameState{
   if(!canReturnToDesk(state))return state;
   const next=cloneState(state);
-  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.yard;delete next.ice;
+  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.yard;delete next.ice;delete next.dive;
   next.floor=MONASTERY_FLOOR;next.x=CELLA_DESK.x;next.y=CELLA_DESK.y;next.dir=CELLA_DESK.dir;
   next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
   leaveWorld(next);

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canRelight,createMonasteryVisit,extinguishTorch,canExtinguishTorch,getContextualInteractLabel,interactDungeon,moveParty,relightTorch,tickDive,tickPonds,toggleDive} from './engine';
+import {canRelight,setFrost,createMonasteryVisit,extinguishTorch,canExtinguishTorch,getContextualInteractLabel,interactDungeon,moveParty,relightTorch,tickDive,tickPonds,toggleDive} from './engine';
 import {PLAN,PRECINCT,onMap} from './precinctData';
 import {PONDS,WADE,depthAt,fullPonds,pondAt,wadeable,type PondState} from './ponds';
-import {DIVE_DRAIN,SUNKEN,deepAt,frozenPond,maxBreath,onIce,sunkenAt,swimming} from './swim';
+import {DIVE_DRAIN,SUNKEN,deepAt,frozenPond,maxBreath,onIce,pondsFreeze,sunkenAt,swimming} from './swim';
 import {STORAGE_KEY,loadExpeditionState,saveExpeditionState} from './saveState';
 import {castSpell,spellBlocker} from './spells';
 import {footstep} from './audio/events';
@@ -140,3 +140,17 @@ test('A save made under water comes back at the surface, where it was; finds sta
  assert.equal(back.dive,undefined);assert.deepEqual(back.sunk,['mesec']);
  assert.deepEqual([back.x,back.y],[s.x,s.y],'a swimmer is not thrown on the bank');
 }));
+
+test('The ponds freeze only in a winter frost; a thaw lets the party into the full pond',()=>{
+ assert.equal(pondsFreeze(true,-3),true);assert.equal(pondsFreeze(true,0),true);
+ assert.equal(pondsFreeze(true,1),false,'a winter thaw');assert.equal(pondsFreeze(false,-5),false);
+ assert.equal(pondsFreeze(true,null),true,'no temperature, the calendar decides');
+ assert.equal(pondsFreeze(true,null,false),false,'no temperature, a thawed pond stays thawed');
+ const {px,py}=shore();let s:GameState={...at(px,py,1),mode:'playing',frost:true,ponds:fullPonds()};
+ s=moveParty(s,'forward').state;assert.equal(swimming(s),false,'on the ice');
+ const thaw=setFrost(s,false);
+ assert.equal(swimming(thaw),true);assert.ok(logHas(thaw,'Led pod tebou povolil'));
+ const again=setFrost(toggleDive(thaw),true);
+ assert.equal(swimming(again),false);assert.equal(again.dive,undefined);assert.ok(logHas(again,'Hladina zamrzla'));
+ assert.equal(setFrost(again,true),again,'nothing changes, nothing is copied');
+});

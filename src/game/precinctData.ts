@@ -23,6 +23,8 @@ export const SCRUB={x:-5,y:-10,w:8,h:8} as const;
 /** Bertold's ladder comes out here. It has to lie exactly over the ladder of the cellar: hatch of the Foculus and the
  * ladder are two squares and seven squares apart below as well as above. */
 export const LADDER={x:-1,y:-4,dir:0 as Direction} as const;
+/** Ways the author has cut into the thorns of the scrub, over whatever the map editor draws there. */
+export const SCRUB_WAYS=['-5,-6'] as const;
 /** The small gate in the north wall, always open to the party and never to beasts. */
 export const POSTERN={x:1,y:-2} as const;
 /** The main gate, two squares wide, barred from inside. */
@@ -142,7 +144,9 @@ const WAYS:readonly (readonly [number,number,number,number])[]=[
 /** Trails in the open land: from the wayside cross to the river, along it, and round the wall to the main gate. */
 const TRAILS:readonly (readonly [number,number,number,number])[]=[[-1,-17,-1,-10],[-47,-15,40,-15],[-22,-14,-22,-4],[-22,-4,-6,-4],[-9,-6,-9,-4],[-47,-15,-46,30],[-48,29,-43,30],
  // The way to the sluice of the carp pond, the dyke between the two small ponds and the foot of the race
- [-29,-14,-29,-12],[-14,-8,-14,-5],[-9,-7,-9,-7]];
+ [-29,-14,-29,-12],[-14,-8,-14,-5],[-9,-7,-9,-7],
+ // From the scrub down to the trail under the ponds
+ [-6,-6,-6,-5]];
 const within=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 const block=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h);
 /** Is the square inside the abbey wall? */
@@ -216,6 +220,7 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
   const i=x-SCRUB.x,j=y-SCRUB.y;
   if(i>=0&&i<SCRUB.w&&j>=0&&j<SCRUB.h){
    if(i===4&&j===0)return {kind:'floor',yard:'scrub'}; // the way out to the river, behind the cross
+   if((SCRUB_WAYS as readonly string[]).includes(k))return {kind:'floor',yard:'trail'};
    const {portal:_,...t}=structuredClone(own.tiles[j][i]);
    return t.kind==='monastery_up'?{kind:'floor',yard:'scrub'}:{...t,...(t.loot&&{loot:{...t.loot,collected:false}}),yard:'scrub'};
   }

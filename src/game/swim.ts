@@ -10,11 +10,14 @@ import type {GameState,LootEntry} from './types';
 export type Waters=Pick<GameState,'floor'|'ponds'|'ice'|'frost'>;
 type Party=Waters&Pick<GameState,'x'|'y'|'relief'>;
 
-/** A pond this close to full carries the ice of winter; the sheet is drawn by the same rule. */
+/** The ponds freeze only in winter and only while it freezes in Olomouc; in a thaw the water is open.
+ * With no temperature to go by, a winter pond stays as it was (`was`), and frozen if nothing is known. */
+export const pondsFreeze=(winter:boolean,temperatureC:number|null,was=true):boolean=>winter&&(temperatureC===null?was:temperatureC<=0);
+/** A pond this close to full carries the ice; the sheet is drawn by the same rule. */
 export const ICE_HOLDS=.1;
 export const frozenPond=(s:PondState|undefined,index:number):boolean=>(s?.level[index]??PONDS[index].full)>=PONDS[index].full-ICE_HOLDS;
 
-/** Is there ice to stand on: the frost of winter on a full pond, or Glacies. */
+/** Is there ice to stand on: a frost on a full pond, or Glacies. */
 export function onIce(s:Waters,x:number,y:number):boolean{
  if(s.floor!==PRECINCT)return false;
  if(s.ice?.floor===PRECINCT&&s.ice.cells.includes(x+','+y))return true;

@@ -82,3 +82,12 @@ test('Every place names itself; the pens of the farmyard lie inside its fence',(
  for(const s of SITES)assert.ok(s.name&&s.latin&&s.body.length>10,s.id);
  const yard=siteById('dvur')!;for(const id of ['bovile','stabulum','asinarium','ovile','caprile','suile','gallinarium','cuniculi','columbarium','horreum']){const p=siteById(id)!;assert.ok(p.x>yard.x&&p.y>yard.y&&p.x+p.w<yard.x+yard.w&&p.y+p.h<yard.y+yard.h,id);}
 });
+
+test('The path from the scrub leads down to the trail under the ponds, for new and for saved games',()=>{
+ let s=at(-4,-6,3);
+ for(const dir of [3,3,2,2,3] as const){const step=moveParty({...s,dir},'forward');assert.equal(step.moved,true,step.bumpReason);s=step.state;}
+ assert.deepEqual({x:s.x,y:s.y},onMap(-7,-4));
+ // a save carries its own floor 0 with the thorns still whole
+ const scrub=createInitialGameState(1465,true).floors[0];assert.equal(scrub.tiles[4][0].kind,'bush_wall');
+ const o=onMap(-5,-6);assert.equal(createPrecinct(scrub).tiles[o.y][o.x].kind,'floor');
+});

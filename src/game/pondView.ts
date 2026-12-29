@@ -36,7 +36,7 @@ export interface PondKit {
  box:(mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,z:number,ry?:number,rx?:number,rz?:number)=>void;
  stick:(mat:THREE.Material,a:readonly [number,number,number],b:readonly [number,number,number],r?:number)=>void;
 }
-export interface PondVisual {update:(time:number,ponds:PondState|undefined,sunk?:readonly string[])=>void}
+export interface PondVisual {update:(time:number,ponds:PondState|undefined,sunk?:readonly string[],frost?:boolean)=>void}
 
 /** Grain for the earth and the banks: their colour comes from the corners of the mesh. */
 function grain():THREE.DataTexture{
@@ -243,21 +243,23 @@ export function buildPonds(kit:PondKit):PondVisual{
  });
 
  const calm=fullPonds();let before=NaN,first=true,running=flowing(calm),seen:PondState|undefined;
- return {update:(time,state,sunk)=>{
+ return {update:(time,state,sunk,frost)=>{
+  // The sheet lies exactly where one can stand on it (swim.ts); snow alone does not freeze the water
+  const icy=snow&&!!frost;
   const dt=Number.isFinite(before)?Math.min(.25,Math.max(0,time-before)):0;before=time;
   const now=state??calm;if(now!==seen){seen=now;running=flowing(now);}
   fall.offset.set(0,(time*1.9)%1);
   for(const q of ponds){
    const to=now.level[q.i];q.level=first?to:q.level+(to-q.level)*Math.min(1,dt*3.5);
    const y=q.level,deep=y-q.p.bed,whole=y>=q.p.full-.1;
-   q.top.position.y=y;q.top.visible=deep>.05&&!(snow&&whole);
-   q.ice.visible=snow&&whole;q.ice.position.y=y+.012;
+   q.top.position.y=y;q.top.visible=deep>.05&&!(icy&&whole);
+   q.ice.visible=icy&&whole;q.ice.position.y=y+.012;
    if(q.floes){q.floes.visible=!whole;if(!whole&&!(Math.abs(q.laid-y)<.006)){lay(q,y);q.laid=y;}}
    q.puddles.visible=deep<.25;
    q.fish.forEach((f,n)=>{f.visible=deep<.16;if(!f.visible)return;const beat=(time*.8+n*1.9)%5.5;f.rotation.x=beat<.6?Math.sin(beat*34)*.7*(1-beat/.6):0;});
   }
   for(const f of finds){
-   const there=!sunk?.includes(f.id),level=ponds[f.i].level,covered=level>f.y+.3,iced=snow&&level>=ponds[f.i].p.full-.1;
+   const there=!sunk?.includes(f.id),level=ponds[f.i].level,covered=level>f.y+.3,iced=icy&&level>=ponds[f.i].p.full-.1;
    f.thing.visible=there;
    const flash=Math.pow(Math.max(0,Math.sin(time*1.6+f.n*2.1)),6);
    f.shine.opacity=.15+flash*.75;f.spark.rotation.y=time*1.3;f.spark.scale.setScalar(.7+flash*.9);

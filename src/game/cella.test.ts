@@ -77,6 +77,15 @@ test('Cella: nothing but the desk sends anyone anywhere, and only a set-out part
  assert.equal(canReturnToDesk(s),false);assert.equal(returnToDesk(s),s);
 });
 
+test('Cella: for now the way back is open from anywhere on the surface, and from nowhere else',()=>{
+ const s=createInitialGameState(1465,true);s.mode='playing';s.floor=PRECINCT;Object.assign(s,onMap(0,10));
+ assert.equal(s.fromDesk,undefined);assert.ok(canReturnToDesk(s));
+ const back=returnToDesk(s);
+ assert.deepEqual([back.floor,back.x,back.y],[MONASTERY_FLOOR,CELLA_DESK.x,CELLA_DESK.y]);
+ assert.ok(!canReturnToDesk(back));
+ s.floor=2;assert.equal(canReturnToDesk(s),false);
+});
+
 test('the desk’s word: anything else is refused',async()=>{
  for(const word of ['','open','heslo','subterra'])assert.equal(await deskWordFits(word),false,word);
 });

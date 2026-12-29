@@ -31,7 +31,7 @@
 - Jeden čtverec je 3 × 3 m. Souřadnice `x` rostou na východ, `y` na jih. Levý horní roh Focula je 0,0.
 - Klášterní zeď má 3,3 m, věže brány 7,6 m, hřeben Focula 10,6 m, refektáře 11,6 m, severního křídla 10,4 m.
 - Rozměry staveb v tabulce jsou včetně zdí. Kostel je orientovaný, závěr má na východě.
-- Venku běží skutečný čas a počasí Olomouce: den, noc, déšť, sníh, mlha i bouřka. V noci je tma a svítí jen to, co hoří (a slabě měsíc). Od prosince do února leží sníh a voda je pod ledem, od listopadu do března jsou stromy holé. Barvy je proto třeba posuzovat za dne i v noci. Pravidlo pro nové stavby: materiál se světlem nepotřebuje nic; materiál bez světla se s nocí ztlumí sám, pokud neřekne, že svítí (`userData.selfLit`); co se mění s rokem, řekne `userData.season` (`src/game/outdoorSky.ts`).
+- Venku běží skutečný čas a počasí Olomouce: den, noc, déšť, sníh, mlha i bouřka. V noci je tma a svítí jen to, co hoří (a slabě měsíc). Od prosince do února leží sníh, a když v Olomouci mrzne, je voda pod ledem, od listopadu do března jsou stromy holé. Barvy je proto třeba posuzovat za dne i v noci. Pravidlo pro nové stavby: materiál se světlem nepotřebuje nic; materiál bez světla se s nocí ztlumí sám, pokud neřekne, že svítí (`userData.selfLit`); co se mění s rokem, řekne `userData.season` (`src/game/outdoorSky.ts`).
 - Povrchy: tmavý kamenný kvádr, dub, kované železo, pálená taška. Textury jsou pixelové, bez rozmazání.
 - Dveře, které vedou dovnitř: jih Focula, západ Zimní zahrady, západ severního křídla. Ostatní průčelí jsou zatím plná.
 
@@ -76,6 +76,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | 28. 12. 2026 | Průlom do Subterry se přesunul: komora se soškou a portálem (3 × 4 pole) za stěnou s puklinou v chodbě z krypty; starý průlom je zazděný. V hloubce krypty, na povrchu se nic nepohnulo. | autor |
 | 28. 12. 2026 | **Klášter se rozšířil o 8 polí na západ.** Před Foculem přibyla Cella (plán x −6 až −1, y 0 až 6) a za ní volná rezerva. O 8 polí dál na západ šla západní zeď, hlavní brána, cesta a 21 míst: hospodářský dvůr, studna, konvrši, kolář, brána, hospoda, obchod, opat, bednář, ubytovna, chlévy, sýpka a sušárna. Žádné místo se nezmenšilo ani nezmizelo. Staré uložené hry se při nahrání přepočítají. | autor |
 | 28. 12. 2026 | **Rybníky se dají vypouštět.** Dno leží pod úrovní terénu (plůdkový −1,4 m, násadový −1,7 m, kaprový −2 m), čtyři stavidla, odtok do Moravy. Po mělčině a po suchém dně se chodí, hloubku nad 0,8 m přebrodit nejde. Přibyly tři krátké pěšiny ke stavidlům. Žádné místo se nepohnulo ani nezmenšilo. Logika: `src/game/ponds.ts`. | autor |
+| 29. 12. 2026 | Z křovin vede nová pěšina na západ a na jih ke stezce pod rybníky (jedno proklestěné pole v trní, plán −5, −6). Žádné místo se nepohnulo. | autor |
 
 ## Seznam míst
 

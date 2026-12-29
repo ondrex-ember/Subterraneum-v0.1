@@ -90,6 +90,7 @@ import { descendWell,
   returnByGate,
   returnToDesk,
   canReturnToDesk,
+  setFrost,
   setPartyDirection,
   syncRealtimeEnemyTile,
   throwExplorationSmoke,
@@ -121,7 +122,7 @@ import { bagCount } from './game/inventory';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
-import { swimming } from './game/swim';
+import { pondsFreeze, swimming } from './game/swim';
 import { seasonOf, skyDate } from './game/sky';
 import { olomoucClock } from './game/titleAtmosphere';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
@@ -388,12 +389,13 @@ function Game() {
     const timer=window.setInterval(()=>{const prev=stateRef.current,next=tickPonds(prev,.5);if(next!==prev)commit(prev,next);},500);
     return ()=>window.clearInterval(timer);
   },[waterRuns,commit]);
-  // The frost of winter covers the full ponds; the engine does not read the calendar itself
-  const season=seasonOf(olomoucClock(skyDate(new Date(),window.location.search)).month),frost=season==='winter';
+  // A winter frost covers the full ponds; the engine reads neither the calendar nor the thermometer itself
+  const season=seasonOf(olomoucClock(skyDate(new Date(),window.location.search)).month);
+  // The fallback weather is a guess from the month and the hour: the ponds wait for a measured temperature
+  const frost=pondsFreeze(season==='winter',atmosphere.source==='fallback'?null:atmosphere.temperatureC,game.frost??true);
   useEffect(()=>{
-    if(game.mode!=='playing'||Boolean(game.frost)===frost)return;
-    const prev=stateRef.current,next={...prev,frost};
-    commit(prev,next);
+    const prev=stateRef.current,next=setFrost(prev,frost);
+    if(next!==prev)commit(prev,next);
   },[frost,game.mode,game.frost,commit]);
   // Nor the weather: it only hands both on, and they lean on what the next world behind the Průlom is like
   const omen=React.useMemo(()=>({weather:atmosphere.weather,season}),[atmosphere.weather,season]);
