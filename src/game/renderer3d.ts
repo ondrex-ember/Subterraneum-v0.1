@@ -1309,6 +1309,7 @@ export class Dungeon3DRenderer {
       if(this.outdoor){
         this.outdoor.falling.update(sky,timeSec,this.camera.position.x,this.camera.position.z);
         this.outdoor.dress.apply(sky,timeSec);
+        this.precinctVisual?.daylight(sky.daylight);
         // The moon stands where she does over Olomouc; the skyline group already travels with the viewer.
         const moon=this.outdoor.moon;
         if(moon){skyDirection(sky.moonAt.azimuth,sky.moonAt.elevation,moon.position).multiplyScalar(this.skyline?78:46);if(!this.skyline){moon.position.x+=this.camera.position.x;moon.position.z+=this.camera.position.z;}moon.lookAt(this.camera.position.x,this.camera.position.y,this.camera.position.z);}

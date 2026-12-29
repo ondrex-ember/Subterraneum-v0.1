@@ -78,6 +78,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | 28. 12. 2026 | **Rybníky se dají vypouštět.** Dno leží pod úrovní terénu (plůdkový −1,4 m, násadový −1,7 m, kaprový −2 m), čtyři stavidla, odtok do Moravy. Po mělčině a po suchém dně se chodí, hloubku nad 0,8 m přebrodit nejde. Přibyly tři krátké pěšiny ke stavidlům. Žádné místo se nepohnulo ani nezmenšilo. Logika: `src/game/ponds.ts`. | autor |
 | 29. 12. 2026 | Z křovin vede nová pěšina na západ a na jih ke stezce pod rybníky (jedno proklestěné pole v trní, plán −5, −6). Žádné místo se nepohnulo. | autor |
 | 29. 12. 2026 | **Hřbitov vsi se zvětšil** z 23 × 6 na 31 × 14 polí (plán x −17 až 13, y 53 až 66) a dá se po něm chodit: nízká zeď s brankou na severu, uličky, hroby a kostnice podle autorova modelu. **Jižní klášterní zeď za ním ustoupila o 8 polí** (x −19 až 14 na y = 68), mapa je na jih o 10 polí delší. Ostatní místa se nepohnula. Uložené hry platí; kdo stál na poli, kde je dnes zeď nebo hrob, stojí po nahrání vedle. | autor |
+| 29. 12. 2026 | **Kostel je dostavěný.** Staveniště nahradil autorův model (Carbunculi v0.6) na stejném půdorysu 24 × 11 + 6 × 9 polí. Dovnitř se zatím nedá; přízemí a podzemí s chodbou NONDUM TEMPUS přijdou v dalších krocích. Horní podlaží jsou fáze 2. | autor |
 
 ## Seznam míst
 
@@ -104,7 +105,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | `kapitula` | Kapitulní síň | CAPITULUM | 17, 25 | 7 × 5 | základy | `kapitula`, `dormitorium` |
 | `scrinium` | Scrinium Abbatis | SCRINIUM ABBATIS | 17, 30 | 7 × 3 | základy | `scrinium` |
 | `sakristie` | Sakristie | SACRISTIA | 17, 33 | 7 × 5 | základy | nemá |
-| `kostel` | Kostel | ECCLESIA | -9, 40 | 24 × 11 | rostoucí zdi | `templum` |
+| `kostel` | Kostel | ECCLESIA | -9, 40 | 24 × 11 | hotový | `templum` |
 | `hrbitov` | Hřbitov vsi | COEMETERIUM | -17, 53 | 31 × 14 | hroby a kostnice | `cemetery` |
 | `kridlo` | Severní křídlo | ALA SEPTENTRIONALIS | 3, -11 | 5 × 11 | hotové | nemá |
 | `staryKostel` | Starý kostel | ECCLESIA GODEFRIDI | 9, -9 | 9 × 8 | zbytky | nemá |

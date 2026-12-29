@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {CLOISTER,LINDENS,SIDE_TURN,turned} from './cloisterData';
 import {buildCloister} from './cloisterView';
+import {buildChurch} from './churchView';
 import {BIRCHES,GRAVE_COLS,GRAVE_ROWS} from './cemeteryData';
 import {WALL_LINES,buildCemetery} from './cemeteryView';
 import {GARDEN_BEDS,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
@@ -21,7 +22,10 @@ export interface PrecinctArt {
  flame:()=>THREE.Sprite|null;
 }
 export interface PrecinctLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce'|'shrine'}
-export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState,sunk?:readonly string[],frost?:boolean)=>void;dispose:()=>void}
+export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState,sunk?:readonly string[],frost?:boolean)=>void;
+ /** How bright the day is behind the windows. */
+ daylight:(day:number)=>void;
+dispose:()=>void}
 const C=CELL_SIZE,wx=(x:number)=>(x-PLAN.x0)*C,wz=(y:number)=>(y-PLAN.y0)*C;
 const hash=(x:number,y:number,s=0)=>{let n=Math.imul(x+211,374761393)^Math.imul(y+619,668265263)^Math.imul(s+17,1274126177);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
 
@@ -38,7 +42,7 @@ function groundTexture(map:FloorMap,snow:boolean):THREE.DataTexture{
   const t=map.tiles[y]?.[x];if(!t)return y<3?'river':'wild';
   switch(t.yard){case 'path':case 'trail':return 'path';case 'bed':return 'bed';case 'walk':return 'walk';case 'scrub':case 'tree':return 'wood';case 'wild':return 'wild';case 'bank':return 'bank';}
   if(!t.site)return 'grass';
-  return t.site==='morava'||t.site.startsWith('piscina')?'river':['brod','ledovna'].includes(t.site)?'bank':t.site==='athanor'?'wild':t.site==='studnaZahradni'?'bed':['cesta','brana','mlyn','dvur','bovile','stabulum','asinarium','ovile','caprile','suile','gallinarium','cuniculi','columbarium'].includes(t.site)?'path':['zahradaOsetrovny','zelna'].includes(t.site)?'bed':['sad','hrbitov','lavabo','vinohrad'].includes(t.site)?'grass':'site';
+  return t.site==='morava'||t.site.startsWith('piscina')?'river':['brod','ledovna'].includes(t.site)?'bank':t.site==='athanor'?'wild':t.site==='studnaZahradni'?'bed':t.site==='kostel'?'walk':['cesta','brana','mlyn','dvur','bovile','stabulum','asinarium','ovile','caprile','suile','gallinarium','cuniculi','columbarium'].includes(t.site)?'path':['zahradaOsetrovny','zelna'].includes(t.site)?'bed':['sad','hrbitov','lavabo','vinohrad'].includes(t.site)?'grass':'site';
  };
  const lattice=(x:number,y:number,s:number)=>{const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,a=fx*fx*(3-2*fx),b=fy*fy*(3-2*fy);return (hash(ix,iy,s)*(1-a)+hash(ix+1,iy,s)*a)*(1-b)+(hash(ix,iy+1,s)*(1-a)+hash(ix+1,iy+1,s)*a)*b;};
  for(let py=0;py<H;py++)for(let px=0;px<W;px++){
@@ -302,7 +306,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   quad(wood,[q(-w/2,h,-d/2),q(-w/2,h,d/2),q(-w/2,h+1.2,0)]);quad(wood,[q(w/2,h,d/2),q(w/2,h,-d/2),q(w/2,h+1.2,0)]);
  };
  const pegs=(s:Site)=>{const x0=wx(s.x)+.3,z0=wz(s.y)+.3,x1=wx(s.x+s.w)-.3,z1=wz(s.y+s.h)-.3,c=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];c.forEach(([x,z],i)=>{cyl(pale,.05,.05,.8,x,.4,z,5);const [a,b]=c[(i+1)%4];stick(rope,[x,.68,z],[a,.68,b],.016);});};
- let ambit:ReturnType<typeof buildCloister>|null=null,churchyard:ReturnType<typeof buildCemetery>|null=null;
+ let ambit:ReturnType<typeof buildCloister>|null=null,churchyard:ReturnType<typeof buildCemetery>|null=null,church:ReturnType<typeof buildChurch>|null=null;
  /** The churchyard: wall, graves and chapel come from the model, the birches and the snow are added here. */
  const buildChurchyard=(s:Site)=>{
   const ox=wx(s.x),oz=wz(s.y);
@@ -413,17 +417,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   }else if(s.style==='cloister'){
    ambit=buildAmbit();lights.push(...ambit.lights);
   }else if(s.style==='church'){
-   around(s,.9,(a,b,c,d,i)=>i===1?undefined:course(a,b,c,d,700+i,1.5,1.9,i===3?8:-1));
-   const ox=wx(s.x+s.w)-.9;for(const k of [-1,1])course(ox,cz+k*(hh/2-.9),ox,cz+k*12.4,716+k,1.3,1.6);
-   for(let i=0;i<11;i++){const a0=-Math.PI/2+i*Math.PI/11,a1=a0+Math.PI/11,p=(a:number)=>[ox+Math.max(0,Math.cos(a))*17.6,cz+Math.sin(a)*12.2] as const,[ax,az]=p(a0),[ex,ez]=p(a1);course(ax,az,ex,ez,720+i,1.1,1.5);}
-   for(const z of [-5.6,5.6])for(let i=0;i<7;i++){const x=wx(s.x)+8.5+i*9.2,h=[3.6,3.0,4.1,1.7,.9,.6,.6][i]*(z<0?1:.75);box(base,1.7,.35,1.7,x,.17,cz+z);cyl(trim,.60,.70,.35,x,.5,cz+z,8);cyl(trim,.48,.52,h,x,.65+h/2,cz+z,8);if(snow)cyl(white,.46,.46,.06,x,.68+h,cz+z,8);}
-   // West portal, scaffolding and the crane
-   const px=wx(s.x)+.9;for(const k of [-1,1])box(trim,1.0,4.2,.8,px,2.1,cz+k*1.75);box(trim,1.0,.5,4.4,px,4.35,cz);
-   scaffold(cx-12,wz(s.y)+2.3,0,11,4.2);scaffold(cx+16,wz(s.y+s.h)-3.4,0,9,3.6);
-   const kx=cx+2,kz=cz;box(wood,3.4,.3,.3,kx,.15,kz-.9);box(wood,3.4,.3,.3,kx,.15,kz+.9);box(wood,.32,7.6,.32,kx,3.9,kz);for(const a of [-1.5,1.5])stick(wood,[kx+a,.2,kz],[kx,4.6,kz],.09);
-   stick(wood,[kx-2.2,6.3,kz],[kx+4.8,8.9,kz],.13);stick(wood,[kx,4.6,kz],[kx+2.2,7.9,kz],.08);stick(rope,[kx+4.7,8.8,kz],[kx+4.7,2.1,kz],.025);box(wall,.9,.6,.7,kx+4.7,1.8,kz);
-   pour.add(new THREE.TorusGeometry(1.25,.09,5,14),pale,kx-1.2,1.55,kz+.35);for(let i=0;i<4;i++)box(pale,2.4,.08,.08,kx-1.2,1.55,kz+.35,0,0,i*Math.PI/4);
-   rubble(cx-19,cz-2,26,701,2.2);rubble(cx+17,cz+2,20,702,1.8);timber(cx-6,cz+10,1.4,4);
+   church=buildChurch(root,wx(s.x),wz(s.y),[[s.x,s.y,s.w,s.h],...(s.more??[])].map(([px,py,w,h])=>({x:wx(px)-wx(s.x),z:wz(py)-wz(s.y),w:w*C,d:h*C})),snow);
   }else if(s.style==='graves'){
    churchyard=buildChurchyard(s);lights.push(...churchyard.lights);
   }else if(s.style==='beds'){
@@ -482,9 +476,9 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  const {part,woods}=kept!;root.add(part);
  let shown=false;
  return {lights,update:(time,x,z,wet,inside,now,state,sunk,frost)=>{
-  ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);
+  ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);church?.update(x,z);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;
- },dispose:()=>{ambit?.dispose();churchyard?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+ },daylight:day=>church?.daylight(day),dispose:()=>{ambit?.dispose();churchyard?.dispose();church?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }

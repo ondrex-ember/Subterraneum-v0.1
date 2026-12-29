@@ -59,7 +59,7 @@ export const SITES:readonly Site[]=[
  {id:'kapitula',x:17,y:25,w:7,h:5,style:'found',name:'Kapitulní síň',latin:'CAPITULUM',body:'Tady se bude každý den číst kapitola řehole a soudit spory. Nad celým východním křídlem má být dormitář bratří.',keys:['kapitula','dormitorium']},
  {id:'scrinium',x:17,y:30,w:7,h:3,style:'found',name:'Scrinium Abbatis',latin:'SCRINIUM ABBATIS',body:'Malá pevná místnost pro listiny. Zdi budou silnější než u sousedů.',keys:['scrinium']},
  {id:'sakristie',x:17,y:33,w:7,h:5,style:'found',name:'Sakristie',latin:'SACRISTIA',body:'Přiléhá ke kostelu. Budou v ní roucha a nádoby.'},
- {id:'kostel',x:-9,y:40,w:24,h:11,more:[[15,41,6,9]],style:'church',name:'Kostel',latin:'ECCLESIA',body:'Dvě řady sloupů už mají patky. Jeřáb stojí, zdi rostou o pár loktů za léto.',keys:['templum']},
+ {id:'kostel',x:-9,y:40,w:24,h:11,more:[[15,41,6,9]],style:'church',name:'Kostel',latin:'ECCLESIA',body:'Chrám stojí celý. Západní portál je otevřený a uvnitř hoří svíce.',sign:false,keys:['templum']},
  {id:'hrbitov',x:-17,y:53,w:31,h:14,style:'graves',name:'Hřbitov vsi',latin:'COEMETERIUM',body:'Dřevěné kříže, jména na nich déšť už skoro smyl.',keys:['cemetery']},
  {id:'kridlo',x:3,y:-11,w:5,h:11,style:'built',name:'Severní křídlo',latin:'ALA SEPTENTRIONALIS',body:'Za tlustou zdí vedou schody dolů do Foculu a kuchyně. Dveře má na západ, do křovin.',sign:false},
  {id:'staryKostel',x:9,y:-9,w:9,h:8,style:'ruin',name:'Starý kostel',latin:'ECCLESIA GODEFRIDI',body:'Zbytky prvního kamenného kostela, který dal postavit opat Godefrid. Kámen z něj mizí do nových staveb.'},

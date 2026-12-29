@@ -89,7 +89,7 @@ writeFileSync(file('klaster-plan.svg'),`<svg xmlns="http://www.w3.org/2000/svg" 
 }
 
 // ---------- the brief: only the table is made here, the text around it is written by hand
-const state:Record<string,string>={built:'hotové',found:'základy',cloister:'základy, arkády',church:'rostoucí zdi',ruin:'zbytky',yard:'ohrada',well:'hotová',gate:'hotová',beds:'záhony',orchard:'stromy, úly',graves:'hroby a kostnice',pen:'přístřešek',barn:'hrubá stavba',vines:'hotový',pond:'hotový',pit:'hotová',athanor:'hotová'};
+const state:Record<string,string>={built:'hotové',found:'základy',cloister:'základy, arkády',church:'hotový',ruin:'zbytky',yard:'ohrada',well:'hotová',gate:'hotová',beds:'záhony',orchard:'stromy, úly',graves:'hroby a kostnice',pen:'přístřešek',barn:'hrubá stavba',vines:'hotový',pond:'hotový',pit:'hotová',athanor:'hotová'};
 const table=['| id | Místo | Latinsky | x, y | velikost | Dnes | Ve Scriptoriu |','|---|---|---|---|---|---|---|',...SITES.map(s=>`| \`${s.id}\` | ${s.name} | ${s.latin} | ${s.x}, ${s.y} | ${s.w} × ${s.h} | ${state[s.style]} | ${(s.keys??[]).map(k=>`\`${k}\``).join(', ')||'nemá'} |`)].join('\n');
 const brief=file('JADRO-MAPY.md');
 if(existsSync(brief)){const t=readFileSync(brief,'utf8'),a='<!-- tabulka -->',b='<!-- /tabulka -->';if(t.includes(a)&&t.includes(b))writeFileSync(brief,t.slice(0,t.indexOf(a)+a.length)+'\n'+table+'\n'+t.slice(t.indexOf(b)));}
