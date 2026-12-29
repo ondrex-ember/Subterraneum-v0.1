@@ -36,7 +36,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
-import { DungeonViewport } from './components/DungeonViewport';
+import { DungeonViewport, type ThrowControls } from './components/DungeonViewport';
 import { BestiaryBook } from './components/BestiaryBook';
 import { ViewportHudDrawers } from './components/ViewportHudDrawers';
 import { TitleScreen } from './components/TitleScreen';
@@ -65,6 +65,8 @@ import { descendWell,
   closeContainer,
   expireRealtimeEnemyCondition,
   fireSling,
+  canThrowStone,
+  throwStone,
   waitRanged,
   CombatActionId,
   createInitialGameState,
@@ -119,6 +121,7 @@ import {
   saveControlSettings,
 } from './game/freeLook';
 import { bagCount } from './game/inventory';
+import { practising } from './game/physicsYard';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
@@ -661,6 +664,8 @@ function Game() {
   },[commit,playFx,paceNow]);
 
   const jumpRef=useRef<(()=>boolean)|null>(null);
+  /** The swing of a hand-thrown stone: the view flies it, the game only takes it from the bag. */
+  const throwRef=useRef<ThrowControls|null>(null);
   const handleJumpStart=useCallback(()=>{
     void audioRef.current?.unlock();
     audioRef.current?.emit([{id:footstep(stateRef.current),gain:.55,near:true}]);
@@ -1014,6 +1019,17 @@ function Game() {
     if(after.activeEnemyId)playFx(before,after);
     commit(before,after,{kind:'sling',result:res.outcome,target});
   },[commit,playFx,handlePrepareSling]);
+
+  const handleStoneThrown=useCallback((rest:{x:number;z:number}|null)=>{
+    const before=stateRef.current;
+    commit(before,throwStone(before,rest));
+  },[commit]);
+  const handleThrowPress=useCallback(()=>{
+    void audioRef.current?.unlock();
+    throwRef.current?.press();
+  },[]);
+  const handleThrowRelease=useCallback(()=>throwRef.current?.release(),[]);
+  const handleThrowCancel=useCallback(()=>throwRef.current?.cancel(),[]);
 
   const handleRelightTorch = useCallback(() => {
     void audioRef.current?.unlock();
@@ -1456,6 +1472,9 @@ function Game() {
             padRef={padRef}
             gaitNow={paceNow}
             jumpRef={jumpRef}
+            throwRef={throwRef}
+            onStoneThrown={handleStoneThrown}
+            onStoneSounds={(cues)=>audioRef.current?.emit(cues)}
             onJumpStart={handleJumpStart}
             onLand={handleLand}
             onDive={handleDive}
@@ -1779,6 +1798,11 @@ function Game() {
         pace={pace}
         onPace={pickPace}
         onJump={handleJump}
+        stones={practising(game)?Infinity:bagCount(game,'cave_stone')}
+        throwOff={!canThrowStone(game)}
+        onThrowPress={handleThrowPress}
+        onThrowRelease={handleThrowRelease}
+        onThrowCancel={handleThrowCancel}
         jumpOff={!(controlSettings.combatMode==='realtime3d'||controlSettings.cameraMode==='free3d'||crackAhead(game))}
       />
 

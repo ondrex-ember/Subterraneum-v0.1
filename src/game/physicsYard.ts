@@ -23,6 +23,12 @@ export const LEDGES=[{x:165,top:.5},{x:171,top:.73},{x:177,top:.9}] as const;
 export const LEDGE_ROW=52,CHAIN_ROW=54,BEAM_ROW=44;
 /** Where one arrives from the desk: a square of the grounds floor west of the flights, looking east at them. */
 export const YARD_ENTRY={x:53,y:48,dir:1} as const;
+/** Straw men to throw stones at, in a lane north of the arrival square: one, two and three squares off. */
+export const DUMMIES=[
+ {id:'yard:1',x:161.7,z:row(47),squares:1},
+ {id:'yard:2',x:159.3,z:row(46),squares:2},
+ {id:'yard:3',x:160.8,z:row(45),squares:3},
+] as const;
 
 export const YARD:readonly YardSolid[]=[
  ...STAIRS.flatMap(s=>flight(STAIR_X,s.ty,s.rise,s.tread,STEPS)),
@@ -33,6 +39,8 @@ export const YARD:readonly YardSolid[]=[
  {x0:168,x1:168.5,z0:row(BEAM_ROW)-1.05,z1:row(BEAM_ROW)+1.05,top:1.95,bottom:1.75,wood:true},
  {x0:168.15,x1:168.35,z0:row(BEAM_ROW)-1.05,z1:row(BEAM_ROW)-.9,top:1.75,wood:true},
  {x0:168.15,x1:168.35,z0:row(BEAM_ROW)+.9,z1:row(BEAM_ROW)+1.05,top:1.75,wood:true},
+ // the posts of the straw men
+ ...DUMMIES.map(d=>({x0:d.x-.08,x1:d.x+.08,z0:d.z-.08,z1:d.z+.08,top:.85,wood:true})),
 ];
 
 const cm=(m:number)=>`${Math.round(m*100)} cm`;
@@ -41,6 +49,8 @@ export const YARD_SIGNS:readonly YardSign[]=[
  ...LEDGES.map(l=>({text:`hrana ${cm(l.top)}`,x:l.x,y:l.top+.3,z:row(LEDGE_ROW)-1})),
  {text:'73 → 146 → 219 cm',x:168,y:1.1,z:row(CHAIN_ROW)-1},
  {text:'trám 175 cm',x:168,y:2.2,z:row(BEAM_ROW)},
+ {text:'← házení kamenem',x:162.6,y:1.9,z:143.7},
+ ...DUMMIES.map(d=>({text:`${d.squares*3} m`,x:d.x,y:2.12,z:d.z})),
 ];
 
 /** Is the yard asked for in the address of the page? */
@@ -48,3 +58,6 @@ export const yardAsked=(search:string):boolean=>new URLSearchParams(search).get(
 const asked=typeof location!=='undefined'&&yardAsked(location.search);
 const NONE:readonly Solid[]=[];
 export const yardSolids=(state:{floor:number;yard?:boolean}):readonly Solid[]=>(asked||state.yard)&&state.floor===PRECINCT?YARD:NONE;
+/** On the garth during a visit a throw costs no stone and leaves none lying. */
+export const practising=(state:{floor:number;yard?:boolean;x:number;y:number}):boolean=>
+ yardSolids(state).length>0&&state.x>=52&&state.x<=62&&state.y>=44&&state.y<=54;

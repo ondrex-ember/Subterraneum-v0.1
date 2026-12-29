@@ -85,6 +85,12 @@ interface HudProps {
   onPace: (pace: Gait) => void;
   onJump: () => void;
   jumpOff?: boolean;
+  /** Stones at hand for a throw (Infinity on the yard); the button is there only when there is one. */
+  stones: number;
+  throwOff?: boolean;
+  onThrowPress: () => void;
+  onThrowRelease: () => void;
+  onThrowCancel: () => void;
 }
 
 const GAIT_HINTS:Record<Gait,string>={sneak:'Přikrčeně, pomalu a tiše [2× Shift]',walk:'Běžná chůze',run:'Rychle a hlučně [držet Shift]'};
@@ -203,6 +209,11 @@ export function DungeonHud({
   onPace,
   onJump,
   jumpOff,
+  stones,
+  throwOff,
+  onThrowPress,
+  onThrowRelease,
+  onThrowCancel,
 }: HudProps) {
   const [panel,setPanel] = useState<Panel|null>(null);
   useEffect(()=>{ setPanel(null); },[combat,game.floor]);
@@ -367,6 +378,13 @@ export function DungeonHud({
             {!combat&&<div className="subterra-gait" role="group" aria-label="Tempo chůze a skok">
               {GAITS.map(g=><button key={g} type="button" data-testid={'gait-'+g} aria-pressed={pace===g} title={GAIT_HINTS[g]} onClick={()=>onPace(g)}>{GAIT_LABELS[g]}</button>)}
               <button type="button" data-testid="jump" disabled={jumpOff&&!swimming(game)} onClick={onJump} title={swimming(game)?'Potopit se a vynořit [Space]':'Skok; v boji úskok [Space]'}>{!swimming(game)?'Skok':game.dive?'Vynořit':'Potopit'}</button>
+              {/* held down it draws the arm back, let go it throws; a click from the keyboard is a flick */}
+              {stones>0&&<button type="button" data-testid="throw-stone" disabled={throwOff} title="Hodit kámen: drž a pusť; delší nápřah letí rychleji [Y]" aria-label={`Hodit kámen, ${stones===Infinity?'cvičiště':stones}`}
+                onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);onThrowPress();}}
+                onPointerUp={onThrowRelease} onPointerCancel={onThrowCancel} onContextMenu={e=>e.preventDefault()}
+                onClick={e=>{if(e.detail===0){onThrowPress();onThrowRelease();}}}>
+                <ItemIcon name="cave_stone"/> Hodit kámen ({stones===Infinity?'∞':stones}) <small>[Y]</small>
+              </button>}
             </div>}
             {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
               <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>

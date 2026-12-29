@@ -7,12 +7,16 @@ import {DIVE_PACE,SPENT_PACE,SWIM_PACE,maxBreath,swimming} from '../game/swim';
 import {crackAhead,crackBetween,crackDepth,intoCrack,jumpLength,JUMP_MAX,JUMP_REST_SEC} from '../game/cracks';
 import {BUFFER_SEC,SINK_SEC,STEP_DOWN,aloft,canJump,eyeFeet,landingSink,settle,standing,stops} from '../game/body';
 import {stepLeap,takeOff,type Leap} from '../game/leap';
-import {yardSolids} from '../game/physicsYard';
+import {yardSolids,practising} from '../game/physicsYard';
+import {CHARGE_SEC} from '../game/stoneThrow';
+import {knockSound,throwFrom,verdict,THROW_KEY,THROW_PAUSE_SEC} from '../game/stoneHand';
+import type {SoundCue} from '../game/audio/events';
 import {gardenSolids} from '../game/cloisterData';
 import {monasterySolids} from '../game/monasterySolids';
 import {TILE_METERS} from '../game/world/coords';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  canThrowStone,
   RealtimeMeleeHitResult,
   RealtimeMeleeTarget,
   RealtimeScribeActionId,
@@ -156,6 +160,17 @@ interface DungeonViewportProps {
   /** The feet have struck the bottom of the pit; says how the landing went, or null if nothing happened. */
   onPitFall: (jumped: boolean) => { saved: boolean } | null;
   onLand: () => void;
+  /** The swing of a thrown stone from a button: down, up, or given up. */
+  throwRef: React.MutableRefObject<ThrowControls | null>;
+  /** The stone has left the hand; where it will come to rest (metres), or null when it is gone for good. */
+  onStoneThrown: (rest: { x: number; z: number } | null) => void;
+  onStoneSounds: (cues: SoundCue[]) => void;
+}
+
+export interface ThrowControls {
+  press: () => boolean;
+  release: () => void;
+  cancel: () => void;
 }
 
 const TONE_COLORS: Record<NonNullable<ViewportAnimState['floatingText']>['tone'], string> = {
@@ -225,6 +240,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onDive,
   onRelief,
   onPitFall,
+  throwRef,
+  onStoneThrown,
+  onStoneSounds,
 }) => {
   const onReliefRef = useRef(onRelief);
   onReliefRef.current = onRelief;
@@ -283,6 +301,15 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const jumpWaitRef = useRef(0);
   const sinkRef = useRef({ impact: 0, t: SINK_SEC });
   const yardHudRef = useRef<HTMLDivElement | null>(null);
+  const stoneThrownRef = useRef(onStoneThrown);
+  stoneThrownRef.current = onStoneThrown;
+  const stoneSoundsRef = useRef(onStoneSounds);
+  stoneSoundsRef.current = onStoneSounds;
+  /** When the swing began, or null; the breath after a throw; what the straw men have taken this visit. */
+  const swingSinceRef = useRef<number | null>(null);
+  const throwPauseRef = useRef(0);
+  const swingBarRef = useRef<HTMLDivElement | null>(null);
+  const tallyRef = useRef({ throws: 0, hits: 0, head: 0 });
   const fpsRef = useRef(60);
   const leapRestRef = useRef(0);
   const leapLiftRef = useRef(0);
@@ -424,6 +451,73 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       !s.activeInscription
     );
   }, [stateRef]);
+
+  /** Whether a stone can be swung right now. */
+  const mayThrow = useCallback(
+    () => canThrowStone(stateRef.current) && !modalOpenRef.current && !soulRef.current && !pitFallRef.current && !sittingRef.current,
+    [stateRef]
+  );
+  const pressThrow = useCallback(() => {
+    if (swingSinceRef.current !== null || throwPauseRef.current > 0 || !mayThrow()) return false;
+    swingSinceRef.current = performance.now();
+    return true;
+  }, [mayThrow]);
+  const releaseThrow = useCallback(() => {
+    const since = swingSinceRef.current;
+    swingSinceRef.current = null;
+    const renderer = rendererRef.current;
+    if (since === null || !renderer || !mayThrow()) return;
+    const s = stateRef.current;
+    const moved = settingsRef.current.combatMode === 'realtime3d' ? rtRef.current.enemies : undefined;
+    const flight = throwFrom(s, renderer.eye(), (performance.now() - since) / 1000 / CHARGE_SEC, Math.random, moved);
+    const practice = practising(s);
+    animRef.current.stone = { floor: s.floor, flight, t: 0, practice };
+    throwPauseRef.current = THROW_PAUSE_SEC;
+    if (practice) tallyRef.current.throws++;
+    stoneSoundsRef.current([{ id: 'cloth', gain: 0.7, near: true }]);
+    stoneThrownRef.current(flight.rest && { x: flight.rest.x, z: flight.rest.z });
+  }, [stateRef, animRef, mayThrow]);
+  const cancelThrow = useCallback(() => {
+    swingSinceRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    throwRef.current = { press: pressThrow, release: releaseThrow, cancel: cancelThrow };
+    return () => {
+      throwRef.current = null;
+    };
+  }, [throwRef, pressThrow, releaseThrow, cancelThrow]);
+
+  // The key of the throw works on the squares as well as in the free view
+  useEffect(() => {
+    let held: string | null = null;
+    const down = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== THROW_KEY || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+      if (!pressThrow()) return;
+      e.preventDefault();
+      held = e.code;
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== held) return;
+      held = null;
+      releaseThrow();
+    };
+    const drop = () => {
+      held = null;
+      cancelThrow();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', drop);
+    document.addEventListener('visibilitychange', drop);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', drop);
+      document.removeEventListener('visibilitychange', drop);
+    };
+  }, [pressThrow, releaseThrow, cancelThrow]);
 
   const handleSelectStyle = useCallback(
     (style: RealtimeStrikeStyle) => {
@@ -999,6 +1093,34 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         anim.projectile.life -= dt * 2.9;
         if (anim.projectile.life <= 0) anim.projectile = null;
       }
+      throwPauseRef.current = Math.max(0, throwPauseRef.current - frameDt);
+      if (swingSinceRef.current !== null && !mayThrow()) swingSinceRef.current = null;
+      const swingBar = swingBarRef.current;
+      if (swingBar) {
+        const since = swingSinceRef.current;
+        swingBar.style.display = since === null ? 'none' : '';
+        if (since !== null) (swingBar.firstChild as HTMLElement).style.width = `${Math.min(1, (now - since) / 1000 / CHARGE_SEC) * 100}%`;
+      }
+      const air = anim.stone;
+      if (air) {
+        const was = air.t;
+        air.t += dt;
+        const here = air.floor === stateRef.current.floor;
+        if (here) {
+          const knocked = air.flight.knocks.filter((k) => k.at > was && k.at <= air.t);
+          if (knocked.length) stoneSoundsRef.current(knocked.map((k) => knockSound(k, k === air.flight.knocks[0])));
+          const said = verdict(air.flight, air.practice);
+          // a flight ends on its verdict's own moment, so the end counts as reached
+          if (said && said.at > was && said.at <= air.t) {
+            anim.floatingText = { text: said.text, tone: said.tone, life: 1 };
+            if (air.practice && air.flight.hit) {
+              tallyRef.current.hits++;
+              if (air.flight.hit.zone === 'head') tallyRef.current.head++;
+            }
+          }
+        }
+        if (!here || air.t >= air.flight.duration) anim.stone = null;
+      }
       if (anim.impact) {
         anim.impact.life -= dt * 2.35;
         if (anim.impact.life <= 0) anim.impact = null;
@@ -1262,7 +1384,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             if (yardHud) yardHud.style.display = yard.length ? '' : 'none';
             if (yardHud && yard.length) {
               if (frameDt > 0) fpsRef.current += (1 / frameDt - fpsRef.current) * 0.05;
-              yardHud.textContent = `nohy ${(body.y * 100).toFixed(0)} cm · svisle ${body.vy.toFixed(1)} m/s · ${body.mantle ? 'přitahuje se' : body.grounded ? 'stojí' : 've vzduchu'} · ${fpsRef.current.toFixed(0)} fps`;
+              const tally = tallyRef.current;
+              yardHud.textContent = `nohy ${(body.y * 100).toFixed(0)} cm · svisle ${body.vy.toFixed(1)} m/s · ${body.mantle ? 'přitahuje se' : body.grounded ? 'stojí' : 've vzduchu'} · ${fpsRef.current.toFixed(0)} fps`
+                + (tally.throws ? ` · hody ${tally.throws}, zásahy ${tally.hits}, do hlavy ${tally.head}` : '');
             }
             if (jumpWaitRef.current > 0) {
               jumpWaitRef.current -= dt;
@@ -1837,6 +1961,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           </svg>
         </div>
       )}
+
+      {/* How far the arm is drawn back; filled in each frame */}
+      <div ref={swingBarRef} data-testid="throw-swing" aria-hidden="true" style={{ display: 'none', position: 'absolute', left: '50%', top: 'calc(50% + 20px)', transform: 'translateX(-50%)', width: 64, height: 6, zIndex: 11, background: 'rgba(20,16,12,.8)', border: '1px solid #8a6a43', pointerEvents: 'none' }}>
+        <i style={{ display: 'block', height: '100%', width: 0, background: '#ffcf6b' }} />
+      </div>
 
       {/* Gothic Reliquary viewport arch crest & corner clasps (spell & hazard reactive) */}
       {isSanctuarySkin(controlSettings.uiSkin) && catHud?.soulLeft == null && (

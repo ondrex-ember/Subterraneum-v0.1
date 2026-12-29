@@ -1,5 +1,6 @@
 import {foldPrecinct,installPrecinct,unfoldPrecinct,untouched} from './precinctData';
 import {readPonds} from './ponds';
+import {readStones,readStonesTaken} from './looseStones';
 import {validSilva} from './silvaData';
 import {installBestiary,installCatWays} from './dungeonData';
 import {validCrate} from './enemyCrates';
@@ -236,7 +237,9 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
   ...(mended.worlds!==undefined&&{worlds:keptWorlds(mended.worlds)}),
   ...(mended.ponds!==undefined&&{ponds:readPonds(mended.ponds)}),
   ...(mended.frost!==undefined&&{frost:mended.frost===true}),
-  ...(mended.sunk!==undefined&&{sunk:Array.isArray(mended.sunk)?mended.sunk.filter(id=>typeof id==='string'):[]})};
+  ...(mended.sunk!==undefined&&{sunk:Array.isArray(mended.sunk)?mended.sunk.filter(id=>typeof id==='string'):[]}),
+  ...(mended.stones!==undefined&&{stones:readStones(mended.stones)}),
+  ...(mended.stonesTaken!==undefined&&{stonesTaken:readStonesTaken(mended.stonesTaken)})};
  // A game is always taken up at the surface
  delete state.dive;
  if(state.omen!==undefined&&!validOmen(state.omen))delete state.omen;

@@ -3,6 +3,7 @@ import type { RealtimeStrikeStyle } from './engine';
 import type { EnemyAiState } from './realtimeCombat';
 import type { TorchView } from './freeLook';
 import type { CatPose } from './catPowers';
+import type { StoneInAir } from './stoneView';
 
 export interface RealtimeEnemyRenderSnapshot {
   wx: number;
@@ -48,6 +49,8 @@ export interface ViewportAnimState {
   hitFlash: number;
   weaponSwing: { kind: 'flail' | 'dagger' | 'staff' | 'guard' | 'sling'; life: number } | null;
   projectile?: { floor: number; fromX: number; fromY: number; toX: number; toY: number; life: number } | null;
+  /** A stone thrown by hand, while it flies. */
+  stone?: StoneInAir | null;
   floatingText: { text: string; tone: 'hit' | 'crit' | 'combo' | 'miss' | 'heal' | 'fear'; life: number } | null;
   realtimeView?: RealtimeViewportVisual | null;
   /** The scribe is in the air over the pit: nothing can be asked of his hands. */

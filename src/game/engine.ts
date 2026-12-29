@@ -58,7 +58,7 @@ import {
   CELLA_DESK,
   DESK_OUT,
 } from './monasteryData';
-import {YARD_ENTRY} from './physicsYard';
+import {YARD_ENTRY,practising} from './physicsYard';
 import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
 import { GAME_STATE_VERSION } from './saveState';
 import {newExpeditionId} from './expeditionResult';
@@ -66,6 +66,7 @@ import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnem
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './world/caveData';
 import {facesStatue,installSanctum,PORTAL_TILE} from './sanctum';
 import {forageInReach,forageDuration} from './world/caveForage';
+import {restStone,stoneInReach,takeStone} from './looseStones';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
@@ -692,6 +693,19 @@ export function waitRanged(state:GameState,customRoll?:RollFn,realtimeMode=false
  if(!rangedOpponent(next))delete next.rangedEnemyId;
  return next;
 }
+export const STONE_LABEL='Sebrat kámen';
+/** A throw by the Scribe's own hand. The free view flies the stone; this says whether he may throw. */
+export const canThrowStone=(s:GameState):boolean=>s.mode==='playing'&&!s.activeEnemyId&&!s.activeContainerId&&!s.activeInscription
+  &&s.party.player.hp>0&&!swimming(s)&&!onLevel(s)&&(practising(s)||bagCount(s,'cave_stone')>0);
+/** The stone leaves the bag and lies where it came to rest (metres), unless the water or a hole took it.
+ * On the movement yard nothing changes. */
+export function throwStone(state:GameState,rest:{x:number;z:number}|null):GameState{
+  if(!canThrowStone(state)||practising(state))return state;
+  const next=cloneState(state);changeBag(next,'cave_stone',-1);
+  if(rest)restStone(next,rest.x,rest.z);
+  else appendLog(next,'narrative','Kámen je pryč.');
+  return next;
+}
 export type SlingResult={state:GameState;outcome:'hit'|'crit'|'miss'|'blocked';target?:{id:string;x:number;y:number;distance:number};damage?:number};
 /** Havel uses a carried sling before contact. No remote melee turns or
  * special reward path: lethal hits share the original corpse resolver. */
@@ -1036,6 +1050,7 @@ export function getContextualInteractLabel(state: GameState,realtimeMode=false):
   const pack = findContainerInReach(state, true);
   if (pack) return `Otevřít: ${pack.label}`;
   if(fireInReach(state))return FIRE_INTERACT_LABEL;
+  if(stoneInReach(state,frontPos))return STONE_LABEL;
   // A spring keeps its name even when nothing more can be taken from it
   if(water==='spring')return sourceLabel(state);
 
@@ -1693,6 +1708,18 @@ function interactDungeonCore(
   if (pack) {
     next.activeContainerId = pack.id;
     return { state: next, sound: 'none' };
+  }
+
+  // A single stone off the ground, when nothing else is to be done here
+  const stone=stoneInReach(next,frontPos);
+  if(stone){
+    if(!fitsInBag(next,[{item:'cave_stone',amount:1}])){
+      appendLog(next,'warning',BAG_FULL);return {state:next,sound:'fail'};
+    }
+    takeStone(next,stone);
+    gainItems(next,[{item:'cave_stone',amount:1}]);
+    appendLog(next,'loot',`Sebráno: ${itemName('cave_stone')} × 1.`);
+    return {state:next,sound:'loot'};
   }
 
   if(water==='spring'){

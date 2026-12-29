@@ -486,6 +486,10 @@ export interface GameState {
   relief?: 'pit'|'top';
   /** Finds already brought up from the bottom of the ponds. */
   sunk?: string[];
+  /** Stones thrown by hand that lie where they fell, and natural ones picked up, with the step at which each
+   * lies there again (game/looseStones.ts). */
+  stones?: import('./looseStones').ThrownStone[];
+  stonesTaken?: Record<string,number>;
   activeInscription: TileNote | null;
   logs: LogEntry[];
   nextLogId: number;

@@ -23,6 +23,7 @@ import {PONDS,groundAt,pondAt,slope} from './ponds';
 import {terrainHeight} from './ground';
 import {yardSolids} from './physicsYard';
 import {buildPhysicsYard} from './physicsYardVisual';
+import {StoneView} from './stoneView';
 import {WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella} from './monasteryData';
 import {holeAxis} from './catWays';
 import {dressCat} from './friendlyCatCoat';
@@ -359,6 +360,7 @@ export class Dungeon3DRenderer {
   private readonly impactCards=this.clutterAtlas.batch(Array.from({length:10},()=> 'stone_dust' as const));
   private readonly impactDummy=new THREE.Object3D();
   private readonly projectileCard=this.clutterAtlas.batch(['cave_stone']);
+  private readonly stoneView=new StoneView();
   private readonly trailCards=this.clutterAtlas.batch(Array.from({length:28},()=> 'bone' as const));
   private readonly smokeCards=this.clutterAtlas.batch(Array.from({length:6},()=> 'smoke_clump' as const),false,true);
   private trailState:GameState|null=null;
@@ -643,6 +645,7 @@ export class Dungeon3DRenderer {
     this.ownedMaterials.push(...this.clutterAtlas.materials);this.ownedTextures.push(this.clutterAtlas.texture);
     this.ownedGeometries.push(this.aoWallGeo,this.catWallGeo,this.impactCards.geometry,this.trailCards.geometry,this.smokeCards.geometry,this.projectileCard.geometry);
     this.projectileCard.visible=false;this.projectileCard.frustumCulled=false;this.scene.add(this.projectileCard);
+    this.scene.add(this.stoneView.group);
     this.impactCards.visible=false;this.impactCards.frustumCulled=false;this.impactCards.name='Combat contact particles';this.scene.add(this.impactCards);
     // Smoke is the one translucent layer: the ordinary prop and combat
     // atlas materials remain opaque cutouts. A shared emissive cutout here
@@ -1037,6 +1040,11 @@ export class Dungeon3DRenderer {
   }
 
   /** True mesh picking, not a clickable rectangle in front of other hotspots. */
+  /** Where the eye is and which way it looks, as last drawn: what a throw is aimed by. */
+  public eye():{x:number;y:number;z:number;yaw:number;pitch:number}{
+    const d=this.camera.getWorldDirection(new THREE.Vector3()),p=this.camera.position;
+    return {x:p.x,y:p.y,z:p.z,yaw:Math.atan2(d.z,d.x),pitch:Math.asin(Math.max(-1,Math.min(1,d.y)))};
+  }
   public isPointOnCat(nx:number,ny:number,state:GameState):boolean{
     const c=localFriendlyCat(state);
     if(!c||state.mode!=='playing'||state.activeEnemyId||this.cam.floorId!==state.floor)return false;
@@ -1386,6 +1394,7 @@ export class Dungeon3DRenderer {
     this.updateEnemies(state, timeSec, anim);
     this.updateImpactCards(state,anim);
     this.updateSlingProjectile(state,anim);
+    this.stoneView.update(state,anim.stone??null);
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
     this.updateCrates(state, timeSec);
@@ -3630,7 +3639,7 @@ export class Dungeon3DRenderer {
     this.weaponRig.dispose();
     this.authoredProps.dispose();
 
-    this.projectileCard.dispose();this.impactCards.dispose();this.trailCards.dispose();this.smokeCards.dispose();this.trailState=null;
+    this.stoneView.dispose();this.projectileCard.dispose();this.impactCards.dispose();this.trailCards.dispose();this.smokeCards.dispose();this.trailState=null;
     for (const g of this.ownedGeometries) g.dispose();
     for (const m of this.ownedMaterials) m.dispose();
     for (const t of this.ownedTextures) t.dispose();
