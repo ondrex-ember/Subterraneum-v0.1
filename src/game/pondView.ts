@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {CELL_SIZE as C} from './gothicVaultGeo';
 import {PONDS,RIVER_LEVEL,SLUICES,basinOf,flowing,fullPonds,pondAt,slope,type PondState} from './ponds';
-import {ICE_HOLES,SUNKEN} from './swim';
+import {SUNKEN} from './swim';
 import {PLAN} from './precinctData';
+import {paintIce} from './pondIce';
 
 /** The dug ponds, the banks of the river and the sluices between them, in 3D. The levels come from the game (ponds.ts);
  * what is shown glides towards them. */
@@ -111,51 +112,34 @@ export function buildPonds(kit:PondKit):PondVisual{
  };
  // both sides: a diver sees the surface from below
  const water=own(new THREE.MeshLambertMaterial({map:kit.water,color:0xc8d6de,transparent:true,opacity:.87,side:THREE.DoubleSide}));
- const sheet=own(new THREE.MeshLambertMaterial({color:0x8fa6b8,transparent:true,opacity:.94}));
  const floe=own(new THREE.MeshLambertMaterial({color:0xb4c6d4,side:THREE.DoubleSide}));
  const puddle=own(new THREE.MeshLambertMaterial({color:0x4d6167,transparent:true,opacity:.85}));
  const scales=own(new THREE.MeshLambertMaterial({color:0xa9955f,emissive:0x1c180d})),fin=own(new THREE.MeshLambertMaterial({color:0x8a6a46,side:THREE.DoubleSide}));
- /** The cut in the ice: its ragged outline round the middle of the square, in the oval's own coordinates. */
- const outline=(i:number,hx:number,hz:number,grow=1)=>Array.from({length:11},(_,k)=>{
-  const a=k/11*Math.PI*2,r=1.3*(.86+hash(k,i,141)*.26)*grow;return [hx+Math.cos(a)*r,hz+Math.sin(a)*r] as const;
- });
- const path=<T extends THREE.Path>(to:T,pts:readonly (readonly [number,number])[])=>{pts.forEach(([x,z],k)=>k?to.lineTo(x,-z):to.moveTo(x,-z));to.closePath();return to;};
- /** The sheet of one pond, with a real opening where a hole was cut. */
- const iceSheet=(o:ReturnType<typeof oval>,cut:readonly (readonly [number,number])[])=>{
-  const shape=path(new THREE.Shape(),Array.from({length:SIDES},(_,k)=>{const a=k/SIDES*Math.PI*2;return [Math.cos(a)*o.rx*.995,Math.sin(a)*o.rz*.995] as const;}));
-  shape.holes.push(path(new THREE.Path(),cut));
-  const g=new THREE.ShapeGeometry(shape);g.rotateX(-Math.PI/2);
-  const at=g.attributes.position,uv=g.attributes.uv;for(let k=0;k<at.count;k++)uv.setXY(k,(at.getX(k)+o.cx)/9,(at.getZ(k)+o.cz)/9);
-  return g;
- };
- // seen from below the sheet is a dim roof and the hole the one bright way out
- const roof=own(new THREE.MeshBasicMaterial({map:kit.water,color:0x86b4bd,side:THREE.BackSide}));
- const black=own(new THREE.MeshLambertMaterial({map:kit.water,color:0x9fc0d0,emissive:0x0d1c24,transparent:true,opacity:.95}));
- const daylight=own(new THREE.MeshBasicMaterial({color:0xd4f1f4,side:THREE.BackSide,fog:false}));
  const unit=new THREE.Matrix4(),turn=new THREE.Quaternion(),lean=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),norm=new THREE.Vector3(),place=new THREE.Vector3(),size=new THREE.Vector3();
  const ponds=PONDS.map((p,i)=>{
   const o=oval(i),top=surface(o,water);
   const ice=new THREE.Group();root.add(ice);
   let floes:THREE.InstancedMesh|null=null;
   if(snow){
-   const hole=ICE_HOLES.find(h=>h.pond===i),hx=hole?wx(hole.px+.5)-o.cx:0,hz=hole?wz(hole.py+.5)-o.cz:0;
-   if(hole){
-    const cut=outline(i,hx,hz),g=iceSheet(o,cut);
-    for(const m of [new THREE.Mesh(g,sheet),new THREE.Mesh(g,roof)]){m.position.set(o.cx,0,o.cz);ice.add(m);}
-    // black water in the cut, and from under it the daylight
-    const well=new THREE.ShapeGeometry(path(new THREE.Shape(),outline(i,hx,hz,1.04)));well.rotateX(-Math.PI/2);
-    for(const m of [new THREE.Mesh(well,black),new THREE.Mesh(well,daylight)]){m.position.set(o.cx,-.06,o.cz);ice.add(m);}
-    // the broken edge, thick enough to be seen
-    cut.forEach(([x,z],k)=>{const [x2,z2]=cut[(k+1)%cut.length],m=new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x2-x,z2-z)+.06,.1,.12),floe);
-     m.position.set(o.cx+(x+x2)/2,-.02,o.cz+(z+z2)/2);m.rotation.y=-Math.atan2(z2-z,x2-x);ice.add(m);});
-    const block=new THREE.BoxGeometry(.7,.35,.5);for(let n=0;n<4;n++){const m=new THREE.Mesh(block,floe);m.position.set(o.cx+hx+1.8+n*.22,.18+n%2*.3,o.cz+hz+.9+n*.45);m.rotation.y=n*.4;ice.add(m);}
-   }else{
-    const plate=surface(o,sheet);plate.position.set(o.cx,0,o.cz);ice.add(plate);
-    const under=new THREE.Mesh(plate.geometry,roof);under.position.copy(plate.position);ice.add(under);
-   }
-   const drift=new THREE.BoxGeometry(1,.03,1);
-   for(let n=0;n<9;n++){const a=hash(n,p.w,74)*6.3,q=Math.sqrt(hash(n,p.w,75))*.72,m=new THREE.Mesh(drift,white);m.scale.set(1+hash(n,3,75)*1.8,1,.4+hash(n,4,75)*.8);m.position.set(o.cx+Math.cos(a)*o.rx*q,.03,o.cz+Math.sin(a)*o.rz*q);m.rotation.y=a;
-    if(!hole||Math.hypot(m.position.x-o.cx-hx,m.position.z-o.cz-hz)>2.9)ice.add(m);}
+   // The sheet: its own painted face, frozen to the bank all round, with reeds caught in it (pondIce.ts)
+   let near=0,far=1;for(let k=0;k<24;k++){const m=(near+far)/2;if(p.bed*slope(m)<p.full)near=m;else far=m;}
+   const tufts=Array.from({length:4+i*2},(_,n)=>{const a=(n+hash(n,i,71)*.8)/(4+i*2)*Math.PI*2,q=near-.07-hash(n,i,72)*.09;return {x:Math.cos(a)*o.rx*q,z:Math.sin(a)*o.rz*q};});
+   const cut=p.w>5?{x:2,z:1,angle:.2,w:1.5,d:1}:undefined;
+   const face=paintIce({rx:o.rx*.995,rz:o.rz*.995,shore:near,seed:i+2,hole:cut,tufts});
+   const skin=new THREE.DataTexture(face.data,face.width,face.height);skin.colorSpace=THREE.SRGBColorSpace;skin.magFilter=THREE.NearestFilter;skin.minFilter=THREE.LinearMipmapLinearFilter;skin.generateMipmaps=true;skin.anisotropy=8;skin.needsUpdate=true;textures.push(skin);
+   // A little light of its own, so that it stays paler and colder than the water on a dull day
+   const plate=surface(o,own(new THREE.MeshLambertMaterial({map:skin,emissive:0x0d1e28})));
+   {const at=plate.geometry.attributes.position,uv=plate.geometry.attributes.uv;for(let k=0;k<at.count;k++)uv.setXY(k,(at.getX(k)/(o.rx*.995)+1)/2,(at.getZ(k)/(o.rz*.995)+1)/2);}
+   ice.add(plate);plate.position.set(o.cx,0,o.cz);
+   const stalk=new THREE.BoxGeometry(.035,1,.035),head=new THREE.BoxGeometry(.075,.17,.075);
+   tufts.forEach((t,n)=>{for(let k=0;k<7;k++){
+    const h=.3+hash(n,k,76)*.55,m=new THREE.Mesh(stalk,straw);m.scale.y=h;
+    m.position.set(o.cx+t.x+(hash(n,k,77)-.5)*.45,h/2-.02,o.cz+t.z+(hash(n,k,78)-.5)*.45);m.rotation.set((hash(n,k,79)-.5)*.5,0,(hash(n,k,80)-.5)*.5);ice.add(m);
+    if(k<2){const q=new THREE.Mesh(head,wood);q.position.set(m.position.x,h,m.position.z);q.position.x-=Math.sin(m.rotation.z)*h/2;q.position.z+=Math.sin(m.rotation.x)*h/2;q.rotation.copy(m.rotation);ice.add(q);}
+   }});
+   // A hole cut in the ice of the two bigger ponds, the blocks beside it
+   if(cut){
+    const block=new THREE.BoxGeometry(.7,.35,.5);for(let n=0;n<4;n++){const m=new THREE.Mesh(block,floe);m.position.set(o.cx+3.6+n*.2,.18+n%2*.3,o.cz+1.4+n*.5);m.rotation.y=n*.4;ice.add(m);}}
    const shard=new THREE.CircleGeometry(1,7);shard.rotateX(-Math.PI/2);
    {const at=shard.attributes.position;for(let k=1;k<at.count;k++){const f=.7+hash(k%7,i,81)*.45;at.setXYZ(k,at.getX(k)*f,0,at.getZ(k)*f);}}
    floes=new THREE.InstancedMesh(shard,floe,10+i*9);floes.frustumCulled=false;root.add(floes);
@@ -283,7 +267,8 @@ export function buildPonds(kit:PondKit):PondVisual{
    const y=q.level,deep=y-q.p.bed,whole=y>=q.p.full-.1;
    q.top.position.y=y;q.top.visible=deep>.05&&!(icy&&whole);
    q.ice.visible=icy&&whole;q.ice.position.y=y+.012;
-   if(q.floes){q.floes.visible=!whole;if(!whole&&!(Math.abs(q.laid-y)<.006)){lay(q,y);q.laid=y;}}
+   // Broken ice is ice too: none of it in a thaw
+   if(q.floes){q.floes.visible=icy&&!whole;if(q.floes.visible&&!(Math.abs(q.laid-y)<.006)){lay(q,y);q.laid=y;}}
    q.puddles.visible=deep<.25;
    q.fish.forEach((f,n)=>{f.visible=deep<.16;if(!f.visible)return;const beat=(time*.8+n*1.9)%5.5;f.rotation.x=beat<.6?Math.sin(beat*34)*.7*(1-beat/.6):0;});
   }
