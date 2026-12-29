@@ -1149,7 +1149,7 @@ export class Dungeon3DRenderer {
         this.scene.background=new THREE.Color(0x0c131d);this.scene.fog=new THREE.FogExp2(0x0c131d,0.072);
         this.camera.far=48;this.camera.updateProjectionMatrix();this.lastLevelSignature='';
       }
-      this.caveRenderer.update(state,timeSec,freePose?.active?freePose.x*CELL_SIZE:(state.x+.5)*CELL_SIZE,freePose?.active?freePose.y*CELL_SIZE:(state.y+.5)*CELL_SIZE,atmosphere);this.worldLights=this.caveRenderer.lights;
+      this.caveRenderer.update(state,timeSec,freePose?.active?freePose.x*CELL_SIZE:(state.x+.5)*CELL_SIZE,freePose?.active?freePose.y*CELL_SIZE:(state.y+.5)*CELL_SIZE,atmosphere);this.worldLights=this.caveRenderer.lights;this.splashes.push(...this.caveRenderer.drainDrops());
     }
     else{
       if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;this.camera.far=85;this.camera.updateProjectionMatrix();this.lastLevelSignature='';}

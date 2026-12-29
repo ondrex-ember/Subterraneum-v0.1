@@ -3,7 +3,7 @@
  * Ailments follow Valetudo in Scriptorium (HealthConditionsDB): the same ids, and a cause, an advice and a cure. */
 import {effectiveLight} from './caveFire';
 import {getCalmModifiers} from './dndRules';
-import {fatigueLabel,fatiguePenalty,hungerLabel,survivalStatus,thirstLabel} from './survival';
+import {fatigueLabel,fatiguePenalty,hungerLabel,survivalStatus,thirstLabel,THIRST_STAGES} from './survival';
 import {SKIN_SIPS,sips} from './water';
 import type {GameState} from './types';
 
@@ -17,7 +17,7 @@ export interface Ailment{id:string;name:string;cause:string;advice:string;cure:s
 export interface PartyCondition{body:Gauge[];mind:Gauge;effects:string[];ailments:Ailment[];}
 
 const need=(v:number,[warn,bad,critical]:readonly [number,number,number]):Severity=>v>=critical?'critical':v>=bad?'bad':v>=warn?'warn':'good';
-const WEAR='každých 8 náročných akcí může ubrat 1 HP';
+const WEAR='každých 24 náročných akcí může ubrat 1 HP, nejvýš do poloviny';
 
 export function conditionOf(s:GameState):PartyCondition{
  const {hunger,fatigue,thirst=0}=survivalStatus(s),tired=fatiguePenalty(s),calm=getCalmModifiers(s.calm),skin=sips(s);
@@ -26,8 +26,8 @@ export function conditionOf(s:GameState):PartyCondition{
   body:[
    {id:'hunger',label:'Hlad',value:hunger,tier:hungerLabel(hunger),severity:need(hunger,[40,70,100]),page:'bag',
     hint:hunger>=100?WEAR:hunger>=70?'zrychluje únavu':'sníží ho jídlo z batohu'},
-   {id:'thirst',label:'Žízeň',value:thirst,tier:thirstLabel(thirst),severity:need(thirst,[40,70,100]),page:'bag',
-    hint:thirst>=100?WEAR:thirst>=70?'zrychluje únavu':skin?`v měchu ${skin}/${SKIN_SIPS} doušků`:'měch je prázdný'},
+   {id:'thirst',label:'Žízeň',value:thirst,tier:thirstLabel(thirst),severity:need(thirst,[THIRST_STAGES.thirsty,THIRST_STAGES.great,THIRST_STAGES.parched]),page:'bag',
+    hint:thirst>=THIRST_STAGES.parched?WEAR:thirst>=THIRST_STAGES.torment?'brzy začne ubírat životy':thirst>=THIRST_STAGES.great?'zrychluje únavu':skin?`v měchu ${skin}/${SKIN_SIPS} doušků`:'měch je prázdný'},
    {id:'fatigue',label:'Únava',value:fatigue,tier:fatigueLabel(fatigue),severity:need(fatigue,[25,55,85]),page:'fire',
     hint:tired?`−${-tired} k fyzickým hodům`:'sníží ji odpočinek u ohně'},
   ],

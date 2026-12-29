@@ -1008,6 +1008,8 @@ export function getContextualInteractLabel(state: GameState,realtimeMode=false):
   const pack = findContainerInReach(state, true);
   if (pack) return `Otevřít: ${pack.label}`;
   if(fireInReach(state))return FIRE_INTERACT_LABEL;
+  // A spring keeps its name even when nothing more can be taken from it
+  if(water==='spring')return sourceLabel(state);
 
   return null;
 }
@@ -1662,6 +1664,12 @@ function interactDungeonCore(
   const pack = findContainerInReach(next, true);
   if (pack) {
     next.activeContainerId = pack.id;
+    return { state: next, sound: 'none' };
+  }
+
+  if(water==='spring'){
+    const text='Ze skály tu teče pramenitá voda. Žízeň nemáte a měch je plný.';
+    if(next.logs[0]?.text!==text)appendLog(next,'narrative',text);
     return { state: next, sound: 'none' };
   }
 

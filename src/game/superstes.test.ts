@@ -85,11 +85,11 @@ test('Superstes: deterministic needs, threshold messages once, bounded mild phys
  a.survival!.fatigue=54.75;assert.equal(fatiguePenalty(a),0);a.survival!.fatigue=55;assert.equal(fatiguePenalty(a),-1);a.survival!.fatigue=85;assert.equal(fatiguePenalty(a),-2);
  assert.ok(somaticStress(a)>0);a.floor=1;assert.equal(fatiguePenalty(a),0);assert.equal(somaticStress(a),0);
 });
-test('Superstes: starvation after eight additional actions, no fatal damage or revival and resets after food',()=>{
- const s=cave();s.survival={hunger:100,fatigue:0,starvationTicks:0};s.party.player.hp=2;s.party.havel.hp=1;
+test('Superstes: starvation after 24 additional actions, stops at half health, no revival and resets after food',()=>{
+ const s=cave();s.survival={hunger:100,fatigue:0,starvationTicks:0};const half=Math.ceil(s.party.player.maxHp/2);s.party.player.hp=half+1;s.party.havel.hp=1;
  for(let i=0;i<STARVATION_INTERVAL-1;i++)applySurvivalEffort(s,'step');
- assert.equal(s.party.player.hp,2);applySurvivalEffort(s,'step');assert.equal(s.party.player.hp,1);assert.equal(s.party.havel.hp,1);
- s.party.havel.hp=0;for(let i=0;i<30;i++)applySurvivalEffort(s,'fight');assert.equal(s.party.havel.hp,0);assert.equal(s.party.player.hp,1);
+ assert.equal(s.party.player.hp,half+1);applySurvivalEffort(s,'step');assert.equal(s.party.player.hp,half);assert.equal(s.party.havel.hp,1);
+ s.party.havel.hp=0;for(let i=0;i<60;i++)applySurvivalEffort(s,'fight');assert.equal(s.party.havel.hp,0);assert.equal(s.party.player.hp,half);
  s.party.havel.hp=1;const a=useItem(s,'bread');assert.equal(a.survival?.hunger,100-FOOD_PROFILES.bread.satiety);assert.equal(a.survival?.starvationTicks,0);
 });
 test('Superstes: hunger permits eating at full health; meal heals only to 80 percent and never lowers higher HP',()=>{

@@ -1,9 +1,11 @@
 import React,{useEffect,useState} from 'react';
-import type {Hurt,HurtLevel} from '../game/hurt';
+import type {Hurt,HurtLevel,Wear} from '../game/hurt';
 import './HurtOverlay.css';
 
 /** One blow as it is shown; `id` restarts the animation. */
-export interface HurtMoment extends Hurt {id:number;by?:string;guarded?:boolean}
+export interface HurtMoment extends Hurt {id:number;by?:string;guarded?:boolean;
+  /** Set when hunger or thirst took the point: no red flash, only the reason. */
+  wear?:Wear}
 interface Props {
   level:HurtLevel;
   name:string;
@@ -28,15 +30,17 @@ export function HurtOverlay({level,name,hp,maxHp,moment,otherName,realtime}:Prop
   },[level]);
   const mine=moment?.member==='player';
   // Who was hit, how hard, by whom, what is left. No verbs: names of all kinds fit in.
-  const blow=moment?[`${mine?'Zásah':otherName} −${moment.amount}${moment.guarded?' přes štít':''}`,moment.by,`${moment.hp}/${moment.maxHp} HP`].filter(Boolean).join(' · '):'';
+  const wear=moment?.wear;
+  const head=moment?wear?`${mine?'':otherName+': '}${wear.title} −${moment.amount} HP`:`${mine?'Zásah':otherName} −${moment.amount}${moment.guarded?' přes štít':''}`:'';
+  const blow=moment?[head,wear?wear.advice:moment.by,`${moment.hp}/${moment.maxHp} HP`].filter(Boolean).join(' · '):'';
   return (
     <div className="hurt-layer" data-level={level} data-rt={realtime||undefined}>
       <div className="hurt-veil" aria-hidden="true"/>
-      {moment&&<div key={'f'+moment.id} className="hurt-flash" data-who={moment.member} aria-hidden="true"/>}
-      {moment&&mine&&<div key={'n'+moment.id} className="hurt-number" aria-hidden="true">−{moment.amount}</div>}
+      {moment&&!wear&&<div key={'f'+moment.id} className="hurt-flash" data-who={moment.member} aria-hidden="true"/>}
+      {moment&&mine&&!wear&&<div key={'n'+moment.id} className="hurt-number" aria-hidden="true">−{moment.amount}</div>}
       {calling&&<div className="hurt-call" aria-hidden="true">{name} umírá · {hp}/{maxHp} HP</div>}
       <div className="hurt-plates">
-        {moment&&<div key={'p'+moment.id} className="hurt-plate" data-kind="blow" data-testid="hurt-blow" role="status">{blow}</div>}
+        {moment&&<div key={'p'+moment.id} className="hurt-plate" data-kind={wear?'wear':'blow'} data-testid="hurt-blow" role="status">{blow}</div>}
         {!moment&&level!=='ok'&&(
           <div className="hurt-plate" data-kind={level} data-testid="hurt-state" role="status">
             {level==='critical'?`♥ ${name} umírá · ${hp}/${maxHp} HP · ustup a ošetři se`:`${name} je raněný · ${hp}/${maxHp} HP`}

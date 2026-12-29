@@ -11,7 +11,7 @@ import {installTonicBrick} from './tonic';
 import {validCatBond,validStock} from './catBond';
 import {validWinterGarden} from './winterGarden';
 import {canPrepareSling,rangedOpponent} from './slingSystem';
-import {STARVATION_INTERVAL} from './survival';
+import {STARVATION_INTERVAL,THIRST_STAGES} from './survival';
 import {FIRE_LIMIT,FIRE_RULES,fireKey,installCaveCamp} from './caveFire';
 import {onLevel} from './world/caveLevels';
 import type { GameState,WorldState } from './types';
@@ -121,9 +121,9 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  if(!Number.isFinite(s.torchFuel)||s.torchFuel<0||s.torchFuel>100)return bad('louč');
  if(s.survival!==undefined){
   const v=s.survival;
-  const percent=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100&&Number.isInteger(n*4);
+  const percent=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=100&&Number.isInteger(n*8);
   if(!record(v)||!percent(v.hunger)||!percent(v.fatigue)||!int(v.starvationTicks)||v.starvationTicks<0||v.starvationTicks>=STARVATION_INTERVAL||v.hunger<100&&v.starvationTicks!==0)return bad('hlad a únava');
-  if(v.thirst!==undefined&&!percent(v.thirst)||v.parched!==undefined&&(!int(v.parched)||v.parched<0||v.parched>=STARVATION_INTERVAL||v.thirst!==100))return bad('žízeň');
+  if(v.thirst!==undefined&&!percent(v.thirst)||v.parched!==undefined&&(!int(v.parched)||v.parched<0||v.parched>=STARVATION_INTERVAL||!(Number(v.thirst)>=THIRST_STAGES.parched)))return bad('žízeň');
  }
  if(s.water!==undefined){
   const w=s.water;

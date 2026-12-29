@@ -4,6 +4,8 @@ import {getTile} from './world/worldStore';
 import {silvaWeather} from './silvaData';
 import {nearbyLitFire} from './caveFire';
 import {CAVE_SPRING} from './world/caveRelief';
+import {springsNear} from './world/caveSprings';
+import {VECTORS} from './world/coords';
 import {acousticObstruction,occlusionProfile} from './audio/acoustics';
 import type {CaveFire} from './types';
 /** Sonus v0.7: sample-based, diegetic Web Audio orchestration.
@@ -19,7 +21,7 @@ import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} fr
 import {heartbeatSamples,hurtLevel} from './hurt';
 import {TitleWeatherAudio} from './audio/titleWeatherAudio';
 
-type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean;spring?:number};
+type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean;spring?:number;font?:{x:number;y:number;gain:number}};
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
 /** The spring's landing in squares, and how loud it comes through from where the party stands. */
@@ -27,6 +29,13 @@ const SPRING_AT={x:CAVE_SPRING.landing[0]/3-.5,y:CAVE_SPRING.landing[2]/3-.5};
 const springHeard=(s:GameState):number=>{
   if(s.floor!==3||s.mode==='title'||Math.hypot(s.x-SPRING_AT.x,s.y-SPRING_AT.y)>16)return 0;
   return occlusionProfile(acousticObstruction(s,{x:Math.round(SPRING_AT.x),y:Math.round(SPRING_AT.y)})).gain;
+};
+/** The running water of the nearest wall spring; the dripping ones are heard drop by drop instead. */
+const fontHeard=(s:GameState):{x:number;y:number;gain:number}|undefined=>{
+  if(s.floor!==3||s.mode==='title')return;
+  const f=springsNear(s,7).find(f=>f.kind!=='drip');if(!f)return;
+  const [dx,dy]=VECTORS[f.dir],gain=(f.kind==='stream'?.62:.4)*(1-Math.hypot(f.x-s.x,f.y-s.y)/8)*occlusionProfile(acousticObstruction(s,{x:f.x,y:f.y})).gain;
+  return gain>.02?{x:f.x+dx*.4,y:f.y+dy*.4,gain:Math.round(gain*50)/50}:undefined;
 };
 const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'subterraBed',4:'cryptBed'};
 const MUSIC_PREF='scriptorium.subterraneum.musica.v1';
@@ -174,7 +183,7 @@ export class DungeonAudio {
   }
   syncScene(state:GameState):void{
     if(this.lastState!==state){this.acoustic=estimateRoomAcoustics(state);this.stress=somaticStress(state);this.lastState=state;}
-    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive,spring:springHeard(state)};this.updateGate();
+    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive,spring:springHeard(state),font:fontHeard(state)};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
     if(titleBoundary)this.cancelScene(.08);
@@ -267,6 +276,10 @@ export class DungeonAudio {
        // the spring is heard from where its water strikes the pool
        const def=SOUND_CATALOG.springBed,file=def.files[0];
        desired.set('spring',{signature:file,bus:def.bus,gain:def.gain*scene.spring,position:{x:SPRING_AT.x,y:SPRING_AT.y,z:-.3},fade:.8,load:()=>bank.load(file)});
+      }
+      if(scene.font){
+       const def=SOUND_CATALOG.springBed,file=def.files[0],f=scene.font;
+       desired.set('font',{signature:file+'@'+f.x+','+f.y,bus:def.bus,gain:def.gain*f.gain,position:{x:f.x,y:f.y,z:-.2},fade:.7,load:()=>bank.load(file)});
       }
       if(scene.builtFire){
        const f=scene.builtFire,def=SOUND_CATALOG.torchBed,file=def.files[0];

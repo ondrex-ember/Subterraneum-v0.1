@@ -20,6 +20,7 @@
 @media (max-width:640px){.hurt-layer[data-rt] .hurt-plates{bottom:calc(var(--rt-dock,124px) + 22px)}}
 .hurt-plate{max-width:94%;padding:5px 14px;text-align:center;font:600 clamp(12px,2.2vmin,19px)/1.3 Georgia,serif;border:2px solid;box-shadow:0 4px 16px #000b}
 .hurt-plate[data-kind=blow]{color:#ffd6c4;background:#2e0c09f0;border-color:#d6543e}
+.hurt-plate[data-kind=wear]{color:#f6d6a0;background:#2b1a0ef2;border-color:#c99545}
 .hurt-plate[data-kind=critical]{color:#ffd6c4;background:#3e0806e8;border-color:#d6543e}
 .hurt-plate[data-kind=wounded]{color:#f6d6a0;background:#26140cd9;border-color:#a9793a;font-size:clamp(11px,1.8vmin,15px)}
 /* the world pales when he is nearly gone; the panels keep their colours */

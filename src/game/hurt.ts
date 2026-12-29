@@ -1,5 +1,6 @@
 /** What a loss of health looks and sounds like. Reads states and marks chronicle lines; changes no rules. */
 import type {MemberId} from './itemCatalog';
+import {WEAR_LOG} from './survival';
 import type {GameState,PartyMember} from './types';
 
 export const WOUNDED_BELOW=.5,CRITICAL_BELOW=.25;
@@ -17,6 +18,16 @@ export function partyHurts(before:GameState,after:GameState):Hurt[]{
   const amount=before.party[member].hp-after.party[member].hp,{hp,maxHp}=after.party[member];
   return amount>0?[{member,amount,hp,maxHp}]:[];
  });
+}
+
+export interface Wear{title:string;advice:string}
+/** Health worn away by hunger or thirst is not a blow: the screen names the cause and says what helps.
+ * Nothing is returned when something else struck in the same move. */
+export function wearCause(before:GameState,after:GameState):Wear|undefined{
+ const fresh=after.logs.filter(l=>l.id>=before.nextLogId).map(l=>l.text);
+ const thirst=fresh.includes(WEAR_LOG.thirst),hunger=fresh.includes(WEAR_LOG.hunger),points=Number(thirst)+Number(hunger);
+ if(!points||partyHurts(before,after).some(h=>h.amount>points))return;
+ return thirst&&hunger?{title:'Hlad a žízeň',advice:'napijte se a najezte'}:thirst?{title:'Žízeň',advice:'napijte se'}:{title:'Hlad',advice:'najezte se'};
 }
 
 /** Lights up the new chronicle line that tells of the loss: the one naming HP, else the newest warning. */

@@ -1,10 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
-import {createInitialGameState,descendWell,interactDungeon,moveParty,performCombatAction,combatActionBlocker,resolveRealtimeScribeAction,cloneState,isPassable,getContextualInteractLabel} from './engine';
+import {createInitialGameState,descendWell,interactDungeon,moveParty,performCombatAction,combatActionBlocker,resolveRealtimeScribeAction,cloneState,appendLog,isPassable,getContextualInteractLabel} from './engine';
 import {performFireAction,fireActionBlocker,BOIL_FUEL} from './caveFireActions';
 import {fireInReach,firePlacementBlocker,fireRemaining,effectiveLight,LUX_LIGHT} from './caveFire';
-import {applySurvivalEffort,survivalStatus,STARVATION_INTERVAL} from './survival';
+import {applySurvivalEffort,survivalStatus,thirstLabel,wearFloor,STARVATION_INTERVAL,THIRST_STAGES,WEAR_LOG} from './survival';
+import {partyHurts,wearCause} from './hurt';
 import {BASINS,RAW_CALM,SIP_THIRST,SKIN_SIPS,WELL_EXIT,drink,drinkBlocker,fillSkin,sips,skinOf,waterSource} from './water';
 import {castSpell,speak,spellBlocker,waterAhead,isIced,LUX_STEPS,ICE_STEPS,SPELLS} from './spells';
 import {GALLERY,GALLERY_BLUEPRINT,GALLERY_PLAN,installGallery} from './galleryData';
@@ -65,13 +66,32 @@ test('thirst grows only in the cave, a sip quenches it and raw water costs calm'
  s.survival!.thirst=0;assert.equal(drinkBlocker(s,'raw'),'Družina nemá žízeň');
 });
 
-test('at full thirst the party loses health slowly and never dies of it',()=>{
- const s=cave();s.survival={hunger:0,fatigue:0,starvationTicks:0,thirst:100};
- const hp=s.party.havel.hp;
- for(let i=0;i<STARVATION_INTERVAL;i++)applySurvivalEffort(s,'step');
- assert.equal(s.party.havel.hp,hp-1);
- s.party.havel.hp=1;for(let i=0;i<STARVATION_INTERVAL*3;i++)applySurvivalEffort(s,'step');
- assert.equal(s.party.havel.hp,1);
+test('a parched party loses a point every 24 actions and never falls below half of full health',()=>{
+ assert.equal(STARVATION_INTERVAL,24);
+ const s=cave();s.survival={hunger:0,fatigue:0,starvationTicks:0,thirst:THIRST_STAGES.parched};
+ const {havel}=s.party;havel.hp=havel.maxHp;
+ for(let i=0;i<STARVATION_INTERVAL-1;i++)assert.deepEqual(applySurvivalEffort(s,'step').filter(m=>m===WEAR_LOG.thirst),[]);
+ assert.equal(havel.hp,havel.maxHp);
+ assert.ok(applySurvivalEffort(s,'step').includes(WEAR_LOG.thirst));assert.equal(havel.hp,havel.maxHp-1);
+ for(let i=0;i<STARVATION_INTERVAL*100;i++)applySurvivalEffort(s,'step');
+ assert.equal(havel.hp,wearFloor(havel));assert.ok(havel.hp*2>=havel.maxHp);
+ havel.hp=1;for(let i=0;i<STARVATION_INTERVAL*3;i++)applySurvivalEffort(s,'step');
+ assert.equal(havel.hp,1,'one already below half is left alone, neither healed nor hurt');
+});
+test('thirst is told in six stages and warns before it takes anything',()=>{
+ assert.deepEqual([0,24.875,25,45,65,80,95].map(thirstLabel),['Napitá','Napitá','Sucho v ústech','Žízeň','Velká žízeň','Trýznivá žízeň','Vyprahlost']);
+ const s=cave(),told:string[]=[];let hp=s.party.player.hp;
+ // the party eats on the way, so that only thirst is at work
+ while((survivalStatus(s).thirst??0)<THIRST_STAGES.parched){told.push(...applySurvivalEffort(s,'step'));s.survival!.hunger=0;}
+ assert.equal(s.party.player.hp,hp);
+ assert.equal(told.filter(m=>/trýznivá/i.test(m)).length,1);assert.equal(told.filter(m=>m.startsWith('Družina má žízeň')).length,1);
+});
+test('the screen names thirst as the cause of a lost point, but not when something else struck too',()=>{
+ const s=cave();s.survival={hunger:0,fatigue:0,starvationTicks:0,thirst:100,parched:STARVATION_INTERVAL-1};
+ const next=cloneState(s);for(const m of applySurvivalEffort(next,'step'))appendLog(next,'warning',m);
+ assert.equal(partyHurts(s,next).length,2);assert.deepEqual(wearCause(s,next),{title:'Žízeň',advice:'napijte se'});
+ next.party.player.hp-=3;assert.equal(wearCause(s,next),undefined);
+ assert.equal(wearCause(next,cloneState(next)),undefined);
 });
 
 test('boiling needs the kettle, raw water and a stone hearth, and keeps the blessed sip',()=>{
@@ -194,7 +214,11 @@ test('at any water the party drinks its fill and tops the skin up; a full skin d
  deep.x=11;deep.y=8;deep.dir=3;assert.equal(waterSource(deep),'pool','the pool by the camp');
  const d=interactDungeon(deep).state;assert.equal(d.survival!.thirst,0);assert.equal(d.calm,deep.calm-RAW_CALM);
 });
-test('from quenched to parched it takes at least four hundred steps',()=>{
+test('from quenched to parched is a walk of some 800 steps',()=>{
  const s=cave();let n=0;while((survivalStatus(s).thirst??0)<100){applySurvivalEffort(s,'step');n++;}
- assert.equal(n,400);
+ assert.equal(n,800);
 });
+test('eighths of thirst and a parched count survive saving and loading',()=>storage(()=>{
+ const s=cave();s.survival={hunger:100,fatigue:10,starvationTicks:23,thirst:95.125,parched:23};
+ assert.ok(saveExpeditionState(s),getSaveIssue()??'');assert.deepEqual(loadExpeditionState()!.survival,s.survival);
+}));

@@ -49,7 +49,7 @@ import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
 import type { BookTab } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
-import { hurtLevel, markHurtLogs, partyHurts } from './game/hurt';
+import { hurtLevel, markHurtLogs, partyHurts, wearCause } from './game/hurt';
 import { HurtOverlay, type HurtMoment } from './components/HurtOverlay';
 import { DungeonAudio } from './game/audio';
 import { AudioSettings, readAudioSettings, saveAudioSettings } from './game/audio/catalog';
@@ -272,7 +272,8 @@ function Game() {
   const blows = useRef(0);
   useEffect(()=>{
     if(!blow)return;
-    const timeout=window.setTimeout(()=>setBlow(current=>current?.id===blow.id?null:current),2200);
+    // A reason to read stays longer than a blow that was seen
+    const timeout=window.setTimeout(()=>setBlow(current=>current?.id===blow.id?null:current),blow.wear?4500:2200);
     return ()=>window.clearTimeout(timeout);
   },[blow]);
   const previousVisualState = useRef(game);
@@ -369,7 +370,7 @@ function Game() {
       const by=foe?.name??(next.relief==='pit'&&!before.relief?'Pád do propasti':getTile(next,next.x,next.y)?.kind==='gas'?'Důlní zátuch':undefined);
       const wait=!enemyAttack?0:action?.kind==='realtime_combat' ? .2 :
         (enemyAttack.opportunity ? .285 : .635)+modelApproachDelay(before,next,enemyAttack.enemy.id,actorIdsRef.current);
-      const shown:HurtMoment={...worst,by,guarded:enemyAttack?.guarded,id:++blows.current};
+      const shown:HurtMoment={...worst,by,guarded:enemyAttack?.guarded,wear:foe?undefined:wearCause(before,next),id:++blows.current};
       window.setTimeout(()=>{
         const now=stateRef.current;
         if(now.seed===next.seed&&now.expeditionId===next.expeditionId&&now.mode==='playing')setBlow(shown);

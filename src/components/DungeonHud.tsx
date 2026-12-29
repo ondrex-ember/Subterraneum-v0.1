@@ -1,5 +1,5 @@
 import {SKIN_SIPS,sips} from '../game/water';
-import {survivalEnabled,survivalStatus,hungerLabel,fatigueLabel,thirstLabel,fatiguePenalty} from '../game/survival';
+import {survivalEnabled,survivalStatus,hungerLabel,fatigueLabel,thirstLabel,fatiguePenalty,THIRST_STAGES} from '../game/survival';
 import {spellBlocker,SPELLS,SPELL_DEGREE,SPELL_IDS,type SpellId} from '../game/spells';
 import {canPrepareSling,slingBlocker,slingTarget} from '../game/slingSystem';
 import {caveFireEnabled,fireRemaining} from '../game/caveFire';
@@ -168,7 +168,8 @@ function Vital({
 }
 
 function NeedGauge({label,value,tier,onOpen,kind,hint,skin}:{skin?:string;label:string;value:number;tier:string;onOpen:()=>void;kind:'hunger'|'fatigue'|'thirst';hint:string}){
- const severity=kind==='hunger'||kind==='thirst'?(value>=100?'critical':value>=70?'high':value>=40?'medium':'normal'):(value>=85?'critical':value>=55?'high':value>=25?'medium':'normal');
+ const [medium,high,critical]=kind==='thirst'?[THIRST_STAGES.thirsty,THIRST_STAGES.great,THIRST_STAGES.parched]:kind==='hunger'?[40,70,100]:[25,55,85];
+ const severity=value>=critical?'critical':value>=high?'high':value>=medium?'medium':'normal';
  return <button type="button" className={'superstes-need superstes-'+kind} data-severity={severity}
    data-testid={'need-'+kind} aria-label={`${label}: ${Math.floor(value)} %. ${tier}. ${hint}`} title={`${tier} · ${hint}`} onClick={onOpen}>
    <span className="superstes-need-label"><span>{label}{skin&&<small className="vak-mini"><i aria-hidden="true"/>{skin}</small>}</span><b>{Math.floor(value)}%</b></span>
