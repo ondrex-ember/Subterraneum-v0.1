@@ -336,7 +336,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     };
   }, [catHud?.soulLeft]);
 
-  const lastSyncRef = useRef<{ floor: number; x: number; y: number; mode: ControlSettings['cameraMode']; level?: ReliefLevel }>({
+  const lastSyncRef = useRef<{ floor: number; x: number; y: number; mode: ControlSettings['cameraMode']; level?: ReliefLevel; dive?: boolean }>({
     floor: stateRef.current.floor,
     x: stateRef.current.x,
     y: stateRef.current.y,
@@ -1058,6 +1058,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             prevSync.floor !== curState.floor ||
             // down the rope, up on the rock or off it: one square, but another place
             prevSync.level !== onLevel(curState) ||
+            // out of breath under the ice: he comes up in the hole, not where the eye still is
+            (prevSync.dive && !curState.dive && (curState.x !== Math.floor(own.x) || curState.y !== Math.floor(own.y))) ||
             Math.abs(curState.x - Math.floor(own.x)) > 1 ||
             Math.abs(curState.y - Math.floor(own.y)) > 1);
           if (!curRt && catRef.current.act) {
@@ -1480,6 +1482,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             y: latestState.y,
             mode: 'free3d',
             level: onLevel(latestState),
+            dive: !!latestState.dive,
           };
           activeFreePose = pose;
         } else {

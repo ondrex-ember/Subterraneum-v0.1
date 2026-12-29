@@ -62,7 +62,7 @@ test('Superstes: only successful cave moves spend needs; rotation, blocked steps
  assert.deepEqual(survivalStatus(turnParty(s,1)),snap);
  const blocked=structuredClone(s);patchTile(blocked,blocked.x,blocked.y-1,{kind:'wall'});
  const bump=moveParty(blocked,'forward',hi);assert.equal(bump.moved,false);assert.deepEqual(survivalStatus(bump.state),snap);
- const moved=moveParty(s,'forward',hi);assert.equal(moved.moved,true);assert.equal(moved.state.survival?.hunger,.5);assert.equal(moved.state.survival?.fatigue,.75);
+ const moved=moveParty(s,'forward',hi);assert.equal(moved.moved,true);assert.equal(moved.state.survival?.hunger,.125);assert.equal(moved.state.survival?.fatigue,.75);
  assert.deepEqual(survivalStatus(s),snap);assert.equal(s.rngState,rng);
  const old=createInitialGameState(1465,true);old.survival={hunger:98,fatigue:88,starvationTicks:0};
  assert.equal(survivalEnabled(old),false);assert.equal(fatiguePenalty(old),0);assert.deepEqual(survivalStatus(moveParty(old,'forward',hi).state),old.survival);
@@ -71,14 +71,14 @@ test('Superstes: only successful cave moves spend needs; rotation, blocked steps
 test('Superstes: wet floor and heavy armor are more tiring; hunger adds small extra fatigue after 70',()=>{
  const s=cave(),wet=structuredClone(s),armored=structuredClone(s);
  patchTile(wet,wet.x,wet.y-1,{kind:'water'});
- const a=moveParty(wet,'forward',hi);assert.ok(a.steppedWater);assert.equal(a.state.survival?.hunger,.5);assert.equal(a.state.survival?.fatigue,1.5);
+ const a=moveParty(wet,'forward',hi);assert.ok(a.steppedWater);assert.equal(a.state.survival?.hunger,.125);assert.equal(a.state.survival?.fatigue,1.5);
  armored.party.havel.gear.armor='mail_shirt';assert.equal(moveParty(armored,'forward',hi).state.survival?.fatigue,1);
  s.survival={hunger:70,fatigue:0,starvationTicks:0};applySurvivalEffort(s,'step');assert.equal(s.survival.fatigue,1);
 });
 test('Superstes: deterministic needs, threshold messages once, bounded mild physical penalties and no extra RNG',()=>{
  const a=cave(),b=structuredClone(a),rng=a.rngState;
  const messages:string[]=[];
- for(let i=0;i<200;i++){messages.push(...applySurvivalEffort(a,'step'));applySurvivalEffort(b,'step');}
+ for(let i=0;i<800;i++){messages.push(...applySurvivalEffort(a,'step'));applySurvivalEffort(b,'step');}
  assert.deepEqual(a.survival,b.survival);assert.equal(a.survival?.hunger,100);assert.equal(a.survival?.fatigue,100);assert.equal(a.survival?.starvationTicks,0);assert.equal(a.rngState,rng);
  assert.equal(messages.filter(s=>s.includes('−1 k fyzickým')).length,1);assert.equal(messages.filter(s=>s.includes('−2 k fyzickým')).length,1);
  assert.equal(messages.filter(s=>s.includes('Družina má hlad')).length,1);
@@ -107,12 +107,12 @@ test('Superstes: real melee and sling apply fatigue without changing target AC o
  const a=fireSling(s,n=>n===20?11:2);const fresh=structuredClone(s);fresh.survival!.fatigue=0;
  const b=fireSling(fresh,n=>n===20?11:2);
  assert.equal(a.outcome,'miss');assert.equal(b.outcome,'hit');
- assert.equal(a.state.survival?.fatigue,86.5);assert.equal(a.state.survival?.hunger,.5);assert.equal(a.state.party.havel.stats.obr,1);
+ assert.equal(a.state.survival?.fatigue,86.5);assert.equal(a.state.survival?.hunger,.125);assert.equal(a.state.party.havel.stats.obr,1);
  const fight=structuredClone(s),foe=fight.enemies.find(x=>x.id===e.id)!;foe.x=fight.x+VECTORS[fight.dir][0];foe.y=fight.y+VECTORS[fight.dir][1];foe.ac=13;foe.hp=foe.maxHp=100;
  fight.activeEnemyId=foe.id;fight.combatTurn='party';fight.actedThisRound={havel:false,player:false};fight.party.havel.stats.sil=3;
  const normal=structuredClone(fight);normal.survival!.fatigue=0;
  const aa=performCombatAction(fight,'havel_strike',n=>n===20?8:2),bb=performCombatAction(normal,'havel_strike',n=>n===20?8:2);
- assert.equal(aa.sound,'miss');assert.notEqual(bb.sound,'miss');assert.equal(aa.state.survival?.fatigue,87);assert.equal(aa.state.survival?.hunger,1);
+ assert.equal(aa.sound,'miss');assert.notEqual(bb.sound,'miss');assert.equal(aa.state.survival?.fatigue,87);assert.equal(aa.state.survival?.hunger,.25);
  const impossible=performCombatAction(aa.state,'havel_strike',hi);assert.equal(impossible.state,aa.state);
 });
 test('Superstes: brief hearth rest spends fuel only, lowers fatigue, not HP or hunger; full camp still restores HP and calm',()=>{

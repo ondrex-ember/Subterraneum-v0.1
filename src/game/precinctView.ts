@@ -144,6 +144,11 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  const bare=art.bareTree,leaf=art.leafy;
  const treeMat=own(new THREE.MeshLambertMaterial({map:bare?art.bareTree!.map:leaf?.map??null,color:bare?0xb4bdca:leaf?.map?0xc3cdd0:0x3c5143,alphaTest:.46,side:THREE.DoubleSide}));
  if(!bare)grows(treeMat,'tree');
+ // A sheet seen almost along itself samples its picture so coarsely that a thin dark stripe
+ // shows above the crown. The other sheet of the pair faces the viewer then, so this one dissolves
+ // (about 14 to 8 degrees from edge-on) and is left out.
+ treeMat.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nif(smoothstep(.14,.24,abs(dot(normal,normalize(vViewPosition))))<=fract(52.983*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;');};
+ treeMat.customProgramCacheKey=()=>'tree-sheet';
  const tree=(x:number,z:number,h:number)=>{
   if(!treeMat.map){cone(treeMat,h*.33,h,x,h/2,z,7);return;}
   const w=h*(bare?art.bareTree!.width/art.bareTree!.height:leaf!.aspect),y=h*(.5-(bare?0:leaf!.bottomRatio)),a=hash(Math.round(x),Math.round(z),9)*Math.PI;

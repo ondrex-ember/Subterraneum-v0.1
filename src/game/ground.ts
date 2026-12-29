@@ -4,7 +4,7 @@
 import {PLAN,PRECINCT} from './precinctData';
 import {PONDS,groundAt,pondAt} from './ponds';
 import {isIced} from './spells';
-import {frozenPond} from './swim';
+import {frozenPond,openHole} from './swim';
 import {LEVELS,onLevel} from './world/caveLevels';
 import {TILE_METERS as S} from './world/coords';
 import type {GameState} from './types';
@@ -21,7 +21,7 @@ export function terrainHeight(state:GroundState,x:number,z:number):number{
  let h=groundAt(u,v);
  // On the ice of winter or of Glacies one stands on the water instead of wading in it.
  const at=pondAt(u,v);
- if(at&&((state.frost&&frozenPond(state.ponds,at.index))||isIced(state,PRECINCT,Math.floor(x/S),Math.floor(z/S))))
+ if(at&&((state.frost&&frozenPond(state.ponds,at.index)&&!openHole(state,Math.floor(x/S),Math.floor(z/S)))||isIced(state,PRECINCT,Math.floor(x/S),Math.floor(z/S))))
   h=Math.max(h,(state.ponds?.level[at.index]??PONDS[at.index].full)+.03);
  return h;
 }

@@ -36,11 +36,12 @@ export function fatiguePenalty(s:GameState):number{
  return fatigue>=85?-2:fatigue>=55?-1:0;
 }
 export type SurvivalEffort='step'|'water'|'fight'|'shot'|'light'|'force';
-/** From quenched to parched it is a walk of some 800 steps (29. 12. 2026). Eighths only, a save checks that. */
+/** From sated to starving and from quenched to parched it is a walk of some 800 steps (29. 12. 2026).
+ * Eighths only, a save checks that. */
 export const EFFORT={
- step:{hunger:.5,fatigue:.75,thirst:.125},water:{hunger:.5,fatigue:1.5,thirst:.125},
- fight:{hunger:1,fatigue:2,thirst:.25},shot:{hunger:.5,fatigue:1.5,thirst:.125},
- light:{hunger:.25,fatigue:.5,thirst:.125},force:{hunger:.5,fatigue:2,thirst:.125},
+ step:{hunger:.125,fatigue:.75,thirst:.125},water:{hunger:.125,fatigue:1.5,thirst:.125},
+ fight:{hunger:.25,fatigue:2,thirst:.25},shot:{hunger:.125,fatigue:1.5,thirst:.125},
+ light:{hunger:.125,fatigue:.5,thirst:.125},force:{hunger:.125,fatigue:2,thirst:.125},
 } as const;
 /** One point from everyone who is still above the floor. */
 function wear(s:GameState):boolean{

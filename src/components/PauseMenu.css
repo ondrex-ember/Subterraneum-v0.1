@@ -48,3 +48,16 @@
  .pm-foot{padding:6px 14px}
  .pm-foot button{min-height:32px}
 }
+/* A phone on its side is wide and low: the sliders stand in two columns, so that no tab rolls */
+@media (max-height:480px) and (min-width:640px){
+ .pm-body [data-testid='audio-settings'] .ap07-audio-channels{grid-template-columns:1fr 1fr;column-gap:22px;row-gap:.2rem}
+ .pm-body [data-testid='audio-settings'] :is(small,.ap07-audio-actions){grid-column:1/-1}
+ .pm-body [data-testid='audio-settings'] .ap07-audio-channel:nth-of-type(5){grid-column:1/-1}
+ .pm-body [data-testid='audio-settings'] .ap07-audio-channel input{height:1.1rem}
+ .pm-body .ap07-audio-actions button{padding:.2rem .65rem}
+ .pm-body .musica-player{margin:0 0 6px;padding:4px 10px;width:100%}
+ /* Game: the name of a choice stands beside its two buttons */
+ .pm-window[data-tab='play'] .ap07-audio-channels{grid-template-columns:minmax(88px,128px) minmax(0,1fr);align-items:center;column-gap:12px;row-gap:.4rem}
+ .pm-window[data-tab='play'] .ap07-audio-channels>*{margin-top:0}
+ .pm-window[data-tab='play'] .ap07-audio-actions{grid-column:2;justify-content:flex-start}
+}

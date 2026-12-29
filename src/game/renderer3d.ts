@@ -129,6 +129,7 @@ import {applySkyToView} from './portalViews';
 import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
 import { passageTwin } from './wellPassage';
 import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
+import {springFacing} from './world/caveSprings';
 
 interface WorldLightAnchor {
   x: number;
@@ -1806,8 +1807,9 @@ export class Dungeon3DRenderer {
   /** Only instantiated, living volumetric actors own contact audio. Sprites
    * (including generated cave enemies) retain the existing fallback cues. */
   /** Eases the view a little down while a low animal is fighting just ahead,
-   * so it is not hidden behind the combat panel. A picture only: the player's
-   * own pitch and the fight are untouched. */
+   * or while one stands at a wall spring on a narrow screen, so that neither is
+   * hidden behind the combat panel. A picture only: the player's own pitch and
+   * the rules are untouched. */
   private glanceAtLowFoe(state:GameState,anim:ViewportAnimState,x:number,z:number,angle:number,dt:number):number{
     const rt=anim.realtimeView?.active?anim.realtimeView:undefined;
     const ahead=state.enemies.some(e=>{
@@ -1824,7 +1826,9 @@ export class Dungeon3DRenderer {
       const dx=n.group.position.x-x,dz=n.group.position.z-z,d=Math.hypot(dx,dz);
       return d<5&&(dx*Math.cos(angle)+dz*Math.sin(angle))>d*.72;
     });
-    const want=ahead?-(0.12+0.35*Math.min(0.4,rt?anim.panelBelow??0:0.15)):falling?-.14:0;
+    const covered=anim.coveredBelow??0;
+    const spring=covered>0&&!!springFacing(state)?-.75*covered:0;
+    const want=Math.min(spring,ahead?-(0.12+0.35*Math.min(0.4,rt?anim.panelBelow??0:0.15)):falling?-.14:0);
     this.lowGlance+=(want-this.lowGlance)*Math.min(1,dt*3.5);
     return this.lowGlance;
   }

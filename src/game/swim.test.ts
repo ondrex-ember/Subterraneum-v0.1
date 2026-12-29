@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {canRelight,setFrost,createMonasteryVisit,extinguishTorch,canExtinguishTorch,getContextualInteractLabel,interactDungeon,moveParty,relightTorch,tickDive,tickPonds,toggleDive} from './engine';
 import {PLAN,PRECINCT,onMap} from './precinctData';
 import {PONDS,WADE,depthAt,fullPonds,pondAt,wadeable,type PondState} from './ponds';
-import {DIVE_DRAIN,SUNKEN,deepAt,frozenPond,maxBreath,onIce,pondsFreeze,sunkenAt,swimming} from './swim';
+import {DIVE_DRAIN,ICE_HOLES,SUNKEN,deepAt,frozenPond,maxBreath,onIce,pondsFreeze,sunkenAt,swimming} from './swim';
 import {STORAGE_KEY,loadExpeditionState,saveExpeditionState} from './saveState';
 import {castSpell,spellBlocker} from './spells';
 import {footstep} from './audio/events';
@@ -29,12 +29,12 @@ function shore():{px:number;py:number}{
 }
 const logHas=(s:GameState,text:string)=>s.logs.some(l=>l.text.includes(text));
 
-test('Every deep square of a pond lies under its ice, so that winter leaves no hole to swim in',()=>{
+test('Every deep square of a pond lies under its ice, except the two holes cut in it',()=>{
  let deep=0;
  for(let px=-40;px<=0;px++)for(let py=-20;py<=0;py++)if(!wadeable(undefined,px,py)){
   deep++;const p=onMap(px,py);
   assert.ok(pondAt(px+.5,py+.5),'square '+px+','+py);
-  assert.equal(onIce({floor:PRECINCT,frost:true},p.x,p.y),true);
+  assert.equal(onIce({floor:PRECINCT,frost:true},p.x,p.y),!ICE_HOLES.some(h=>h.px===px&&h.py===py));
   assert.equal(onIce({floor:PRECINCT},p.x,p.y),false,'no frost, no ice');
  }
  assert.ok(deep>10);

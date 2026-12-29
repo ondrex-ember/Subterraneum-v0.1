@@ -8,7 +8,7 @@ import { getTileAt, isPassable } from './engine';
 import { crateAt } from './enemyCrates';
 import { DIR_TO_RAD } from './raycasterMath';
 import { Direction, GameState } from './types';
-import { deepAt } from './swim';
+import { barredByIce, deepAt } from './swim';
 
 export type CameraControlMode = 'grid' | 'free3d';
 export type CombatControlMode = 'realtime3d' | 'turn_based';
@@ -250,6 +250,7 @@ export function isPartyTileWalkable(state: GameState, tx: number, ty: number, ch
   // At the bottom of the pit and on top of the overhang only the ledge itself counts
   const level = onLevel(state);
   if (level) return levelCell(level, tx, ty);
+  if (barredByIce(state, tx, ty)) return false;
   if (isFreeTileWalkable(state, tx, ty, chunkReady)) return true;
   return deepAt(state, tx, ty) && !crateAt(state, state.floor, tx, ty);
 }

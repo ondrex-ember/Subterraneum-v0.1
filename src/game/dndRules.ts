@@ -477,6 +477,13 @@ export function chooseEnemyTarget(
   return havel;
 }
 
+/** Combat numbers shared by turn and 3D fights, so both give the same result. */
+export const BARE_HANDS={die:2,bonus:0,type:'steel' as const};
+export const BLINDED_DAMAGE_MULT=2;
+export const UNBALANCED_DAMAGE_BONUS=6;
+/** Ticks of 3 HP: in 3D one every 3 s, in turn fights one per enemy turn. */
+export const BLEED_TURNS=3;
+
 /**
  * Evaluates whether the enemy's attack suffers Disadvantage or gains Advantage
  * based on D&D conditions and light/fire ecology.

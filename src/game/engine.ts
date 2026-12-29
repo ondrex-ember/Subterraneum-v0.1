@@ -2,7 +2,7 @@ import {questActionHere,useQuestAction} from './quests/questProgress';
 import {leaveRemains} from './remains';
 import { LADDER, PRECINCT, WALLS, homeDoor, onMap, openMainGate, outside, PLAN, applyPonds, footing, pondDepth } from './precinctData';
 import { PONDS, SLUICES, flowing, fullPonds, sluiceAt, stepPonds } from './ponds';
-import { DROWN_HURT, deepAt, maxBreath, onIce, sunkenAt, swimming } from './swim';
+import { DROWN_HURT, barredByIce, deepAt, holeOfPond, maxBreath, onIce, openHole, sunkenAt, swimming, underIce } from './swim';
 import {crackBetween} from './cracks';
 import {hasGift} from './catBond';
 import {holeWords} from './catWays';
@@ -35,6 +35,10 @@ import {
   getTacticalActionMeta,
   resolveRollMode,
   rollD20Mode,
+  BARE_HANDS,
+  BLINDED_DAMAGE_MULT,
+  UNBALANCED_DAMAGE_BONUS,
+  BLEED_TURNS,
 } from './dndRules';
 import {
   advanceMonastery,
@@ -504,6 +508,12 @@ function movePartyCore(
     return { state: next, moved: false, bumpReason: reason };
   }
 
+  if (barredByIce(state, tx, ty)) {
+    const reason = 'Nad hlavou led a tady je mělko. Tudy to nejde.';
+    if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
+    return { state: next, moved: false, bumpReason: reason };
+  }
+
   if (!leap && crackBetween(state.floor, state, { x: tx, y: ty })) {
     const reason = 'V podlaze zeje puklina. Přes ni jen skokem.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
@@ -569,7 +579,13 @@ function movePartyCore(
 
   // Tile hazard & passive sensing
   let steppedWater = false;
-  if (targetTile?.kind === 'water' && !iced) {
+  if (!swam && openHole(next, next.x, next.y) && swimming(next)) {
+    // Through the hole: the water closes over him before he comes up in it
+    steppedWater = true;
+    appendLog(next, 'warning', 'Šlápl jsi do díry v ledu a zmizel pod hladinou. Ledová voda bere dech.');
+    douseTorch(next);
+    next.calm = Math.max(0, next.calm - 5);
+  } else if (targetTile?.kind === 'water' && !iced) {
     steppedWater = true;
     appendLog(next, 'narrative', 'Ledová spodní voda ti sahá po kotníky. Šplouchání prozrazuje tvé kroky.');
   } else if (swimming(next)) {
@@ -814,7 +830,8 @@ export function tickPonds(state:GameState,dt:number):GameState{
 export function setFrost(state:GameState,frost:boolean):GameState{
  if(state.mode!=='playing'||Boolean(state.frost)===frost)return state;
  const next={...state,frost},swam=swimming(state);
- if(swam===swimming(next))return next;
+ // a sheet that forms over a diver lifts him out with it; nobody is trapped by the weather
+ if(swam===swimming({...next,dive:undefined}))return next;
  const told=cloneState(next);
  if(swam){delete told.dive;appendLog(told,'narrative','Hladina zamrzla a ty stojíš na ledu.');}
  else appendLog(told,'warning','Led pod tebou povolil. Jsi ve vodě.');
@@ -826,6 +843,7 @@ export function toggleDive(state:GameState):GameState{
  if(state.mode!=='playing'||state.activeEnemyId||state.activeContainerId||state.activeInscription)return state;
  if(!state.dive&&!swimming(state))return state;
  const next=cloneState(state);
+ if(underIce(state)){appendLog(next,'warning','Nad tebou je led. Nadechnout se dá jen v díře.');return next;}
  if(next.dive){delete next.dive;appendLog(next,'narrative','Vynořil ses a nabíráš dech.');return next;}
  goUnder(next);
  appendLog(next,'narrative','Nadechl ses a potopil se pod hladinu.');
@@ -900,20 +918,26 @@ export function fallIntoPit(state:GameState,jumped:boolean,customRoll?:RollFn):P
 /** The breath runs out in its own time under water, not in steps. */
 export function tickDive(state:GameState,dt:number):GameState{
  if(!state.dive||state.mode!=='playing')return state;
- const air=state.dive.air-dt;
+ const air=state.dive.air-dt,wet=swimming(state);
  // the countdown itself copies nothing but the number
- if(air>0&&swimming(state))return {...state,dive:{air}};
+ if(air>0&&wet)return {...state,dive:{air}};
+ const under=underIce(state);
  const next=cloneState(state);delete next.dive;
- if(!swimming(next))return next;
+ if(!wet)return next;
  const p=next.party.player;if(p.hp>1)p.hp=Math.max(1,p.hp-DROWN_HURT);next.calm=Math.max(0,next.calm-5);
- appendLog(next,'warning',`Došel ti dech. Vyrazil jsi nad hladinu a lapáš po vzduchu (−${DROWN_HURT} HP).`);
+ // Under the sheet he gropes back to the hole; where there is none, the ice gives way above him
+ const hole=under?holeOfPond(next.x,next.y):undefined;
+ if(hole){next.x=hole.x;next.y=hole.y;}
+ appendLog(next,'warning',!under?`Došel ti dech. Vyrazil jsi nad hladinu a lapáš po vzduchu (−${DROWN_HURT} HP).`
+  :hole?`Došel ti dech. Poslepu ses doškrábal k díře a vyrazil nad hladinu (−${DROWN_HURT} HP).`
+  :`Došel ti dech. Prorazil jsi led nad hlavou a vysoukal se nahoru (−${DROWN_HURT} HP).`);
  return next;
 }
 /** A find on the bottom underfoot or just ahead. Under the ice of a deep pond nothing can be had. */
 function sunkenInReach(s:GameState){
  for(const at of [{x:s.x,y:s.y},getFrontCoords(s)]){
   const find=sunkenAt(s,at.x,at.y);
-  if(find&&!(deepAt(s,at.x,at.y)&&onIce(s,at.x,at.y)))return {find,deep:deepAt(s,at.x,at.y)};
+  if(find&&!(deepAt(s,at.x,at.y)&&onIce(s,at.x,at.y)&&!s.dive))return {find,deep:deepAt(s,at.x,at.y)};
  }
  return null;
 }
@@ -2118,7 +2142,7 @@ export function performCombatAction(
     next.visionCloudedTurns = 0;
     next.calm = Math.max(0, next.calm - 8);
     // Smoke clears, fear passes and the enemy finds his feet: nothing carries over to the next clash
-    for (const cond of ['blinded', 'frightened', 'unbalanced'] as EnemyCondition[]) removeEnemyCondition(enemy, cond);
+    for (const cond of ['blinded', 'frightened', 'unbalanced', 'bleeding'] as EnemyCondition[]) removeEnemyCondition(enemy, cond);
     liftHavel(next);
     if((enemy.roam?.rangedWound||enemy.roam?.giantProvoked)&&enemy.hp>0)rememberRangedWound(next,enemy);
 
@@ -2150,7 +2174,7 @@ export function performCombatAction(
     next.actedThisRound.havel = true;
     const havel = next.party.havel;
     const weapon = havel.gear.weapon ? itemDef(havel.gear.weapon) : null;
-    const weaponDamage = weapon?.damage ?? { die: 2, bonus: 0, type: 'steel' as EnemyDamageTrait };
+    const weaponDamage = weapon?.damage ?? BARE_HANDS;
     const isBlinded = enemy.conditions.includes('blinded');
     const isUnbalanced = enemy.conditions.includes('unbalanced');
     const mode = resolveRollMode(isBlinded || isUnbalanced || enemy.conditions.includes('frightened'), partyDisadv);
@@ -2164,10 +2188,10 @@ export function performCombatAction(
       if (d20 === 20) rawDmg += roll(weaponDamage.die);
       let comboLabel = '';
       if (isBlinded) {
-        rawDmg *= 2;
+        rawDmg *= BLINDED_DAMAGE_MULT;
         comboLabel = 'POSTUPKA · ZÁKEŘNÝ ZÁSAH';
       } else if (isUnbalanced) {
-        rawDmg += 6;
+        rawDmg += UNBALANCED_DAMAGE_BONUS;
         comboLabel = 'POSTUPKA · PRŮRAZ ZBROJÍ';
       }
       const mitigated = computeDamageAgainstEnemy(rawDmg, enemy, weaponDamage.type);
@@ -2176,7 +2200,7 @@ export function performCombatAction(
       if (isBlinded) removeEnemyCondition(enemy, 'blinded');
       else if (isUnbalanced) {
         removeEnemyCondition(enemy, 'unbalanced');
-        setEnemyCondition(enemy, 'bleeding');
+        setEnemyCondition(enemy, 'bleeding', BLEED_TURNS);
       }
       sound = comboLabel ? 'combo' : d20 === 20 ? 'crit' : 'hit';
       pushFx(next, {
@@ -2556,6 +2580,9 @@ function resolveEnemyTurn(
       grantEnemyResolutionRewards(state, enemy, 'killed');
       return;
     }
+    const left = (enemy.conditionDurations?.bleeding ?? BLEED_TURNS) - 1;
+    if (left <= 0) removeEnemyCondition(enemy, 'bleeding');
+    else (enemy.conditionDurations ??= {}).bleeding = left;
   }
 
   // Morale outcomes before attacking!
@@ -2565,7 +2592,7 @@ function resolveEnemyTurn(
       if(retreatLivingHumanoid(state,enemy)){
         const called=callForAid(state,enemy);
         enemy.moraleState='shaken';enemy.overrideIntent=null;enemy.empoweredNextAttack=false;
-        for(const cond of ['blinded','frightened','unbalanced','guarded'] as EnemyCondition[])removeEnemyCondition(enemy,cond);
+        for(const cond of ['blinded','frightened','unbalanced','bleeding','guarded'] as EnemyCondition[])removeEnemyCondition(enemy,cond);
         state.activeEnemyId=null;state.initiative=null;state.combatTurn='party';state.actedThisRound={player:false,havel:false};
         state.party.player.guarding=false;state.party.havel.guarding=false;state.visionCloudedTurns=0;liftHavel(state);
         appendLog(state,'warning',`${enemy.name} ${gendered(enemy,'ustoupil','ustoupila')} do chodby a hledá úkryt. Je stále naživu, bez kořisti a zkušeností.`);
@@ -3066,7 +3093,7 @@ export function resolveRealtimeMeleeStrike(
 
   const havel = next.party.havel;
   const weapon = havel.gear.weapon ? itemDef(havel.gear.weapon) : null;
-  const weaponDamage = weapon?.damage ?? { die: 4, bonus: 0, type: 'steel' as EnemyDamageTrait };
+  const weaponDamage = weapon?.damage ?? BARE_HANDS;
   const darkPenalty = !getLocationInfo(next).isOutdoors && effectiveLight(next) <= 0;
   const calmMod = getCalmModifiers(next.calm);
   const clouded = (next.visionCloudedTurns ?? 0) > 0;
@@ -3110,10 +3137,10 @@ export function resolveRealtimeMeleeStrike(
       let staggered = false;
 
       if (isBlinded || (style === 'thrust' && t.flanking && clampedCharge >= 0.5)) {
-        rawDmg = Math.round(rawDmg * (style === 'thrust' ? 2.0 : 1.75));
+        rawDmg = Math.round(rawDmg * BLINDED_DAMAGE_MULT);
         comboLabel = style === 'thrust' ? 'ZÁKEŘNÉ BODNUTÍ (2×)' : 'ZÁKEŘNÝ ZÁSAH';
       } else if (isUnbalanced) {
-        rawDmg += style === 'bash' ? 7 : 5;
+        rawDmg += UNBALANCED_DAMAGE_BONUS;
         comboLabel = 'PRŮRAZ ZBROJÍ';
       }
 
@@ -3133,7 +3160,7 @@ export function resolveRealtimeMeleeStrike(
       if (isBlinded) removeEnemyCondition(enemy, 'blinded');
       else if (isUnbalanced) {
         removeEnemyCondition(enemy, 'unbalanced');
-        setEnemyCondition(enemy, 'bleeding', 3);
+        setEnemyCondition(enemy, 'bleeding', BLEED_TURNS);
       }
 
       const killed = enemy.hp <= 0;
