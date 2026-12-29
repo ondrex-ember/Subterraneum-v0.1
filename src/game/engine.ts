@@ -66,7 +66,8 @@ import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnem
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './world/caveData';
 import {facesStatue,installSanctum,PORTAL_TILE} from './sanctum';
 import {forageInReach,forageDuration} from './world/caveForage';
-import {restStone,stoneInReach,takeStone} from './looseStones';
+import {restStone,stoneInReach,takeStone,unrestStone} from './looseStones';
+import {ZONE_NAMES,type Zone} from './stoneThrow';
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
@@ -705,6 +706,40 @@ export function throwStone(state:GameState,rest:{x:number;z:number}|null):GameSt
   if(rest)restStone(next,rest.x,rest.z);
   else appendLog(next,'narrative','Kámen je pryč.');
   return next;
+}
+type Spot={x:number;z:number}|null;
+/** Something got in the way of a stone in flight: it lies `to` (metres) instead of where it was headed. */
+export function redirectStone(state:GameState,from:Spot,to:Spot):GameState{
+  if(practising(state)||!from&&!to)return state;
+  const next=cloneState(state);
+  if(from)unrestStone(next,from.x,from.z);
+  if(to)restStone(next,to.x,to.z);
+  return next;
+}
+export interface StoneHit{state:GameState;damage:number;killed:boolean;resisted:boolean}
+/** A thrown stone that has struck a foe in the real-time fight. Physics has already said where: two dice for the
+ * head, one for the trunk, a bare point for the legs. No attack roll and no armour; what steel cannot bite, a stone
+ * cannot either. Null when it does nothing: no such foe, or one behind its bars. */
+export function resolveStoneHit(state:GameState,enemyId:string,zone:Zone,customRoll?:RollFn):StoneHit|null{
+  if(state.mode!=='playing')return null;
+  const target=state.enemies.find(e=>e.id===enemyId&&!e.defeated&&e.floor===state.floor);
+  if(!target||isCaged(state,target))return null;
+  const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===enemyId)!;
+  if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
+  if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
+  const raw=zone==='head'?roll(3)+roll(3):zone==='body'?roll(3):1;
+  const {damage,resisted}=computeDamageAgainstEnemy(raw,enemy,'steel');
+  enemy.hp=Math.max(0,enemy.hp-damage);
+  const killed=enemy.hp<=0;
+  appendLog(next,'combat',`Písař (kámen · ${ZONE_NAMES[zone]}) zasáhl ${enemy.name} za ${damage} HP${resisted?' (odolává)':''}.`);
+  if(killed){
+    grantEnemyResolutionRewards(next,enemy,'killed');
+    if(next.deathSaves&&!next.enemies.some(e=>!e.defeated&&e.floor===next.floor&&Math.hypot(e.x-next.x,e.y-next.y)<=4))liftHavel(next);
+  }else{
+    rememberRangedWound(next,enemy);markEnemyEngaged(next,enemy);
+    checkMoraleAfterPlayerAttack(next,enemy,damage,roll);
+  }
+  return {state:next,damage,killed,resisted};
 }
 export type SlingResult={state:GameState;outcome:'hit'|'crit'|'miss'|'blocked';target?:{id:string;x:number;y:number;distance:number};damage?:number};
 /** Havel uses a carried sling before contact. No remote melee turns or

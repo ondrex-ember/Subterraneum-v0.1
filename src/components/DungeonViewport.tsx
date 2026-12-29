@@ -9,7 +9,9 @@ import {BUFFER_SEC,SINK_SEC,STEP_DOWN,aloft,canJump,eyeFeet,landingSink,settle,s
 import {stepLeap,takeOff,type Leap} from '../game/leap';
 import {yardSolids,practising} from '../game/physicsYard';
 import {CHARGE_SEC} from '../game/stoneThrow';
-import {knockSound,throwFrom,verdict,THROW_KEY,THROW_PAUSE_SEC} from '../game/stoneHand';
+import {knockSound,stoneGround,throwFrom,verdict,THROW_KEY,THROW_PAUSE_SEC} from '../game/stoneHand';
+import {glance,strikeBetween,ZONE_NAMES,type Zone} from '../game/stoneThrow';
+import {foeBodies} from '../game/throwWorld';
 import type {SoundCue} from '../game/audio/events';
 import {gardenSolids} from '../game/cloisterData';
 import {monasterySolids} from '../game/monasterySolids';
@@ -52,8 +54,10 @@ import {
   registerEnemyHitFeedback,
   releaseChargeAttack,
   SCRIBE_COOLDOWNS,
+  SLING_RELOAD_SEC,
   setShieldBlock,
   staggerRuntimeEnemy,
+  stoneOnActor,
   startChargeAttack,
   stepRealtimeCombat,
   triggerDodgeStep,
@@ -165,6 +169,16 @@ interface DungeonViewportProps {
   /** The stone has left the hand; where it will come to rest (metres), or null when it is gone for good. */
   onStoneThrown: (rest: { x: number; z: number } | null) => void;
   onStoneSounds: (cues: SoundCue[]) => void;
+  /** Counts the shots loosed from the sling; each starts a reload that runs in the fight's own time. */
+  slingShots: number;
+  onSlingReload: (busy: boolean) => void;
+  /** A stone in the real-time fight has met a foe and will now lie `to`; null when it does the foe no harm. */
+  onStoneStrike: (
+    enemyId: string,
+    zone: Zone,
+    from: { x: number; z: number } | null,
+    to: { x: number; z: number } | null
+  ) => { damage: number; killed: boolean; resisted: boolean } | null;
 }
 
 export interface ThrowControls {
@@ -243,6 +257,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   throwRef,
   onStoneThrown,
   onStoneSounds,
+  slingShots,
+  onSlingReload,
+  onStoneStrike,
 }) => {
   const onReliefRef = useRef(onRelief);
   onReliefRef.current = onRelief;
@@ -305,6 +322,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   stoneThrownRef.current = onStoneThrown;
   const stoneSoundsRef = useRef(onStoneSounds);
   stoneSoundsRef.current = onStoneSounds;
+  const stoneStrikeRef = useRef(onStoneStrike);
+  stoneStrikeRef.current = onStoneStrike;
+  const slingReloadRef = useRef(onSlingReload);
+  slingReloadRef.current = onSlingReload;
+  const slingBusyRef = useRef(false);
   /** When the swing began, or null; the breath after a throw; what the straw men have taken this visit. */
   const swingSinceRef = useRef<number | null>(null);
   const throwPauseRef = useRef(0);
@@ -354,6 +376,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   atmosphereRef.current = atmosphere;
   const freePoseRef = useRef<FreeCameraPose>(createFreeCameraFromState(stateRef.current));
   const rtRef = useRef<RealtimeCombatRuntime>(createRealtimeCombatRuntime(stateRef.current));
+  useEffect(() => {
+    if (!slingShots) return;
+    rtRef.current.player.slingReload = SLING_RELOAD_SEC;
+    slingBusyRef.current = true;
+  }, [slingShots]);
   const catRef = useRef(createCatRuntime());
   const soulRef = useRef<Soul | null>(null);
   const glideRef = useRef<PadGlide | null>(null);
@@ -468,10 +495,13 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const renderer = rendererRef.current;
     if (since === null || !renderer || !mayThrow()) return;
     const s = stateRef.current;
-    const moved = settingsRef.current.combatMode === 'realtime3d' ? rtRef.current.enemies : undefined;
-    const flight = throwFrom(s, renderer.eye(), (performance.now() - since) / 1000 / CHARGE_SEC, Math.random, moved);
+    const live = settingsRef.current.combatMode === 'realtime3d';
+    // like a blow with the weapon, a throw ends the held breath of a tactical pause
+    if (live && rtRef.current.tacticalPaused) rtRef.current.tacticalPaused = false;
+    const moved = live ? rtRef.current.enemies : undefined;
+    const flight = throwFrom(s, renderer.eye(), (performance.now() - since) / 1000 / CHARGE_SEC, Math.random, moved, live);
     const practice = practising(s);
-    animRef.current.stone = { floor: s.floor, flight, t: 0, practice };
+    animRef.current.stone = { floor: s.floor, flight, t: 0, practice, live };
     throwPauseRef.current = THROW_PAUSE_SEC;
     if (practice) tallyRef.current.throws++;
     stoneSoundsRef.current([{ id: 'cloth', gain: 0.7, near: true }]);
@@ -1101,15 +1131,49 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         swingBar.style.display = since === null ? 'none' : '';
         if (since !== null) (swingBar.firstChild as HTMLElement).style.width = `${Math.min(1, (now - since) / 1000 / CHARGE_SEC) * 100}%`;
       }
+      // said once, when the fight's clock (or a new fight altogether) has the sling loaded again
+      if (slingBusyRef.current && rtRef.current.player.slingReload <= 0) {
+        slingBusyRef.current = false;
+        slingReloadRef.current(false);
+      }
       const air = anim.stone;
       if (air) {
+        // in real time a stone waits in the air while the fight itself is held
+        const held = !!air.live && (stateRef.current.mode !== 'playing' || modalOpenRef.current || rtRef.current.tacticalPaused);
         const was = air.t;
-        air.t += dt;
+        if (!held) air.t += dt;
         const here = air.floor === stateRef.current.floor;
         if (here) {
-          const knocked = air.flight.knocks.filter((k) => k.at > was && k.at <= air.t);
+          // The foes have walked on since the throw: try the stone against where they are now
+          let strike = null;
+          if (air.live && !held) {
+            const there = stateRef.current;
+            const at = soulRef.current ?? freePoseRef.current;
+            strike = strikeBetween(air.flight, was, air.t, foeBodies(there, rtRef.current.enemies, { x: at.x * TILE_METERS, z: at.y * TILE_METERS }));
+            if (strike) {
+              const from = air.flight.rest && { x: air.flight.rest.x, z: air.flight.rest.z };
+              const foe = there.enemies.find((e) => e.id === strike!.id);
+              air.flight = glance(air.flight, strike, stoneGround(there));
+              const res = stoneStrikeRef.current(strike.id, strike.zone, from, air.flight.rest && { x: air.flight.rest.x, z: air.flight.rest.z });
+              const took = res && !res.killed
+                ? stoneOnActor(rtRef.current, strike.id, strike.zone, at.x, at.y, (tx, ty) => isFreeTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current))
+                : null;
+              anim.floatingText = {
+                text: res
+                  ? `Zásah: ${ZONE_NAMES[strike.zone]} · −${res.damage} HP${took?.interrupted ? ' · přerušen' : took?.slowed ? ' · kulhá' : ''}`
+                  : 'Kámen se odrazil',
+                tone: !res ? 'miss' : strike.zone === 'head' ? 'crit' : 'hit',
+                life: 1,
+              };
+              if (res && foe) {
+                anim.impact = { kind: foe.dnd.archetype === 'undead' ? 'spirit' : foe.sprite === 'fire_guardian' ? 'glance' : 'blood', target: 'enemy', enemyId: foe.id, id: stateRef.current.nextLogId, life: 1, strong: strike.zone === 'head' };
+              }
+              pushHudNow();
+            }
+          }
+          const knocked = air.flight.knocks.filter((k) => (k.at > was && k.at <= air.t) || (!!strike && k === air.flight.knocks[0]));
           if (knocked.length) stoneSoundsRef.current(knocked.map((k) => knockSound(k, k === air.flight.knocks[0])));
-          const said = verdict(air.flight, air.practice);
+          const said = strike ? null : verdict(air.flight, air.practice);
           // a flight ends on its verdict's own moment, so the end counts as reached
           if (said && said.at > was && said.at <= air.t) {
             anim.floatingText = { text: said.text, tone: said.tone, life: 1 };

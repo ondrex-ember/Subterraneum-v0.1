@@ -78,6 +78,8 @@ export interface RealtimePlayerCombat {
   maxStamina: number;
   dodgeTimer: number;
   dodgeCooldown: number;
+  /** Seconds until the sling is loaded again. */
+  slingReload: number;
   dodgeDirX: number;
   dodgeDirY: number;
   scribeCooldowns: Record<RealtimeScribeActionId, number>;
@@ -246,6 +248,7 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
       maxStamina: 100,
       dodgeTimer: 0,
       dodgeCooldown: 0,
+      slingReload: 0,
       dodgeDirX: 0,
       dodgeDirY: 0,
       scribeCooldowns: {
@@ -599,6 +602,32 @@ export function registerEnemyHitFeedback(
   }
 }
 
+/** Fitting the next stone and swinging it up again; in the step view a shot is a turn of its own. */
+export const SLING_RELOAD_SEC = 2;
+
+/** A stone to the head breaks a wind-up for this long; one to the legs halves the pace for so long. */
+export const STONE_FLINCH_SEC = 0.8;
+export const STONE_LAME_SEC = 3;
+
+/** What a thrown stone does to the living figure: it always notices; the head breaks a wind-up, the legs slow. */
+export function stoneOnActor(
+  rt: RealtimeCombatRuntime,
+  enemyId: string,
+  zone: 'head' | 'body' | 'legs',
+  playerX: number,
+  playerY: number,
+  isWalkable: (tx: number, ty: number) => boolean
+): { interrupted: boolean; slowed: boolean } {
+  const actor = rt.enemies.get(enemyId);
+  if (!actor) return { interrupted: false, slowed: false };
+  const interrupted = zone === 'head' && actor.aiState === 'windup';
+  if (interrupted) staggerRuntimeEnemy(rt, enemyId, playerX, playerY, STONE_FLINCH_SEC, 0, isWalkable);
+  else registerEnemyHitFeedback(rt, enemyId, playerX, playerY, 0, isWalkable);
+  const slowed = zone === 'legs' && !actor.anchored;
+  if (slowed) actor.slowTimer = Math.max(actor.slowTimer, STONE_LAME_SEC);
+  return { interrupted, slowed };
+}
+
 export interface RealtimeCombatStepCallbacks {
   onGiantWindup?:(x:number,y:number)=>void;
   onPlayerSwingImpact: (style: RealtimeStrikeStyle, chargeRatio: number, targets: RealtimeMeleeTarget[]) => void;
@@ -641,6 +670,7 @@ export function stepRealtimeCombat(
     if (p.scribeCooldowns[key] > 0) p.scribeCooldowns[key] = Math.max(0, p.scribeCooldowns[key] - dt);
   }
   if (p.dodgeCooldown > 0) p.dodgeCooldown = Math.max(0, p.dodgeCooldown - dt);
+  if (p.slingReload > 0) p.slingReload = Math.max(0, p.slingReload - dt);
   if (p.parryFlash > 0) p.parryFlash = Math.max(0, p.parryFlash - dt * 3.2);
 
   // Dodge impulse displacement

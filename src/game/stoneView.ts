@@ -10,7 +10,8 @@ import {monasterySolids} from './monasterySolids';
 import {TILE_METERS as S,hash32} from './world/coords';
 
 /** A throw under way; `practice` marks one on the movement yard, whose stone is only for the eye. */
-export interface StoneInAir{floor:number;flight:Flight;t:number;practice:boolean}
+/** `live`: thrown in real time, so the foes are tried frame by frame and the flight may still change. */
+export interface StoneInAir{floor:number;flight:Flight;t:number;practice:boolean;live?:boolean}
 
 /** Squares around the party within which lying stones are drawn. */
 const REACH=9,ROOM=240,LITTER=12;

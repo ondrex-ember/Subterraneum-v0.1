@@ -67,6 +67,8 @@ import { descendWell,
   fireSling,
   canThrowStone,
   throwStone,
+  resolveStoneHit,
+  redirectStone,
   waitRanged,
   CombatActionId,
   createInitialGameState,
@@ -122,6 +124,7 @@ import {
 } from './game/freeLook';
 import { bagCount } from './game/inventory';
 import { practising } from './game/physicsYard';
+import type { Zone } from './game/stoneThrow';
 import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
@@ -1000,11 +1003,19 @@ function Game() {
     commit(before,after,{kind:'ranged_wait'});
   },[commit,playFx]);
 
+  // In real time the sling needs loading between shots; the view counts that out and says when it is done
+  const [slingShots,setSlingShots]=useState(0);
+  const [slingBusy,setSlingBusy]=useState(false);
+  const slingBusyRef=useRef(false);
+  const handleSlingReload=useCallback((busy:boolean)=>{slingBusyRef.current=busy;setSlingBusy(busy);},[]);
   const handleSling = useCallback(()=>{
     void audioRef.current?.unlock();
-    const before=stateRef.current,res=fireSling(before,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode === 'realtime3d');
+    const live=controlSettingsRef.current.combatMode === 'realtime3d';
+    if(live&&slingBusyRef.current)return;
+    const before=stateRef.current,res=fireSling(before,undefined,chunkReadyRef.current,live);
     if(res.state===before||!res.target||res.outcome==='blocked'){if(canPrepareSling(before))handlePrepareSling(true);return;}
     const target=res.target,after=res.state,animation=animRef.current;
+    if(live){handleSlingReload(true);setSlingShots(n=>n+1);}
     animation.weaponSwing={kind:'sling',life:1};
     animation.projectile={floor:before.floor,fromX:before.x,fromY:before.y,toX:target.x,toY:target.y,life:1};
     const shotLog=after.logs.find(l=>l.id>=before.nextLogId&&l.rollBadge?.includes('vs AC')&&(l.text.includes('prakem')||l.text.includes('Kámen minul')));
@@ -1018,11 +1029,17 @@ function Game() {
     },320);
     if(after.activeEnemyId)playFx(before,after);
     commit(before,after,{kind:'sling',result:res.outcome,target});
-  },[commit,playFx,handlePrepareSling]);
+  },[commit,playFx,handlePrepareSling,handleSlingReload]);
 
   const handleStoneThrown=useCallback((rest:{x:number;z:number}|null)=>{
     const before=stateRef.current;
     commit(before,throwStone(before,rest));
+  },[commit]);
+  const handleStoneStrike=useCallback((enemyId:string,zone:Zone,from:{x:number;z:number}|null,to:{x:number;z:number}|null)=>{
+    const before=stateRef.current,hit=resolveStoneHit(before,enemyId,zone);
+    const after=redirectStone(hit?hit.state:before,from,to);
+    if(after!==before)commit(before,after,hit?{kind:'realtime_combat',sub:'stone_hit',enemyId}:undefined);
+    return hit&&{damage:hit.damage,killed:hit.killed,resisted:hit.resisted};
   },[commit]);
   const handleThrowPress=useCallback(()=>{
     void audioRef.current?.unlock();
@@ -1475,6 +1492,9 @@ function Game() {
             throwRef={throwRef}
             onStoneThrown={handleStoneThrown}
             onStoneSounds={(cues)=>audioRef.current?.emit(cues)}
+            onStoneStrike={handleStoneStrike}
+            slingShots={slingShots}
+            onSlingReload={handleSlingReload}
             onJumpStart={handleJumpStart}
             onLand={handleLand}
             onDive={handleDive}
@@ -1723,7 +1743,7 @@ function Game() {
         </div>
 
         {/* Seamless In-Corridor Combat Strip */}
-        {!activeEnemy&&<RangedPanel state={game} onShoot={handleSling} onWait={handleRangedWait} onReady={handlePrepareSling}/> }
+        {!activeEnemy&&<RangedPanel state={game} onShoot={handleSling} onWait={handleRangedWait} onReady={handlePrepareSling} loading={slingBusy&&controlSettings.combatMode==='realtime3d'} slingKey={controlSettings.cameraMode!=='free3d'&&controlSettings.combatMode!=='realtime3d'}/> }
         {activeEnemy && (
           <CombatPanel state={game} enemy={activeEnemy} onAction={handleCombat} />
         )}
@@ -1789,6 +1809,8 @@ function Game() {
         onExtinguish={handleExtinguish}
         onSmoke={handleSmokeOob}
         onSling={handleSling}
+        slingLoading={slingBusy&&controlSettings.combatMode==='realtime3d'}
+        slingKey={controlSettings.cameraMode!=='free3d'&&controlSettings.combatMode!=='realtime3d'}
         onChalk={handleChalk}
         onBandage={handleOutOfCombatBandage}
         onSpell={handleSpell}

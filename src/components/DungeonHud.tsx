@@ -72,6 +72,9 @@ interface HudProps {
   onExtinguish:()=>void;
   onSmoke:()=>void;
   onSling:()=>void;
+  /** The sling is being loaded, and whether a key fires it in this view. */
+  slingLoading?:boolean;
+  slingKey?:boolean;
   onSpell:(id:SpellId)=>void;
   /** In real time the formulae hang on the combat panel over the view. */
   realtime?:boolean;
@@ -199,6 +202,8 @@ export function DungeonHud({
   onExtinguish,
   onSmoke,
   onSling,
+  slingLoading,
+  slingKey,
   onSpell,
   realtime,
   onChalk,
@@ -389,7 +394,7 @@ export function DungeonHud({
             {!combat&&game.floor>0&&<div className="subterra-stealth-controls" aria-label="Nenápadný pohyb">
               <button type="button" disabled={!canThrowExplorationSmoke(game)} onClick={onSmoke} title="Vrhnout dýmovou šišku; kryt na dva kroky [X]"><ItemIcon name="smoke"/> Dým ({bagCount(game,'smoke_pellet')}) <small>[X]</small></button>
               {caveFireEnabled(game)&&<button type="button" data-testid="open-fire" onClick={()=>onBook('fire')}><ItemIcon name="torch"/> Oheň</button>}
-              {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)} title={slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole [R]`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> Prak ({bagCount(game,'cave_stone')}) <small>[R]</small></button>}
+              {caveFireEnabled(game)&&bagCount(game,'sling')>0&&<button type="button" data-testid="shoot-sling" disabled={!canPrepareSling(game)||slingLoading} title={slingLoading?'Prak se nabíjí':slingBlocker(game)??`Prak: ${slingTarget(game)?.enemy.name} · ${slingTarget(game)?.distance} pole${slingKey?' [R]':''}`} aria-label={`${slingBlocker(game)?'Připravit prak':'Střelit prakem'}, ${bagCount(game,'cave_stone')} kamenů`} onClick={onSling}><ItemIcon name="sling"/> {slingLoading?'Nabíjí…':`Prak (${bagCount(game,'cave_stone')})`} {slingKey&&<small>[R]</small>}</button>}
               <span className="subterra-noise-label" title="Jak daleko je slyšet krok zvoleným tempem">{game.explorationSmoke?.floor===game.floor?`Dým: ${game.explorationSmoke.remaining} ${game.explorationSmoke.remaining===1?'krok':'kroky'} · `:''}{noiseText(game,pace,Boolean(realtime))}</span>
             </div>}
             {!combat&&!realtime&&<div className="formule-row" role="group" aria-label={`Formule · ${SPELL_DEGREE}`}>

@@ -40,7 +40,7 @@ export type AudioAction=
   | {kind:'home';action:HomeAction}
   | {
       kind:'realtime_combat';
-      sub:'player_swing'|'enemy_strike'|'scribe_action';
+      sub:'player_swing'|'enemy_strike'|'scribe_action'|'stone_hit';
       enemyId?:string|null;
       result?:string;
       scribeAction?:string;
@@ -360,6 +360,17 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add(enemySounds(foe).defense,{...near(.06),delay:.08,gain:.96});
       }else{
         add('nearMissClose',{...near(.06,2),delay:.08,gain:.78});
+      }
+    }else if(action.sub==='stone_hit'){
+      // the knock of the stone is heard from its flight; here only how the struck one takes it
+      if(foe&&foeAfter&&position){
+        const voices=enemySounds(foe);
+        if(foeAfter.defeated&&!foe.defeated){
+          add(voices.death,{delay:.12,position,gain:1.05,priority:2});
+          add(voices.fall,{delay:deathImpact(foe),position:{...position,z:.16},gain:1.1,priority:2});
+        }else if(foeAfter.hp<foe.hp&&foeAfter.moraleState!=='fleeing'){
+          add(voices.pain,{delay:.06,position,gain:.95,priority:2});
+        }
       }
     }else if(action.sub==='enemy_strike'){
       if(foe&&position&&foe.sprite!=='stone_giant'&&(action.result==='parried'||action.result==='dodged')){

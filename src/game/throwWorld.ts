@@ -11,7 +11,8 @@ import {PLAN,PRECINCT,siteById} from './precinctData';
 import {isIced} from './spells';
 import {crackDepth} from './cracks';
 import {tileAt} from './world/worldStore';
-import {TILE_METERS as S} from './world/coords';
+import {TILE_METERS as S,VECTORS} from './world/coords';
+import {awarenessOf} from './enemyRoaming';
 import {STONE_RADIUS,type Build,type ThrowBody,type ThrowWorld} from './stoneThrow';
 
 /** Under a vault or a cave roof the stone meets stone overhead. */
@@ -35,11 +36,21 @@ export const buildOf=(e:Pick<DungeonEnemy,'sprite'|'dnd'>):Build=>
  e.sprite==='stone_giant'?'giant':e.sprite==='spiderling'?'small':e.sprite==='wolf'?'hound'
  :e.dnd.archetype==='beast'||e.sprite==='spider_mother'?'beast':'man';
 
-/** Where the foes of the floor stand, in metres. `moved` holds their places in real time, in squares. */
-export function foeBodies(state:GameState,moved?:ReadonlyMap<string,{wx:number;wz:number}>):ThrowBody[]{
+/** A foe as the real-time fight has it: its place in squares and what it is about. */
+export interface MovedFoe{wx:number;wz:number;aiState?:string}
+/** The way a creature is drawn looking: at rest the way it was left, fleeing away from the party, else at it. */
+function front(state:GameState,e:DungeonEnemy,x:number,z:number,eye:{x:number;z:number},doing:string):{x:number;z:number}{
+ if(doing==='idle'){const [fx,fz]=VECTORS[awarenessOf(e,state).facing];return {x:fx,z:fz};}
+ const dx=eye.x-x,dz=eye.z-z,d=Math.hypot(dx,dz)||1,away=doing==='fleeing'?-1:1;
+ return {x:dx/d*away,z:dz/d*away};
+}
+
+/** Where the foes of the floor stand, in metres. `moved` holds their places in real time; `eye` is the thrower's. */
+export function foeBodies(state:GameState,moved?:ReadonlyMap<string,MovedFoe>,eye?:{x:number;z:number}):ThrowBody[]{
+ const from=eye??{x:(state.x+.5)*S,z:(state.y+.5)*S};
  return state.enemies.filter(e=>e.floor===state.floor&&!e.defeated&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)<=8).map(e=>{
   const at=moved?.get(e.id),x=(at?at.wx:e.x+.5)*S,z=(at?at.wz:e.y+.5)*S;
-  return {id:e.id,x,z,base:terrainHeight(state,x,z),build:buildOf(e)};
+  return {id:e.id,x,z,base:terrainHeight(state,x,z),build:buildOf(e),front:front(state,e,x,z,from,at?.aiState??'idle')};
  });
 }
 

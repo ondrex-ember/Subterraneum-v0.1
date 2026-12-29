@@ -8,17 +8,22 @@ export interface V3{x:number;y:number;z:number}
 export type Zone='head'|'body'|'legs';
 export const ZONE_NAMES:Readonly<Record<Zone,string>>={head:'hlava',body:'tělo',legs:'nohy'};
 export type Build='man'|'hound'|'beast'|'small'|'giant';
-/** Something a stone can strike: it stands at x,z with its feet at `base`. */
-export interface ThrowBody{id:string;x:number;z:number;base:number;build:Build}
+/** Something a stone can strike: it stands at x,z with its feet at `base`. `front` is the way it looks (a unit
+ * vector), which is where an animal carries its head. */
+export interface ThrowBody{id:string;x:number;z:number;base:number;build:Build;front?:{x:number;z:number}}
 /** Upright slices of a body, from the feet up: from, to (metres) and how far from the middle it reaches.
  * The animals are measured off their figures: a wolf is narrow, the giant rat and toad are broad. */
 export const BUILDS:Readonly<Record<Build,readonly {zone:Zone;from:number;to:number;r:number}[]>>={
  man:[{zone:'legs',from:0,to:.85,r:.18},{zone:'body',from:.85,to:1.53,r:.27},{zone:'head',from:1.53,to:1.83,r:.14}],
- hound:[{zone:'body',from:0,to:.85,r:.3}],
- beast:[{zone:'body',from:0,to:.75,r:.46}],
- small:[{zone:'body',from:0,to:.4,r:.35}],
+ hound:[{zone:'legs',from:0,to:.28,r:.3},{zone:'body',from:.28,to:.85,r:.3}],
+ beast:[{zone:'legs',from:0,to:.2,r:.46},{zone:'body',from:.2,to:.75,r:.46}],
+ small:[{zone:'legs',from:0,to:.1,r:.35},{zone:'body',from:.1,to:.4,r:.35}],
  giant:[{zone:'body',from:0,to:2.9,r:.7}],
 };
+/** A low animal's head is in front of it: struck this high or higher on the side it looks to, it is the head. */
+export const MUZZLE:Readonly<Partial<Record<Build,number>>>={hound:.52,beast:.46,small:.24};
+/** How nearly from straight ahead (cosine) a stone has to come to find the muzzle. */
+const MUZZLE_ARC=.6;
 
 export interface ThrowWorld{
  /** The ground at a point; `water` is the height of a surface that swallows the stone, `pit` a hole that does. */
@@ -49,10 +54,11 @@ export const lookDir=(yaw:number,pitch:number):V3=>({x:Math.cos(yaw)*Math.cos(pi
 const insideSolid=(o:Solid,p:V3,r:number)=>p.x>o.x0-r&&p.x<o.x1+r&&p.z>o.z0-r&&p.z<o.z1+r&&p.y<o.top+r&&p.y>(o.bottom??-Infinity)-r;
 /** The part of a body a point is in. */
 function partAt(b:ThrowBody,p:V3,r:number):Zone|null{
- const up=p.y-b.base,off=Math.hypot(p.x-b.x,p.z-b.z);
+ const up=p.y-b.base,dx=p.x-b.x,dz=p.z-b.z,off=Math.hypot(dx,dz),muzzle=MUZZLE[b.build];
  for(const s of BUILDS[b.build]){
   if(s.zone==='head'){const mid=(s.from+s.to)/2;if(Math.hypot(off,up-mid)<=s.r+r)return 'head';}
-  else if(up>=s.from&&up<s.to&&off<=s.r+r)return s.zone;
+  else if(up>=s.from&&up<s.to&&off<=s.r+r)
+   return muzzle!==undefined&&up>=muzzle&&b.front&&dx*b.front.x+dz*b.front.z>off*MUZZLE_ARC?'head':s.zone;
  }
  return null;
 }
@@ -169,6 +175,32 @@ export function simulateThrow(world:ThrowWorld,from:V3,velocity:V3):Flight{
   rest={x:at.x,y:at===p?p.y-r:world.floorAt(at.x,at.z).y,z:at.z};
  }
  return {path,step:STEP*KEEP,duration:t,rest,lost,hit,knocks};
+}
+
+export interface Strike{id:string;zone:Zone;at:number}
+/** A body that stands in the way between two moments of a flight, where it stands now: in real time the foes walk
+ * while the stone is in the air. Only a stone that has touched nothing yet can strike. */
+export function strikeBetween(f:Flight,from:number,to:number,bodies:readonly ThrowBody[]):Strike|null{
+ const end=Math.min(to,f.knocks[0]?.at??f.duration);
+ if(f.hit||from>end)return null;
+ for(let n=0;;n++){
+  const at=Math.min(end,from+n*STEP),p=flightAt(f,at);
+  for(const b of bodies){const zone=partAt(b,p,STONE_RADIUS);if(zone)return {id:b.id,zone,at};}
+  if(at>=end)return null;
+ }
+}
+
+/** The flight from the moment of such a strike on: the stone is stopped by the body and drops. */
+export function glance(f:Flight,s:Strike,world:ThrowWorld):Flight{
+ const kept=Math.min(f.path.length/3-1,Math.floor(s.at/f.step))+1,start=kept*f.step;
+ const here=flightAt(f,s.at),before=flightAt(f,Math.max(0,s.at-f.step)),dt=Math.min(f.step,s.at)||f.step;
+ const drop=simulateThrow({...world,bodies:[]},here,
+  {x:-(here.x-before.x)/dt*.15,y:Math.min(0,(here.y-before.y)/dt)*.3,z:-(here.z-before.z)/dt*.15});
+ return {
+  path:[...f.path.slice(0,kept*3),...drop.path],step:f.step,duration:start+drop.duration,rest:drop.rest,lost:drop.lost,
+  hit:{id:s.id,zone:s.zone,at:s.at,distance:Math.hypot(here.x-f.path[0],here.z-f.path[2])},
+  knocks:[{at:s.at,x:here.x,y:here.y,z:here.z,on:'body'},...drop.knocks.map(k=>({...k,at:k.at+start}))],
+ };
 }
 
 /** The stone at a time of its flight. */

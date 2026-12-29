@@ -3,7 +3,7 @@
 import type {GameState} from './types';
 import type {SoundCue} from './audio/events';
 import {aimPoint,launch,scatter,simulateThrow,throwSpeed,STONE_RADIUS,ZONE_NAMES,type Flight,type Knock,type ThrowWorld,type V3} from './stoneThrow';
-import {dummyBodies,foeBodies,throwWorld} from './throwWorld';
+import {dummyBodies,foeBodies,throwWorld,type MovedFoe} from './throwWorld';
 import {PRECINCT} from './precinctData';
 import {TILE_METERS as S} from './world/coords';
 
@@ -23,16 +23,25 @@ export function handPoint(world:ThrowWorld,eye:Eye):V3{
  return blocked?{x:eye.x,y:eye.y-.12,z:eye.z}:hand;
 }
 
-/** A swing of `charge` (0 a flick, 1 full) at what the eye looks at. */
-export function handThrow(world:ThrowWorld,eye:Eye,charge:number,level:number,rand:()=>number):Flight{
+/** A swing of `charge` (0 a flick, 1 full) at what the eye looks at. The hand aims in `world`; `flies` is what
+ * the flight is worked out against. */
+export function handThrow(world:ThrowWorld,eye:Eye,charge:number,level:number,rand:()=>number,flies:ThrowWorld=world):Flight{
  const from=handPoint(world,eye),to=aimPoint(world,eye,eye.yaw,eye.pitch);
- return simulateThrow(world,from,scatter(launch(from,to,throwSpeed(charge)),level,rand));
+ return simulateThrow(flies,from,scatter(launch(from,to,throwSpeed(charge)),level,rand));
 }
 
-/** The throw on the floor the party is on; `moved` holds the foes' places in real time, in squares. */
-export function throwFrom(state:GameState,eye:Eye,charge:number,rand:()=>number,moved?:ReadonlyMap<string,{wx:number;wz:number}>):Flight{
- const world=throwWorld(state,state.floor===PRECINCT,[...foeBodies(state,moved),...dummyBodies(state)]);
- return handThrow(world,eye,charge,THROW_LEVEL,rand);
+/** Ground, walls and furniture alone, for a stone that has already been stopped. */
+export const stoneGround=(state:GameState):ThrowWorld=>throwWorld(state,state.floor===PRECINCT,[]);
+
+/** The floor the party is on with what stands on it; `moved` holds the foes' places in real time. */
+export const worldFor=(state:GameState,eye:Eye,moved?:ReadonlyMap<string,MovedFoe>):ThrowWorld=>
+ throwWorld(state,state.floor===PRECINCT,[...foeBodies(state,moved,eye),...dummyBodies(state)]);
+
+/** The throw on the floor the party is on. A `live` one is aimed at the foes as they stand but flies past them:
+ * the view tries it against them frame by frame, wherever they have got to. */
+export function throwFrom(state:GameState,eye:Eye,charge:number,rand:()=>number,moved?:ReadonlyMap<string,MovedFoe>,live=false):Flight{
+ const world=worldFor(state,eye,moved);
+ return handThrow(world,eye,charge,THROW_LEVEL,rand,live?{...world,bodies:dummyBodies(state)}:world);
 }
 
 /** The sound of one knock of a flight. */

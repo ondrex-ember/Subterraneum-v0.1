@@ -112,11 +112,15 @@ export function takeStone(state:GameState,stone:LyingStone):void{
  const i=(state.stones??[]).findIndex(s=>here(state,s)&&s.x===stone.x&&s.y===stone.y);
  if(i>=0)state.stones=state.stones!.filter((_,j)=>j!==i);
 }
+const squares=(metres:number)=>Math.round(metres/TILE_METERS*1000)/1000;
 /** Remembers where a thrown stone came to rest; metres of the floor the party is on. */
 export function restStone(state:GameState,x:number,z:number):void{
- const round=(v:number)=>Math.round(v/TILE_METERS*1000)/1000;
- const stone:ThrownStone={floor:state.floor,x:round(x),y:round(z),...(state.floor===3&&{seed:state.world.seed})};
+ const stone:ThrownStone={floor:state.floor,x:squares(x),y:squares(z),...(state.floor===3&&{seed:state.world.seed})};
  state.stones=[...(state.stones??[]),stone].slice(-THROWN_LIMIT);
+}
+/** Forgets the stone remembered at this place (metres). */
+export function unrestStone(state:GameState,x:number,z:number):void{
+ takeStone(state,{floor:state.floor,x:squares(x),y:squares(z)});
 }
 
 /** What a saved game may carry; anything else is dropped, never a reason to refuse the game. */
