@@ -1235,6 +1235,14 @@ export class Dungeon3DRenderer {
       this.camera.lookAt(_vLook);
     }
 
+    // Sitting down: the body stays on its square, only the eyes go to the seat and back
+    const sit=anim.seat;
+    if(sit&&sit.k>0){
+      this.camera.position.x+=(sit.x-this.camera.position.x)*sit.k;
+      this.camera.position.z+=(sit.z-this.camera.position.z)*sit.k;
+      this.camera.position.y+=(this.groundY+sit.eye+shakeY-this.camera.position.y)*sit.k;
+    }
+
     // Rope, steps and the leap: the state already stands at the far end, the eyes still have to get there
     const splash=this.relief.step(state,this.camera,dt);
     if(splash)this.caveRenderer?.splash(splash.x,splash.z,timeSec);

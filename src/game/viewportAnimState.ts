@@ -53,6 +53,8 @@ export interface ViewportAnimState {
   /** The scribe is in the air over the pit: nothing can be asked of his hands. */
   falling?: boolean;
   torchView?: TorchView;
+  /** The eyes of one who sits: where the seat is (metres), and how far (0-1) they have got there. */
+  seat?: { x: number; z: number; eye: number; k: number } | null;
   /** The weapon and the shield are put away and the hand is free. */
   weaponsAway?: boolean;
   /** Share of the view covered from below by a full-width panel; the torch at the edge stays above it. */

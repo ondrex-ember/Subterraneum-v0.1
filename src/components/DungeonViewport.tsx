@@ -39,6 +39,7 @@ import {
   yawToCardinal,
 } from '../game/freeLook';
 import { passageShift } from '../game/wellPassage';
+import { sitEase, stepSitting, type Seat, type Sitting } from '../game/seats';
 import {
   buildRealtimeHudSnapshot,
   createRealtimeCombatRuntime,
@@ -110,6 +111,9 @@ interface DungeonViewportProps {
   onWeaponsAway: (away: boolean) => void;
   onFreeStepTile: (dx: number, dy: number, leap?: boolean) => void;
   onFreeSetDir: (dir: Direction) => void;
+  /** The seats sat down on, or nothing while on one's feet. */
+  sit: readonly Seat[] | null;
+  onStandUp: () => void;
   actorIdsRef: React.MutableRefObject<ReadonlySet<string>>;
   onActorContacts: (falls: ActorContact[]) => void;
   onSplashes: (splashes: DripSplash[]) => void;
@@ -195,6 +199,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onWeaponsAway,
   onFreeStepTile,
   onFreeSetDir,
+  sit,
+  onStandUp,
   actorIdsRef,
   onActorContacts,
   onSplashes,
@@ -222,6 +228,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 }) => {
   const onReliefRef = useRef(onRelief);
   onReliefRef.current = onRelief;
+  const sitRef = useRef(sit);
+  sitRef.current = sit;
+  const standUpRef = useRef(onStandUp);
+  standUpRef.current = onStandUp;
+  const sittingRef = useRef<Sitting | null>(null);
   const onPitFallRef = useRef(onPitFall);
   onPitFallRef.current = onPitFall;
   const pitFallRef = useRef<PitFall | null>(null);
@@ -524,6 +535,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const cfg = settingsRef.current;
       if (cfg.cameraMode !== 'free3d' && cfg.combatMode !== 'realtime3d') return false;
       if (!canControlFree3DNow()) return false;
+      // seated, the arrows that walk only get one to his feet
+      if (sittingRef.current && move !== 'turn_left' && move !== 'turn_right') { standUpRef.current(); return true; }
       const from = glideRef.current ?? freePoseRef.current;
       const glide = padGlide(freePoseRef.current, glideRef.current, move);
       const s = stateRef.current;
@@ -547,6 +560,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const s = stateRef.current;
     const p = rtRef.current.player;
     if (!canControlFree3DNow() || soulRef.current || p.blocking || p.charging || swimming(s)) return false;
+    if (sittingRef.current) { standUpRef.current(); return false; }
     if (pitFallRef.current || landingBusy(landingRef.current)) return false;
     // still in the air or just down: the press is kept for a moment and taken when the feet can
     if (leapRef.current || leapRestRef.current > 0 || !canJump(bodyRef.current)) {
@@ -606,6 +620,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const rt = rtRef.current;
     if (settingsRef.current.combatMode !== 'realtime3d' || !rt.combatActive) return startJump();
     if (!canControlFree3DNow() || soulRef.current || leapRef.current || pitFallRef.current || landingBusy(landingRef.current)) return false;
+    if (sittingRef.current) { standUpRef.current(); return false; }
     rt.tacticalPaused = false;
     const keys = heldKeysRef.current;
     const forward = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -882,6 +897,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           e.preventDefault();
         }
         heldKeysRef.current.add(e.code);
+        // even the shortest tap of a walking key gets one to his feet
+        if (sitRef.current && ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown'].includes(e.code)) standUpRef.current();
       }
     };
 
@@ -1045,6 +1062,24 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const curFree = curSettings.cameraMode === 'free3d' || curRt;
       let activeFreePose: FreeCameraPose | null = null;
 
+      // Sitting down and standing up; the body does not move, only the eyes do
+      {
+        const body = curFree ? freePoseRef.current : { x: curState.x + 0.5, y: curState.y + 0.5 };
+        const before = sittingRef.current;
+        const now = stepSitting(before, sitRef.current, curState.floor, body.x * TILE_METERS, body.y * TILE_METERS, dt);
+        sittingRef.current = now;
+        // on the grid one turns to face the way the seat does
+        if (now && !before && !curFree) freeDirRef.current(yawToCardinal(now.seat.yaw));
+        // in the free view the eyes come round while one sits down
+        if (now && curFree && sitRef.current && (!before || before.k < 1)) {
+          const pose = freePoseRef.current;
+          const ease = 1 - Math.exp(-10 * dt);
+          pose.yaw = normalizeAngle(pose.yaw + normalizeAngle(now.seat.yaw - pose.yaw) * ease);
+          pose.pitch += ((now.seat.pitch ?? 0) - pose.pitch) * ease;
+        }
+        anim.seat = now ? { x: now.seat.x, z: now.seat.z, eye: now.seat.eye, k: sitEase(now.k) } : null;
+      }
+
       if (curState.mode !== 'title') {
         if (curFree) {
           const pose = freePoseRef.current;
@@ -1122,7 +1157,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             pose.bobAmp *= Math.exp(-10 * dt);
           } else {
             const keys = heldKeysRef.current;
-            const busy = Boolean(rendererRef.current?.inTransit()) || falling || landingBusy(landingRef.current);
+            // seated, a walking key only gets one to his feet; he walks once he stands
+            if (sitRef.current && ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown'].some((key) => keys.has(key))) standUpRef.current();
+            const busy = Boolean(rendererRef.current?.inTransit()) || falling || landingBusy(landingRef.current) || Boolean(sittingRef.current);
             const forward = busy ? 0 :
               (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
               (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);

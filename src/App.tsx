@@ -122,6 +122,7 @@ import { itemDef, MemberId } from './game/itemCatalog';
 import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipItem, useItem } from './game/partyActions';
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
 import { pondsFreeze, swimming } from './game/swim';
+import { seatsInReach, type Seat } from './game/seats';
 import { seasonOf, skyDate } from './game/sky';
 import { olomoucClock } from './game/titleAtmosphere';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
@@ -295,6 +296,17 @@ function Game() {
 
   const chunkReadyRef=useRef<(x:number,y:number)=>boolean>(()=>false);
   const padRef=useRef<((move:PadMove)=>boolean)|null>(null);
+  /** The seats sat down on; a matter of the view alone, nothing of it is saved. */
+  const [seated,setSeated]=useState<Seat[]|null>(null);
+  const seatedRef=useRef(seated);
+  seatedRef.current=seated;
+  const standUp=useCallback(()=>{seatedRef.current=null;setSeated(null);},[]);
+  const sitDown=useCallback(()=>{
+    const seats=seatsInReach(stateRef.current);
+    if(!seats.length)return;
+    void audioRef.current?.unlock();
+    seatedRef.current=seats;setSeated(seats);
+  },[]);
   const actorIdsRef=useRef<ReadonlySet<string>>(new Set());
   const stateRef = useRef<GameState>(game);
   stateRef.current = game;
@@ -327,6 +339,11 @@ function Game() {
     document.body.dataset.state = game.mode;
     if(readStartMode()!=='cave-dev')setSaveWarning(saveExpeditionState(game)?null:getSaveIssue());
   }, [game]);
+
+  // whatever takes the party elsewhere, into a fight or out of the game gets one to his feet, and so does a wound
+  useEffect(()=>{standUp();},[game.floor,game.x,game.y,game.mode,game.activeEnemyId,game.expeditionId,standUp]);
+  const life=game.party.player.hp+game.party.havel.hp,lifeRef=useRef(life);
+  useEffect(()=>{if(life<lifeRef.current)standUp();lifeRef.current=life;},[life,standUp]);
 
   // The committed state is the sole source of physical audio events.
   useEffect(()=>audioRef.current?.syncScene(game),[game]);
@@ -623,6 +640,7 @@ function Game() {
 
   const handleMove = useCallback((kind: 'forward' | 'backward' | 'strafe_left' | 'strafe_right') => {
     void audioRef.current?.unlock();
+    if(seatedRef.current){standUp();return;}
     if(padRef.current?.(kind))return;
     const prev=stateRef.current;
     const res = moveParty({...prev,gait:paceNow()},kind,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode==='realtime3d');
@@ -692,6 +710,7 @@ function Game() {
   const handleJump=useCallback(()=>{
     void audioRef.current?.unlock();
     if(swimming(stateRef.current)){handleDive();return;}
+    if(seatedRef.current){standUp();return;}
     const cfg=controlSettingsRef.current;
     if(cfg.combatMode==='realtime3d'||cfg.cameraMode==='free3d'){jumpRef.current?.();return;}
     const prev=stateRef.current;
@@ -915,7 +934,10 @@ function Game() {
     void audioRef.current?.unlock();
     // no rope is caught in mid-fall
     if(animRef.current.falling)return;
+    if(seatedRef.current){standUp();return;}
     const prev=stateRef.current;
+    // with nothing else at hand, the key takes a seat
+    if(mode==='default'&&!getContextualInteractLabel(prev,controlSettingsRef.current.combatMode==='realtime3d')&&seatsInReach(prev).length){sitDown();return;}
     if(getContextualInteractLabel(prev)===FIRE_INTERACT_LABEL){setBook({tab:'fire',member:'havel'});return;}
     const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode === 'realtime3d');
     if(prev.floor===2&&res.state.breachAttempts>prev.breachAttempts&&!prev.world.breached){
@@ -1278,6 +1300,10 @@ function Game() {
         e.preventDefault();
         // in the free view the view itself jumps
         if (!free3D) handleJump();
+      } else if (k === 'f' && e.shiftKey) {
+        // where the plain key has other work, Shift sits down and gets up
+        e.preventDefault();
+        if(seatedRef.current)standUp();else sitDown();
       } else if (k === 'f' || e.key === 'Enter' || (!isRt && e.key === ' ')) {
         e.preventDefault();
         handleInteract('default');
@@ -1366,6 +1392,7 @@ function Game() {
     ? game.containers.find((c) => c.id === game.activeContainerId) ?? null
     : null;
   const interactLabel = getContextualInteractLabel(game,controlSettings.combatMode==='realtime3d');
+  const canSit=!seated&&seatsInReach(game).length>0;
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
   const cat=localFriendlyCat(game);
@@ -1405,6 +1432,8 @@ function Game() {
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
             onFreeSetDir={handleFreeSetDir}
+            sit={seated}
+            onStandUp={standUp}
             onRealtimePlayerSwing={handleRealtimePlayerSwing}
             onGiantWindup={(x,y)=>audioRef.current?.emit([
               {id:'giantSweep',position:{x,y,z:2},gain:.92,priority:2},
@@ -1580,19 +1609,20 @@ function Game() {
 
           {canInspectCat&&<FriendlyCatButton state={game} onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
-          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||atFoculus||(game.mode==='playing'&&(crackAhead(game)||swimming(game)))) && (
+          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||seated||canSit||atFoculus||(game.mode==='playing'&&(crackAhead(game)||swimming(game)))) && (
             <div
               className={`ap03-context absolute left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3 ${
                 controlSettings.combatMode === 'realtime3d' ? 'bottom-[114px]' : 'bottom-4'
               }`}
             >
-              {interactLabel&&<button
+              {(seated||interactLabel)&&<button
                 type="button"
                 onClick={() => handleInteract('default')}
                 className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
               >
-                [F] {interactLabel}
+                [F] {seated?'Vstát':interactLabel}
               </button>}
+              {canSit&&<button type="button" data-testid="sit" onClick={sitDown} className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap">{interactLabel?'[⇧F]':'[F]'} Sednout si</button>}
               {swimming(game)&&<button type="button" data-testid="dive" onClick={handleDive} className="font-display cursor-pointer border border-[#6fa7ad] bg-[#10242a]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#d9f1ef] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#19363f] whitespace-nowrap">[Space] {game.dive?'Vynořit se':'Potopit se'}</button>}
               {crackAhead(game)&&<button type="button" data-testid="jump-crack" onClick={handleJump} className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap">[Space] Přeskočit puklinu</button>}
               {atFoculus&&<button type="button" data-testid="end-expedition" className="cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2]" onClick={()=>{if(leaving)commit(stateRef.current,finishExpeditionReturn(stateRef.current));setLeavingAt(leaving?null:game.steps);}}>{leaving?'Opravdu ukončit výpravu?':'Ukončit výpravu · návrat živý'}</button>}
