@@ -108,6 +108,19 @@ export default defineConfig(() => {
                 res.end(JSON.stringify({ ok: true, path: 'src/maps/static-floors.json' }));
                 return;
               }
+              if (req.method === 'POST' && req.url === '/__editor/save-precinct-edits') {
+                const parsed = JSON.parse(await readBody(req));
+                if (parsed?.schemaVersion !== 1 || typeof parsed.squares !== 'object' || parsed.squares === null) {
+                  res.statusCode = 400;
+                  res.end(JSON.stringify({ ok: false, error: 'Neplatná struktura precinct-edits.json' }));
+                  return;
+                }
+                fs.mkdirSync(mapsDir, { recursive: true });
+                fs.writeFileSync(path.join(mapsDir, 'precinct-edits.json'), JSON.stringify(parsed, null, 2) + '\n', 'utf8');
+                res.statusCode = 200;
+                res.end(JSON.stringify({ ok: true, path: 'src/maps/precinct-edits.json' }));
+                return;
+              }
               if (req.method === 'POST' && req.url === '/__editor/save-cave-rooms') {
                 const raw = await readBody(req);
                 const parsed = JSON.parse(raw);

@@ -24,7 +24,8 @@ import {RangedPanel} from './components/RangedPanel';
 import {FIRE_INTERACT_LABEL} from './game/caveFire';
 import {performFireAction,type FireAction} from './game/caveFireActions';
 import {getTile,getLocationInfo,syncWorldEnemies,reveal} from './game/world/worldStore';
-import {PRECINCT,fromScrub} from './game/precinctData';
+import {PRECINCT,SHIPPED_EDITS,fromScrub,setPrecinctEdits} from './game/precinctData';
+import {readPrecinctDraft} from './game/precinctEdits';
 import {
   createInitialContainers, createInitialCrates,
   createInitialEnemies,
@@ -197,6 +198,7 @@ function Game() {
     const playtest = readPlaytestParams();
     if (playtest) {
       const draftPack = playtest.useDraft ? readEditorDraftStaticPack() : null;
+      if (playtest.useDraft) setPrecinctEdits(readPrecinctDraft(SHIPPED_EDITS)); // before any map is built
       const s = createInitialGameState(1465, true);
       if (draftPack) {
         s.floors = createInitialFloors(1465, draftPack);

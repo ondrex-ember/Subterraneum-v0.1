@@ -12,7 +12,7 @@ const BESIDE:Point={x:43.9,z:4.75},AT_STAFF:Point={x:43.9,z:3.7};
 export const WAY_OUT:readonly Point[]=[SEAT,BESIDE,AT_STAFF,{x:42,z:3.7},{x:41.6,z:4.2},{x:41.6,z:7},{x:43.2,z:9.3}];
 
 /** The refectory, where his first rising is counted from the player's coming. */
-const HALL={x0:39,x1:51,z0:3,z1:27};
+export const HALL={x0:39,x1:51,z0:3,z1:27};
 export const FIRST_RISE=30,REST_MIN=120,REST_MAX=180;
 /** Metres a second, and metres to one turn of the walk clip (two short steps). */
 export const ROUND_SPEED=.375,STRIDE=.6;

@@ -4,7 +4,7 @@ import {CLOISTER,LINDENS,SIDE_TURN,turned} from './cloisterData';
 import {buildCloister} from './cloisterView';
 import {BIRCHES,GRAVE_COLS,GRAVE_ROWS} from './cemeteryData';
 import {WALL_LINES,buildCemetery} from './cemeteryView';
-import {GARDEN,GARDEN_BEDS,HEDGE,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
+import {GARDEN_BEDS,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
 import {BANK_Z,FAR_Z,bankY,buildPonds,openGround} from './pondView';
 import {RIVER_LEVEL,groundAt,type PondState} from './ponds';
 import {buildSilvaForest} from './silvaRenderer';
@@ -26,10 +26,10 @@ const C=CELL_SIZE,wx=(x:number)=>(x-PLAN.x0)*C,wz=(y:number)=>(y-PLAN.y0)*C;
 const hash=(x:number,y:number,s=0)=>{let n=Math.imul(x+211,374761393)^Math.imul(y+619,668265263)^Math.imul(s+17,1274126177);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967296;};
 
 /** One picture of the whole ground: grass, trodden earth, dug-over beds and builders' dirt, with ragged borders. Kept
- * between visits; it depends on nothing but the season. */
-const grounds:Partial<Record<'snow'|'green',THREE.DataTexture>>={};
+ * between visits; it depends on the season and on the squares painted in the editor. */
+const grounds:Partial<Record<'snow'|'green',{of:string;texture:THREE.DataTexture}>>={};
 function groundTexture(map:FloorMap,snow:boolean):THREE.DataTexture{
- const key=snow?'snow':'green',old=grounds[key];if(old)return old;
+ const key=snow?'snow':'green',of=map.revision??'',old=grounds[key];if(old?.of===of)return old.texture;old?.texture.dispose();
  const N=15,W=map.width*N,H=map.height*N,buf=new Uint8Array(W*H*4);
  const pal={grass:[[86,92,62],[96,101,68],[75,82,57],[106,107,74]],wild:[[84,84,56],[97,94,63],[71,74,50],[112,103,71]],path:[[128,109,84],[141,121,93],[114,96,73],[152,133,104]],bed:[[74,58,44],[84,66,50],[64,50,38],[94,75,56]],site:[[112,98,78],[124,109,87],[100,87,69],[134,120,98]],
   walk:[[118,116,110],[130,127,120],[104,103,98],[142,138,130]],wood:[[70,66,45],[80,72,48],[58,58,40],[92,80,54]],bank:[[116,104,82],[132,120,96],[99,89,70],[150,142,122]],river:[[58,72,80],[66,81,88],[50,64,73],[76,90,96]]} as const;
@@ -54,7 +54,7 @@ function groundTexture(map:FloorMap,snow:boolean):THREE.DataTexture{
   const i=(py*W+px)*4;buf[i]=r;buf[i+1]=g;buf[i+2]=b;buf[i+3]=255;
  }
  const t=new THREE.DataTexture(buf,W,H);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
- return grounds[key]=t;
+ grounds[key]={of,texture:t};return t;
 }
 /** Slow water with long dull streaks, tiling. */
 function waterTexture():THREE.DataTexture{
@@ -106,7 +106,7 @@ class Pour{
   }
  }
 }
-let kept:{snow:boolean;part:THREE.Group;woods:ReturnType<typeof buildSilvaForest>}|null=null;
+let kept:{snow:boolean;of:string;part:THREE.Group;woods:ReturnType<typeof buildSilvaForest>}|null=null;
 export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow:boolean):PrecinctVisual{
  const extra:THREE.Material[]=[],textures:THREE.Texture[]=[],lights:PrecinctLight[]=[],pour=new Pour();
  const own=<M extends THREE.Material>(m:M):M=>{extra.push(m);return m;};
@@ -460,16 +460,24 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   // The old garden well stands in the middle bed
   if(mid0){const q=wz(12)+1.5;cyl(wall,.95,1.05,.9,x,.45,q,10);cyl(dark,.72,.72,.02,x,.92,q,10);cyl(top,1.02,1.02,.10,x,.90,q,10);cyl(dark,.72,.72,.03,x,.955,q,10);for(const k of [-1,1])box(wood,.14,1.5,.14,x+k*.9,1.6,q);box(wood,2.1,.14,.16,x,2.35,q);stick(rope,[x,2.3,q],[x,1.0,q],.02);}
  }
- for(let x=GARDEN.x0;x<=GARDEN.x1;x++){if((HEDGE.gaps as readonly number[]).includes(x))continue;const cx=wx(x)+1.5,cz=wz(HEDGE.y)+1.5;box(green,3.02,.72,.80,cx,.36,cz);for(let i=0;i<34;i++){const k=.16+hash(i,x,2)*.17;box(i%3?green:leafy,k,k,k,cx-1.4+hash(i,x,3)*2.8,.14+hash(i,x,4)*.72,cz+(i%2?1:-1)*(.38+hash(i,x,5)*.08),hash(i,x,6)*2);}if(snow)for(let i=0;i<5;i++)drift(cx-1.2+i*.6,cz+(hash(i,x,7)-.5)*.3,.42,.70,i+x*9);}
+ // Every square of hedge, the garden's own and whatever was planted in the editor, runs along its neighbours
+ const hedge=(i:number,j:number)=>map.tiles[j]?.[i]?.yard==='hedge';
+ for(let j=0;j<map.height;j++)for(let i=0;i<map.width;i++){if(!hedge(i,j))continue;const x=i+PLAN.x0,y=j+PLAN.y0,along=(hedge(i,j-1)||hedge(i,j+1))&&!(hedge(i-1,j)||hedge(i+1,j)),cx=wx(x)+1.5,cz=wz(y)+1.5;
+  if(along){box(green,.80,.72,3.02,cx,.36,cz);for(let k0=0;k0<34;k0++){const k=.16+hash(k0,y,2)*.17;box(k0%3?green:leafy,k,k,k,cx+(k0%2?1:-1)*(.38+hash(k0,y,5)*.08),.14+hash(k0,y,4)*.72,cz-1.4+hash(k0,y,3)*2.8,hash(k0,y,6)*2);}if(snow)for(let k0=0;k0<5;k0++)drift(cx+(hash(k0,y,7)-.5)*.3,cz-1.2+k0*.6,.42,.70,k0+y*9);continue;}
+  box(green,3.02,.72,.80,cx,.36,cz);for(let i=0;i<34;i++){const k=.16+hash(i,x,2)*.17;box(i%3?green:leafy,k,k,k,cx-1.4+hash(i,x,3)*2.8,.14+hash(i,x,4)*.72,cz+(i%2?1:-1)*(.38+hash(i,x,5)*.08),hash(i,x,6)*2);}if(snow)for(let i=0;i<5;i++)drift(cx-1.2+i*.6,cz+(hash(i,x,7)-.5)*.3,.42,.70,i+x*9);}
  // The free plot is pegged out
  {const a=wx(RESERVE.x)+.4,b=wz(RESERVE.y)+.4,c=wx(RESERVE.x+RESERVE.w)-.4,d=wz(RESERVE.y+RESERVE.h)-.4;for(const [x,z] of [[a,b],[c,b],[c,d],[a,d]])cyl(pale,.05,.05,.8,x,.4,z,5);}
  const ponds=buildPonds({root,snow,water,own,grows,textures,wood,pale,iron,stone:base,white,straw,box:(m,w,h,d,x,y,z,ry,rx,rz)=>box(m,w,h,d,x,y,z,ry,rx,rz),stick});
  pour.into(root);
  // Forest and arboretum keep their own trees, rocks and trails. They take the longest to grow, so they are kept between visits
- if(kept?.snow!==snow){
-  const {x0,y0,x1,y1}=WOODS,part=new THREE.Group();part.position.set(wx(x0),0,wz(y0));
-  const cut:FloorMap={...map,width:x1-x0+1,height:y1-y0+1,tiles:map.tiles.slice(y0-PLAN.y0,y1-PLAN.y0+1).map(r=>r.slice(x0-PLAN.x0,x1-PLAN.x0+1)),explored:[]};
-  kept={snow,part,woods:buildSilvaForest(part,cut,{within:true,snow,zone:x=>x<7?'a':x<14?'b':'c'})};
+ const {x0,y0,x1,y1}=WOODS,planted=map.tiles.slice(y0-PLAN.y0,y1-PLAN.y0+1).map(r=>r.slice(x0-PLAN.x0,x1-PLAN.x0+1));
+ const of=JSON.stringify(planted.map(r=>r.map(t=>[t.kind,t.silva])));
+ if(kept?.snow!==snow||kept.of!==of){
+  // Replanted in the editor or snowed over: the old trees are let go of
+  kept?.part.traverse(o=>{const m=o as THREE.Mesh;m.geometry?.dispose();for(const x of [m.material].flat())x?.dispose();(o.userData.silvaTextures as THREE.Texture[]|undefined)?.forEach(t=>t.dispose());});
+  const part=new THREE.Group();part.position.set(wx(x0),0,wz(y0));
+  const cut:FloorMap={...map,width:x1-x0+1,height:y1-y0+1,tiles:planted,explored:[]};
+  kept={snow,of,part,woods:buildSilvaForest(part,cut,{within:true,snow,zone:x=>x<7?'a':x<14?'b':'c'})};
  }
  const {part,woods}=kept!;root.add(part);
  let shown=false;

@@ -311,6 +311,8 @@ export interface DungeonTile {
 
 export interface FloorMap {
   id: FloorId;
+  /** Grounds only: changes with the squares painted in the editor, so that kept pictures are drawn again. */
+  revision?: string;
   name: string;
   subtitle: string;
   era: string;

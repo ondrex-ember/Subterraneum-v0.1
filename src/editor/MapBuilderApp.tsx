@@ -58,6 +58,7 @@ import { DEFAULT_CREATURE_BRUSH, placeCreature, type CreatureBrush } from './cre
 import { CreaturePanel } from './CreaturePanel';
 import { InspectorPanel } from './InspectorPanel';
 import { Live3DPreview } from './Live3DPreview';
+import { PrecinctEditor } from './PrecinctEditor';
 import { type CameraMarker, type CanvasLayerVisibility, MapCanvas2D } from './MapCanvas2D';
 import { NewFloorModal } from './NewFloorModal';
 import {
@@ -122,6 +123,14 @@ export const MapBuilderApp: React.FC = () => {
   const undoStackRef = useRef<EditorSnapshot[]>([]);
   const redoStackRef = useRef<EditorSnapshot[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // "Povrch" is a tool of its own; the address remembers it, so that coming back from a playtest lands there again
+  const [surface, setSurface] = useState(() => window.location.hash === '#povrch');
+  useEffect(() => {
+    window.history.replaceState(null, '', surface ? '#povrch' : window.location.pathname + window.location.search);
+  }, [surface]);
+  const scrubBp = staticPack.floors.find((f) => f.id === 0);
+  const scrub = useMemo(() => (surface && scrubBp ? buildFloorFromBlueprint(scrubBp) : undefined), [surface, scrubBp]);
 
   // Pull freshest JSON from disk via Vite dev middleware on startup;
   // on static hosting (e.g. GitHub Pages) recover local draft if present.
@@ -500,6 +509,7 @@ export const MapBuilderApp: React.FC = () => {
 
   // Global desktop keyboard shortcuts
   useEffect(() => {
+    if (surface) return; // the surface editor has its own keys
     const onKeyDown = (e: KeyboardEvent) => {
       const inInput = e.target instanceof HTMLElement && e.target.closest('input, textarea, select');
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -531,7 +541,7 @@ export const MapBuilderApp: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSaveToRepo, handleUndo, handleRedo, mode]);
+  }, [handleSaveToRepo, handleUndo, handleRedo, mode, surface]);
 
   const handleCreateNewFloor = (opts: CreateNewFloorOptions) => {
     pushHistory();
@@ -762,9 +772,9 @@ export const MapBuilderApp: React.FC = () => {
         <nav className="flex items-center gap-6 text-xs">
           <button
             type="button"
-            onClick={() => setMode('floors')}
+            onClick={() => { setMode('floors'); setSurface(false); }}
             className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
-              mode === 'floors'
+              !surface && mode === 'floors'
                 ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
                 : 'text-[#a8987f] hover:text-[#e8dcc4]'
             }`}
@@ -773,14 +783,26 @@ export const MapBuilderApp: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setMode('caveRooms')}
+            onClick={() => { setMode('caveRooms'); setSurface(false); }}
             className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
-              mode === 'caveRooms'
+              !surface && mode === 'caveRooms'
                 ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
                 : 'text-[#a8987f] hover:text-[#e8dcc4]'
             }`}
           >
             Jeskynní místnosti 16×16
+          </button>
+          <button
+            type="button"
+            data-testid="tab-surface"
+            onClick={() => setSurface(true)}
+            className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
+              surface
+                ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
+                : 'text-[#a8987f] hover:text-[#e8dcc4]'
+            }`}
+          >
+            Povrch
           </button>
           <a
             href="./"
@@ -790,23 +812,26 @@ export const MapBuilderApp: React.FC = () => {
           </a>
         </nav>
 
+        {!surface && (
         <div className="flex items-center gap-3 shrink-0">
-          {statusMessage && (
-            <span className="text-xs text-[#c5a059] whitespace-nowrap">{statusMessage}</span>
-          )}
-          <button
-            type="button"
-            onClick={() => void handleSaveToRepo()}
-            disabled={saving}
-            data-testid="save-to-repo-btn"
-            className="flex cursor-pointer items-center gap-1.5 border border-[#c5a059] bg-[#6e241b] px-4 py-1.5 text-xs font-medium text-[#f7ecd7] transition-colors hover:bg-[#822c21] whitespace-nowrap shrink-0 disabled:opacity-60"
-          >
-            <Save size={13} />
-            {saving ? 'Ukládám...' : dirty ? 'Uložit do repa *' : 'Uložit do repa'}
-          </button>
-        </div>
+            {statusMessage && (
+              <span className="text-xs text-[#c5a059] whitespace-nowrap">{statusMessage}</span>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSaveToRepo()}
+              disabled={saving}
+              data-testid="save-to-repo-btn"
+              className="flex cursor-pointer items-center gap-1.5 border border-[#c5a059] bg-[#6e241b] px-4 py-1.5 text-xs font-medium text-[#f7ecd7] transition-colors hover:bg-[#822c21] whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              <Save size={13} />
+              {saving ? 'Ukládám...' : dirty ? 'Uložit do repa *' : 'Uložit do repa'}
+            </button>
+          </div>
+        )}
       </header>
 
+      {surface ? <PrecinctEditor scrub={scrub} /> : (<>
       {/* Secondary Workspace Toolbar (map selector, new floor, ghost overlay, undo/redo, import/export) */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-[#c5a059]/20 bg-[#130f0c] px-4 text-xs">
         <div className="flex items-center gap-2.5">
@@ -1315,6 +1340,7 @@ export const MapBuilderApp: React.FC = () => {
         </aside>
       </div>
 
+      </>)}
       {showNewFloorModal && (
         <NewFloorModal
           existingFloors={staticPack.floors}

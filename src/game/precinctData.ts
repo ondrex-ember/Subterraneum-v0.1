@@ -1,8 +1,10 @@
 import staticFloors from '../maps/static-floors.json';
+import shippedEdits from '../maps/precinct-edits.json';
+import {blocks,editsKey,noEdits,readPrecinctEdits,type PrecinctBrush,type PrecinctEdits} from './precinctEdits';
 import {cemeterySquare} from './cemeteryData';
-import {PONDS,depthAt,readPonds,wadeable,type PondState} from './ponds';
+import {PONDS,SLUICES,depthAt,readPonds,wadeable,type PondState} from './ponds';
 import {CELLA,HOME_POS,MONASTERY_FLOOR,WING} from './monasteryData';
-import {SILVA_ARBORETUM_ROWS,SILVA_EXTENSION_ROWS,silvaArboretumTile,silvaSampleTile,type SilvaTile} from './silvaData';
+import {SILVA_ARBORETUM_ROWS,SILVA_EXTENSION_ROWS,silvaArboretumTile,silvaAsset,silvaSampleTile,type SilvaTile} from './silvaData';
 import type {Direction,DungeonTile,FloorMap,FloorRoomZone,GameState,TileNote} from './types';
 
 /** THE CORE MAP. The abbey and the land around it, one square = 3 m, in the coordinates of the common plan: the Foculus
@@ -25,8 +27,6 @@ export const SCRUB={x:-5,y:-10,w:8,h:8} as const;
 /** Bertold's ladder comes out here. It has to lie exactly over the ladder of the cellar: hatch of the Foculus and the
  * ladder are two squares and seven squares apart below as well as above. */
 export const LADDER={x:-1,y:-4,dir:0 as Direction} as const;
-/** Ways the author has cut into the thorns of the scrub, over whatever the map editor draws there. */
-export const SCRUB_WAYS=['-5,-6'] as const;
 /** The small gate in the north wall, always open to the party and never to beasts. */
 export const POSTERN={x:1,y:-2} as const;
 /** The main gate, two squares wide, barred from inside. */
@@ -146,9 +146,7 @@ const WAYS:readonly (readonly [number,number,number,number])[]=[
 /** Trails in the open land: from the wayside cross to the river, along it, and round the wall to the main gate. */
 const TRAILS:readonly (readonly [number,number,number,number])[]=[[-1,-17,-1,-10],[-47,-15,40,-15],[-22,-14,-22,-4],[-22,-4,-6,-4],[-9,-6,-9,-4],[-47,-15,-46,30],[-48,29,-43,30],
  // The way to the sluice of the carp pond, the dyke between the two small ponds and the foot of the race
- [-29,-14,-29,-12],[-14,-8,-14,-5],[-9,-7,-9,-7],
- // From the scrub down to the trail under the ponds
- [-6,-6,-6,-5]];
+ [-29,-14,-29,-12],[-14,-8,-14,-5],[-9,-7,-9,-7]];
 const within=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 const block=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h);
 /** Is the square inside the abbey wall? */
@@ -189,13 +187,52 @@ const inYard=(x:number,y:number)=>x>=-41&&x<=-26&&y>=0&&y<=15;
 /** What the renderer of the scrub gets: its own eight columns, the ninth is the wall of the north wing. */
 export const cutScrub=(map:FloorMap):FloorMap=>{const o=onMap(SCRUB.x,SCRUB.y);return {...map,width:SCRUB.w,height:SCRUB.h,tiles:map.tiles.slice(o.y,o.y+SCRUB.h).map(r=>r.slice(o.x,o.x+SCRUB.w)),explored:[]};};
 
+/** The painted squares the game is built with; the editor and its playtest put their own draft here. */
+export const SHIPPED_EDITS:PrecinctEdits=readPrecinctEdits(shippedEdits)??noEdits();
+let painted=SHIPPED_EDITS;
+export function setPrecinctEdits(edits:PrecinctEdits|null):void{painted=edits??SHIPPED_EDITS;}
+const inSite=(id:string,x:number,y:number)=>rects(SITES.find(s=>s.id===id)!).some(([a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h);
+/** Open ground the brushes may change. Houses, walls, gates, ponds, the river, the beds, the cloister, the churchyard and
+ * everything that carries a text or a hiding place stay as the code builds them. */
+export function editableGround(t:DungeonTile|undefined,x:number,y:number):boolean{
+ if(!t||t.kind!=='floor'&&t.kind!=='bush_wall'||t.site||t.gate||t.note||t.loot||t.portal)return false;
+ if(t.silva?silvaAsset(t.silva.asset)?.family==='shrine':!['path','grass','wild','trail','scrub','hedge','tree'].includes(t.yard??''))return false;
+ // The edge of the map and the bank of the river; the ambit; the churchyard; the land nobody walks south of the wall
+ return !(x<=PLAN.x0||x>=PLAN.x1||y>=PLAN.y1||y<=PLAN.y0+3||x>=1&&x<=15&&y>=22&&y<=36||inSite('hrbitov',x,y)||y>WALLS.south&&!enclosed(x,y));
+}
+/** Squares something leads to: they may be cleared or paved, never grown over. */
+export const KEPT_OPEN:ReadonlySet<string>=new Set([
+ ...HOME_DOORS.filter(d=>d.floor===PRECINCT).map(d=>d.out.x+','+d.out.y),
+ ...SLUICES.map(s=>s.x+','+s.y),
+ LADDER.x+','+LADDER.y,POSTERN.x+','+(POSTERN.y-1),POSTERN.x+','+(POSTERN.y+1),'0,11','-46,20',
+ '-1,-8', // where the wolf lies
+ ...MAIN_GATE.ys.flatMap(y=>[(MAIN_GATE.x-1)+','+y,(MAIN_GATE.x+1)+','+y]),
+]);
+/** What the brush makes of the square as the code built it. */
+export function paintedGround(base:DungeonTile,brush:PrecinctBrush,x:number,y:number):DungeonTile{
+ if(base.silva){
+  const s=base.silva,clean:SilvaTile={...s};
+  if(silvaAsset(s.asset)?.blocking){delete clean.asset;delete clean.scale;delete clean.rotation;delete clean.seed;}
+  if(brush==='way')return {kind:'floor',silva:{...clean,ground:'path',density:'clearing',pathWidth:2,pathCurve:s.pathCurve??0,bank:.12}};
+  if(brush==='clear')return {kind:'floor',silva:{...clean,ground:s.ground==='path'?'leaves':s.ground,density:'sparse',bank:.16}};
+  const trees=['birch_young','beech_young','spruce_young','beech_old'];
+  return {kind:'bush_wall',silva:{...silvaArboretumTile(x+60,y+60,true),asset:brush==='bush'?'shrub_copper':trees[(((x*7+y*13)%4)+4)%4],scale:brush==='bush'?1.2:1,rotation:(((x*31+y*17)%360)+360)%360,seed:(((x*71+y*131)%65536)+65536)%65536}};
+ }
+ const scrub=base.yard==='scrub',inside=enclosed(x,y);
+ if(brush==='way')return {kind:'floor',yard:inside?'path':'trail'};
+ if(brush==='clear')return {kind:'floor',yard:scrub?'scrub':inside?'grass':'wild'};
+ return {kind:'bush_wall',yard:scrub?'scrub':brush==='bush'?'hedge':'tree'};
+}
+/** Did a brush grow something over this square of the map? Whoever was saved standing there has to step aside. */
+export const grownOver=(i:number,j:number)=>{const b=painted.squares[(i+PLAN.x0)+','+(j+PLAN.y0)];return !!b&&blocks(b);};
+
 let ready:{key:string;map:FloorMap;rows:WeakSet<object>}|null=null;
 /** Rows nobody has written into. They never have to be checked or saved. */
 export const untouched=(row:unknown)=>!!ready&&typeof row==='object'&&row!==null&&ready.rows.has(row);
 /** Its squares never change, so all states share them; see cloneState and patchTile. */
-export function createPrecinct(scrub?:FloorMap):FloorMap{
+export function createPrecinct(scrub?:FloorMap,edits:PrecinctEdits=painted):FloorMap{
  const own=scrub&&fitsIn(scrub)?scrub:shippedScrub();
- const key=JSON.stringify(own.tiles.map(r=>r.map(t=>[t.kind,t.note,t.loot&&{...t.loot,collected:false}])));
+ const revision=editsKey(edits),key=revision+JSON.stringify(own.tiles.map(r=>r.map(t=>[t.kind,t.note,t.loot&&{...t.loot,collected:false}])));
  if(ready?.key===key)return {...ready.map};
  const sites=new Map<string,Site>();
  for(const s of SITES)for(const [x0,y0,w,h] of rects(s))for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++)sites.set(x+','+y,s);
@@ -230,7 +267,6 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
   const i=x-SCRUB.x,j=y-SCRUB.y;
   if(i>=0&&i<SCRUB.w&&j>=0&&j<SCRUB.h){
    if(i===4&&j===0)return {kind:'floor',yard:'scrub'}; // the way out to the river, behind the cross
-   if((SCRUB_WAYS as readonly string[]).includes(k))return {kind:'floor',yard:'trail'};
    const {portal:_,...t}=structuredClone(own.tiles[j][i]);
    return t.kind==='monastery_up'?{kind:'floor',yard:'scrub'}:{...t,...(t.loot&&{loot:{...t.loot,collected:false}}),yard:'scrub'};
   }
@@ -244,12 +280,19 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
   return {kind:'floor',yard:y===PLAN.y0+3?'bank':'wild'};
  };
  const tiles=Array.from({length:PRECINCT_H},(_,j)=>Array.from({length:PRECINCT_W},(_,i)=>make(i+PLAN.x0,j+PLAN.y0)));
+ // What the author painted in the editor goes over the built map
+ const touched=new Set<string>();
+ for(const [k,brush] of Object.entries(edits.squares)){
+  const [x,y]=k.split(',').map(Number),p=onMap(x,y),base=tiles[p.y]?.[p.x];
+  if(!base||!editableGround(base,x,y)||blocks(brush)&&KEPT_OPEN.has(k))continue;
+  tiles[p.y][p.x]=paintedGround(base,brush,x,y);touched.add(p.x+','+p.y);
+ }
  // A clearing nobody can get to grows over
  const seen=new Set<string>(),q=[onMap(LADDER.x,LADDER.y),onMap(3,7),onMap(-46,20)];
  while(q.length){const {x,y}=q.pop()!,t=tiles[y]?.[x],k=x+','+y;if(!t||seen.has(k)||['wall','bush_wall','fixture','monastery_up'].includes(t.kind))continue;seen.add(k);q.push({x:x+1,y},{x:x-1,y},{x,y:y+1},{x,y:y-1});}
- tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.kind==='floor'&&t.yard==='wild'&&!seen.has(x+','+y))row[x]={kind:'bush_wall',yard:'tree'};}));
+ tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.kind==='floor'&&t.yard==='wild'&&!seen.has(x+','+y)&&!touched.has(x+','+y))row[x]={kind:'bush_wall',yard:'tree'};}));
  const map:FloorMap={id:PRECINCT,name:'Klášter sv. Carbuncula',subtitle:'Klášter a jeho okolí · Olomoucko 1465',era:'L. P. 1465',isOutdoors:true,width:PRECINCT_W,height:PRECINCT_H,tiles,explored:tiles.map(r=>r.map(()=>true)),
-  entryFromBelow:{...onMap(LADDER.x,LADDER.y),dir:LADDER.dir},rooms:ROOMS};
+  entryFromBelow:{...onMap(LADDER.x,LADDER.y),dir:LADDER.dir},rooms:ROOMS,revision};
  ready={key,map,rows:new WeakSet(tiles)};
  return {...map};
 }
@@ -336,8 +379,10 @@ export function unfoldPrecinct(s:unknown):unknown{
  const sunk=(o:any)=>o?.floor===PRECINCT&&!!floor.tiles[o.y]?.[o.x]?.site?.startsWith('piscina');
  // Ground that has since become the wall or a grave of the churchyard
  const buried=(o:any)=>o?.floor===PRECINCT&&floor.tiles[o.y]?.[o.x]?.site==='hrbitov';
- const place=(o:any)=>{if(current&&(sunk(o)||buried(o)))return {...o,...footing(floor,o.x,o.y)};if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
- return {...(current&&!buried(rest)?rest:place(rest)),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
+ // Ground the author has since grown over in the editor
+ const grown=(o:any)=>o?.floor===PRECINCT&&floor.tiles[o.y]?.[o.x]?.kind==='bush_wall'&&grownOver(o.x,o.y);
+ const place=(o:any)=>{if(current&&(sunk(o)||buried(o)||grown(o)))return {...o,...footing(floor,o.x,o.y)};if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
+ return {...(current&&!buried(rest)&&!grown(rest)?rest:place(rest)),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
   ...(Array.isArray(rest.crates)&&{crates:rest.crates.map(place)}),...(rest.friendlyCat&&{friendlyCat:place(rest.friendlyCat)}),floors:{...v.floors,[PRECINCT]:floor}};
 }
 /** Writes into a copy of the one row, the shared map stays clean. */

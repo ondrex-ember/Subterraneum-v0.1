@@ -7,6 +7,9 @@
  * A brother not yet named walks the hall, deep in thought (monasteryWalk.ts). His sculpt has no
  * skeleton: the pace is in the sway of the body and in the lower folds and shoes, which swing under
  * the habit.
+ * Augustin the prior reads at the pulpit and now and then sits down at the table (augustinRound.ts).
+ * His sculpt has the clips of standing, walking and of his face; bending over the book and sitting
+ * are turns of his joints laid over them (AUGUSTIN_POSE).
  * A file that is missing or cannot be read simply leaves the place empty. */
 import * as THREE from 'three';
 import {GLTFLoader,type GLTF} from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -14,8 +17,9 @@ import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {makeMatte} from './matteMaterial';
 import {createWalk,stepWalk} from './monasteryWalk';
 import {createBernard,stepBernard,floorUnder,STRIDE,type BernardState} from './bernardRound';
+import {createAugustin,stepAugustin,augustinFloor,AUGUSTIN_STRIDE,type AugustinState} from './augustinRound';
 
-export type Brother='bernard'|'brother';
+export type Brother='bernard'|'brother'|'augustin';
 /** `x`, `y`, `z` are metres in the house, `y` under the floor for one who sits; a figure faces +z. */
 export interface FigurePlace {figure:Brother;x:number;y:number;z:number;yaw:number}
 export const BERNARD_PLACE:FigurePlace={
@@ -71,6 +75,54 @@ export function dressBernard(scene:THREE.Object3D,clips:THREE.AnimationClip[],in
  };
 }
 
+/** Degrees each joint is turned about the line from shoulder to shoulder, sitting and reading.
+ * A name ending in a dot stands for the pair of them, left and right. */
+export const AUGUSTIN_POSE:Readonly<Record<string,readonly [sit:number,read:number]>>={
+ 'thigh.':[-88,0],'shin.':[86,0],'skirt_front.':[-80,0],'hem_front.':[70,0],'skirt_back.':[-55,0],'hem_back.':[-25,0],
+ 'upper_arm.':[-69,-22],'forearm.':[-48,-68],'hand.':[30,0],spine:[14,5],neck:[4,14],head:[6,16],
+};
+/** How much lower he is when he sits, metres. */
+export const AUGUSTIN_SEAT_DROP=.36;
+
+/** Sets a copy of Augustin into `into`. Returns what shows him as he is at a moment. */
+export function dressAugustin(scene:THREE.Object3D,clips:THREE.AnimationClip[],into:THREE.Group):(state:AugustinState,time:number)=>void{
+ const own=cloneSkinned(scene),lids:{weights:number[];at:number}[]=[];
+ own.traverse(o=>{
+  const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;
+  mesh.frustumCulled=false;
+  for(const name of ['Blink_L','Blink_R']){const at=mesh.morphTargetDictionary?.[name];if(at!==undefined)lids.push({weights:mesh.morphTargetInfluences!,at});}
+ });
+ into.add(own);
+ const joints=Object.entries(AUGUSTIN_POSE).flatMap(([name,angles])=>(name.endsWith('.')?[name+'L',name+'R']:[name]).flatMap(n=>{
+  const bone=own.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n));
+  // `clip` keeps what the animation gave: the mixer writes a joint only when its value changes
+  return bone?[{bone,angles,clip:bone.quaternion.clone()}]:[];
+ }));
+ const mixer=new THREE.AnimationMixer(own);
+ const [idle,walk,quiet,talk]=['Idle','Walk','Face_Idle','Face_Talk'].map(n=>{const c=THREE.AnimationClip.findByName(clips,'Augustin_'+n);return c?mixer.clipAction(c).play():null;});
+ const set=(a:THREE.AnimationAction|null,weight:number,time:number)=>{if(a){a.weight=weight;a.time=time%a.getClip().duration;}};
+ const across=new THREE.Vector3(),axis=new THREE.Vector3(),facing=new THREE.Quaternion(),parent=new THREE.Quaternion(),turn=new THREE.Quaternion();
+ let posed=false;
+ return (a,time)=>{
+  if(posed)for(const j of joints)j.bone.quaternion.copy(j.clip);
+  set(idle,1-a.gait,time);
+  if(walk)set(walk,a.gait,(a.walked/AUGUSTIN_STRIDE%1)*walk.getClip().duration);
+  set(quiet,1-a.read,time);set(talk,a.read,time);
+  mixer.update(0);
+  across.set(1,0,0).applyQuaternion(own.getWorldQuaternion(facing));
+  for(const j of joints){
+   j.clip.copy(j.bone.quaternion);
+   const degrees=j.angles[0]*(1-a.up)+j.angles[1]*a.read;
+   if(!degrees)continue;
+   axis.copy(across).applyQuaternion(j.bone.parent!.getWorldQuaternion(parent).invert());
+   j.bone.quaternion.premultiply(turn.setFromAxisAngle(axis,degrees*Math.PI/180));
+  }
+  posed=true;
+  const beat=time%4.7,blink=beat<.18?Math.sin(beat/.18*Math.PI):0;
+  for(const l of lids)l.weights[l.at]=blink;
+ };
+}
+
 /** Below this height the habit moves with the legs, metres above the soles. */
 const KNEE=.68;
 const smooth=(from:number,to:number,v:number)=>{const t=Math.max(0,Math.min(1,(v-from)/(to-from)));return t*t*(3-2*t);};
@@ -107,7 +159,7 @@ function legs(model:THREE.Object3D):(stride:number,gait:number)=>void{
 }
 
 // One walk each for the whole visit: the house may be built anew without anybody jumping back.
-const walk=createWalk(),abbot=createBernard();
+const walk=createWalk(),abbot=createBernard(),prior=createAugustin();
 
 export interface Brothers {group:THREE.Group;
  /** `time` in seconds, `eye` where the player looks from, in metres. */
@@ -123,7 +175,10 @@ export function refectoryBrothers(shadow?:THREE.Material,chair?:THREE.Object3D):
  const brother=new THREE.Group(),body=new THREE.Group();brother.name='brother';brother.add(body);
  const under=(on:THREE.Group)=>{if(!shadow)return null;const s=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),shadow);s.rotation.x=-Math.PI/2;s.position.y=.012;on.add(s);return s;};
  under(brother);const bernardShadow=under(bernard);
- group.add(bernard,things,brother);
+ const augustin=new THREE.Group();augustin.name='augustin';const augustinShadow=under(augustin);
+ group.add(bernard,things,brother,augustin);
+ let showPrior:((state:AugustinState,time:number)=>void)|null=null;
+ void load('augustin').then(g=>{if(g){showPrior=dressAugustin(g.scene,g.animations,augustin);showPrior(prior,0);}});
  // A copy of the loaded scene shares its mesh and textures; if the level is thrown away they upload again.
  let show:((state:BernardState,time:number)=>void)|null=null;
  void load('bernard').then(g=>{if(g){show=dressBernard(g.scene,g.animations,bernard,things);show(abbot,0);}});
@@ -136,6 +191,11 @@ export function refectoryBrothers(shadow?:THREE.Material,chair?:THREE.Object3D):
   if(bernardShadow)bernardShadow.visible=abbot.up>.5;
   if(chair)chair.position.z=chairAt-abbot.chair;
   show?.(abbot,time);
+  const floor=augustinFloor(prior.z);
+  augustin.position.set(prior.x,floor-AUGUSTIN_SEAT_DROP*(1-prior.up),prior.z);augustin.rotation.y=prior.yaw;
+  // No shadow on the stairs, where it would hang in the air, nor under the bench
+  if(augustinShadow)augustinShadow.visible=floor===0&&prior.up>.5;
+  showPrior?.(prior,time);
   brother.position.set(walk.x,0,walk.z);brother.rotation.y=walk.yaw;
   // Up as the feet pass, over towards the foot he stands on, and a little stooped
   body.position.y=.022*walk.gait*Math.abs(Math.cos(walk.stride));
@@ -148,6 +208,7 @@ export function refectoryBrothers(shadow?:THREE.Material,chair?:THREE.Object3D):
   // Each goes round the other: the abbot has the right of way, being the slower to give it up
   stepBernard(abbot,dt,eye,[walk]);
   stepWalk(walk,dt,eye,{others:abbot.phase==='sitting'?[]:[abbot]});
+  stepAugustin(prior,dt,eye);
   place(time);
  }};
 }

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "squares": {
+    "-5,-6": "way",
+    "-6,-6": "way",
+    "-6,-5": "way"
+  }
+}

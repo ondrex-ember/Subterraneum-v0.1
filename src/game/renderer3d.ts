@@ -2292,7 +2292,7 @@ export class Dungeon3DRenderer {
   private signed: { map: FloorMap; floorId: number; text: string } | null = null;
   private computeLevelSignature(floorId: number, map: FloorMap): string {
     if (this.signed?.map === map && this.signed.floorId === floorId) return this.signed.text;
-    if (floorId === PRECINCT) return `${PRECINCT}:${map.width}x${map.height}`; // what changes there, the visual shows by itself
+    if (floorId === PRECINCT) return `${PRECINCT}:${map.width}x${map.height}:${map.revision??''}`; // what changes there, the visual shows by itself
     let s = `${floorId}:${map.width}x${map.height}:`;
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
