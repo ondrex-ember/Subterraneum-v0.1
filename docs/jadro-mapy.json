@@ -8,7 +8,7 @@
   "x0": -49,
   "y0": -20,
   "x1": 41,
-  "y1": 60
+  "y1": 70
  },
  "walls": {
   "west": -42,
@@ -16,7 +16,12 @@
   "south": 60,
   "northWest": -2,
   "northEast": -12,
-  "step": 3
+  "step": 3,
+  "bulge": {
+   "west": -19,
+   "east": 14,
+   "south": 68
+  }
  },
  "reserve": {
   "x": 28,
@@ -453,10 +458,10 @@
    "id": "hrbitov",
    "name": "Hřbitov vsi",
    "latin": "COEMETERIUM",
-   "x": -9,
+   "x": -17,
    "y": 53,
-   "w": 23,
-   "h": 6,
+   "w": 31,
+   "h": 14,
    "style": "graves",
    "text": "Dřevěné kříže, jména na nich déšť už skoro smyl.",
    "scriptorium": [

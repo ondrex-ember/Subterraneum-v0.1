@@ -1,4 +1,5 @@
 import staticFloors from '../maps/static-floors.json';
+import {cemeterySquare} from './cemeteryData';
 import {PONDS,depthAt,readPonds,wadeable,type PondState} from './ponds';
 import {CELLA,HOME_POS,MONASTERY_FLOOR,WING} from './monasteryData';
 import {SILVA_ARBORETUM_ROWS,SILVA_EXTENSION_ROWS,silvaArboretumTile,silvaSampleTile,type SilvaTile} from './silvaData';
@@ -8,7 +9,7 @@ import type {Direction,DungeonTile,FloorMap,FloorRoomZone,GameState,TileNote} fr
  * begins at 1,1, x grows to the east, y to the south. Since 27 December 2026 its places are fixed; `precinctLock.test.ts`
  * fails when one of them moves. The rules and the brief for artists and writers are in docs/JADRO-MAPY.md. */
 export const PRECINCT=-2 as const;
-export const PLAN={x0:-49,y0:-20,x1:41,y1:60} as const;
+export const PLAN={x0:-49,y0:-20,x1:41,y1:70} as const;
 /** On 28 December 2026 the abbey grew to the west: everything west of the yard by the Foculus went `by` squares further,
  * the wall with it. `movedWest` says what a square of the plan before that day is called now. */
 export const WEST_GROWTH={by:8} as const;
@@ -16,8 +17,9 @@ export const movedWest=(p:{x:number;y:number})=>p.x<=-8&&p.y>=-2||p.x<=-35?{x:p.
 export const PRECINCT_W=PLAN.x1-PLAN.x0+1,PRECINCT_H=PLAN.y1-PLAN.y0+1;
 /** From the plan to the squares of the map. */
 export const onMap=(x:number,y:number)=>({x:x-PLAN.x0,y:y-PLAN.y0});
-/** The abbey wall. West of the north wing it runs behind the farmyard, so that the scrub lies outside it. */
-export const WALLS={west:-42,east:41,south:60,northWest:-2,northEast:-12,step:3} as const;
+/** The abbey wall. West of the north wing it runs behind the farmyard, so that the scrub lies outside it. On the south it
+ * steps out round the churchyard of the village (29 December 2026). */
+export const WALLS={west:-42,east:41,south:60,northWest:-2,northEast:-12,step:3,bulge:{west:-19,east:14,south:68}} as const;
 /** The scrub is floor 0 of static-floors.json, pasted in square for square; it is still drawn in the map editor. */
 export const SCRUB={x:-5,y:-10,w:8,h:8} as const;
 /** Bertold's ladder comes out here. It has to lie exactly over the ladder of the cellar: hatch of the Foculus and the
@@ -58,7 +60,7 @@ export const SITES:readonly Site[]=[
  {id:'scrinium',x:17,y:30,w:7,h:3,style:'found',name:'Scrinium Abbatis',latin:'SCRINIUM ABBATIS',body:'Malá pevná místnost pro listiny. Zdi budou silnější než u sousedů.',keys:['scrinium']},
  {id:'sakristie',x:17,y:33,w:7,h:5,style:'found',name:'Sakristie',latin:'SACRISTIA',body:'Přiléhá ke kostelu. Budou v ní roucha a nádoby.'},
  {id:'kostel',x:-9,y:40,w:24,h:11,more:[[15,41,6,9]],style:'church',name:'Kostel',latin:'ECCLESIA',body:'Dvě řady sloupů už mají patky. Jeřáb stojí, zdi rostou o pár loktů za léto.',keys:['templum']},
- {id:'hrbitov',x:-9,y:53,w:23,h:6,style:'graves',name:'Hřbitov vsi',latin:'COEMETERIUM',body:'Dřevěné kříže, jména na nich déšť už skoro smyl.',keys:['cemetery']},
+ {id:'hrbitov',x:-17,y:53,w:31,h:14,style:'graves',name:'Hřbitov vsi',latin:'COEMETERIUM',body:'Dřevěné kříže, jména na nich déšť už skoro smyl.',keys:['cemetery']},
  {id:'kridlo',x:3,y:-11,w:5,h:11,style:'built',name:'Severní křídlo',latin:'ALA SEPTENTRIONALIS',body:'Za tlustou zdí vedou schody dolů do Foculu a kuchyně. Dveře má na západ, do křovin.',sign:false},
  {id:'staryKostel',x:9,y:-9,w:9,h:8,style:'ruin',name:'Starý kostel',latin:'ECCLESIA GODEFRIDI',body:'Zbytky prvního kamenného kostela, který dal postavit opat Godefrid. Kámen z něj mizí do nových staveb.'},
  {id:'pekar',x:19,y:-9,w:6,h:7,style:'found',name:'Pekařský dvůr',latin:'PISTRINUM',body:'Pec se staví jako první, bez ní by dům neměl smysl.',keys:['landParcels.dvur_pekarsky','storage.furnus']},
@@ -150,8 +152,11 @@ const TRAILS:readonly (readonly [number,number,number,number])[]=[[-1,-17,-1,-10
 const within=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
 const block=(list:readonly (readonly [number,number,number,number])[],x:number,y:number)=>list.some(([a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h);
 /** Is the square inside the abbey wall? */
-export const enclosed=(x:number,y:number)=>x>WALLS.west&&x<WALLS.east&&y<WALLS.south&&y>(x>WALLS.step?WALLS.northEast:WALLS.northWest);
-const onWall=(x:number,y:number)=>y>=WALLS.northWest&&(x===WALLS.west||x===WALLS.east)||x===WALLS.east&&y>=WALLS.northEast||y===WALLS.south&&x>=WALLS.west||y===WALLS.northWest&&x>=WALLS.west&&x<=WALLS.step||y===WALLS.northEast&&x>=WALLS.step||x===WALLS.step&&y>=WALLS.northEast&&y<=WALLS.northWest;
+export const enclosed=(x:number,y:number)=>x>WALLS.west&&x<WALLS.east&&y<WALLS.south&&y>(x>WALLS.step?WALLS.northEast:WALLS.northWest)
+ ||x>WALLS.bulge.west&&x<WALLS.bulge.east&&y>=WALLS.south&&y<WALLS.bulge.south;
+const onBulge=(x:number,y:number)=>(x===WALLS.bulge.west||x===WALLS.bulge.east)&&y>=WALLS.south&&y<=WALLS.bulge.south||y===WALLS.bulge.south&&x>=WALLS.bulge.west&&x<=WALLS.bulge.east;
+const onWall=(x:number,y:number)=>onBulge(x,y)||y>=WALLS.northWest&&y<=WALLS.south&&(x===WALLS.west||x===WALLS.east)||x===WALLS.east&&y>=WALLS.northEast&&y<=WALLS.south
+ ||y===WALLS.south&&x>=WALLS.west&&!(x>WALLS.bulge.west&&x<WALLS.bulge.east)||y===WALLS.northWest&&x>=WALLS.west&&x<=WALLS.step||y===WALLS.northEast&&x>=WALLS.step||x===WALLS.step&&y>=WALLS.northEast&&y<=WALLS.northWest;
 const ROOMS:FloorRoomZone[]=[
  {id:'garden',name:'Klášterní zahrada',color:'#b9c78f',...GARDEN},
  {id:'arboretum_strip',name:'Arboretum',color:'#d9cc7a',x0:4,y0:7,x1:5,y1:9},
@@ -159,6 +164,7 @@ const ROOMS:FloorRoomZone[]=[
  {id:'forest',name:'Les',color:'#7f9a68',x0:13,y0:10,x1:24,y1:19},
  {id:'garth',name:'Rajský dvůr',color:'#b9c78f',x0:3,y0:24,x1:13,y1:34},
  {id:'ambit',name:'Ambit',color:'#c9b48a',x0:1,y0:22,x1:15,y1:36},
+ {id:'cemetery',name:'Hřbitov vsi',color:'#c9d0a6',x0:-16,y0:54,x1:12,y1:65},
  {id:'farmyard',name:'Hospodářský dvůr',color:'#c9b48a',x0:-41,y0:0,x1:-26,y1:15},
  {id:'ponds',name:'U rybníků',color:'#a9c4cc',x0:-34,y0:-12,x1:-9,y1:-3},
  {id:'scrub',name:'Křoviny za klášterem',color:'#8f9d6a',x0:-5,y0:-10,x1:2,y1:-3},
@@ -200,6 +206,9 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
  const yard=siteById('dvur')!;
  for(let y=yard.y+1;y<yard.y+yard.h-1;y++)for(let x=yard.x+1;x<yard.x+yard.w-1;x++)if(sites.get(x+','+y)===yard)sites.delete(x+','+y);
  for(const k of YARD_GATES)sites.delete(k);
+ // The churchyard is walked: its wall, its chapel and its graves stay
+ const churchyard=siteById('hrbitov')!,walked=new Map<string,string>();
+ for(let row=0;row<churchyard.h;row++)for(let col=0;col<churchyard.w;col++){const q=cemeterySquare(col,row),k=(churchyard.x+col)+','+(churchyard.y+row);if(q==='path'||q==='grass'){sites.delete(k);walked.set(k,q);}}
  const make=(x:number,y:number):DungeonTile=>{
   const k=x+','+y,site=sites.get(k),door=HOME_DOORS.find(d=>d.floor===PRECINCT&&d.door.x===x&&d.door.y===y),w=wood(x,y);
   if(door)return {kind:'monastery_up',note:{title:door.come,body:door.entered}};
@@ -212,6 +221,7 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
   if(onWall(x,y))return {kind:'wall'};
   if(enclosed(x,y)){
    if(w)return {kind:w.free?'floor':'bush_wall',silva:w.silva};
+   const green=walked.get(k);if(green)return {kind:'floor',yard:green as 'path'|'grass'};
    if(block(BEDS,x,y))return {kind:'bush_wall',yard:'bed'};
    if(y===HEDGE.y&&x>=GARDEN.x0&&x<=GARDEN.x1&&!(HEDGE.gaps as readonly number[]).includes(x))return {kind:'bush_wall',yard:'hedge'};
    if(x>=2&&x<=14&&y>=23&&y<=35)return {kind:'floor',yard:x>=3&&x<=13&&y>=24&&y<=34?'grass':'walk'};
@@ -229,13 +239,15 @@ export function createPrecinct(scrub?:FloorMap):FloorMap{
   if(x===PLAN.x0&&(MAIN_GATE.ys as readonly number[]).includes(y))return {kind:'fixture',site:'cesta',note:NOTES.cesta};
   if(within(TRAILS,x,y))return {kind:'floor',yard:'trail'};
   if(x===PLAN.x0||x===PLAN.x1||y===PLAN.y1||(((x+90)*73856093^(y+90)*19349663)>>>4)%100<20)return {kind:'bush_wall',yard:'tree'};
+  // South of the wall there is nothing to walk to: open land with a tree here and there
+  if(y>WALLS.south)return {kind:'bush_wall',yard:'wild'};
   return {kind:'floor',yard:y===PLAN.y0+3?'bank':'wild'};
  };
  const tiles=Array.from({length:PRECINCT_H},(_,j)=>Array.from({length:PRECINCT_W},(_,i)=>make(i+PLAN.x0,j+PLAN.y0)));
  // A clearing nobody can get to grows over
  const seen=new Set<string>(),q=[onMap(LADDER.x,LADDER.y),onMap(3,7),onMap(-46,20)];
  while(q.length){const {x,y}=q.pop()!,t=tiles[y]?.[x],k=x+','+y;if(!t||seen.has(k)||['wall','bush_wall','fixture','monastery_up'].includes(t.kind))continue;seen.add(k);q.push({x:x+1,y},{x:x-1,y},{x,y:y+1},{x,y:y-1});}
- tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.yard==='wild'&&!seen.has(x+','+y))row[x]={kind:'bush_wall',yard:'tree'};}));
+ tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.kind==='floor'&&t.yard==='wild'&&!seen.has(x+','+y))row[x]={kind:'bush_wall',yard:'tree'};}));
  const map:FloorMap={id:PRECINCT,name:'Klášter sv. Carbuncula',subtitle:'Klášter a jeho okolí · Olomoucko 1465',era:'L. P. 1465',isOutdoors:true,width:PRECINCT_W,height:PRECINCT_H,tiles,explored:tiles.map(r=>r.map(()=>true)),
   entryFromBelow:{...onMap(LADDER.x,LADDER.y),dir:LADDER.dir},rooms:ROOMS};
  ready={key,map,rows:new WeakSet(tiles)};
@@ -322,8 +334,10 @@ export function unfoldPrecinct(s:unknown):unknown{
  const memory=(m:any)=>{const home=at(m.homeX,m.homeY);return {homeX:home.x,homeY:home.y,...(m.retreatWound&&{retreatWound:true}),...(m.rangedWound&&{rangedWound:true})};};
  // Nothing loose comes back standing in deep water, whatever the save says; the party may be swimming there
  const sunk=(o:any)=>o?.floor===PRECINCT&&!!floor.tiles[o.y]?.[o.x]?.site?.startsWith('piscina');
- const place=(o:any)=>{if(current&&sunk(o))return {...o,...footing(floor,o.x,o.y)};if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
- return {...(current?rest:place(rest)),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
+ // Ground that has since become the wall or a grave of the churchyard
+ const buried=(o:any)=>o?.floor===PRECINCT&&floor.tiles[o.y]?.[o.x]?.site==='hrbitov';
+ const place=(o:any)=>{if(current&&(sunk(o)||buried(o)))return {...o,...footing(floor,o.x,o.y)};if(current||o?.floor!==PRECINCT||!Number.isInteger(o.x)||!Number.isInteger(o.y))return o;const p=at(o.x,o.y);return {...o,...footing(floor,p.x,p.y),...(o.roam&&{roam:memory(o.roam)})};};
+ return {...(current&&!buried(rest)?rest:place(rest)),...(Array.isArray(rest.enemies)&&{enemies:rest.enemies.map(place)}),...(Array.isArray(rest.containers)&&{containers:rest.containers.map(place)}),
   ...(Array.isArray(rest.crates)&&{crates:rest.crates.map(place)}),...(rest.friendlyCat&&{friendlyCat:place(rest.friendlyCat)}),floors:{...v.floors,[PRECINCT]:floor}};
 }
 /** Writes into a copy of the one row, the shared map stays clean. */

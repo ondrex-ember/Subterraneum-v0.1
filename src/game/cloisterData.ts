@@ -1,5 +1,6 @@
 /** The finished ambit: where its pieces stand, in metres of the precinct. Plain numbers, no drawing. */
-import {PLAN,PRECINCT} from './precinctData';
+import {cemeteryPosts} from './cemeteryData';
+import {PLAN,PRECINCT,siteById} from './precinctData';
 import type {Solid} from './ground';
 import {TILE_METERS as S} from './world/coords';
 
@@ -24,7 +25,8 @@ const post=(x:number,z:number,half:number,top:number):Solid=>({x0:CLOISTER.x+x-h
 const TRUNKS=LINDENS.map(([x,z])=>post(x,z,.45,8));
 /** The piers of the arcade stand between walk and garth, one where two bays meet; the openings stay free. */
 const PIERS=SIDE_TURN.flatMap((_,side)=>Array.from({length:BAYS},(_,j)=>{const [x,z]=turned(side,bayAt(j)-1.5,-16.49);return post(x,z,.3,5);}));
-const IN_THE_WAY:readonly Solid[]=[...TRUNKS,...PIERS];
+const churchyard=siteById('hrbitov')!;
+const IN_THE_WAY:readonly Solid[]=[...TRUNKS,...PIERS,...cemeteryPosts((churchyard.x-PLAN.x0)*S,(churchyard.y-PLAN.y0)*S,S)];
 const NONE:readonly Solid[]=[];
 /** What a body cannot walk through here although the square itself is open. */
 export const gardenSolids=(state:{floor:number}):readonly Solid[]=>state.floor===PRECINCT?IN_THE_WAY:NONE;

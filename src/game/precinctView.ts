@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {CLOISTER,LINDENS,SIDE_TURN,turned} from './cloisterData';
 import {buildCloister} from './cloisterView';
+import {BIRCHES,GRAVE_COLS,GRAVE_ROWS} from './cemeteryData';
+import {WALL_LINES,buildCemetery} from './cemeteryView';
 import {GARDEN,GARDEN_BEDS,HEDGE,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
 import {BANK_Z,FAR_Z,bankY,buildPonds,openGround} from './pondView';
 import {RIVER_LEVEL,groundAt,type PondState} from './ponds';
@@ -168,7 +170,8 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   for(let i=4;i<len-1;i+=9){const px=along?x0+i:x,pz=along?z:z0+i;box(wall,along?.8:1.7,2.5,along?1.7:.8,px,1.25,pz);box(top,along?.92:1.85,.14,along?1.85:.92,px,2.55,pz);}
  };
  const gate=wx(POSTERN.x),inN=mid(wz(WALLS.northWest)),inW=mid(wx(WALLS.west)),inE=mid(wx(WALLS.east)),inS=mid(wz(WALLS.south)),upN=mid(wz(WALLS.northEast)),g0=wz(MAIN_GATE.ys[0]),g1=wz(MAIN_GATE.ys[1]+1);
- length(inW,inN,gate+.35,inN);length(gate+2.65,inN,wx(WALLS.step)+1.2,inN);length(wx(WALLS.step)+.3,upN,inE,upN);length(inW,inS,inE,inS);length(inE,upN,inE,inS);length(inW,inN,inW,g0);length(inW,g1,inW,inS);
+ length(inW,inN,gate+.35,inN);length(gate+2.65,inN,wx(WALLS.step)+1.2,inN);length(wx(WALLS.step)+.3,upN,inE,upN);{const b=WALLS.bulge,w=mid(wx(b.west)),e=mid(wx(b.east)),s=mid(wz(b.south));length(inW,inS,w,inS);length(w,inS,w,s);length(w,s,e,s);length(e,inS,e,s);length(e,inS,inE,inS);}
+ length(inE,upN,inE,inS);length(inW,inN,inW,g0);length(inW,g1,inW,inS);
  // The small gate in the north wall: its leaf stands open to the yard
  for(const s of [0,1]){const x=gate+(s?2.75:.25);box(trim,.62,3.9,1.2,x,1.95,inN);box(top,.8,.18,1.4,x,3.98,inN);}
  box(wall,3.1,.8,1.0,gate+1.5,3.55,inN);box(top,3.5,.16,1.25,gate+1.5,4.02,inN);box(wood,.12,2.7,1.15,gate+.62,1.4,inN+.95);box(iron,.05,.09,1.0,gate+.70,.9,inN+.95);box(iron,.05,.09,1.0,gate+.70,2.1,inN+.95);
@@ -294,7 +297,23 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   quad(wood,[q(-w/2,h,-d/2),q(-w/2,h,d/2),q(-w/2,h+1.2,0)]);quad(wood,[q(w/2,h,d/2),q(w/2,h,-d/2),q(w/2,h+1.2,0)]);
  };
  const pegs=(s:Site)=>{const x0=wx(s.x)+.3,z0=wz(s.y)+.3,x1=wx(s.x+s.w)-.3,z1=wz(s.y+s.h)-.3,c=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];c.forEach(([x,z],i)=>{cyl(pale,.05,.05,.8,x,.4,z,5);const [a,b]=c[(i+1)%4];stick(rope,[x,.68,z],[a,.68,b],.016);});};
- let ambit:ReturnType<typeof buildCloister>|null=null;
+ let ambit:ReturnType<typeof buildCloister>|null=null,churchyard:ReturnType<typeof buildCemetery>|null=null;
+ /** The churchyard: wall, graves and chapel come from the model, the birches and the snow are added here. */
+ const buildChurchyard=(s:Site)=>{
+  const ox=wx(s.x),oz=wz(s.y);
+  const tiles=snow?own((roof as THREE.MeshStandardMaterial).clone()):roof;if(snow)(tiles as THREE.MeshStandardMaterial).color.setHex(0xf0f4fa);
+  const built=buildCemetery(root,{x:ox,z:oz},{trim,wall,base,wood,iron,soil:earth,dark,glass:lit,flame:glow,water:dim,roof:tiles});
+  BIRCHES.forEach(([col,row],i)=>tree(ox+col*C,oz+row*C,6.5+hash(i,5,91)*2.5));
+  if(snow){
+   for(const l of WALL_LINES)box(white,Math.abs(l.x1-l.x0)||.5,.07,Math.abs(l.z1-l.z0)||.5,ox+(l.x0+l.x1)/2,1.02,oz+(l.z0+l.z1)/2);
+   for(const row of GRAVE_ROWS)for(const col of GRAVE_COLS)if(hash(col,row,92)>.35)drift(ox+(col+.5)*C+(hash(col,row,93)-.5),oz+(row+.5)*C+(hash(col,row,94)-.5),.55,.18,col*31+row);
+  }else{
+   // Rank grass and weeds: along both faces of the wall and round the graves
+   WALL_LINES.forEach((l,n)=>{const len=Math.hypot(l.x1-l.x0,l.z1-l.z0),flat=l.z0===l.z1;for(let d=.4,i=0;d<len;d+=1.3,i++){const t=d/len,side=(hash(i,n,95)<.5?-1:1)*(.55+hash(i,n,96)*.35);herb(ox+l.x0+(l.x1-l.x0)*t+(flat?0:side),oz+l.z0+(l.z1-l.z0)*t+(flat?side:0),.22+hash(i,n,97)*.34,i*13+n*101);}});
+   for(const row of GRAVE_ROWS)for(const col of GRAVE_COLS)for(let i=0;i<3;i++){const a=hash(col,row,98+i)*6.3,x=ox+(col+.5)*C+Math.cos(a)*1.35,z=oz+(row+.5)*C+Math.sin(a)*1.35;herb(x,z,.18+hash(col,row,101+i)*.24,col*37+row*7+i);}
+  }
+  return built;
+ };
  /** Roofs over the ambit, its beds and its two lindens; the stone itself comes from the model (cloisterView.ts). */
  const buildAmbit=()=>{
   const built=buildCloister(root,{trim,wall,base,wood,iron,soil:earth,dark,glass:lit,flame:glow,water:dim});
@@ -401,8 +420,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
    pour.add(new THREE.TorusGeometry(1.25,.09,5,14),pale,kx-1.2,1.55,kz+.35);for(let i=0;i<4;i++)box(pale,2.4,.08,.08,kx-1.2,1.55,kz+.35,0,0,i*Math.PI/4);
    rubble(cx-19,cz-2,26,701,2.2);rubble(cx+17,cz+2,20,702,1.8);timber(cx-6,cz+10,1.4,4);
   }else if(s.style==='graves'){
-   around(s,.4,(a,b,c,d)=>fence(a,b,c,d));
-   for(let i=0;i<54;i++){if(hash(i,9)>.86)continue;const x=wx(s.x)+2.6+(i%18)*3.75+(hash(i,1)-.5),z=wz(s.y)+2.4+Math.floor(i/18)*5.1,lean=(hash(i,2)-.5)*.22,h=.9+hash(i,3)*.35;box(i%5?wood:pale,.10,h,.09,x,h/2,z,0,0,lean);box(i%5?wood:pale,.55,.10,.09,x-lean*h*.7,h*.74,z,0,0,lean);box(earth,.85,.20,1.9,x,.05,z+1.15);if(snow)box(white,.7,.05,1.6,x,.16,z+1.15);}
+   churchyard=buildChurchyard(s);lights.push(...churchyard.lights);
   }else if(s.style==='beds'){
    around(s,.35,(a,b,c,d)=>fence(a,b,c,d));const herbs=s.id!=='zelna';
    for(let r=0;r<s.h-1;r++){const z=wz(s.y)+2.6+r*((hh-4.4)/(s.h-2));box(earth,ww-3,.24,1.35,cx,.10,z);
@@ -451,9 +469,9 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  const {part,woods}=kept!;root.add(part);
  let shown=false;
  return {lights,update:(time,x,z,wet,inside,now,state,sunk,frost)=>{
-  ponds.update(time,state,sunk,frost);ambit?.update(x,z);
+  ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;
- },dispose:()=>{ambit?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+ },dispose:()=>{ambit?.dispose();churchyard?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }

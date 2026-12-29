@@ -41,7 +41,7 @@ const fill=(x:number,y:number)=>{
  if(t.gate)return '#7b2a1d';if(s)return built.has(s)?'#c9826a':green.has(s)?'#b9cc97':water.has(s)||s==='morava'?'#a9c4cc':s==='brod'?'#cfd6c4':s==='athanor'?'#d98a4c':s==='cesta'||s==='mlyn'?'#7b2a1d':'#eadfc6';
  if(t.kind==='wall')return '#5a4936';if(t.kind==='monastery_up')return '#7b2a1d';
  if(t.silva)return x<=12?(t.kind==='floor'?'#f3e27a':'#c9b24a'):(t.kind==='floor'?'#a9c493':'#5f7f50');
- return ({path:'#e6d3a2',trail:'#e6d3a2',bed:'#93a56b',hedge:'#6f8a55',walk:'#dccfb4',tree:'#6f8d5c',wild:'#dfe2c4',bank:'#d8cfa8',grass:'#d3ddb6',scrub:t.kind==='bush_wall'?'#6d8353':'#b9c79a'} as Record<string,string>)[t.yard!]??'#f0f';
+ return ({path:'#e6d3a2',trail:'#e6d3a2',bed:'#93a56b',hedge:'#6f8a55',walk:'#dccfb4',tree:'#6f8d5c',wild:'#dfe2c4',bank:'#d8cfa8',grass:'#d3ddb6',pond:'#a9c4cc',scrub:t.kind==='bush_wall'?'#6d8353':'#b9c79a'} as Record<string,string>)[t.yard!]??'#f0f';
 };
 for(let y=PLAN.y0;y<=PLAN.y1;y++)for(let x=PLAN.x0;x<=PLAN.x1;){const c=fill(x,y);let n=1;while(x+n<=PLAN.x1&&fill(x+n,y)===c)n++;o.push(`<rect x="${px(x)}" y="${py(y)}" width="${n*T+.4}" height="${T+.4}" fill="${c}"/>`);x+=n;}
 const txt=(x:number,y:number,s:string,z=13,w='normal',c='#2e1c10',a='middle')=>o.push(`<text x="${x}" y="${y}" font-size="${z}" font-weight="${w}" fill="${c}" text-anchor="${a}">${s}</text>`);
@@ -89,7 +89,7 @@ writeFileSync(file('klaster-plan.svg'),`<svg xmlns="http://www.w3.org/2000/svg" 
 }
 
 // ---------- the brief: only the table is made here, the text around it is written by hand
-const state:Record<string,string>={built:'hotové',found:'základy',cloister:'základy, arkády',church:'rostoucí zdi',ruin:'zbytky',yard:'ohrada',well:'hotová',gate:'hotová',beds:'záhony',orchard:'stromy, úly',graves:'kříže',pen:'přístřešek',barn:'hrubá stavba',vines:'hotový',pond:'hotový',pit:'hotová',athanor:'hotová'};
+const state:Record<string,string>={built:'hotové',found:'základy',cloister:'základy, arkády',church:'rostoucí zdi',ruin:'zbytky',yard:'ohrada',well:'hotová',gate:'hotová',beds:'záhony',orchard:'stromy, úly',graves:'hroby a kostnice',pen:'přístřešek',barn:'hrubá stavba',vines:'hotový',pond:'hotový',pit:'hotová',athanor:'hotová'};
 const table=['| id | Místo | Latinsky | x, y | velikost | Dnes | Ve Scriptoriu |','|---|---|---|---|---|---|---|',...SITES.map(s=>`| \`${s.id}\` | ${s.name} | ${s.latin} | ${s.x}, ${s.y} | ${s.w} × ${s.h} | ${state[s.style]} | ${(s.keys??[]).map(k=>`\`${k}\``).join(', ')||'nemá'} |`)].join('\n');
 const brief=file('JADRO-MAPY.md');
 if(existsSync(brief)){const t=readFileSync(brief,'utf8'),a='<!-- tabulka -->',b='<!-- /tabulka -->';if(t.includes(a)&&t.includes(b))writeFileSync(brief,t.slice(0,t.indexOf(a)+a.length)+'\n'+table+'\n'+t.slice(t.indexOf(b)));}
