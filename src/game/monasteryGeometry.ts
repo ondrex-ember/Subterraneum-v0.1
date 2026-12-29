@@ -441,6 +441,20 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    box(c,oak,big?.98:.74,big?1.95:1.25,.10,0,big?1.0:.66,-.28);if(big){pointed(c,trim,0,1.72,-.20,.80,.42,.04);box(c,linen,.70,.09,.50,0,.58,.02);}
   }
   cyl(head,pot,.15,.09,.09,0,1.02,-.12,10);sprite(head,'pitcher',.80,.98,.05,.52);sprite(head,'bread',-.82,.98,.10,.46);sprite(head,'cheese',-1.62,.98,.05,.46);sprite(head,'jug',1.62,.98,.02,.46);
+  // He sits with empty hands: his book lies shut before him and his crozier leans on the wall behind.
+  const hide=color(0x7a2a1c),page=color(0xd5c398),gilt=color(0xb8923e,.35),staffWood=color(0x5a3a20);
+  const volume=group(head,.40,.98,-.22,.22);
+  for(const y of [.006,.072])box(volume,hide,.26,.012,.34,0,y,0);
+  box(volume,page,.235,.056,.32,.008,.039,0);box(volume,hide,.022,.078,.34,-.128,.039,0);
+  cyl(volume,gilt,.035,.035,.008,0,.082,0,10);box(volume,gilt,.03,.012,.05,.125,.078,0);
+  const crozier=group(dais,-.76,.16,0),foot=v(0,.02,.46),collar=v(0,1.42,.17),neck=v(0,1.74,.10);
+  line(crozier,staffWood,foot,collar,.022,8);line(crozier,gilt,collar,neck,.024,8);
+  cyl(crozier,gilt,.028,.012,.09,0,.045,.455,8);
+  for(const q of [collar,v(0,1.60,.13)])mesh(crozier,new THREE.SphereGeometry(.042,10,8),gilt,q.x,q.y,q.z).scale.y=.75;
+  // the crook turns away from the chair and in on itself
+  const curl=Array.from({length:33},(_,i)=>{const t=i/32,a=Math.PI-t*Math.PI*2.55,r=.125-.088*t;return v(-.125-Math.cos(a)*r,1.74+Math.sin(a)*r,.10);});
+  mesh(crozier,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl),48,.022,8),gilt);
+  mesh(crozier,new THREE.SphereGeometry(.03,8,6),gilt,curl[32].x,curl[32].y,curl[32].z);
   for(const s of [-1,1]){
    const x=s*1.12;cyl(head,copper,.13,.15,.035,x,1.0,-.05,10);cyl(head,copper,.035,.045,.24,x,1.13,-.05,8);cyl(head,copper,.09,.05,.05,x,1.27,-.05,8);cyl(head,wax,.035,.038,.26,x,1.42,-.05,8);flame(head,x,1.55,-.05,.12,.22);
    pointed(dais,relief,s*2.15,2.75,.06,1.05,.75,.05);
@@ -455,7 +469,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   box(desk,carved,1.52,.86,.13,-.32,1.55,1.30);box(desk,carved,.13,.86,1.30,-1.02,1.55,.68);box(desk,trim,1.62,.09,.22,-.32,2.01,1.30);box(desk,trim,.22,.09,1.40,-1.02,2.01,.68);
   for(const x of [-.72,-.32,.08])pointed(desk,relief,x,1.45,1.38,.30,.34,.030);
   for(let i=0;i<3;i++)box(desk,wall,.30,.80-i*.27,1.05,.58+i*.30,.40-i*.135,.60);
-  const stand=group(desk,-.32,2.12,1.18);stand.rotation.x=.42;box(stand,oak,.86,.06,.56,0,.05,0);
+  // The board rises away from the reader, resting on the parapet, with a ledge to hold the book.
+  const stand=group(desk,-.32,2.05,1.18);stand.rotation.x=-.42;box(stand,oak,.86,.06,.56,0,.05,0);box(stand,oak,.86,.05,.04,0,.10,-.27);
   for(const s of [-1,1]){const leafs=box(stand,linen,.32,.045,.42,s*.165,.10,0);leafs.rotation.z=s*.10;for(let i=0;i<5;i++)box(stand,darkWood,.22,.004,.012,s*.165,.128,-.15+i*.07);}
   pointed(desk,carved,-.32,3.02,.04,1.72,1.05,.09);
   sconce(desk,-1.28,2.75,.02);
