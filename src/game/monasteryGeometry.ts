@@ -6,6 +6,7 @@ import { CELL_SIZE,createGothicGroinVaultGeometry,createSoftMistTexture,createCo
 import type { FloorMap } from './types';
 import {lightning,windowFactor,type Facing,type Sky} from './sky';
 import {REFECTORY_X,WING,CELLA,CELLA_ROSE,CELLA_WINDOW,inCella,type MonasteryState} from './monasteryData';
+import {refectoryFigures} from './monasteryFigures';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
@@ -438,7 +439,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    box(c,oak,big?.92:.74,.10,.62,0,.50,0);for(const s of [-1,1])box(c,oak,.10,big?1.05:.50,.60,s*(big?.44:.32),big?.52:.25,0);
    box(c,oak,big?.98:.74,big?1.95:1.25,.10,0,big?1.0:.66,-.28);if(big){pointed(c,trim,0,1.72,-.20,.80,.42,.04);box(c,linen,.70,.09,.50,0,.58,.02);}
   }
-  cyl(head,pot,.15,.09,.09,0,1.02,-.12,10);sprite(head,'pitcher',.52,.98,.05,.52);sprite(head,'bread',-.62,.98,.10,.46);sprite(head,'cheese',-1.62,.98,.05,.46);sprite(head,'jug',1.62,.98,.02,.46);
+  cyl(head,pot,.15,.09,.09,0,1.02,-.12,10);sprite(head,'pitcher',.80,.98,.05,.52);sprite(head,'bread',-.82,.98,.10,.46);sprite(head,'cheese',-1.62,.98,.05,.46);sprite(head,'jug',1.62,.98,.02,.46);
   for(const s of [-1,1]){
    const x=s*1.12;cyl(head,copper,.13,.15,.035,x,1.0,-.05,10);cyl(head,copper,.035,.045,.24,x,1.13,-.05,8);cyl(head,copper,.09,.05,.05,x,1.27,-.05,8);cyl(head,wax,.035,.038,.26,x,1.42,-.05,8);flame(head,x,1.55,-.05,.12,.22);
    pointed(dais,relief,s*2.15,2.75,.06,1.05,.75,.05);
@@ -462,6 +463,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   for(let i=0;i<5;i++)for(let k=0;k<3;k++)cyl(ware,pot,.15,.09,.07,-.92+i*.40,1.53+k*.055,.27,10);
   sprite(ware,'jug',-.70,2.19,.30,.52);sprite(ware,'pitcher',.02,2.19,.30,.46);sprite(ware,'jug',.72,2.19,.30,.48);
   for(const z of [13.5,19.5])sconce(station(39.08,z,Math.PI/2),0,2.35,.10);
+  root.add(refectoryFigures());
   light(49.4,2.9,16.5,0xbcd0e6,24,14,'moon','E');light(45,2.9,25.4,0xbcd0e6,24,14,'moon','S');light(49.4,2.9,5.5,0xbcd0e6,17,11,'moon','E');
   for(const l of lights.slice(firstLight))hallLights.push({light:l,base:l.full=l.baseIntensity});
  }
