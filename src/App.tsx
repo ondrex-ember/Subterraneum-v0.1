@@ -1525,6 +1525,9 @@ function Game() {
             controlSettings={controlSettings}
             modalOpen={Boolean(book || catInfo || vigil)}
             onCanvasInteract={() => handleInteract('default')}
+            onMobileJump={handleJump}
+            onMobileInventory={() => openBook('bag')}
+            onTouchStart={() => { void audioRef.current?.unlock(); }}
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
             onFreeStair={handleFreeStair}

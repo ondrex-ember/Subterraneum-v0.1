@@ -20,6 +20,9 @@ import {gardenSolids} from '../game/cloisterData';
 import {monasterySolids} from '../game/monasterySolids';
 import {TILE_METERS} from '../game/world/coords';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowUp, Hand, Backpack } from 'lucide-react';
+import { movementAxes, TouchInput, TOUCH_RADIUS } from '../game/touchInput';
+import './TouchControls.css';
 import {
   canThrowStone,
   RealtimeMeleeHitResult,
@@ -123,6 +126,9 @@ interface DungeonViewportProps {
   controlSettings: ControlSettings;
   modalOpen: boolean;
   onCanvasInteract: () => void;
+  onMobileJump?: () => void;
+  onMobileInventory?: () => void;
+  onTouchStart?: () => void;
   onCatInteract: () => void;
   /** Puts the weapon and the shield away, or takes them out. */
   onWeaponsAway: (away: boolean) => void;
@@ -246,6 +252,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   controlSettings,
   modalOpen,
   onCanvasInteract,
+  onMobileJump,
+  onMobileInventory,
+  onTouchStart,
   onCatInteract,
   onWeaponsAway,
   onFreeStepTile,
@@ -421,6 +430,48 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   };
 
   const heldKeysRef = useRef<Set<string>>(new Set());
+  const suppressClickUntilRef = useRef(0);
+  const touchRef = useRef(new TouchInput());
+  const touchStickRef = useRef<HTMLDivElement | null>(null);
+  const [touchDevice, setTouchDevice] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
+  const drawTouchStick = useCallback(() => {
+    const input = touchRef.current, stick = touchStickRef.current, root = containerRef.current;
+    if (!stick || !root) return;
+    if (!input.moveFinger) { stick.dataset.active = 'false'; return; }
+    const rect = root.getBoundingClientRect();
+    stick.style.left = `${input.moveFinger.x - rect.left}px`;
+    stick.style.top = `${input.moveFinger.y - rect.top}px`;
+    stick.style.setProperty('--touch-radius', `${input.radius}px`);
+    stick.style.setProperty('--knob-x', `${input.knobX}px`);
+    stick.style.setProperty('--knob-y', `${input.knobY}px`);
+    stick.dataset.active = 'true';
+  }, []);
+  const clearTouch = useCallback(() => {
+    const ids = touchRef.current.reset();
+    if (!ids.length) return;
+    suppressClickUntilRef.current = performance.now() + 450;
+    const root = containerRef.current;
+    for (const id of ids) {
+      try { if (root?.hasPointerCapture(id)) root.releasePointerCapture(id); } catch { /* gesture already cancelled */ }
+    }
+    drawTouchStick();
+  }, [drawTouchStick]);
+  useEffect(() => {
+    // Orientation / layout changes invalidate the old anchor; never resume a held gesture.
+    const root = containerRef.current;
+    const ro = root && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(clearTouch) : null;
+    if (root) ro?.observe(root);
+    window.addEventListener('blur', clearTouch);
+    window.addEventListener('resize', clearTouch);
+    document.addEventListener('visibilitychange', clearTouch);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('blur', clearTouch);
+      window.removeEventListener('resize', clearTouch);
+      document.removeEventListener('visibilitychange', clearTouch);
+      clearTouch();
+    };
+  }, [clearTouch]);
   const atmosphereRef = useRef(atmosphere);
   atmosphereRef.current = atmosphere;
   const freePoseRef = useRef<FreeCameraPose>(createFreeCameraFromState(stateRef.current));
@@ -479,10 +530,17 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     lastY: 0,
     moved: false,
   });
-  const suppressClickUntilRef = useRef(0);
+
 
   const isRealtime3D = controlSettings.combatMode === 'realtime3d';
   const isFree3D = controlSettings.cameraMode === 'free3d' || isRealtime3D;
+  const touchEnabled = controlSettings.touchControls !== false && isFree3D;
+  useEffect(() => {
+    if (!touchEnabled || modalOpen || stateRef.current.mode !== 'playing' ||
+        stateRef.current.activeEnemyId || stateRef.current.activeContainerId || stateRef.current.activeInscription ||
+        artStatus === 'loading' || (artStatus === 'degraded' && !dismissed)) clearTouch();
+  }, [touchEnabled, modalOpen, stateRef.current.mode, stateRef.current.activeEnemyId,
+      stateRef.current.activeContainerId, stateRef.current.activeInscription, artStatus, dismissed, clearTouch]);
 
   const pushHudNow = useCallback(() => {
     const pose = soulRef.current ?? freePoseRef.current;
@@ -506,6 +564,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     soulRef.current = null;
     glideRef.current = null;
     heldKeysRef.current.clear();
+    clearTouch();
     const pose = freePoseRef.current;
     pose.x = soul.x;
     pose.y = soul.y;
@@ -514,7 +573,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     pose.eyeOffsetY = getTileEyeOffsetY(stateRef.current, Math.floor(soul.x), Math.floor(soul.y));
     pose.bobAmp = 0;
     rtCallbacksRef.current.onCatReturn(touched);
-  }, [stateRef]);
+  }, [stateRef, clearTouch]);
   const leaveCatRef = useRef(leaveCat);
   leaveCatRef.current = leaveCat;
 
@@ -788,9 +847,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       return true;
     }
     const pose = freePoseRef.current;
-    const keys = heldKeysRef.current;
-    let ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    const side = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const axes = movementAxes(heldKeysRef.current, touchRef.current.movement);
+    let ahead = axes.forward;
+    const side = axes.strafe;
     if (!ahead && !side) ahead = 1;
     const size = Math.hypot(ahead, side);
     const dx = (Math.cos(pose.yaw) * ahead - Math.sin(pose.yaw) * side) / size;
@@ -837,9 +896,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     if (!canControlFree3DNow() || soulRef.current || leapRef.current || pitFallRef.current || landingBusy(landingRef.current)) return false;
     if (sittingRef.current) { standUpRef.current(); return false; }
     rt.tacticalPaused = false;
-    const keys = heldKeysRef.current;
-    const forward = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+    const { forward, strafe } = movementAxes(heldKeysRef.current, touchRef.current.movement);
     if (!triggerDodgeStep(rt, freePoseRef.current.yaw, forward, strafe)) return false;
     animRef.current.stepPulse = 0.7;
     pushHudNow();
@@ -1394,6 +1451,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           }
           if (soulRef.current && (teleported || curState.mode === 'gameover' || curState.activeEnemyId || !curRt)) leaveCatRef.current(false);
           if (teleported) {
+            clearTouch();
             glideRef.current = null;
             leapRef.current = null;
             Object.assign(bodyRef.current, standing());
@@ -1432,6 +1490,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
             }
             heldKeysRef.current.clear();
+            clearTouch();
             // whatever stops the party also ends a jump; it must not resume later
             leapRef.current = null;
             jumpWaitRef.current = 0;
@@ -1447,13 +1506,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             pose.bobAmp *= Math.exp(-10 * dt);
           } else {
             const keys = heldKeysRef.current;
-            // seated, a walking key only gets one to his feet; he walks once he stands
-            if (sitRef.current && ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown'].some((key) => keys.has(key))) standUpRef.current();
+            const axes = movementAxes(keys, touchRef.current.movement);
+            // Seated motion stands the player up first, as the keyboard does.
+            if (sitRef.current && (axes.forward || axes.strafe || ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown'].some((key) => keys.has(key)))) standUpRef.current();
             const busy = Boolean(rendererRef.current?.inTransit()) || falling || landingBusy(landingRef.current) || Boolean(sittingRef.current);
-            const forward = busy ? 0 :
-              (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
-              (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-            const strafe = busy ? 0 : (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+            const forward = busy ? 0 : axes.forward;
+            const strafe = busy ? 0 : axes.strafe;
             const turnYaw =
               (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) -
               (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0);
@@ -1973,7 +2031,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       chunkReadyRef.current = () => false;
       delete debugWindow.__subterraRender;
     };
-  }, [stateRef, animRef, chunkReadyRef, actorIdsRef]);
+  }, [stateRef, animRef, chunkReadyRef, actorIdsRef, clearTouch]);
 
   const canFreeLookNow = () => {
     return (
@@ -1985,6 +2043,24 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canFreeLookNow()) return;
+    if (e.pointerType === 'touch' && touchEnabled) {
+      // Only a finger on the WebGL surface may claim a role. Never capture HUD buttons.
+      if (!(e.target instanceof Node) || !mountRef.current?.contains(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickUntilRef.current = performance.now() + 450;
+      if (document.pointerLockElement) document.exitPointerLock?.();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const radius = Math.max(32, Math.min(TOUCH_RADIUS, rect.width * 0.18, rect.height * 0.21));
+      const role = touchRef.current.begin(e.pointerId, e.clientX, e.clientY, rect.left + rect.width / 2, radius);
+      if (!role) return;
+      setTouchDevice(true);
+      onTouchStart?.();
+      try { e.currentTarget.setPointerCapture(e.pointerId); }
+      catch { touchRef.current.end(e.pointerId); return; }
+      drawTouchStick();
+      return;
+    }
     if (document.pointerLockElement) {
       // In turn-based free3d, RMB exits pointer lock; in realtime3d, RMB raises the 3D shield (Esc unlocks pointer).
       if (e.button === 2 && settingsRef.current.combatMode !== 'realtime3d' && document.exitPointerLock) {
@@ -2020,6 +2096,23 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (touchRef.current.owns(e.pointerId)) {
+      if (!touchEnabled || !canFreeLookNow()) { clearTouch(); return; }
+      e.preventDefault();
+      e.stopPropagation();
+      const result = touchRef.current.update(e.pointerId, e.clientX, e.clientY);
+      if (result?.role === 'move') drawTouchStick();
+      if (result?.role === 'look') {
+        const pose = freePoseRef.current, cfg = settingsRef.current;
+        const dyaw = result.dx * 0.0046 * cfg.mouseSensitivity;
+        const dpitch = result.dy * 0.004 * cfg.mouseSensitivity * (cfg.invertY ? 1 : -1);
+        pose.yaw = normalizeAngle(pose.yaw + dyaw);
+        pose.pitch = clampPitch(pose.pitch + dpitch);
+        pose.swayYaw = Math.max(-1, Math.min(1, pose.swayYaw + dyaw * 5));
+        pose.swayPitch = Math.max(-1, Math.min(1, pose.swayPitch + dpitch * 5));
+      }
+      return;
+    }
     const drag = dragRef.current;
     if (!drag.active || drag.pointerId !== e.pointerId) return;
     if (!canFreeLookNow()) {
@@ -2046,6 +2139,14 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (touchRef.current.end(e.pointerId)) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickUntilRef.current = performance.now() + 450;
+      try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+      drawTouchStick();
+      return;
+    }
     if (e.button === 2 && settingsRef.current.combatMode === 'realtime3d' && rtRef.current.player.blocking) {
       setShieldBlock(rtRef.current, stateRef.current, false);
       pushHudNow();
@@ -2070,6 +2171,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const renderer = rendererRef.current;
     if (!container || !renderer || artStatus === 'loading' || (artStatus === 'degraded' && !dismissed)) return;
     if (performance.now() < suppressClickUntilRef.current) return;
+    const touchClick = (e.nativeEvent as PointerEvent).pointerType === 'touch' ||
+      Boolean((e.nativeEvent as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents);
+    // A mobile tap never tries the desktop-only Pointer Lock API.
+    if (touchClick && touchEnabled) return;
 
     const rect = container.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -2091,6 +2196,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       if (renderer.isPointOnCat(x / rect.width, y / rect.height, stateRef.current)) {
         renderer.petCat();
         catInteractRef.current();
+        return;
+      }
+      if (touchClick) {
+        if (renderer.isPointInHotspot(x, y, stateRef.current)) interactRef.current();
         return;
       }
       const target = mountRef.current ?? container;
@@ -2134,6 +2243,14 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     artStatus !== 'loading';
 
   const showRealtimeHud = showCrosshair && isRealtime3D;
+  const showTouchActions = touchEnabled && touchDevice && canFreeLookNow() && !pointerLocked;
+  const touchInteract = () => {
+    if (!canFreeLookNow() || soulRef.current) return;
+    if (rendererRef.current?.isPointOnCat(0.5, 0.5, stateRef.current)) {
+      rendererRef.current.petCat();
+      catInteractRef.current();
+    } else interactRef.current();
+  };
   const reticleHot = Boolean(
     hasHotspotAction || (isRealtime3D && rtHud.focusedEnemy?.inMeleeReach)
   );
@@ -2146,6 +2263,13 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onLostPointerCapture={(e) => {
+        if (touchRef.current.end(e.pointerId)) {
+          suppressClickUntilRef.current = performance.now() + 450;
+          drawTouchStick();
+        }
+        if (dragRef.current.pointerId === e.pointerId) dragRef.current.active = false;
+      }}
       onContextMenu={(e) => {
         if (isFree3D) e.preventDefault();
       }}
@@ -2163,13 +2287,27 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       data-combat-mode={controlSettings.combatMode}
       data-pointer-locked={pointerLocked ? '1' : '0'}
       data-art-status={artStatus}
+      data-touch-controls={showTouchActions ? 'true' : 'false'}
     >
       {/* Isolated empty mount node for Three.js WebGL canvas */}
       <div
         ref={mountRef}
         aria-label="3D WebGL gotický pohled do podzemí kláštera"
-        className="pixelated absolute inset-0 h-full w-full"
+        className={`pixelated absolute inset-0 h-full w-full ${isFree3D ? 'subterra-touch-surface' : ''}`}
       />
+      <div ref={touchStickRef} className="subterra-touch-stick" data-testid="touch-stick" aria-hidden="true">
+        <div className="subterra-touch-knob" />
+      </div>
+      {showTouchActions && catHud?.soulLeft == null && (
+        <div className="subterra-touch-actions" data-rt-dock={showRealtimeHud ? 'true' : 'false'}
+          role="group" aria-label="Dotykové akce"
+          onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}>
+          <button type="button" data-testid="touch-interact" onClick={touchInteract} aria-label="Interakce"><Hand aria-hidden="true" />Akce</button>
+          <button type="button" disabled={!onMobileJump} data-testid="touch-jump" onClick={() => { if (canFreeLookNow()) onMobileJump?.(); }} aria-label="Skok, úskok nebo potopení"><ArrowUp aria-hidden="true" />Skok</button>
+          <button type="button" disabled={!onMobileInventory} data-testid="touch-inventory" onClick={() => { if (canFreeLookNow()) onMobileInventory?.(); }} aria-label="Inventář"><Backpack aria-hidden="true" />Vak</button>
+        </div>
+      )}
       {/* Readings of the body, shown only in the movement yard */}
       <div ref={yardHudRef} data-testid="yard-hud" style={{ display: 'none', position: 'absolute', left: '50%', top: 8, transform: 'translateX(-50%)', zIndex: 30, padding: '3px 10px', background: 'rgba(20,16,12,.8)', color: '#f2e3c2', font: '12px monospace', borderRadius: 4, pointerEvents: 'none', whiteSpace: 'nowrap' }} />
       {/* Water over the eyes and what the swim costs; filled in each frame, without re-rendering */}

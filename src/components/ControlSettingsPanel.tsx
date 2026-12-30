@@ -120,6 +120,13 @@ export function ControlSettingsPanel({
         </div>
         </>)}
         {section === 'controls' && (<>
+        <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Mobilní ovládání</div>
+        <label className="flex items-center gap-2 text-sm text-[#e8dcc4]">
+          <input type="checkbox" checked={settings.touchControls !== false}
+            onChange={(e) => onChange({ ...settings, touchControls: e.currentTarget.checked })} />
+          Plovoucí joystick a přímé rozhlížení
+        </label>
+        <small className="text-[#b6a384]">Levý palec: pohyb · pravý: rozhlížení. Citlivost i obrácení osy platí také pro dotyk.</small>
         <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Myš nahoru a dolů (3D)</div>
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Obrátit svislou osu myši">
           {([[false, 'Běžně', 'Myš vpřed = pohled nahoru'], [true, 'Obráceně', 'Myš vpřed = pohled dolů']] as const).map(([invert, name, hint]) => (

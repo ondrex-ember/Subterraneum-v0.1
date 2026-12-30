@@ -260,9 +260,18 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
               <button
                 type="button"
                 aria-pressed={hud.blocking}
-                onPointerDown={() => onToggleBlock(true)}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'touch') {
+                    e.preventDefault();
+                    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
+                  }
+                  onToggleBlock(true);
+                }}
                 onPointerUp={() => onToggleBlock(false)}
-                onPointerLeave={() => onToggleBlock(false)}
+                onPointerCancel={() => onToggleBlock(false)}
+                onLostPointerCapture={() => onToggleBlock(false)}
+                onPointerLeave={(e) => { if (e.pointerType !== 'touch' || !e.currentTarget.hasPointerCapture(e.pointerId)) onToggleBlock(false); }}
+                style={{ touchAction: 'none' }}
                 title="Drž RMB pro aktivní kryt štítem (časovaný zved = Dokonalý kryt)"
                 className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   hud.parryFlash > 0.1

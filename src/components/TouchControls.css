@@ -1,0 +1,103 @@
+/* Only the scene takes game gestures. Books, drawers and scrollable panels stay native. */
+html:has(.ap03-shell), body:has(.ap03-shell) { overscroll-behavior: none; }
+.subterra-touch-surface, .subterra-touch-surface canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ap03-shell {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  /* The portrait dock already owns its bottom safe-area padding. */
+}
+@media (orientation: landscape) {
+  .ap03-shell { padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+/* The fixed-to-scene visual is not a hit-test layer; the viewport owns touch capture. */
+.subterra-touch-stick {
+  position: absolute;
+  z-index: 18;
+  display: none;
+  width: calc(2 * var(--touch-radius, 52px));
+  height: calc(2 * var(--touch-radius, 52px));
+  transform: translate(-50%, -50%);
+  border: 1px solid color-mix(in srgb, var(--ui-accent, #c5a059) 75%, transparent);
+  border-radius: 50%;
+  background: #0c090650;
+  box-shadow: inset 0 0 16px #0007, 0 2px 12px #0007;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.subterra-touch-stick[data-active="true"] { display: block; }
+.subterra-touch-stick::before {
+  content: "";
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  border: 1px dashed #e6cf9e55;
+}
+.subterra-touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52%;
+  height: 52%;
+  margin: -26% 0 0 -26%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #e0c99988, #362619dd 74%);
+  border: 1px solid #d5bd85;
+  box-shadow: 0 2px 7px #000a;
+  transform: translate3d(var(--knob-x, 0px), var(--knob-y, 0px), 0);
+}
+.subterra-touch-actions {
+  position: absolute;
+  right: 8px;
+  bottom: 10px;
+  z-index: 19;
+  display: flex;
+  gap: 5px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.subterra-touch-actions[data-rt-dock="true"] { bottom: calc(var(--rt-dock, 112px) + 12px); }
+.subterra-touch-actions button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  min-width: 46px;
+  min-height: 46px;
+  border: 1px solid var(--ui-accent, #c5a059);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ui-panel-bg, #18120d) 88%, transparent);
+  color: var(--ui-text, #e8dcc4);
+  padding: 3px 6px;
+  font: 600 10px/1.1 var(--font-body, Georgia, serif);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  box-shadow: 0 2px 8px #0008;
+}
+.subterra-touch-actions button svg { width: 18px; height: 18px; }
+.subterra-touch-actions button:active { background: #755331; }
+.subterra-touch-actions button:focus-visible { outline: 2px solid #f3d9a1; outline-offset: 2px; }
+.subterra-touch-actions button:disabled { opacity: .46; }
+[data-touch-controls="true"] [data-testid="free3d-hint"] { display: none; }
+/* App owns the context bar outside the viewport. Keep it above the touch row. */
+.ap03-stage > div:has([data-touch-controls="true"]) > .ap03-context {
+  bottom: 65px;
+}
+.ap03-stage > div:has([data-touch-controls="true"] .subterra-touch-actions[data-rt-dock="true"]) > .ap03-context {
+  bottom: calc(var(--rt-dock, 112px) + 65px);
+}
+/* Short landscape: do not cover the middle/hotspot; dock remains untouched. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .subterra-touch-actions { gap: 4px; right: 5px; }
+  .subterra-touch-actions button { min-width: 44px; min-height: 44px; }
+}
