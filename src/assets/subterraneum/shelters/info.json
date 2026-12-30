@@ -1,0 +1,110 @@
+{
+ "sloup": {
+  "size": [
+   0.25,
+   2.4,
+   0.25
+  ],
+  "triangles": 190
+ },
+ "vaznice": {
+  "size": [
+   3.0,
+   0.2,
+   0.2
+  ],
+  "triangles": 188
+ },
+ "ohradka": {
+  "size": [
+   3.0,
+   1.1,
+   0.15
+  ],
+  "triangles": 346
+ },
+ "branka": {
+  "size": [
+   3.0,
+   1.1,
+   0.15
+  ],
+  "triangles": 604,
+  "osa_zavesu_leva_m": [
+   -1.123,
+   0.0,
+   0.055
+  ],
+  "osa_zavesu_prava_m": [
+   1.123,
+   0.0,
+   0.055
+  ],
+  "vyska_zavesu_m": [
+   0.37,
+   0.83
+  ]
+ },
+ "branka_kridlo": {
+  "size": [
+   1.132,
+   0.98,
+   0.12
+  ],
+  "triangles": 1052,
+  "osa_zavesu_lokalni_m": [
+   -0.54,
+   0.0,
+   0.0
+  ],
+  "vyska_osazeni_m": 0.1
+ },
+ "zlab": {
+  "size": [
+   2.0,
+   0.6,
+   0.6
+  ],
+  "triangles": 500
+ },
+ "jesle": {
+  "size": [
+   2.0,
+   1.5,
+   0.6
+  ],
+  "triangles": 1064
+ },
+ "bidlo": {
+  "size": [
+   2.0,
+   1.2,
+   0.6
+  ],
+  "triangles": 614
+ },
+ "kotec": {
+  "size": [
+   2.0,
+   1.2,
+   0.8
+  ],
+  "triangles": 1300
+ },
+ "holubnik": {
+  "size": [
+   1.2,
+   3.5,
+   1.2
+  ],
+  "triangles": 1290
+ },
+ "slama": {
+  "size": [
+   2.0,
+   0.3,
+   2.0
+  ],
+  "triangles": 1400
+ }
+}

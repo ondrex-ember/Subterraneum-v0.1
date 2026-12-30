@@ -1,0 +1,16 @@
+{
+ "family": "pristresek",
+ "pieces": {
+  "sloup":         {"size": [0.25, 0.25, 2.4]},
+  "vaznice":       {"size": [3.0, 0.2, 0.2], "tile": true, "lifted": true},
+  "ohradka":       {"size": [3.0, 0.15, 1.1], "tile": true},
+  "branka":        {"size": [3.0, 0.15, 1.1], "tile": true, "needs": ["osa_zavesu_leva_m", "osa_zavesu_prava_m"]},
+  "branka_kridlo": {"size": [1.132, 0.12, 0.98], "lifted": true, "needs": ["osa_zavesu_lokalni_m", "vyska_osazeni_m"]},
+  "zlab":          {"size": [2.0, 0.6, 0.6]},
+  "jesle":         {"size": [2.0, 0.6, 1.5]},
+  "bidlo":         {"size": [2.0, 0.6, 1.2]},
+  "kotec":         {"size": [2.0, 0.8, 1.2]},
+  "holubnik":      {"size": [1.2, 1.2, 3.5], "tris": 5000},
+  "slama":         {"size": [2.0, 2.0, 0.3]}
+ }
+}
