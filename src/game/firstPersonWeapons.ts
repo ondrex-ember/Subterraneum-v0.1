@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Arm, SCRIBE, SOLDIER } from './voxelHands';
 import { FlailChain, type V3 } from './flailChain';
 import { ballVoxels, createWeaponMaterial, daggerVoxels, haftVoxels, linkVoxels, shieldVoxels, staffVoxels, swordVoxels, VOXEL, type Voxels } from './voxelWeapons';
+import { loadWeaponModel, WEAPON_HOLD, WEAPON_MODEL_IDS, type WeaponModelId } from './weaponModels';
 
 const LINKS = 4, LINK = VOXEL * 3.1, TO_BALL = VOXEL * 7.6, BALL = VOXEL * 6.4;
 const TIP = VOXEL * 9.6, FOOT = -VOXEL * 36;
@@ -17,6 +18,9 @@ export class FirstPersonWeapons {
   readonly dagger: THREE.Mesh;
   readonly staff: THREE.Mesh;
   readonly shield: THREE.Mesh;
+  /** A designer's weapons, their origin in the main hand; empty until the file has arrived. */
+  readonly designed = {} as Record<WeaponModelId, THREE.Mesh>;
+  private disposed = false;
   /** Shared with the torch of the scribe. */
   readonly material = createWeaponMaterial();
   private readonly arms: Arm[];
@@ -60,10 +64,23 @@ export class FirstPersonWeapons {
       new Arm(parent, this.staff, SCRIBE, this.material, 3.6, at(0).setY(this.grip.staff), elbow, false, parts),
       new Arm(parent, this.shield, SOLDIER, this.material, 2.4, at(4.5, 6.5, 5), new THREE.Vector3(-0.5, -0.5, 0.42), true, parts),
     ];
+    for (const id of WEAPON_MODEL_IDS) {
+      const piece = this.designed[id] = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+      piece.name = 'weapon-' + id;
+      parent.add(piece);
+      this.arms.push(new Arm(parent, piece, SOLDIER, this.material, 3, at(0), elbow, false, parts));
+      const second = WEAPON_HOLD[id].secondHand;
+      if (second !== null) this.arms.push(new Arm(parent, piece, SOLDIER, this.material, 3, at(second), new THREE.Vector3(-0.55, -0.62, 0.42), true, parts));
+      void loadWeaponModel(id).then((v) => {
+        if (!v || this.disposed) return;
+        piece.geometry.dispose();
+        piece.geometry = v.geometry(VOXEL);
+      });
+    }
     this.hide();
   }
   hide(): void {
-    for (const o of [this.flail, this.sword, this.dagger, this.staff, this.shield]) o.visible = false;
+    for (const o of [this.flail, this.sword, this.dagger, this.staff, this.shield, ...Object.values(this.designed)]) o.visible = false;
     for (const a of this.arms) a.forearm.visible = false;
   }
   /** How much light the dark sides get from the room, 0 to 1. */
@@ -118,8 +135,9 @@ export class FirstPersonWeapons {
     this.turn.setFromUnitVectors(UP, this.line.copy(this.a).sub(this.b).normalize());
   }
   dispose(): void {
+    this.disposed = true;
     for (const a of this.arms) a.dispose();
-    for (const root of [this.flail, this.sword, this.dagger, this.staff, this.shield]) root.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+    for (const root of [this.flail, this.sword, this.dagger, this.staff, this.shield, ...Object.values(this.designed)]) root.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
     this.links.dispose();
     this.material.dispose();
   }

@@ -1,6 +1,6 @@
 import {nearBuiltFlame} from './caveFire';
 import type {GameState} from './types';
-import {bagCount,changeBag} from './inventory';
+import {bagCount,changeBag,forgetLent} from './inventory';
 import {chunkOf,caveChunk,CHUNK} from './world/coords';
 import {worldLayout,roomAnchor,isRoom} from './world/worldLayout';
 import {tileAt} from './world/worldStore';
@@ -99,7 +99,7 @@ export function kindleTorch(s:GameState,desired?:TorchItemId,fromBelt=false):Ign
  }
  const kind=desired??(fromBelt?beltTorch(s):bestTorch(s));
  if(!kind)return null;
- changeBag(s,kind,-1);
+ changeBag(s,kind,-1);forgetLent(s,kind);
  if(source==='ember')changeBag(s,'ember_coal',-1);
  s.torchKind=kind;s.torchFuel=100;delete s.torchReserve;
  return {kind,fresh:true,source};

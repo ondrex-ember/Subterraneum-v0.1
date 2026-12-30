@@ -39,7 +39,7 @@ test('Cella: the door in the Foculus’ west wall leads in and out',()=>{
 });
 
 test('Cella: everything that stands there can be looked at',()=>{
- for(const id of ['desk','bookshelf','cabinet','bed','washstand','tray','chest','cellaWindow','roundWindow'] as FacilityId[]){
+ for(const id of ['desk','bookshelf','cabinet','armory','toolCabinet','bed','washstand','tray','chest','cellaWindow','roundWindow'] as FacilityId[]){
   const s=at(id);assert.ok(s.x>CELLA.x0&&s.x<CELLA.x1&&s.y>CELLA.y0&&s.y<CELLA.y1,`${id} at ${s.x},${s.y}`);
  }
  assert.deepEqual([at('desk').x,at('desk').y,at('desk').dir],[CELLA_DESK.x,CELLA_DESK.y,CELLA_DESK.dir]);

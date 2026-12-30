@@ -82,6 +82,8 @@ export class AuthoredProps {
   readonly drawnFlame=new THREE.Vector3(0,0,-.9);
   torchSize=1;
   torchShown=false;
+  /** Set by the renderer: Havel's strike is shown by a model, and there is no shield to raise beside a two-handed weapon. */
+  modelStrike=false;noShield=false;
   /** 0 to 1, eased: torch at the edge, torch put away, hand lowered in a fight on a narrow screen. */
   /** Left side of the held torch as a slope from the eye (x per unit of depth); the weapon keeps clear of it. */
   torchLeft=Infinity;
@@ -177,7 +179,7 @@ export class AuthoredProps {
     // The real-time view has its own models for all but the sling
     const flat=anim.realtimeView?.active&&anim.weaponSwing?.kind!=='sling';
     const sw=anim.weaponSwing??(engaged&&(guarding||shieldContact)?{kind:'guard' as const,life:.22}:readyPose?{kind:'sling' as const,life:1}:null);
-    this.weapon.visible=!!sw&&!(flat&&anim.weaponSwing);
+    this.weapon.visible=!!sw&&!(flat&&anim.weaponSwing)&&!(this.modelStrike&&sw.kind==='dagger')&&!(this.noShield&&sw.kind==='guard');
     if(!sw||!this.weapon.visible)return;
     const p=1-Math.max(0,Math.min(1,sw.life));
     const arc=Math.sin(p*Math.PI);

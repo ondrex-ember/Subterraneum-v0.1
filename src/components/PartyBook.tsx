@@ -7,7 +7,7 @@ import {isTorch,TORCH_PROFILES} from '../game/torchSystem';
 import { useState } from 'react';
 import { getCalmModifiers } from '../game/dndRules';
 import { craftTorchBlocker, survivalRecipeBlocker, useBlocker } from '../game/partyActions';
-import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, previewGear } from '../game/inventory';
+import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, handGivenUp, lentCount, ownCount, previewGear } from '../game/inventory';
 import { GEAR_SLOTS, GearSlot, isGear, ITEM_IDS, ItemCategory, itemDef, ItemId, itemName, MemberId } from '../game/itemCatalog';
 import { GameState, PartyMember } from '../game/types';
 import { ItemIcon } from './ItemIcon';
@@ -52,7 +52,8 @@ const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
 export function itemEffects(id: ItemId): string {
   const d = itemDef(id);
   const parts: string[] = [];
-  if (d.damage) parts.push(`zranění 1k${d.damage.die}${signed(d.damage.bonus)} (${DAMAGE_LABEL[d.damage.type]})`);
+  if (d.damage) parts.push(`zranění 1k${d.damage.die}${d.damage.bonus ? signed(d.damage.bonus) : ''} (${DAMAGE_LABEL[d.damage.type]})`);
+  if (d.twoHanded) parts.push('obouruční');
   if (d.hit) parts.push(`zásah ${signed(d.hit)}`);
   if (d.ac) parts.push(`AC ${signed(d.ac)}`);
   if (d.vul) parts.push(`MOU ${signed(d.vul)}`);
@@ -66,6 +67,8 @@ function comparison(m: PartyMember, slot: GearSlot, id: ItemId | null): string {
   const parts: string[] = [];
   if (after.ac !== m.ac) parts.push(`AC ${m.ac} → ${after.ac}`);
   if (after.stats.vul !== m.stats.vul) parts.push(`MOU ${signed(m.stats.vul)} → ${signed(after.stats.vul)}`);
+  const given = handGivenUp(m, slot, id);
+  if (given) parts.push(`${itemName(m.gear[given]!)} půjde do vaku`);
   return parts.join(' · ');
 }
 
@@ -294,7 +297,7 @@ export function Bag({ state, locked, actions, filter }: { state: GameState; lock
                 Na opasek {index + 4}<small>{worn === current ? 'už tam je' : worn ? `místo: ${itemName(worn)}` : 'volné místo'}</small>
               </button>
             ))}
-            <button type="button" disabled={locked} onClick={() => actions.onDrop(current)}>Odložit 1 na zem</button>
+            <button type="button" disabled={locked} onClick={() => actions.onDrop(current)}>{lentCount(state, current) && !ownCount(state, current) ? 'Vrátit do skříně' : 'Odložit 1 na zem'}</button>
           </div>
         </div>
       )}

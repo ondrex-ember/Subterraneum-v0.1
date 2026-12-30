@@ -11,8 +11,9 @@ function box(g:THREE.Group,w:number,h:number,d:number,x:number,y:number,z:number
   return mesh;
 }
 
-/** A worn mining pick lying on the crypt floor, built from shared medieval prop materials. */
-export function createAbandonedPickaxe(mats:SharedPropMaterials):THREE.Group {
+/** Golden: a worn mining pick built from shared medieval prop materials, lying along z with its head towards -z.
+ * `hooked` bends the two points back towards the haft, as one sees on a pick that hangs or stands. */
+export function createAbandonedPickaxe(mats:SharedPropMaterials,hooked=false):THREE.Group {
   const g=new THREE.Group();
   g.name='abandoned mining pick';
   const handle=new THREE.Mesh(new THREE.CylinderGeometry(.040,.055,1.12,8),mats.oakWood);
@@ -28,6 +29,7 @@ export function createAbandonedPickaxe(mats:SharedPropMaterials):THREE.Group {
   profile.lineTo(.17,.072);profile.lineTo(-.17,.072);
   profile.lineTo(-.38,.035);profile.closePath();
   const head=new THREE.Mesh(new THREE.ExtrudeGeometry(profile,{depth:.085,bevelEnabled:true,bevelThickness:.014,bevelSize:.014,bevelSegments:1}),mats.forgedIron);
+  if(hooked)head.geometry.rotateZ(Math.PI);
   head.rotation.x=Math.PI/2;head.position.set(0,.146,-.45);
   g.add(head);
   const collar=new THREE.Mesh(new THREE.CylinderGeometry(.082,.082,.14,8),mats.steelBlade);

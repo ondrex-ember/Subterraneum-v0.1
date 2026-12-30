@@ -22,7 +22,8 @@ import {CAVE_PIT} from './world/caveRelief';
 import {fallDice} from './pitFall';
 import { createInitialContainers, createInitialCrates, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
 import { itemDef, ItemId, itemName } from './itemCatalog';
-import { bagCount, carriedItems, changeBag, fitsInBag, refreshMember } from './inventory';
+import { bagCount, carriedItems, changeBag, fitsInBag, forgetLent, lend, lentCount, refreshMember, takeBack } from './inventory';
+import { CABINET_STOCK, isCabinet } from './cabinets';
 import {
   abilityMod,
   buildMoraleOverrideIntent,
@@ -1280,7 +1281,8 @@ function shortRest(state: GameState): void {
     appendLog(state, 'warning', 'Na krátký odpočinek potřebuješ louč a chléb. Bez nich se vrať k ohni do Foculu.');
     return;
   }
-  changeBag(state, cheapestTorch(state)!, -1);
+  const burnt = cheapestTorch(state)!;
+  changeBag(state, burnt, -1);forgetLent(state, burnt);
   changeBag(state, 'bread', -1);
   for (const m of [state.party.player, state.party.havel]) {
     m.hp = Math.min(m.maxHp, m.hp + Math.ceil(m.maxHp / 2));
@@ -3120,6 +3122,21 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
   let message = '';
 
   switch (action.kind) {
+    case 'take':
+    case 'giveBack': {
+      const id = action.item;
+      if (!isCabinet(fixture) || !CABINET_STOCK[fixture].includes(id)) return state;
+      if (action.kind === 'take') {
+        if (!fitsInBag(state, [{ item: id, amount: 1 }])) return state;
+        lend(next, id);
+        message = 'Ze skříně: ' + itemName(id) + '.';
+      } else {
+        if (!lentCount(state, id) || !bagCount(state, id)) return state;
+        takeBack(next, id);
+        message = 'Zpátky do skříně: ' + itemName(id) + '.';
+      }
+      break;
+    }
     case 'fuel': {
       if (fixture !== 'hearth' || current.stock[action.fuel] < 1 || current.fuel >= HOME_FUEL_MAX) return state;
       h.stock[action.fuel]--;

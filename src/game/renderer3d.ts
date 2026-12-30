@@ -11,6 +11,7 @@ import {createSpiderWeb} from './spiderWeb';
 import {FriendlyCatModel} from './friendlyCatModel';
 import {CatStage,createEmptyBody} from './catStage';
 import {FirstPersonWeapons} from './firstPersonWeapons';
+import {WEAPON_HOLD} from './weaponModels';
 import {HandTorch} from './handTorch';
 import {swimming} from './swim';
 import {mergeStatic} from './mergeStatic';
@@ -1295,6 +1296,9 @@ export class Dungeon3DRenderer {
         nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
     }
     const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):Math.min(.57,(house?.1+sky.indoor*.44:.08+sky.daylight*.44)+nearbyGlow*.44);
+    const inHand=state.party.havel.gear.weapon;
+    this.authoredProps.modelStrike=Boolean(this.strikingModel(state));
+    this.authoredProps.noShield=Boolean(inHand&&itemDef(inHand).twoHanded);
     this.authoredProps.update(!indoor&&!dark,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
     if (state.floor === -1) {
       if(dark&&appearance.lit)this.carryTorch(appearance,.86,anim);
@@ -1543,13 +1547,14 @@ export class Dungeon3DRenderer {
       const swayY = -rt.swayPitch * 0.03;
 
       if (!havelDown && away < 1) {
+        const model = weaponId ? itemDef(weaponId).model : undefined;
         const activeKind =
           weaponId === 'silvered_sword'
             ? 'sword'
             : weaponId && itemDef(weaponId).swing === 'flail'
               ? 'flail'
               : 'dagger';
-        const wep = this.weaponRig[activeKind];
+        const wep = model ? this.weaponRig.designed[model] : this.weaponRig[activeKind];
         wep.visible = true;
 
         // Right-hand first-person anchor (offset from container at -0.38)
@@ -1559,7 +1564,10 @@ export class Dungeon3DRenderer {
         let rx = -0.22;
         let ry = -0.18;
         let rz = 0.16;
-        if (activeKind === 'flail') {
+        if (model) {
+          const [dx, dy, dz, turnX, turnY, turnZ] = WEAPON_HOLD[model].pose;
+          wx += dx; wy += dy; wz += dz; rx += turnX; ry += turnY; rz += turnZ;
+        } else if (activeKind === 'flail') {
           // Held forward and across, so that the ball hangs free of the haft
           wx += 0.02;
           wy += 0.32;
@@ -1578,7 +1586,8 @@ export class Dungeon3DRenderer {
 
         // The hand is held above the panel, whatever the height of the window
         const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5) * (0.74 - wz);
-        const hand = this.weaponContainer.position.y + wy + this.weaponRig.grip[activeKind] * Math.cos(rx) * Math.cos(rz);
+        // A designer's weapon has its origin in the hand
+        const hand = this.weaponContainer.position.y + wy + (model ? 0 : this.weaponRig.grip[activeKind]) * Math.cos(rx) * Math.cos(rz);
         wy += Math.max(0, Math.min(0.26, half * (2 * (anim.panelBelow ?? 0) - 1) + 0.075 - hand));
 
         // Subtle stance ready posture
@@ -1683,11 +1692,15 @@ export class Dungeon3DRenderer {
 
     const held=!!state.activeEnemyId&&(state.party.havel.guarding||state.party.player.guarding|| (anim.impact?.target!=='enemy'&&(anim.impact?.kind==='block'||anim.impact?.kind==='glance')));
     const sw = anim.weaponSwing??(held?{kind:'guard' as const,life:.22}:null);
-    if (!sw || this.authoredProps.ready) return;
+    // A designer's weapon has no painted picture of its strike: its model is shown in turn combat as well
+    const model = sw?.kind === 'dagger' ? this.strikingModel(state) : undefined;
+    if (!sw || this.authoredProps.ready && !model) return;
 
     const p = 1 - Math.max(0, Math.min(1, sw.life)); // 0 -> 1 over swing duration
 
-    if (sw.kind === 'flail') {
+    if (model) {
+      this.poseModelStrike(this.weaponRig.designed[model], WEAPON_HOLD[model].pose, anim, p);
+    } else if (sw.kind === 'flail') {
       const f = this.weaponRig.flail;
       f.visible = true;
       const arc = Math.sin(p * Math.PI);
@@ -1699,13 +1712,37 @@ export class Dungeon3DRenderer {
       const thrust = Math.sin(p * Math.PI);
       d.position.set(0.18 + thrust * 0.26, -0.04 + thrust * 0.16, -thrust * 0.48);
       d.rotation.set(-1.15 - thrust * 0.38, -0.15 + thrust * 0.25, -0.45 + thrust * 0.35);
-    } else if (sw.kind === 'guard') {
+    } else if (sw.kind === 'guard' && !this.authoredProps.noShield) {
       const s = this.weaponRig.shield;
       s.visible = true;
       const lift = Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5);
       s.position.set(0.24, -0.18 + lift * 0.28, -0.08);
       s.rotation.set(0.06, 0.28, -0.08);
     }
+  }
+
+  private strikingModel(state: GameState) {
+    const id = state.party.havel.gear.weapon;
+    return state.party.havel.hp > 0 && id ? itemDef(id).model : undefined;
+  }
+
+  /** One strike in turn combat, p from 0 to 1: drawn back from the place of the right hand, then across to the left. */
+  private poseModelStrike(piece: THREE.Object3D, pose: readonly [number, number, number, number, number, number], anim: ViewportAnimState, p: number): void {
+    const [dx, dy, dz, turnX, turnY, turnZ] = pose;
+    let x = 0.62 + dx, y = dy - 0.02, z = 0.06 + dz, rx = -0.22 + turnX, ry = -0.18 + turnY, rz = 0.16 + turnZ;
+    // The hand is held above the combat panel, whatever the height of the window
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5) * (0.74 - z);
+    y += Math.max(0, Math.min(0.3, half * (2 * (anim.panelBelow ?? 0) - 1) + 0.1 - (this.weaponContainer.position.y + y)));
+    const back = Math.sin(Math.min(1, p / 0.7) * Math.PI), q = Math.max(0, (p - 0.3) / 0.7), arc = Math.sin(q * Math.PI);
+    x += back * 0.08 - q * 0.46;
+    y += back * 0.06 + arc * 0.05 - q * 0.1;
+    z += -arc * 0.3;
+    rx += -0.5 * arc;
+    ry += -0.4 * back - q * 0.7;
+    rz += -0.4 * back + q * 1.1;
+    piece.visible = true;
+    piece.position.set(x, y, z);
+    piece.rotation.set(rx, ry, rz);
   }
 
   /** Ten cutout particles pooled in one draw. No physics or logical positions

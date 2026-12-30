@@ -45,7 +45,9 @@ export function derivePresentationEvent(before:GameState,after:GameState):Presen
     return event('discovery',defeated.name+suffix,loot[0]?.icon??(defeated.spared||defeated.fled?'chronicle':'flail'),[...loot.map(i=>i.title),boxHint,levelText].filter(Boolean).join(' · ')||'Zkušenosti získány',3000);
   }
   if(after.secretsFound>before.secretsFound) return event('discovery','Tajná chodba odhalena','chronicle',['Kamenná západka povolila',levelText].filter(Boolean).join(' · '),2900);
-  if(loot.length) return event('discovery','Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
+  // What comes out of a cabinet in the Cella is lent, not won
+  const lent=(s:GameState)=>Object.values(s.borrowed??{}).reduce((n,x)=>n+x,0);
+  if(loot.length) return event('discovery',lent(after)>lent(before)?'Ze skříně':'Kořist získána',loot[0].icon,[...loot.map(i=>i.title),levelText].filter(Boolean).join(' · '),2900);
   if(after.world.breached&&!before.world.breached&&!after.fromDesk)return event('discovery','Zeď prolomena','chronicle','Za ní svítí modré světlo.');
   const beforeMap=before.floor===3?null:before.floors[before.floor],afterMap=after.floor===3?null:after.floors[after.floor];
   if(afterMap&&beforeMap&&afterMap.tiles.some((row,y)=>row.some((tile,x)=>tile.kind==='door_open'&&beforeMap.tiles[y]?.[x]?.kind==='door_locked'))) return event('discovery','Mříž odemčena','key',levelText||'Průchod je volný');

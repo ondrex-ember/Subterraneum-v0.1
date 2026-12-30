@@ -10,6 +10,8 @@ import {refectoryBrothers,type Brothers} from './monasteryFigures';
 import {DAIS,PULPIT,SIDE_CHAIR_X} from './monasterySolids';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
+import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
+import {createWeaponMaterial} from './voxelWeapons';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
  /** A window says which way it looks; the sky decides what comes through it. */
  facing?:Facing;
@@ -603,12 +605,17 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    box(t,oak,1.02,.035,.58,0,.91,0);for(const z of [-.29,.29])box(t,trim,1.04,.07,.04,0,.945,z);for(const x of [-.51,.51])box(t,trim,.04,.07,.58,x,.945,0);
    sprite(t,'bread',-.24,.93,-.02,.40);sprite(t,'cheese',.14,.93,.12,.30);sprite(t,'jug',.38,.93,-.12,.40);
    for(const [x,z] of [[.05,-.16],[-.02,.19]]){const o=mesh(t,new THREE.SphereGeometry(.07,10,7),color(0xb98a4e),x,.99,z);o.scale.y=.85;cyl(t,straw,.008,.018,.07,x,1.07,z,5);}}
-  // His cloak and hat on pegs by the door
-  const peg=station(C1-.04,13.5,-Math.PI/2),cloak=color(0x4a4038);
+  // Two cabinets right of the door, standing open: weapons, and things for work that can serve in a fight
+  {const voxel=createWeaponMaterial();extra.push(voxel);
+   const mats={oak,darkWood,trim,iron,linen,voxel,haft:color(0xa98455),steel:color(0x9aa2aa,.35),stone:color(0xaaa293),rust:color(0x9a6040,.25)};
+   for(const [z,make] of [[10.5,createWeaponCabinet],[13.5,createToolCabinet]] as const){
+    const s=station(C1-.02,z,-Math.PI/2);plane(s,shadowMat,2.8,1.3,0,.009,.35,-Math.PI/2);s.add(make(mats));}}
+  // His cloak and hat on pegs, between the bifora and the tray
+  const peg=station(wx(x0+4),17.96,Math.PI),cloak=color(0x4a4038);
   box(peg,oak,1.30,.14,.08,0,1.95,.05);for(const x of [-.40,.05,.45])box(peg,darkWood,.05,.05,.20,x,1.95,.16);
   {const w=cyl(peg,cloak,.10,.30,1.25,-.40,1.30,.20,8);w.scale.z=.45;const hood=mesh(peg,new THREE.SphereGeometry(.15,8,6),cloak,-.40,1.94,.21);hood.scale.set(1,1,.7);const hat=cyl(peg,color(0x9d8550),.10,.30,.10,.45,1.98,.22,10);hat.rotation.x=.45;}
-  // Lamps: two on the wall of the door, one by the round window
-  sconce(station(C1-.08,10.6,-Math.PI/2),0,2.30,.0);sconce(station(C1-.08,5.3,-Math.PI/2),0,2.30,.0);sconce(station(C0+.08,11.9,Math.PI/2),0,2.30,.0);
+  // Lamps: two on the wall of the door (one between the cabinets), one by the round window
+  sconce(station(C1-.08,12.0,-Math.PI/2),0,2.30,.0);sconce(station(C1-.08,5.3,-Math.PI/2),0,2.30,.0);sconce(station(C0+.08,11.9,Math.PI/2),0,2.30,.0);
   light((C0+C1)/2,3.3,10.5,0xffd0a0,26,19,'shrine');
   {const hang=group(stat,(C0+C1)/2,3.55,10.5);const o=ring(hang,iron,.62,.035,0,0,0);o.rotation.x=Math.PI/2;
    for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,px=.62*Math.cos(a),pz=.62*Math.sin(a);cyl(hang,copper,.11,.08,.10,px,.07,pz,8);cyl(hang,wax,.05,.055,.22,px,.22,pz,8);flame(hang,px,.33,pz,.13,.23);line(hang,iron,v(px,0,pz),v(0,1.0,0),.017);}

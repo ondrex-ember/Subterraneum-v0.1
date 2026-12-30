@@ -4,6 +4,8 @@ import {HERBS,HERB_IDS,PREPARATIONS,PREPARATION_IDS,gardenTime,preparationStock,
 import type {GameState} from '../game/types';
 import {StoreTransfer,type MoveItem} from './StoreTransfer';
 import {DeskPanel,type DeskActions} from './DeskPanel';
+import {CabinetList} from './CabinetList';
+import {isCabinet} from '../game/cabinets';
 const time=(s:number)=>s>=172800?Math.ceil(s/86400)+' d':s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
 export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void;desk:Omit<DeskActions,'onSetOut'|'onYard'>}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
@@ -18,6 +20,7 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:Ga
    {id==='chest'&&home.chest&&(home.chest.places>0||Object.keys(home.chest.items).length>0)&&<>
     <StoreTransfer state={state} which="chest" onMove={onMove}/>
     <small>{state.launch?'Výbava, smolné louče, chléb a antimonit odejdou po výpravě do zásob Scriptoria. Věci z jeskyně, obvazy, šišky a paklíče tu zůstanou.':'Věci z jeskyně, obvazy, šišky a paklíče tu počkají na další výpravu.'} Zdarma dostaneš příště jen to, co tu chybí do 3 obvazů, 2 šišek a 2 paklíčů.</small></>}
+   {isCabinet(id)&&<CabinetList state={state} which={id} onAction={onAction}/>}
    {id==='hearth'&&<>
      <div className="fc08-meter"><span>{home.fuel>0?'Krb hoří':'Krb vyhasl'}</span><b>{time(home.fuel)} / 24 h</b></div>
      <div className="fc08-progress" role="progressbar" aria-label="Palivo krbu" aria-valuenow={Math.round(home.fuel/HOME_FUEL_MAX*100)}><i style={{width:home.fuel/HOME_FUEL_MAX*100+'%'}}/></div>

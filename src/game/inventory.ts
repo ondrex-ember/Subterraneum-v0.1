@@ -39,6 +39,28 @@ export function changeBag(state: Pick<GameState, 'bag'>, id: ItemId, delta: numb
   else delete state.bag[id];
 }
 
+/** How many of these came from a cabinet in the Cella, and how many are the party's own. */
+export const lentCount = (state: Pick<GameState, 'borrowed'>, id: ItemId): number => state.borrowed?.[id] ?? 0;
+export const ownCount = (state: Pick<GameState, 'bag' | 'party' | 'borrowed'>, id: ItemId): number =>
+  Math.max(0, (carriedItems(state)[id] ?? 0) - lentCount(state, id));
+
+/** One piece out of a cabinet into the bag, and one back. */
+export function lend(state: Pick<GameState, 'bag' | 'borrowed'>, id: ItemId): void {
+  changeBag(state, id, 1);
+  state.borrowed = { ...state.borrowed, [id]: lentCount(state, id) + 1 };
+}
+export function takeBack(state: Pick<GameState, 'bag' | 'borrowed' | 'slingReady'>, id: ItemId): void {
+  changeBag(state, id, -1);
+  forgetLent(state, id);
+  if (id === 'sling' && !bagCount(state, id)) delete state.slingReady;
+}
+/** A lent piece that is gone, given back or used up, is owed no longer. Burnt torches are the lent ones first. */
+export function forgetLent(state: Pick<GameState, 'borrowed'>, id: ItemId): void {
+  const left = lentCount(state, id) - 1;
+  if (left > 0) state.borrowed![id] = left;
+  else if (left === 0) delete state.borrowed![id];
+}
+
 /** AC and stats shown and used everywhere = the member's own values + worn gear. */
 export function refreshMember(m: PartyMember): void {
   m.ac = m.base.ac;
@@ -54,9 +76,18 @@ export function refreshMember(m: PartyMember): void {
 export const canWear = (m: PartyMember, id: ItemId): boolean =>
   isGear(id) && (itemDef(id).wearers ?? []).includes(m.id);
 
+/** Which other slot has to be emptied: a two-handed weapon and something in the other hand cannot be worn together. */
+export function handGivenUp(m: PartyMember, slot: GearSlot, id: ItemId | null): GearSlot | null {
+  if (!id) return null;
+  if (itemDef(id).twoHanded) return m.gear.offhand ? 'offhand' : null;
+  const { weapon } = m.gear;
+  return slot === 'offhand' && weapon && itemDef(weapon).twoHanded ? 'weapon' : null;
+}
+
 /** What the member would have with the item on (or with the slot empty). For the comparison in the book. */
 export function previewGear(m: PartyMember, slot: GearSlot, id: ItemId | null): PartyMember {
-  const copy: PartyMember = { ...m, gear: { ...m.gear, [slot]: id } };
+  const gives = handGivenUp(m, slot, id);
+  const copy: PartyMember = { ...m, gear: { ...m.gear, [slot]: id, ...(gives && { [gives]: null }) } };
   refreshMember(copy);
   return copy;
 }

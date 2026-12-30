@@ -1,4 +1,4 @@
-import {BAG_PLACES,bagCount,bagPlacesUsed} from '../game/inventory';
+import {BAG_PLACES,bagCount,bagPlacesUsed,lentCount,ownCount} from '../game/inventory';
 import {ITEM_IDS,itemDef,itemName,type ItemId} from '../game/itemCatalog';
 import {moveStock,placesUsed,pocketSaved,storeItems,storeOpen,storeRefuses,storeSize,type StoreId} from '../game/stores';
 import type {GameState} from '../game/types';
@@ -13,7 +13,8 @@ export function StoreTransfer({state,which,onMove}:{state:GameState;which:StoreI
  const saved=which==='pocket'?pocketSaved(state):{};
  const row=(id:ItemId,n:number,into:'store'|'bag')=>{
   const refused=into==='store'?storeRefuses(which,id):null,fits=moveStock(state,which,id,1,into)!==state;
-  const why=refused??(open&&!fits?(into==='bag'?'V batohu není místo.':which==='pocket'?'Kapsa je plná.':'Truhla je plná.'):null);
+  const lent=into==='store'&&lentCount(state,id)>0&&!ownCount(state,id)?'Půjčené ze skříně v Celle, sem nepatří.':null;
+  const why=refused??lent??(open&&!fits?(into==='bag'?'V batohu není místo.':which==='pocket'?'Kapsa je plná.':'Truhla je plná.'):null);
   const word=into==='store'?'Uložit':'Vzít';
   return <li key={id}>
    <ItemIcon name={itemDef(id).icon}/>

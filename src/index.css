@@ -529,7 +529,7 @@
 /* Foculus — existing Nocturna surface, not a second application. */
 .fc08-title-monastery{background:linear-gradient(180deg,#523b24,#2b1e15);border-color:#b2915c!important}
 .fc08-title-monastery:hover{background:linear-gradient(180deg,#684b2e,#3a281b);border-color:#e2bd7c!important}
-.fc08-panel{position:absolute;z-index:24;left:50%;bottom:.8rem;transform:translateX(-50%);width:min(94%,420px);max-height:88%;overflow:auto;background:linear-gradient(135deg,#352518f5,#201610f7);color:#e8d8ba;border:1px solid #b79662;box-shadow:0 6px 30px #000b,inset 0 0 0 3px #8f6e4933;padding:.85rem;font-size:.78rem}
+.fc08-panel{position:absolute;z-index:26;left:50%;bottom:.8rem;transform:translateX(-50%);width:min(94%,420px);max-height:88%;overflow:auto;background:linear-gradient(135deg,#352518f5,#201610f7);color:#e8d8ba;border:1px solid #b79662;box-shadow:0 6px 30px #000b,inset 0 0 0 3px #8f6e4933;padding:.85rem;font-size:.78rem}
 .fc08-panel-head{display:flex;justify-content:space-between;align-items:start;border-bottom:1px solid #b99a6250;padding-bottom:.6rem;gap:.7rem}
 .fc08-panel-head small{display:block;color:#bea16d;font-size:.64rem;letter-spacing:.08em}
 .fc08-panel-head strong{font-family:var(--font-display);font-size:1.02rem;display:block}

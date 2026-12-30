@@ -138,6 +138,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  if(s.torchReserve!==undefined&&(!Number.isFinite(s.torchReserve)||s.torchReserve<=0||s.torchReserve>100||s.torchFuel!==0))return bad('louč');
  if(record(s.monastery)&&s.monastery.garden!==undefined&&!validWinterGarden(s.monastery.garden))return bad('zahrada');
  if(s.catBond!==undefined&&!validCatBond(s.catBond))return bad('kočka');
+ if(s.borrowed!==undefined&&!validStock(s.borrowed))return bad('půjčené věci');
  if(record(s.monastery)&&s.monastery.chest!==undefined&&(!record(s.monastery.chest)||!int(s.monastery.chest.places)||s.monastery.chest.places<0||!validStock(s.monastery.chest.items)))return bad('truhla');
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return bad('družina');
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return bad('družina');

@@ -423,6 +423,8 @@ export interface GameState {
   /** What the party has come to know; absent in older saves. */
   journal?:import('./journalStore').JournalState;
   startedWith?: {items:Partial<Record<ItemId,number>>;grose:number};
+  /** Pieces taken from the cabinets in the Cella and not yet given back. Absent in older saves. */
+  borrowed?: Partial<Record<ItemId,number>>;
   launch?: {ticketId:string; companionId:string; metallurgiaRara:boolean; /** Scriptorium counts XP; below it only adds up. */ xpAtHome?:true};
   floor: LocationId;
   x: number;

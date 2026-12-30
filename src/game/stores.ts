@@ -1,6 +1,6 @@
 import {cloneState} from './engine';
 import {bondedCat,hasGift,pocketPlaces} from './catBond';
-import {bagCount,changeBag,fitsInBag} from './inventory';
+import {bagCount,changeBag,fitsInBag,ownCount} from './inventory';
 import {ITEM_IDS,itemDef,itemName,type ItemId} from './itemCatalog';
 import type {GameState} from './types';
 
@@ -37,7 +37,8 @@ export function storeOpen(s:GameState,which:StoreId):boolean{
 /** Moves up to `amount` pieces, as many as there is room for. */
 export function moveStock(state:GameState,which:StoreId,id:ItemId,amount:number,into:'store'|'bag'):GameState{
  if(!storeOpen(state,which)||!ITEM_IDS.includes(id))return state;
- const items=storeItems(state,which),have=into==='store'?bagCount(state,id):items[id]??0;
+ // What was lent from a cabinet stays with the party: stored away, it would pass for its own later
+ const items=storeItems(state,which),have=into==='store'?Math.min(bagCount(state,id),ownCount(state,id)):items[id]??0;
  if(into==='store'&&storeRefuses(which,id))return state;
  let n=Math.min(Math.floor(amount),have);
  const fits=(k:number)=>into==='bag'?fitsInBag(state,[{item:id,amount:k}]):placesUsed({...items,[id]:(items[id]??0)+k})<=storeSize(state,which);
@@ -65,7 +66,7 @@ export function pocketSaved(s:GameState):Stock{
 /** Things that would be lost if the expedition ended now, although there is a chest for them. Free supplies only when there are more than the next start gives anyway. */
 export function leftOutside(s:GameState):string[]{
  const room=storeSize(s,'chest');if(!room)return [];
- const names=new Set<string>(),add=(id:ItemId)=>{if(staysHome(s,id)&&!storeRefuses('chest',id)&&!(id in FREE_SUPPLIES))names.add(itemName(id));};
+ const names=new Set<string>(),add=(id:ItemId)=>{if(staysHome(s,id)&&!storeRefuses('chest',id)&&!(id in FREE_SUPPLIES)&&(ownCount(s,id)>0||!!s.catBond?.pocket[id]))names.add(itemName(id));};
  for(const from of [s.bag,s.catBond?.pocket??{}])for(const id of Object.keys(from) as ItemId[])add(id);
  for(const id of freeIds){const out=bagCount(s,id)+(s.catBond?.pocket[id]??0);if(out&&out+(s.monastery.chest!.items[id]??0)>FREE_SUPPLIES[id]!)names.add(itemName(id));}
  for(const c of s.containers)if(c.floor===-1)for(const i of c.items)if(i.item!=='grose'&&i.item!=='dust')names.add(itemName(i.item));

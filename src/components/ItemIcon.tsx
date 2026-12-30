@@ -40,6 +40,8 @@ const assets = {
   chronicle: new URL('../assets/subterraneum/interface/chronicle.png', import.meta.url).href,
   staff: new URL('../assets/subterraneum/interface/staff.png', import.meta.url).href,
   sword: new URL('../assets/subterraneum/interface/sword.png', import.meta.url).href,
+  axe: new URL('../assets/subterraneum/weapons/axe.png', import.meta.url).href,
+  halberd: new URL('../assets/subterraneum/weapons/halberd.png', import.meta.url).href,
   pavise: new URL('../assets/subterraneum/interface/pavise.png', import.meta.url).href,
   habit: new URL('../assets/subterraneum/interface/habit.png', import.meta.url).href,
   gambeson: new URL('../assets/subterraneum/interface/gambeson.png', import.meta.url).href,

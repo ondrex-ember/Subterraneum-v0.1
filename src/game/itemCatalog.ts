@@ -1,5 +1,6 @@
 import type { EnemyDamageTrait } from './types';
 import type { ItemIconName } from '../components/ItemIcon';
+import type { WeaponModelId } from './weaponModels';
 
 /** Single registry of everything that can lie in a bag, a body or an equipment slot.
  * `scriptorium: true` = the same ID exists in Scriptorium's ItemsDB.
@@ -28,6 +29,10 @@ export interface ItemDef {
   guard?: true;
   vul?: number;
   swing?: 'flail' | 'dagger' | 'staff';
+  /** Takes both hands: nothing can be held in the other one. */
+  twoHanded?: true;
+  /** Made by a designer: src/assets/subterraneum/weapons/<model>.vox, see weaponModels.ts. */
+  model?: WeaponModelId;
   quick?: QuickActionId;
   usable?: true;
 }
@@ -83,6 +88,9 @@ export const ITEM_CATALOG = {
   dagger: { category: 'weapon', icon: 'dagger', stack: 1, scriptorium: true, wearers: ['havel'], damage: { die: 4, bonus: 1, type: 'steel' }, hit: 2, swing: 'dagger', name: { en: 'Dagger', cs: 'Dýka' }, desc: { en: 'Light and accurate, but shallow.', cs: 'Lehká a přesná, ale mělká rána.' } },
   iron_flail: { category: 'weapon', icon: 'flail', stack: 1, scriptorium: true, wearers: ['havel'], damage: { die: 6, bonus: 2, type: 'steel' }, hit: 0, swing: 'flail', name: { en: 'Iron-Shod Flail', cs: 'Okovaný cep' }, desc: { en: 'Heavy steel. Apparitions shrug half of it off.', cs: 'Těžká ocel. Přízrak z ní půlku setřese.' } },
   silvered_sword: { category: 'weapon', icon: 'sword', stack: 1, wearers: ['havel'], damage: { die: 8, bonus: 1, type: 'silver' }, hit: 1, swing: 'dagger', name: { en: 'Silvered Sword', cs: 'Postříbřený meč' }, desc: { en: 'Silver bites even an apparition.', cs: 'Stříbro zraní i přízrak.' } },
+  // Not in Scriptorium yet, therefore localOnly
+  axe: { category: 'weapon', icon: 'axe', stack: 1, localOnly: true, wearers: ['havel'], damage: { die: 6, bonus: 0, type: 'steel' }, hit: 0, swing: 'dagger', model: 'axe', name: { en: 'Axe', cs: 'Sekera' }, desc: { en: 'A working axe for one hand. The other keeps the shield.', cs: 'Pracovní sekera do jedné ruky. Druhá udrží štít.' } },
+  halberd: { category: 'weapon', icon: 'halberd', stack: 1, localOnly: true, wearers: ['havel'], damage: { die: 10, bonus: 1, type: 'steel' }, hit: 0, swing: 'dagger', model: 'halberd', twoHanded: true, name: { en: 'Halberd', cs: 'Halapartna' }, desc: { en: 'A long shaft with blade, spike and hook. Takes both hands, so no shield.', cs: 'Dlouhé ratiště se sekerou, hrotem a hákem. Chce obě ruce, na štít nezbude žádná.' } },
 
   // Second hand
   wooden_shield: { category: 'offhand', icon: 'shield', stack: 1, wearers: ['havel'], ac: 1, guard: true, name: { en: 'Wooden Shield', cs: 'Dřevěný štít' }, desc: { en: 'Allows the Shield Wall.', cs: 'Umožní Štítovou hradbu.' } },

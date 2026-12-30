@@ -9,7 +9,7 @@ import {
   useBandageOutOfCombat,
 } from './engine';
 import { GearSlot, itemDef, ItemId, itemName, MemberId } from './itemCatalog';
-import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, changeBag, refreshMember } from './inventory';
+import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, changeBag, handGivenUp, lentCount, ownCount, refreshMember, takeBack } from './inventory';
 import type { GameState } from './types';
 import {caveFireEnabled} from './caveFire';
 import {drinkTonic,TONIC,tonicTarget} from './tonic';
@@ -26,14 +26,19 @@ function changeGear(state: GameState, member: MemberId, slot: GearSlot, id: Item
   const worn = m.gear[slot];
   if (id) changeBag(next, id, -1);
   if (worn) changeBag(next, worn, 1);
+  const gives = handGivenUp(m, slot, id);
+  const given = gives ? m.gear[gives] : null;
+  if (given) changeBag(next, given, 1);
   if (bagPlacesUsed(next) > BAG_PLACES) {
     const refused = cloneState(state);
     appendLog(refused, 'warning', 'V batohu není místo. Nejdřív něco sněz nebo odlož.');
     return refused;
   }
   m.gear[slot] = id;
+  if (gives) m.gear[gives] = null;
   refreshMember(m);
   appendLog(next, 'narrative', id ? `${m.name}: nasazeno ${itemName(id)}.` : `${m.name}: sundáno ${itemName(worn!)}.`);
+  if (given) appendLog(next, 'narrative', `${m.name}: sundáno ${itemName(given)}, obouruční zbraň potřebuje obě ruce.`);
   return next;
 }
 
@@ -99,6 +104,12 @@ export function useItem(state: GameState, id: ItemId): GameState {
 export function dropItem(state: GameState, id: ItemId): GameState {
   if (!quiet(state) || bagCount(state, id) < 1 || itemDef(id).stack === 0) return state;
   const next = cloneState(state);
+  // A lent piece thrown away does not lie around: picked up again, it would pass for one's own
+  if (lentCount(state, id) && !ownCount(state, id)) {
+    takeBack(next, id);
+    appendLog(next, 'narrative', `${itemName(id)}: půjčený kus, vrací se do skříně v Celle.`);
+    return next;
+  }
   if (getTileAt(next, next.floor, next.x, next.y)?.kind !== 'floor') {
     appendLog(next, 'warning', 'Tady vak odložit nejde. Popojdi na volnou dlažbu.');
     return next;

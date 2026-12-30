@@ -1,9 +1,10 @@
 import type {HomeChest} from './stores';
+import type {ItemId} from './itemCatalog';
 import {createWinterGarden,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,type GardenAction,type WinterGarden} from './winterGarden';
 import type { Direction, DungeonTile, FloorMap, FloorRoomZone, GameState, TileNote } from './types';
 
 export const MONASTERY_FLOOR=-1 as const;
-export type FacilityId='desk'|'bookshelf'|'cabinet'|'bed'|'washstand'|'tray'|'cellaWindow'|'roundWindow'|'vestiary'|'woodpile'|'wingStairs'|'hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest';
+export type FacilityId='desk'|'bookshelf'|'cabinet'|'armory'|'toolCabinet'|'bed'|'washstand'|'tray'|'cellaWindow'|'roundWindow'|'vestiary'|'woodpile'|'wingStairs'|'hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest';
 export type FuelId='stick'|'log'|'charcoal'|'wood';
 export const FUEL_SECONDS:Record<FuelId,number>={stick:3600,log:14400,charcoal:28800,wood:7200};
 export const FUEL_LABEL:Record<FuelId,string>={stick:'Větev',log:'Kulatina',charcoal:'Uhel',wood:'Dřevo'};
@@ -26,6 +27,8 @@ export const FACILITIES:Record<FacilityId,{label:string;latin:string;description
   desk:{label:'Psací stůl',latin:'SCRIPTORIUM MEUM',description:'Šikmá pulpitní deska z dubu, kalamář, brky a svíce. Leží tu tvůj Deník a vedle něj Kniha zakázek.'},
   bookshelf:{label:'Knihovnička',latin:'ARMARIUM LIBRORUM',description:'Pár vazeb v kůži a pergamenové svitky převázané řemínkem. Na horní polici schne svazek máty.'},
   cabinet:{label:'Skříňka',latin:'ARMARIOLUM',description:'Úzká skříňka s kovanými závěsy. Uvnitř je čistá košile, náhradní řemen a krabička s křesadlem.'},
+  armory:{label:'Skříň na zbraně',latin:'ARMAMENTARIUM',description:'Vysoká dubová skříň s dveřmi dokořán. Visí tu od každé zbraně jedna a nikdy neubude. Co si vezmeš, je jen půjčené: do Scriptoria to neodejde.'},
+  toolCabinet:{label:'Skříň na nářadí',latin:'INSTRUMENTA',description:'Krumpáče a louče. Věci k práci, kterými se dá v nouzi i bít. Co si vezmeš, je jen půjčené: do Scriptoria to neodejde.'},
   bed:{label:'Postel',latin:'LECTUS',description:'Dubové lůžko se slamníkem, lněným prostěradlem a vlněnou přikrývkou. Tvrdé, ale tvoje.'},
   washstand:{label:'Umyvadlo',latin:'LAVABUM',description:'Cínová mísa na stolku, džbán studené vody a lněný ručník. Ráno se tu lámou ledové střípky.'},
   tray:{label:'Tác s jídlem',latin:'PRANDIUM',description:'Dřevěný tác s chlebem, kusem sýra, cibulí a džbánkem slabého piva. Někdo z kuchyně na tebe myslel.'},
@@ -114,7 +117,7 @@ export function createMonasteryFloor():FloorMap {
  for(let i=0;i<TROUGH_COUNT;i++)tiles[TROUGH_Y][TROUGH_FIRST_X+i].wallFacility={face:2,facility:'trough'};
  tiles[7][7].wallFacility={face:3,facility:'herbShelf'};
  // The Cella: the things stand against its walls, every square stays walkable. The chest moved here from the Foculus.
- for(const [x,y,face,facility] of [[30,1,0,'bookshelf'],[32,1,0,'desk'],[34,1,0,'cabinet'],[CELLA_ROSE.x,CELLA_ROSE.y,3,'roundWindow'],[30,3,3,'washstand'],[30,4,3,'bed'],[30,5,3,'bed'],[31,5,2,'chest'],[CELLA_WINDOW.x,CELLA_WINDOW.y,2,'cellaWindow'],[34,5,2,'tray']] as const)tiles[y][x].wallFacility={face,facility};
+ for(const [x,y,face,facility] of [[30,1,0,'bookshelf'],[32,1,0,'desk'],[34,1,0,'cabinet'],[34,3,1,'armory'],[34,4,1,'toolCabinet'],[CELLA_ROSE.x,CELLA_ROSE.y,3,'roundWindow'],[30,3,3,'washstand'],[30,4,3,'bed'],[30,5,3,'bed'],[31,5,2,'chest'],[CELLA_WINDOW.x,CELLA_WINDOW.y,2,'cellaWindow'],[34,5,2,'tray']] as const)tiles[y][x].wallFacility={face,facility};
  return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465 · Večer',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
 }
 export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'cella'|'foculus'|'coquina'|'hibernaculum'|'refectorium'|'ala'|null{
@@ -127,6 +130,12 @@ export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&P
     old.tiles.forEach((row,y)=>row.forEach((t,x)=>{if(t.chalkMark&&fresh.tiles[y]?.[x]?.kind==='floor')fresh.tiles[y][x].chalkMark=true;}));
     state.floors[MONASTERY_FLOOR]=fresh;
   }
+  // The two cabinets of the Cella came later: hung on the wall of a floor already saved
+  const floor=state.floors[MONASTERY_FLOOR];
+  fresh.tiles.forEach((row,y)=>row.forEach((t,x)=>{
+    const w=t.wallFacility;
+    if(w&&(w.facility==='armory'||w.facility==='toolCabinet'))floor.tiles[y][x].wallFacility??=w;
+  }));
   // The door at the end of the corridor is open now, its description is gone
   const read=state.activeInscription?.facility;
   if(read&&!Object.hasOwn(FACILITIES,read))state.activeInscription=null;
@@ -146,7 +155,7 @@ export const JOB_DEFS:Record<LocalJobId,{label:string;duration:number;inputs:Par
  cured:{label:'Uzené maso',duration:16*3600,inputs:{saltedPork:1,log:2},output:'cured',facility:'smokehouse'},
  almond:{label:'Mandlová pasta',duration:3600,inputs:{almond:3},output:'almondPaste',facility:'lordKitchen'},
 };
-export type HomeAction={kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'}|{kind:'setOut'}|{kind:'toYard'}|GardenAction;
+export type HomeAction={kind:'take';item:ItemId}|{kind:'giveBack';item:ItemId}|{kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'}|{kind:'setOut'}|{kind:'toYard'}|GardenAction;
 export function canStartJob(home:MonasteryState,id:LocalJobId):boolean {
  const d=JOB_DEFS[id];return (!d.needsFire||home.fuel>0)&&!home.jobs.some(j=>j.id===id&&!j.collected)&&Object.entries(d.inputs).every(([k,n])=>home.stock[k as keyof HomeStock]>=n!);
 }
