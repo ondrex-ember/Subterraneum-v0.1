@@ -11,6 +11,7 @@ import {DAIS,PULPIT,SIDE_CHAIR_X} from './monasterySolids';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
+import {createCellaStove,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET} from './cellaStove';
 import {createWeaponMaterial} from './voxelWeapons';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
  /** A window says which way it looks; the sky decides what comes through it. */
@@ -587,6 +588,11 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    sprite(t,'jug',.36,.91,.02,.50);box(t,linen,.34,.04,.20,-.18,.35,0);}
   box(wash,iron,.80,.035,.035,0,1.72,.14);for(const x of [-.38,.38])box(wash,iron,.035,.035,.14,x,1.72,.07);
   box(wash,linen,.46,.62,.025,.05,1.42,.17);box(wash,color(0x8c5a4a),.46,.05,.028,.05,1.19,.172);
+  // The exact square from the Cella automap: (30,4), facing west. The existing
+  // washstand (30,3) is already to the right; the bed and its action remain intact.
+  const stove=station(C0+CELLA_STOVE_WALL_OFFSET,wx(CELLA_STOVE_TILE.y)+CELLA_STOVE_Z_OFFSET,Math.PI/2);
+  plane(stove,shadowMat,1.14,1.06,0,.011,.41,-Math.PI/2);
+  stove.add(createCellaStove(extra,textures));
   // Bed along the west wall, its head to the south
   const bed=station(C0+.04,15.55,Math.PI/2),wool=color(0x6b332b),straw=color(0xb59a5b);
   plane(bed,shadowMat,4.2,2.4,0,.010,.75,-Math.PI/2);
