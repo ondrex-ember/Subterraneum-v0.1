@@ -18,6 +18,7 @@ import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survival
 import {slingBlocker,slingTarget,rangedOpponent,stoneTarget} from './slingSystem';
 import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM,installCaveCamp} from './caveFire';
 import {onLevel,levelCell,reliefAction,reliefTarget,RELIEF_LABEL} from './world/caveLevels';
+import {towerStep,type TowerPlace} from './churchTower';
 import {CAVE_PIT} from './world/caveRelief';
 import {fallDice} from './pitFall';
 import { createInitialContainers, createInitialCrates, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
@@ -77,7 +78,7 @@ import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,che
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
 import {passageCrossing} from './wellPassage';
-import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
+import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,stairCrossing,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
@@ -478,11 +479,25 @@ function movePartyCore(
   next.activeInscription = null;
   next.activeContainerId = null;
 
+  // The spiral stair of the tower and its two doors (the free view climbs it with its own legs: walkTower)
+  const tower=leap||onFoot?null:towerStep(next,moveDir,moveKind==='backward');
+  if(tower){
+    if('bump' in tower){
+      if (next.logs[0]?.text !== tower.bump) appendLog(next, 'narrative', tower.bump);
+      return { state: next, moved: false, bumpReason: tower.bump };
+    }
+    takeTowerPlace(next,tower);
+    spendReliefStep(next);
+    return { state: next, moved: true };
+  }
+
   // On the bottom of the pit and on top of the overhang one walks the ledge and nothing else
   const level=onLevel(state);
   if(level){
     if(!levelCell(level,tx,ty)){
-      const reason=level==='pit'?'Hladká skalní stěna. Nahoru jen po laně [F].'
+      const reason=level==='loft'?'Zábradlí a varhany. Dál to z kruchty nejde.'
+        :level==='turris'?'Po točitých schodech se jde jen nahoru, nebo dolů.'
+        :level==='pit'?'Hladká skalní stěna. Nahoru jen po laně [F].'
         :state.x===10&&moveDir===3?'Hrana převisu. Dolů do vody se dá skočit [F].':'Dál už převis nevede.';
       if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
       return { state: next, moved: false, bumpReason: reason };
@@ -519,7 +534,8 @@ function movePartyCore(
     return { state: next, moved: false, bumpReason: reason };
   }
 
-  if (wallBetween(state.floor, state.x, state.y, tx, ty)) {
+  // The free view meets the rail of the stair in the church as walls of its own, in metres
+  if (!(onFoot && state.floor === PRECINCT) && wallBetween(state.floor, state.x, state.y, tx, ty)) {
     const reason = 'Mezi tím a tebou stojí zeď.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
     return { state: next, moved: false, bumpReason: reason };
@@ -653,14 +669,38 @@ function movePartyCore(
   }
   ageExplorationSmoke(next);
   // Half way along the passage to the well the crypt becomes the galleries, and back
-  if(!next.activeEnemyId)crossPassage(next);
+  if(!next.activeEnemyId)crossPassage(next,onFoot?null:state);
 
   return { state: next, moved: true, steppedWater };
 }
 
-function crossPassage(state:GameState):void{
- const to=passageCrossing(state)??undercroftCrossing(state);
- if(!to)return;
+/** `from` is where the step started, or null for the free view, which changes the floors of the stair by itself. */
+function crossPassage(state:GameState,from:GameState|null):void{
+ const to=passageCrossing(state)??undercroftCrossing(state)??(from?stairCrossing(from,state):null);
+ if(to)changeFloor(state,to);
+}
+function takeTowerPlace(state:GameState,to:TowerPlace):void{
+ state.x=to.x;state.y=to.y;state.dir=to.dir;
+ if(to.relief)state.relief=to.relief;else delete state.relief;
+ if(to.climb!==undefined)state.climb=to.climb;else delete state.climb;
+ delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;
+ revealAround(state,state.floor,state.x,state.y);
+}
+/** The free view has gone through a door of the tower stair, or a quarter turn further along it. */
+export function walkTower(state:GameState,to:TowerPlace):GameState{
+ if(state.mode!=='playing'||state.activeEnemyId)return state;
+ const next=cloneState(state);
+ takeTowerPlace(next,to);
+ return reconcileFriendlyCat(next,state);
+}
+/** The free view has walked over the line in the turn of the stair: the same stone, another floor. */
+export function takeStair(state:GameState,to:{floor:number;x:number;y:number}):GameState{
+ if(state.mode!=='playing'||state.activeEnemyId)return state;
+ const next=cloneState(state);
+ changeFloor(next,to);
+ return reconcileFriendlyCat(next,state);
+}
+function changeFloor(state:GameState,to:{floor:number;x:number;y:number}):void{
  if(to.floor===GALLERY)installGallery(state);
  if(to.floor===UNDERCROFT)installUndercroft(state);
  delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;

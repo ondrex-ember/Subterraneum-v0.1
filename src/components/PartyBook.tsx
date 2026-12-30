@@ -6,7 +6,7 @@ import type {FireAction} from '../game/caveFireActions';
 import {isTorch,TORCH_PROFILES} from '../game/torchSystem';
 import { useState } from 'react';
 import { getCalmModifiers } from '../game/dndRules';
-import { craftTorchBlocker, survivalRecipeBlocker, useBlocker } from '../game/partyActions';
+import { craftTorchBlocker, gearBlocker, survivalRecipeBlocker, useBlocker } from '../game/partyActions';
 import { BAG_PLACES, bagCount, bagPlacesUsed, canWear, handGivenUp, lentCount, ownCount, previewGear } from '../game/inventory';
 import { GEAR_SLOTS, GearSlot, isGear, ITEM_IDS, ItemCategory, itemDef, ItemId, itemName, MemberId } from '../game/itemCatalog';
 import { GameState, PartyMember } from '../game/types';
@@ -141,6 +141,7 @@ export function Gear({ state, m, locked, actions }: { state: GameState; m: Party
       {GEAR_SLOTS.map((slot) => {
         const worn = m.gear[slot];
         const options = ITEM_IDS.filter((id) => itemDef(id).category === slot && bagCount(state, id) > 0 && canWear(m, id));
+        const stuck = worn && !locked ? gearBlocker(state, m.id, slot, null) : null;
         return (
           <section key={slot} className="pb09-slot" data-testid={`slot-${slot}`}>
             <div className="pb09-row">
@@ -149,19 +150,24 @@ export function Gear({ state, m, locked, actions }: { state: GameState; m: Party
                 <small>{SLOT_LABEL[slot]}</small>
                 <strong>{worn ? itemName(worn) : 'Prázdné'}</strong>
                 {worn && <span>{itemEffects(worn) || itemDef(worn).desc.cs}</span>}
+                {stuck && <small>{stuck}</small>}
               </div>
-              {worn && <button type="button" disabled={locked} onClick={() => actions.onUnequip(m.id, slot)}>Sundat</button>}
+              {worn && <button type="button" disabled={locked || Boolean(stuck)} onClick={() => actions.onUnequip(m.id, slot)}>Sundat</button>}
             </div>
-            {options.map((id) => (
-              <div key={id} className="pb09-row pb09-option">
-                <span className="pb09-frame"><ItemIcon name={itemDef(id).icon} /></span>
-                <div>
-                  <strong>{itemName(id)}</strong>
-                  <span>{[itemEffects(id), comparison(m, slot, id)].filter(Boolean).join(' · ') || itemDef(id).desc.cs}</span>
+            {options.map((id) => {
+              const why = locked ? null : gearBlocker(state, m.id, slot, id);
+              return (
+                <div key={id} className="pb09-row pb09-option">
+                  <span className="pb09-frame"><ItemIcon name={itemDef(id).icon} /></span>
+                  <div>
+                    <strong>{itemName(id)}</strong>
+                    <span>{[itemEffects(id), comparison(m, slot, id)].filter(Boolean).join(' · ') || itemDef(id).desc.cs}</span>
+                    {why && <small>{why}</small>}
+                  </div>
+                  <button type="button" data-primary="true" disabled={locked || Boolean(why)} onClick={() => actions.onEquip(m.id, id)}>Nasadit</button>
                 </div>
-                <button type="button" data-primary="true" disabled={locked} onClick={() => actions.onEquip(m.id, id)}>Nasadit</button>
-              </div>
-            ))}
+              );
+            })}
           </section>
         );
       })}
@@ -281,12 +287,16 @@ export function Bag({ state, locked, actions, filter }: { state: GameState; lock
           <p>{[def.desc.cs, itemEffects(current)].filter(Boolean).join(' ')}</p>
           <div className="pb09-actions">
             {current==='sling'&&<button type="button" data-primary="true" disabled={!canPrepareSling(state)} onClick={()=>actions.onSlingReady(!isSlingReady(state))}>{isSlingReady(state)?'Schovat prak':'Připravit prak'}<small>Havel · střelba na dálku [R]</small></button>}
-            {wearers.map((m) => (
-              <button key={m.id} type="button" data-primary="true" disabled={locked} onClick={() => actions.onEquip(m.id, current)}>
-                Nasadit: {m.name}
-                {comparison(m, def.category as GearSlot, current) && <small>{comparison(m, def.category as GearSlot, current)}</small>}
-              </button>
-            ))}
+            {wearers.map((m) => {
+              const why = locked ? null : gearBlocker(state, m.id, def.category as GearSlot, current);
+              const note = why ?? comparison(m, def.category as GearSlot, current);
+              return (
+                <button key={m.id} type="button" data-primary="true" disabled={locked || Boolean(why)} onClick={() => actions.onEquip(m.id, current)}>
+                  Nasadit: {m.name}
+                  {note && <small>{note}</small>}
+                </button>
+              );
+            })}
             {def.usable && (
               <button type="button" data-primary="true" disabled={Boolean(blocker)} onClick={() => actions.onUse(current)}>
                 {isFood(current)?'Sníst':'Použít'}{blocker && <small>{blocker}</small>}

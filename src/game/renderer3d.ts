@@ -1,5 +1,6 @@
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
+import {TowerTravel,loftSpot,towerLamp} from './churchTower';
 import {onLevel} from './world/caveLevels';
 import {CAVE_POOL} from './world/caveRelief';
 import {computeSky,skyDate,lightning,type Sky} from './sky';
@@ -298,7 +299,7 @@ export class Dungeon3DRenderer {
   /** Lowers the cat into a pond without touching what the cat does itself. */
   private readonly catLift=new THREE.Group();
   private groundY=0;private groundFall=0;private groundFloor=Number.NaN;
-  private readonly relief=new ReliefTravel();private dryWater:{fog:number;fogColor:THREE.Color;back:THREE.Color|THREE.Texture|null}|null=null;
+  private readonly relief=new ReliefTravel();private readonly tower=new TowerTravel();private towerRelief:string|undefined;private dryWater:{fog:number;fogColor:THREE.Color;back:THREE.Color|THREE.Texture|null}|null=null;
   private readonly catStage=new CatStage(this.catModel.root);
   private readonly emptyBody=createEmptyBody();
   private catPetted:boolean|null=null;
@@ -1204,6 +1205,9 @@ export class Dungeon3DRenderer {
     let lookSwayX = 0;
     let lookSwayY = 0;
 
+    // On the grid the tower stair is climbed along its path, not from square to square
+    this.towerRelief = state.relief;
+    const climbing = this.tower.step(state, dt);
     if (freePose?.active) {
       this.cam.x = freePose.x;
       this.cam.y = freePose.y;
@@ -1222,19 +1226,29 @@ export class Dungeon3DRenderer {
 
       const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,freePose.yaw,dt);
       const walkBobY = Math.sin(bobPhase) * 0.048 * bobAmp;
-      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt,timeSec) + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
+      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt,timeSec,freePose.climbY??null) + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(
         // Only while the player is looking level; their own aim always wins.
-        freePose.pitch + glance * Math.max(0, 1 - Math.abs(freePose.pitch) / 0.35),
+        freePose.pitch + (freePose.climbTilt ?? 0) + glance * Math.max(0, 1 - Math.abs(freePose.pitch) / 0.35),
         -freePose.yaw - Math.PI * 0.5,
         -freePose.swayYaw * 0.14
       );
+    } else if (climbing) {
+      this.cam.x = worldX = climbing.x; this.cam.y = worldZ = climbing.z;
+      this.cam.x /= CELL_SIZE; this.cam.y /= CELL_SIZE; this.cam.angle = climbing.yaw; this.cam.floorId = state.floor;
+      this._isCameraMoving = true;
+      bobPhase = this.cam.bobPhase; bobAmp = 0;
+      // the feet go by the path, so neither a fall nor an easing of their own
+      this.groundFloor = state.floor; this.groundY = climbing.y; this.groundFall = 0;
+      this.camera.position.set(worldX + shakeX, 1.46 + climbing.y - stepDip * 0.4 + shakeY, worldZ);
+      _vLook.set(worldX + Math.cos(climbing.yaw) * 4, 1.46 + climbing.y - 0.04 + Math.tan(climbing.pitch) * 4, worldZ + Math.sin(climbing.yaw) * 4);
+      this.camera.lookAt(_vLook);
     } else {
       // On the stair under the church the eye keeps to the middle of the flight, and through its turn it glides
       // on to the other floor: the same stone, other numbers
-      const spot = stairSpot(state.floor, state.x, state.y);
+      const spot = state.floor === PRECINCT && state.relief === 'loft' ? loftSpot(state.x, state.y) : stairSpot(state.floor, state.x, state.y);
       const toX = spot ? spot.x / CELL_SIZE - 0.5 : state.x, toY = spot ? spot.z / CELL_SIZE - 0.5 : state.y;
       const over = stairShift(this.cam.floorId, state.floor);
       if (over && Math.hypot(this.cam.x + over.x - toX - 0.5, this.cam.y + over.y - toY - 0.5) < 1.6) {
@@ -1495,7 +1509,8 @@ export class Dungeon3DRenderer {
   /** Between the walls of a stair the light must not end up on the far side of one. */
   private keepTorchWithin():void{
     this.camera.updateMatrixWorld();
-    const held=this.camera.localToWorld(_vBody.copy(this.torchLight.position)),kept=stairTorch(this.cam.floorId,this.camera.position,held);
+    const held=this.camera.localToWorld(_vBody.copy(this.torchLight.position));
+    const kept=towerLamp(this.cam.floorId,this.towerRelief,this.camera.position,held)??stairTorch(this.cam.floorId,this.camera.position,held);
     if(kept)this.torchLight.position.copy(this.camera.worldToLocal(held.set(kept.x,held.y,kept.z)));
   }
 

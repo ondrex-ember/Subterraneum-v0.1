@@ -11,6 +11,7 @@ import { Direction, GameState } from './types';
 import { barredByIce, deepAt } from './swim';
 import { openOnFoot } from './monasterySolids';
 import { stairSpot } from './undercroft';
+import { loftSpot, stairBend, stairNod, towerPoint } from './churchTower';
 import { TILE_METERS } from './world/coords';
 
 export type CameraControlMode = 'grid' | 'free3d';
@@ -149,6 +150,10 @@ export interface FreeCameraPose {
   pitch: number;
   /** Vertical eye offset in meters (dips in sunken basins, lifts slightly on stairs) */
   eyeOffsetY: number;
+  /** On the tower stair: how high the foot of the eye stands, in metres. Unset everywhere else. */
+  climbY?: number;
+  /** On the tower stair: the nod of the head at the treads, added to the pitch and not kept in it. */
+  climbTilt?: number;
   /** Head-bob phase & amplitude for footsteps and torch sway */
   bobPhase: number;
   bobAmp: number;
@@ -212,19 +217,29 @@ export function deltaToMoveKind(
 
 export function createFreeCameraFromState(state: GameState): FreeCameraPose {
   // on the stair under the church the eye stands on the flight, not in the middle of the square
-  const spot = stairSpot(state.floor, state.x, state.y);
+  // on the tower stair it stands on the path, on the loft clear of the rail and the organ
+  const level = onLevel(state);
+  const tower = level === 'turris' ? towerPoint(state.climb ?? 0) : null;
+  const spot = tower ?? (level === 'loft' ? loftSpot(state.x, state.y) : stairSpot(state.floor, state.x, state.y));
   return {
     active: true,
     x: spot ? spot.x / TILE_METERS : state.x + 0.5,
     y: spot ? spot.z / TILE_METERS : state.y + 0.5,
     yaw: DIR_TO_RAD[state.dir],
     pitch: 0,
+    ...(tower ? inShaft(state.climb ?? 0, DIR_TO_RAD[state.dir], tower) : {}),
     eyeOffsetY: getTileEyeOffsetY(state, state.x, state.y),
     bobPhase: 0,
     bobAmp: 0,
     swayYaw: 0,
     swayPitch: 0,
   };
+}
+
+/** A pose loaded or switched to on the tower stair: the height, and the look as the climb would have left it. */
+function inShaft(s: number, facing: number, at: { y: number; yaw: number }) {
+  const along = Math.cos(facing - at.yaw);
+  return { climbY: at.y, climbTilt: stairNod(s, along) * 1.4, yaw: facing + stairBend(s, along) };
 }
 
 /** Returns subtle vertical eye offset (meters) for sunken water/gas basins & stairs */

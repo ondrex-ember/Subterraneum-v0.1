@@ -19,21 +19,37 @@ import {SURVIVAL_RECIPES,type SurvivalRecipeId} from './survivalRecipes';
 /** Everything the party book can do. Each action returns the same state when it is not possible. */
 const quiet = (state: GameState): boolean => state.mode === 'playing' && !state.activeEnemyId;
 
-/** Puts the item on (or takes the slot off with `null`); what was worn goes back to the bag. */
-function changeGear(state: GameState, member: MemberId, slot: GearSlot, id: ItemId | null): GameState {
-  const next = cloneState(state);
-  const m = next.party[member];
+/** The bag side of a change of gear: the new piece leaves it, what comes off goes in. */
+function moveGear(bag: Pick<GameState, 'bag'>, m: GameState['party']['player'], slot: GearSlot, id: ItemId | null): void {
   const worn = m.gear[slot];
-  if (id) changeBag(next, id, -1);
-  if (worn) changeBag(next, worn, 1);
+  if (id) changeBag(bag, id, -1);
+  if (worn) changeBag(bag, worn, 1);
   const gives = handGivenUp(m, slot, id);
   const given = gives ? m.gear[gives] : null;
-  if (given) changeBag(next, given, 1);
-  if (bagPlacesUsed(next) > BAG_PLACES) {
+  if (given) changeBag(bag, given, 1);
+}
+
+/** Why the change cannot be made: what comes off would not fit in the bag. null = go ahead. */
+export function gearBlocker(state: GameState, member: MemberId, slot: GearSlot, id: ItemId | null): string | null {
+  const after = { bag: { ...state.bag } };
+  moveGear(after, state.party[member], slot, id);
+  const over = bagPlacesUsed(after) - BAG_PLACES;
+  return over > 0 ? `V batohu není místo, uvolni ${over}` : null;
+}
+
+/** Puts the item on (or takes the slot off with `null`); what was worn goes back to the bag. */
+function changeGear(state: GameState, member: MemberId, slot: GearSlot, id: ItemId | null): GameState {
+  if (gearBlocker(state, member, slot, id)) {
     const refused = cloneState(state);
     appendLog(refused, 'warning', 'V batohu není místo. Nejdřív něco sněz nebo odlož.');
     return refused;
   }
+  const next = cloneState(state);
+  const m = next.party[member];
+  const worn = m.gear[slot];
+  const gives = handGivenUp(m, slot, id);
+  const given = gives ? m.gear[gives] : null;
+  moveGear(next, m, slot, id);
   m.gear[slot] = id;
   if (gives) m.gear[gives] = null;
   refreshMember(m);

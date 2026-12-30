@@ -8,6 +8,8 @@ import {GLTFLoader,type GLTF} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {makeMatte,retainMatteHook} from './matteMaterial';
+import {nosingGeometry} from './spiralView';
+import {TOWER_NOSINGS} from './churchTower';
 
 export type ChurchPart='kostel_lod'|'kostel_outer'|'kostel_inner';
 /** Metres from the plot: the full model is fetched, then shown, then given up again (no flicker on the line). */
@@ -165,9 +167,17 @@ export function buildChurch(root:THREE.Group,x:number,z:number,plot:readonly Plo
   });
   return copy;
  };
+ /** The model's tower stair is one stone all over: the treads get their edges here. */
+ const nosings=()=>{
+  const m=makeMatte(new THREE.MeshStandardMaterial({color:0x5c5044,roughness:1})),g=nosingGeometry(TOWER_NOSINGS);
+  clearWithin(m,corner,byDoor);own.add(m);geometries.add(g);
+  const mesh=new THREE.Mesh(g,m);mesh.name='towerNosings';return mesh;
+ };
  const add=(part:ChurchPart)=>{void load(part).then(g=>{
   if(gone||!g)return;
-  const o=dress(g.scene,part);parts.set(part,o);church.add(o);dim();adapt();show();
+  const o=dress(g.scene,part);parts.set(part,o);church.add(o);
+  if(part==='kostel_inner')o.add(nosings());
+  dim();adapt();show();
  });};
  add('kostel_lod');
  return {

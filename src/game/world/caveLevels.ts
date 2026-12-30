@@ -4,21 +4,34 @@
 import type {Direction,GameState} from '../types';
 import {CAVE_PIT,CAVE_BUTTRESS} from './caveRelief';
 import {TILE_METERS as S} from './coords';
+import {LOFT_HEIGHT,clampToLoft,loftCell,towerCell} from '../churchTower';
 
-export type ReliefLevel='pit'|'top';
+/** The two of the cave, and the two of the church's tower (churchTower.ts): its stair and the organ loft. */
+export type ReliefLevel='pit'|'top'|'loft'|'turris';
 /** The squares one can stand on, the height of the ground there, and the ledge itself in metres for the free view. */
 export const LEVELS={
  pit:{x0:9,y0:20,x1:11,y1:22,height:-CAVE_PIT.depth,disc:{x:CAVE_PIT.cx,z:CAVE_PIT.cz,r:1.75}},
  top:{x0:10,y0:7,x1:13,y1:9,height:CAVE_BUTTRESS.upperY,rect:{x0:30.7,x1:38,z0:22.35,z1:25.65}},
+ loft:{height:LOFT_HEIGHT},
+ // on the stair the height goes by the metres walked (GameState.climb)
+ turris:{height:0},
 } as const;
 export const levelCell=(level:ReliefLevel,x:number,y:number):boolean=>{
+ if(level==='loft')return loftCell(x,y);
+ if(level==='turris')return towerCell(x,y);
  const a=LEVELS[level];return x>=a.x0&&x<a.x1&&y>=a.y0&&y<a.y1;
 };
+/** The precinct of the abbey, written out: its data stands in a ring of imports with this file. */
+const GROUNDS=-2;
 export function onLevel(s:Pick<GameState,'floor'|'x'|'y'|'relief'>):ReliefLevel|undefined{
- return s.floor===3&&s.relief&&levelCell(s.relief,s.x,s.y)?s.relief:undefined;
+ if(!s.relief)return undefined;
+ const floor=s.relief==='pit'||s.relief==='top'?3:GROUNDS;
+ return s.floor===floor&&levelCell(s.relief,s.x,s.y)?s.relief:undefined;
 }
 /** A point of the free view (in squares) held on the ledge of its level. */
 export function clampToLevel(level:ReliefLevel,x:number,y:number):{x:number;y:number}{
+ if(level==='loft')return clampToLoft(x,y);
+ if(level==='turris')return {x,y};
  if(level==='top'){
   const r=LEVELS.top.rect;
   return {x:Math.min(r.x1/S,Math.max(r.x0/S,x)),y:Math.min(r.z1/S,Math.max(r.z0/S,y))};

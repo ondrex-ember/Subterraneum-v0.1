@@ -4,6 +4,7 @@
 import {undercroftGround} from './undercroft';
 import {PLAN,PRECINCT} from './precinctData';
 import {churchGround} from './churchSolids';
+import {TOWER,overLoft} from './churchTower';
 import {PONDS,groundAt,pondAt} from './ponds';
 import {isIced} from './spells';
 import {frozenPond,openHole} from './swim';
@@ -11,13 +12,16 @@ import {LEVELS,onLevel} from './world/caveLevels';
 import {TILE_METERS as S} from './world/coords';
 import type {GameState} from './types';
 
-export type GroundState=Pick<GameState,'floor'|'x'|'y'|'relief'|'frost'|'ponds'|'ice'>;
+export type GroundState=Pick<GameState,'floor'|'x'|'y'|'relief'|'climb'|'frost'|'ponds'|'ice'>;
 
 /** The height of the ground at a point of the floor the party is on: the banks of the ponds, the ice on them,
  * the bottom of the pit and the top of the overhang. Boxes standing on it are not counted. */
 export function terrainHeight(state:GroundState,x:number,z:number):number{
  // The bottom of the pit and the top of the overhang are ground of their own
- const level=onLevel(state);if(level)return LEVELS[level].height;
+ const level=onLevel(state);
+ if(level==='pit'||level==='top')return LEVELS[level].height;
+ // the loft and the tower stair are over a few squares only: the rest of the grounds keeps its own height
+ if(level&&overLoft(x,z))return level==='turris'?TOWER.at(state.climb??0).y:LEVELS.loft.height;
  if(state.floor!==PRECINCT)return undercroftGround(state,x,z);
  const u=x/S+PLAN.x0,v=z/S+PLAN.y0;
  let h=groundAt(u,v);

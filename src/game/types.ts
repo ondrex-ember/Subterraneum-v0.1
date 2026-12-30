@@ -487,7 +487,9 @@ export interface GameState {
   /** Under water: seconds of breath left. Absent = at the surface. */
   dive?: {air: number};
   /** Past the Průlom: at the bottom of the pit or on top of the overhang (world/caveLevels.ts). */
-  relief?: 'pit'|'top';
+  relief?: 'pit'|'top'|'loft'|'turris';
+  /** Metres of the path of the tower stair, while the party stands on it (relief 'turris'). */
+  climb?: number;
   /** Finds already brought up from the bottom of the ponds. */
   sunk?: string[];
   /** Stones thrown by hand that lie where they fell, and natural ones picked up, with the step at which each

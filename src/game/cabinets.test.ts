@@ -7,7 +7,7 @@ import {buildExpeditionResult} from './expeditionResult';
 import {bagCount,lentCount,ownCount} from './inventory';
 import {ITEM_IDS,itemDef} from './itemCatalog';
 import {MONASTERY_FLOOR,type FacilityId} from './monasteryData';
-import {dropItem,equipItem} from './partyActions';
+import {dropItem,equipItem,gearBlocker,unequipItem} from './partyActions';
 import {getSaveIssue,loadExpeditionState,saveExpeditionState} from './saveState';
 import {moveStock} from './stores';
 import {WEAPON_CANVAS,weaponFromVox} from './voxFile';
@@ -113,4 +113,18 @@ test('weapon files from the designer keep to the agreed canvas',()=>{
   // the hand holds it at the origin: the haft must be there
   assert.ok(v.has(0,0,0)||v.has(1,0,0)||v.has(-1,0,0)||v.has(0,0,1)||v.has(0,0,-1),id+' grip');
  }
+});
+
+test('a change of gear that does not fit in the bag says why and changes nothing',()=>{
+ const s=home();
+ s.bag={animal_fat:1,raw_meat:1,cave_bone:1,cave_stone:1,animal_hide:1,torch_resin:1,bandage:3,smoke_pellet:2,bread:3,lockpick:2,iron_flail:1,halberd:1};
+ assert.equal(gearBlocker(s,'havel','weapon','halberd'),'V batohu není místo, uvolni 1');
+ assert.equal(gearBlocker(s,'havel','offhand',null),'V batohu není místo, uvolni 1');
+ for(const same of [equipItem(s,'havel','halberd'),unequipItem(s,'havel','offhand')]){
+  assert.deepEqual(same.bag,s.bag);
+  assert.deepEqual(same.party.havel.gear,s.party.havel.gear);
+ }
+ delete s.bag.bread;
+ assert.equal(gearBlocker(s,'havel','weapon','halberd'),null);
+ assert.equal(equipItem(s,'havel','halberd').party.havel.gear.weapon,'halberd');
 });

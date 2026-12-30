@@ -82,6 +82,7 @@ import { descendWell,
   interactDungeon,
   moveParty,
   takeStair,
+  walkTower,
   performCombatAction,
   performHomeAction,
   RealtimeMeleeHitResult,
@@ -150,6 +151,7 @@ import {speak,spellByKey,type SpellId} from './game/spells';
 import {drink,sourceBlocker,sourceLabel,useSource} from './game/water';
 import {GALLERY,installGallery} from './game/galleryData';
 import {UNDERCROFT,installUndercroft} from './game/undercroft';
+import type {TowerPlace} from './game/churchTower';
 
 interface PlaytestParams {
   floor: number;
@@ -789,6 +791,16 @@ function Game() {
       const next = takeStair(prev, to);
       if (next === prev) return;
       animRef.current.floatingText = null;
+      commit(prev, next, { kind: 'move', moved: true });
+    },
+    [commit]
+  );
+
+  const handleFreeTower = useCallback(
+    (to: TowerPlace) => {
+      const prev = stateRef.current;
+      const next = walkTower(prev, to);
+      if (next === prev) return;
       commit(prev, next, { kind: 'move', moved: true });
     },
     [commit]
@@ -1516,6 +1528,7 @@ function Game() {
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
             onFreeStair={handleFreeStair}
+            onFreeTower={handleFreeTower}
             onFreeSetDir={handleFreeSetDir}
             sit={seated}
             onStandUp={standUp}
