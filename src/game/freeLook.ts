@@ -275,6 +275,12 @@ export function isPartyTileWalkable(state: GameState, tx: number, ty: number, ch
   return deepAt(state, tx, ty) && !crateAt(state, state.floor, tx, ty);
 }
 
+/** What of the squares stops the body of the free view. On the loft nothing does: its rail is drawn in metres
+ * (clampToLoft), and its bridge is narrower than the body is wide in squares, so walls of whole squares held it fast. */
+export function isBodyWalkable(state: GameState, tx: number, ty: number, chunkReady?: (tx: number, ty: number) => boolean): boolean {
+  return onLevel(state) === 'loft' || isPartyTileWalkable(state, tx, ty, chunkReady);
+}
+
 /** Checks circle-vs-grid collision against any non-walkable neighboring tile */
 export function collidesAt(
   x: number,

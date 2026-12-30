@@ -8,7 +8,7 @@ import {
 import {standing,stops} from './body';
 import {gardenSolids} from './cloisterData';
 import {CHURCH_AT} from './churchSolids';
-import {FREE_PLAYER_RADIUS,FREE_WALK_SPEED,collidesAt,createFreeCameraFromState,isPartyTileWalkable,padGlide,stepFree3DPosition,stepPadGlide} from './freeLook';
+import {FREE_PLAYER_RADIUS,FREE_WALK_SPEED,collidesAt,createFreeCameraFromState,isBodyWalkable,isPartyTileWalkable,padGlide,stepFree3DPosition,stepPadGlide} from './freeLook';
 import {terrainHeight} from './ground';
 import {PRECINCT} from './precinctData';
 import {readExpedition,serializeExpedition} from './saveState';
@@ -221,4 +221,92 @@ test('the arrow before the niche walks past the pier into the square of the door
  for(let i=0;i<200&&stepPadGlide(pose,glide,1/60,open,1,barred);i++);
  assert.deepEqual([Math.floor(pose.x),Math.floor(pose.y)],[TOWER_DOOR.x,TOWER_DOOR.y]);
  assert.ok(Math.abs(pose.x*S-CHURCH_AT.x-7.5)<.1,'in the middle of the way: '+(pose.x*S-CHURCH_AT.x));
+});
+
+// ---- from the loft: turning round, or stepping back -------------------------------------------------------------------
+
+function onTheLoft():GameState{
+ let s=step(party(WEST),WEST);
+ for(let k=0;k<7;k++)s=step(s,s.dir);
+ assert.equal(s.relief,'loft');
+ return s;
+}
+const NORTH:Direction=0,SOUTH:Direction=2;
+
+test('tower: on the grid one who turns round on the loft walks back down',()=>{
+ let s=step(onTheLoft(),NORTH);
+ assert.deepEqual([s.relief,s.climb,s.dir],['turris',STATIONS[7],WEST]);
+ for(let k=0;k<7;k++)s=step(s,s.dir);
+ assert.deepEqual([s.x,s.y,s.relief],[TOWER_DOOR.x,TOWER_DOOR.y,undefined]);
+});
+
+test('tower: on the grid stepping back off the loft goes down backwards, all the way',()=>{
+ let s=onTheLoft();
+ assert.equal(s.dir,SOUTH,'one comes out facing south');
+ for(let k=0;k<8;k++){
+  const r=moveParty(s,'backward',roll);
+  assert.ok(r.moved,`step ${k}: ${r.bumpReason}`);
+  s=r.state;
+ }
+ assert.deepEqual([s.x,s.y,s.relief],[TOWER_DOOR.x,TOWER_DOOR.y,undefined]);
+});
+
+/** One who holds W, or S, on the loft from x,z of the church's plot. Gives the way onto the stair once it takes him. */
+function walkOff(x:number,z:number,yaw:number,forward:1|-1=1){
+ const loft={...party(WEST),relief:'loft' as const},open=(tx:number,ty:number)=>isBodyWalkable(loft,tx,ty),dt=1/60;
+ let px=(CHURCH_AT.x+x)/S,py=(CHURCH_AT.z+z)/S;
+ for(let i=0;i<400;i++){
+  const door=towerDoor(PRECINCT,'loft',px*S,py*S,Math.cos(yaw)*forward,Math.sin(yaw)*forward,yaw);
+  if(door)return door;
+  const to=stepFree3DPosition(px,py,yaw,{forward,strafe:0,sprint:false},dt,open,FREE_PLAYER_RADIUS);
+  ({x:px,y:py}=clampToLoft(to.x,to.y));
+ }
+ return null;
+}
+
+test('tower: in the free view the stair takes him down when he walks or backs north off the bridge',()=>{
+ const north=-Math.PI/2,south=Math.PI/2;
+ // turned round right where he came out, from further down the bridge, a little aslant, and backing
+ const ways=[walkOff(6.75,7.9,north),walkOff(6.75,9.8,north),walkOff(7.1,9,north),walkOff(6.75,7.9,north-.4),walkOff(6.75,7.9,north+.4),walkOff(6.75,7.9,south,-1),walkOff(6.75,9.8,south,-1)];
+ ways.forEach((door,i)=>{
+  assert.ok(door&&door.sense===-1,`way ${i}`);
+  const low=door!.s,forward=i>4?-1:1,look=i>4?south:north;
+  // the view turns the sense to the key that took him in: it is that key which leads him on
+  door!.sense=(door!.sense*forward) as 1|-1;
+  let p=climbStep(door!,forward,look,.3),view=look+p.turn;
+  assert.ok(door!.s<low,`way ${i} leads down`);
+  for(let n=0;n<2000&&!p.done;n++){p=climbStep(door!,forward,view,CLIMB_PACE/30);view+=p.turn;}
+  assert.equal(p.done,'ground',`way ${i}`);
+ });
+ assert.equal(towerDoor(PRECINCT,'loft',CHURCH_AT.x+6.75,CHURCH_AT.z+7.4,0,1),null,'walking away from the stair');
+ assert.equal(towerDoor(PRECINCT,'loft',CHURCH_AT.x+6.75,CHURCH_AT.z+7.4,1,0),null,'walking along the rail');
+ assert.equal(towerDoor(PRECINCT,'loft',CHURCH_AT.x+4.5,CHURCH_AT.z+10.5,0,-1),null,'elsewhere on the loft');
+});
+
+/** Walks the loft with the keys from x,z of the plot for `frames` pictures, as the view does; gives where it ends. */
+function walkLoft(x:number,z:number,yaw:number,forward:number,strafe:number,frames=600){
+ const loft={...party(WEST),relief:'loft' as const},open=(tx:number,ty:number)=>isBodyWalkable(loft,tx,ty),dt=1/60;
+ let px=(CHURCH_AT.x+x)/S,py=(CHURCH_AT.z+z)/S;
+ for(let i=0;i<frames;i++){
+  const to=stepFree3DPosition(px,py,yaw,{forward,strafe,sprint:false},dt,open,FREE_PLAYER_RADIUS);
+  ({x:px,y:py}=clampToLoft(to.x,to.y));
+ }
+ return {x:px*S-CHURCH_AT.x,z:py*S-CHURCH_AT.z};
+}
+
+test('tower: on the loft the keys walk from where one comes out, straight along the bridge and on',()=>{
+ const south=Math.PI/2,west=Math.PI;
+ // out of the stair one faces south; W takes him down the bridge to the end of the gallery
+ assert.ok(walkLoft(6.75,7.9,south,1,0).z>23,'to the far end');
+ // S and the side steps move him too
+ assert.ok(walkLoft(6.75,12,south,-1,0,60).z<8+3,'backwards');
+ assert.ok(walkLoft(6.75,15,south,0,1,120).x<4.2,'across the gallery, short of the organ');
+ assert.ok(walkLoft(3,10.5,west,1,0).x<2,'to the side of the organ');
+});
+
+test('tower: wherever the loft holds the body, it stands on a square of the loft',()=>{
+ for(let x=0;x<=10;x+=.15)for(let z=5;z<=25;z+=.15){
+  const p=clampToLoft((CHURCH_AT.x+x)/S,(CHURCH_AT.z+z)/S);
+  assert.ok(loftCell(Math.floor(p.x),Math.floor(p.y)),`${x.toFixed(2)},${z.toFixed(2)}`);
+ }
 });

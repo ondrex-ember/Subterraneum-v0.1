@@ -37,6 +37,7 @@ import {
   FREE_WALK_SPEED,
   FreeCameraPose,
   getTileEyeOffsetY,
+  isBodyWalkable,
   isFreeTileWalkable,
   isPartyTileWalkable,
   isSanctuarySkin,
@@ -1474,7 +1475,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
             const soul = soulRef.current;
             const walkHere = soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty))
-              : (tx: number, ty: number) => isPartyTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current)
+              : (tx: number, ty: number) => isBodyWalkable(stateRef.current, tx, ty, chunkReadyRef.current)
                 || (pitSquare(stateRef.current, tx, ty) && chunkReadyRef.current(tx, ty));
             if (forward || strafe || turnYaw) glideRef.current = null;
             const glideFrom = { x: pose.x, y: pose.y };

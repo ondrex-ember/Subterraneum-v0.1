@@ -34,7 +34,7 @@ const square=(col:number,row:number)=>({x:ORIGIN.x+col,y:ORIGIN.y+row});
 /** The square before the door of the tower, the square of the tower itself and the landing over the door. */
 export const TOWER_DOOR=square(2,2),TOWER_NEWEL=square(1,2),TOWER_LANDING=TOWER_DOOR;
 /** The squares of the loft: the landing with its bridge and the gallery, less the case of the organ. */
-const LOFT=new Set([[2,2],[0,3],[1,3],[2,3],[1,4],[2,4],[1,5],[2,5],[1,6],[2,6],[0,7],[1,7],[2,7]].map(([c,r])=>{const q=square(c,r);return q.x+','+q.y;}));
+const LOFT=new Set([[2,2],[0,3],[1,3],[2,3],[1,4],[2,4],[1,5],[2,5],[0,6],[1,6],[2,6],[0,7],[1,7],[2,7]].map(([c,r])=>{const q=square(c,r);return q.x+','+q.y;}));
 export const loftCell=(x:number,y:number):boolean=>LOFT.has(x+','+y);
 export const towerCell=(x:number,y:number):boolean=>x===TOWER_NEWEL.x&&y===TOWER_NEWEL.y;
 
@@ -98,7 +98,9 @@ export function towerStep(s:TowerState,moveDir:Direction,back:boolean):TowerPlac
  if(s.floor!==PRECINCT)return null;
  const face=(d:Direction)=>back?opposite(d):d;
  if(s.relief!=='turris'){
-  if(moveDir!==3||s.x!==TOWER_DOOR.x||s.y!==TOWER_DOOR.y||s.relief&&s.relief!=='loft')return null;
+  // on the loft the way down is west of the landing, and north of it too: who turns round walks the way he came
+  const down=s.relief==='loft'&&moveDir===0;
+  if(moveDir!==3&&!down||s.x!==TOWER_DOOR.x||s.y!==TOWER_DOOR.y||s.relief&&s.relief!=='loft')return null;
   const k=s.relief==='loft'?7:1;
   return {...TOWER_NEWEL,relief:'turris',climb:STATIONS[k],dir:face(stairDir(k,k===1?1:-1))};
  }
@@ -118,11 +120,14 @@ export function towerStep(s:TowerState,moveDir:Direction,back:boolean):TowerPlac
  * both die away as he goes, so that he stands square to the stair by its first steps. */
 export interface Climb{s:number;sense:1|-1;held:boolean;slip:{x:number;z:number};skew:number;target:number|null}
 
-/** Is one at x,z (metres of the grounds) walking (hx, hz) into the door of the stair? Gives where on the path. */
+/** Is one at x,z (metres of the grounds) walking (hx, hz) into the door of the stair? Gives where on the path.
+ * The door is walked into westward; on the loft also northward, at the end of the bridge. */
 export function towerDoor(floor:number,relief:string|undefined,x:number,z:number,hx:number,hz:number,look=Math.atan2(hz,hx)):Climb|null{
- if(floor!==PRECINCT||hx>-.5*Math.hypot(hx,hz)||!hx&&!hz)return null;
+ const way=Math.hypot(hx,hz),west=hx<=-.5*way,north=hz<=-.5*way;
+ if(floor!==PRECINCT||!way||!west&&!north)return null;
  const px=x-CHURCH_AT.x,pz=z-CHURCH_AT.z;
- const below=!relief&&px<7.15&&px>6.3&&pz>6.3&&pz<7.9,above=relief==='loft'&&px<7&&px>6.2&&pz>6.7&&pz<8;
+ const below=west&&!relief&&px<7.15&&px>6.3&&pz>6.3&&pz<7.9;
+ const above=relief==='loft'&&px>6.2&&pz>6.7&&(west&&px<7&&pz<8||north&&px<7.35&&pz<7.6);
  if(!below&&!above)return null;
  const s=below?TOWER.near(px,pz,0,2):TOWER.near(px,pz,TOWER.length-2,TOWER.length),p=TOWER.at(s);
  // one who backs in keeps his face to where he came from
