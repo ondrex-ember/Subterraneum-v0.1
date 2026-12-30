@@ -1,4 +1,5 @@
 import {onLevel} from './caveLevels';
+import {shareChange,shareSeen} from '../connectors';
 import {PRECINCT,chalkPrecinct} from '../precinctData';
 import type { DungeonEnemy,DungeonTile,EnemyInvestigation,EnemyRoamMemory,FloorMap,GameState,LocationId,WorldState } from '../types';
 import {generateChunk,GENERATOR_VERSION,type GeneratedChunk} from './generateChunk';
@@ -89,7 +90,11 @@ export function reconcileCaveRelief(state:GameState):void{
 export const getTile=(state:GameState,x:number,y:number)=>tileAt(state,state.floor,x,y);
 export function patchTile(state:GameState,x:number,y:number,patch:Partial<DungeonTile>):void{
  if(state.floor===PRECINCT){chalkPrecinct(state.floors[PRECINCT],x,y,patch);return;}
- if(state.floor!==3){const tile=getTile(state,x,y);if(tile)Object.assign(tile,structuredClone(patch));return;}
+ if(state.floor!==3){
+  const tile=getTile(state,x,y);
+  if(tile){Object.assign(tile,structuredClone(patch));shareChange(state.floors,state.floor,x,y,patch);}
+  return;
+ }
  const {key,index}=address(x,y);
  const chunk=state.world.changes[key]??(state.world.changes[key]={});
  chunk[index]={...chunk[index],...structuredClone(patch)};
@@ -103,7 +108,11 @@ export function isExplored(state:GameState,location:LocationId,x:number,y:number
 export function revealAt(state:GameState,location:LocationId,x:number,y:number,radius:number):void{
  for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
   const nx=x+dx,ny=y+dy;
-  if(location!==3){const row=state.floors[location]?.explored[ny];if(row&&nx>=0&&nx<row.length)row[nx]=true;continue;}
+  if(location!==3){
+   const row=state.floors[location]?.explored[ny];
+   if(row&&nx>=0&&nx<row.length){row[nx]=true;shareSeen(state.floors,location,nx,ny);}
+   continue;
+  }
   const {key,index}=address(nx,ny), bits=state.world.explored[key]??EMPTY,n=index>>2;
   const next=(parseInt(bits[n],16)|(1<<(index&3))).toString(16);
   if(next!==bits[n])state.world.explored[key]=bits.slice(0,n)+next+bits.slice(n+1);

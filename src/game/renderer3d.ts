@@ -131,6 +131,7 @@ import { createHouseViews, houseFootprint } from './portalViews';
 import {applySkyToView} from './portalViews';
 import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
 import { passageTwin } from './wellPassage';
+import {GALLERY} from './galleryData';
 import {UNDERCROFT,DOOR,CABINET,doorOpen,stairDistance,stairEyeGround,stairShift,stairSpot,stairTilt,stairTorch,undercroftGround} from './undercroft';
 import {buildUndercroft,type UndercroftVisual} from './undercroftView';
 import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
@@ -1300,7 +1301,7 @@ export class Dungeon3DRenderer {
     // 3. Atmospheric lighting, fog & first-person torch flicker
     // Down the well of the stair under the church the light goes over to that of the crypt, before the floors change
     const deep=state.floor===PRECINCT&&stairDistance(worldX,worldZ)<9?THREE.MathUtils.clamp((-this.groundY-.2)/2,0,1):0;
-    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||state.floor===UNDERCROFT||deep>.5,state.torchKind);
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||state.floor===GALLERY||state.floor===UNDERCROFT||deep>.5,state.torchKind);
     const fuel=appearance.fuel;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.

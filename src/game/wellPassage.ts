@@ -24,7 +24,7 @@ const carries=(f:FloorMap|undefined,shape:{width:number;height:number})=>!!f&&f.
 /** Where the party belongs after a step on the passage, or null when it stays on its floor. */
 export function passageCrossing(s:Spot&{floors:GameState['floors']}):Spot|null{
  const {crypt,gallery,shift}=PASSAGE;
- if(s.floor===crypt.floor&&s.x===crypt.x&&s.y>=PASSAGE.toGallery&&carries(s.floors[crypt.floor],crypt))
+ if(s.floor===crypt.floor&&s.x===crypt.x&&s.y>=PASSAGE.toGallery&&carries(s.floors[crypt.floor],crypt)&&(!s.floors[gallery.floor]||carries(s.floors[gallery.floor],gallery)))
   return {floor:gallery.floor,x:gallery.x,y:s.y-shift};
  if(s.floor===gallery.floor&&s.x===gallery.x&&s.y<=PASSAGE.toCrypt&&carries(s.floors[crypt.floor],crypt)&&carries(s.floors[gallery.floor],gallery))
   return {floor:crypt.floor,x:gallery.x-12,y:s.y+shift};

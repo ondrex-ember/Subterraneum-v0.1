@@ -3,6 +3,7 @@ import type { GameState } from '../types';
 import {getTile,getLocationInfo} from '../world/worldStore';
 import {isSolidRayWall} from '../raycasterMath';
 import {makeRoofSampler} from '../world/caveAppearance';
+import {ownerSquare} from '../connectors';
 import type {SoundPosition} from './events';
 
 const blocked=(state:GameState,x:number,y:number)=>{
@@ -54,7 +55,9 @@ export function estimateRoomAcoustics(state:GameState):AcousticRoom{
       if(!blocked(state,nx,ny))queue.push([nx,ny]);
     }
   }
-  const height=state.floor===3?makeRoofSampler(state.world.seed,(x,y)=>!blocked(state,x,y),state.world.generatorVersion)((state.x+.5)*3,(state.y+.5)*3):state.floor===-1?4.8:state.floor===2?4.5:3.47;
+  // A stretch held by two floors sounds like the one that owns it (connectors.ts)
+  const owner=ownerSquare(state.floors,state.floor,state.x,state.y).floor;
+  const height=state.floor===3?makeRoofSampler(state.world.seed,(x,y)=>!blocked(state,x,y),state.world.generatorVersion)((state.x+.5)*3,(state.y+.5)*3):owner===-1?4.8:owner===2?4.5:3.47;
   return roomFromSpace(queue.length/25,height);
 }
 export function somaticStress(state:GameState):number{

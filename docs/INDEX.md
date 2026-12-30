@@ -1,6 +1,6 @@
 # Subterraneum: rozcestník goldenů
 
-Stav k 30. 12. 2026. Autor potvrdil, že main `cec1c7d` na telefonu drží. S opravami pravidel R1 a R2 (čekají na commit): typová kontrola čistá, testy 769 / 769, build prošel.
+Stav k 30. 12. 2026. Autor potvrdil, že main `cec1c7d` na telefonu drží. Opravy pravidel R1 a R2 jsou v main (`0e17cef`, v0.9.35).
 
 **Golden = data + karta + hlídač + náhled.** Rámec: `claude/poradek-a-goldeny-navrh.md` (Projekt, návrh).
 Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
@@ -17,6 +17,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Oblast | Karta | Kde to žije | Hlídač | Stav |
 |---|---|---|---|---|
 | Mapa | `JADRO-MAPY.md`, `jadro-mapy.json` | `precinctData.ts`, `maps/precinct-edits.json` | `precinctLock.test.ts` | **uzamčeno** |
+| Podzemí a spojky pater | `PODZEMI.md` | `connectors.ts`, `wellPassage.ts`, `undercroft.ts` | `connectors.test.ts` | **golden**; věci na zemi ve spojce zatím nesdílené |
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |
 | D&D a boj | `PRAVIDLA-DND.md` | `dndRules.ts`, `engine.ts` | `rulesGolden.test.ts`, `dndRules.test.ts`, `combatParity.test.ts` | **golden**, otevřený strop bonusu (R4) |
@@ -41,7 +42,12 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Klenební pole ambitu | `assets/subterraneum/cloister/`, `cloisterView.ts` |
 | Hřbitovní zeď, náhrobky, kříž | `assets/subterraneum/cemetery/`, `cemeteryView.ts` |
 | Tenké stěny mezi poli | `undercroft.ts` |
+| Spojka dvou pater | `CONNECTORS` v `connectors.ts` |
 | Sedlová střecha | `gable` v `precinctView.ts` (lokální funkce, před sdílením vytáhnout) |
+| Přímé pochozí rameno 18 stupňů (hloubka 3,2 m, délka 6,12 m) | `flight.ts` (rozměry), `flightView.ts` (hrany stupňů). Použito v chodbě z krypty a ve schodech kostela |
+| Pochozí schody otvorem v podlaze s přechodem patra | vzor `churchStair.ts`, hlídá `churchStair.test.ts`; souřadnice kostela jsou zatím napevno |
+| Točité schody s vedeným stoupáním (cesta po metrech) | `spiral.ts` (obecné), vzor použití `churchTower.ts`, hlídá `churchTower.test.ts`; ve volném pohledu vede `DungeonViewport.tsx` |
+| Hrany stupňů točitých schodů | `nosingGeometry` v `spiralView.ts` |
 | Hlášková páska | `speak()` v `engine.ts` |
 
-Karty u těchto dílů zatím nejsou, kromě pásky.
+Karty u těchto dílů zatím nejsou, kromě pásky a spojek.

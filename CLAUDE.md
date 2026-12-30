@@ -19,3 +19,9 @@
 - Nikde jinde se číslo nepíše ručně. Úvodní obrazovka ho bere z `src/version.ts`, titulek stránky z `%APP_VERSION%`.
 - Workflow musí stahovat celou historii (`fetch-depth: 0`), jinak se číslo nespočítá.
 - Řadu (0.10, 1.0) mění jen autor. Číslo v adrese GitHub Pages si mění autor sám; po přejmenování repa je potřeba upravit adresu v `SubterraneumBridge.js` ve Scriptoriu.
+
+## Podzemí (30. 12. 2026)
+
+- Před prací na patrech pod zemí si přečti `docs/PODZEMI.md`.
+- Úsek, který drží dvě patra, se zapisuje jen do `CONNECTORS` v `src/game/connectors.ts`. Křídu, prozkoumání a dveře na dlaždicích měň přes `patchTile` a `revealAt`, jinak se druhá polovina nedozví.
+- Čísla pater se nemění. `src/game/connectors.test.ts` neupravuj, aby prošel.

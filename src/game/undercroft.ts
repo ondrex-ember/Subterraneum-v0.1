@@ -6,6 +6,7 @@ import {GALLERY,PASSAGE_NOTE,CABINET_LOOT} from './galleryData';
 import {buildFloorFromBlueprint,type StaticFloorBlueprint} from './mapBlueprints';
 import {HOLE,LANDING,LANDING_EYE,LANE,LANE_EYE,goesUnder,goesUp,inHole,railBetween,stairGuide,stairLamp,stairGuideBelow} from './churchStair';
 import {flightDepth} from './flight';
+import {syncConnectors} from './connectors';
 import {PLAN,PRECINCT,siteById} from './precinctData';
 import {TILE_METERS as S} from './world/coords';
 import type {Direction,FloorRoomZone,GameState} from './types';
@@ -47,6 +48,7 @@ export const UNDERCROFT_BLUEPRINT:StaticFloorBlueprint={
 export function installUndercroft(s:{floors:GameState['floors']}):void{
  if(!s.floors[UNDERCROFT])s.floors={...s.floors,[UNDERCROFT]:buildFloorFromBlueprint(UNDERCROFT_BLUEPRINT)};
  else installStairLanding(s);
+ syncConnectors(s.floors);
 }
 /** Opens the landing in an expedition that was under the church before the stair was walked. Safe to run again. */
 export function installStairLanding(s:{floors:GameState['floors']}):void{

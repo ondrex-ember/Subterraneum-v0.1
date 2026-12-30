@@ -1,5 +1,6 @@
 import {createEnemyPreset} from './enemyCatalog';
 import {buildFloorFromBlueprint,type StaticFloorBlueprint} from './mapBlueprints';
+import {syncConnectors} from './connectors';
 import type {DungeonEnemy,Direction,GameState,WorldContainer} from './types';
 
 /** The water galleries under the garden, at the depth of the crypt. The way in is the garden well.
@@ -72,4 +73,5 @@ export function installGallery(s:Pick<GameState,'floors'|'enemies'|'containers'>
  s.floors={...s.floors,[GALLERY]:buildFloorFromBlueprint(GALLERY_BLUEPRINT)};
  s.enemies=[...s.enemies,...galleryEnemies()];
  s.containers=[...s.containers,...galleryContainers()];
+ syncConnectors(s.floors);
 }
