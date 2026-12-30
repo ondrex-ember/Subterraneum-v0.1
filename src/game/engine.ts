@@ -60,6 +60,7 @@ import {
   MONASTERY_FLOOR,
   CELLA_DESK,
   DESK_OUT,
+  wallFacilityFacing,
 } from './monasteryData';
 import {YARD_ENTRY,practising} from './physicsYard';
 import { MERCENARY_NAMES, mercText, type MercenaryId } from './mercenary';
@@ -971,7 +972,8 @@ function restInCave(state:GameState,full:boolean,customRoll?:RollFn):GameState{
 function facingHomeFacility(state:GameState){
   if(state.floor!==MONASTERY_FLOOR)return undefined;
   const here=getTileAt(state,state.floor,state.x,state.y);
-  if(here?.wallFacility?.face===state.dir)return here.wallFacility.facility;
+  const wall=wallFacilityFacing(here,state.dir);
+  if(wall)return wall;
   const front=getFrontCoords(state);
   // up in the pulpit or behind the abbot's table one is at it whichever way one looks
   return getTileAt(state,state.floor,front.x,front.y)?.facility??(openOnFoot(here)?here!.facility:undefined);

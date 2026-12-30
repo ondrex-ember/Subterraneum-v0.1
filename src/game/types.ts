@@ -277,6 +277,8 @@ export interface DungeonTile {
   silva?: SilvaTile;
   facility?: FacilityId;
   wallFacility?: {face:Direction;facility:FacilityId};
+  /** Additional stations on other faces of a corner square, without making it solid. */
+  wallFacilities?: {face:Direction;facility:FacilityId}[];
   /** Abbey grounds: what lies on this square, for the eye only. */
   yard?: 'path'|'grass'|'bed'|'hedge'|'walk'|'scrub'|'wild'|'tree'|'trail'|'bank'|'pond';
   /** A gate in the abbey wall. People pass it when it is open, beasts never do. */

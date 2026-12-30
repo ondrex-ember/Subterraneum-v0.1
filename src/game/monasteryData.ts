@@ -18,14 +18,22 @@ export const CELLA={dx:35,x0:29,x1:35,y0:0,y1:6} as const;
 /** Grid squares under its two windows: the bifora to the south, the round one to the west. */
 export const CELLA_WINDOW={x:32,y:5} as const,CELLA_ROSE={x:30,y:2} as const;
 /** Where one stands at the desk, and where setting out from it leads: the cave, below the Refuge. */
-export const CELLA_DESK={x:32,y:1,dir:0} as const,DESK_OUT={floor:3,x:8,y:25,dir:0} as const;
+export const CELLA_DESK={x:30,y:1,dir:3} as const,DESK_OUT={floor:3,x:8,y:25,dir:0} as const;
+/** Three bookcases along the north wall; the first shares the corner with the desk. */
+export const CELLA_BOOKSHELVES=[{x:30,y:1,dir:0},{x:31,y:1,dir:0},{x:32,y:1,dir:0}] as const;
+/** The stool is kept clear of the north-wall bookcase, still within the selected square. */
+export const CELLA_DESK_ALONG_OFFSET=.25;
+export function wallFacilityFacing(tile:DungeonTile|null|undefined,dir:Direction):FacilityId|undefined{
+  if(tile?.wallFacility?.face===dir)return tile.wallFacility.facility;
+  return tile?.wallFacilities?.find(w=>w.face===dir)?.facility;
+}
 export const inCella=(x:number)=>x>=CELLA.x0&&x<=CELLA.x1+.5;
 /** First column of the refectory. */
 export const REFECTORY_X=13;
 export const HOME_POS={entry:{x:3,y:6,dir:0 as Direction},preview:{x:3,y:5,dir:0 as Direction},garden:{x:6,y:4,dir:3 as Direction},hatch:{x:1,y:3,dir:1 as Direction},cellar:{x:3,y:8,dir:0 as Direction}};
 export const FACILITIES:Record<FacilityId,{label:string;latin:string;description:string}> = {
   desk:{label:'Psací stůl',latin:'SCRIPTORIUM MEUM',description:'Šikmá pulpitní deska z dubu, kalamář, brky a svíce. Leží tu tvůj Deník a vedle něj Kniha zakázek.'},
-  bookshelf:{label:'Knihovnička',latin:'ARMARIUM LIBRORUM',description:'Pár vazeb v kůži a pergamenové svitky převázané řemínkem. Na horní polici schne svazek máty.'},
+  bookshelf:{label:'Knihovnička',latin:'ARMARIUM LIBRORUM',description:'Dubové police s vazbami v kůži, kodexy a pergamenovými svitky převázanými řemínkem. Některé tu leží, jiné čekají na četbu.'},
   cabinet:{label:'Skříňka',latin:'ARMARIOLUM',description:'Úzká skříňka s kovanými závěsy. Uvnitř je čistá košile, náhradní řemen a krabička s křesadlem.'},
   armory:{label:'Skříň na zbraně',latin:'ARMAMENTARIUM',description:'Vysoká dubová skříň s dveřmi dokořán. Visí tu od každé zbraně jedna a nikdy neubude. Co si vezmeš, je jen půjčené: do Scriptoria to neodejde.'},
   toolCabinet:{label:'Skříň na nářadí',latin:'INSTRUMENTA',description:'Krumpáče a louče. Věci k práci, kterými se dá v nouzi i bít. Co si vezmeš, je jen půjčené: do Scriptoria to neodejde.'},
@@ -117,7 +125,13 @@ export function createMonasteryFloor():FloorMap {
  for(let i=0;i<TROUGH_COUNT;i++)tiles[TROUGH_Y][TROUGH_FIRST_X+i].wallFacility={face:2,facility:'trough'};
  tiles[7][7].wallFacility={face:3,facility:'herbShelf'};
  // The Cella: the things stand against its walls, every square stays walkable. The chest moved here from the Foculus.
- for(const [x,y,face,facility] of [[30,1,0,'bookshelf'],[32,1,0,'desk'],[34,1,0,'cabinet'],[34,3,1,'armory'],[34,4,1,'toolCabinet'],[CELLA_ROSE.x,CELLA_ROSE.y,3,'roundWindow'],[30,3,3,'washstand'],[30,4,3,'bed'],[30,5,3,'bed'],[31,5,2,'chest'],[CELLA_WINDOW.x,CELLA_WINDOW.y,2,'cellaWindow'],[34,5,2,'tray']] as const)tiles[y][x].wallFacility={face,facility};
+ for(const [x,y,face,facility] of [[CELLA_DESK.x,CELLA_DESK.y,CELLA_DESK.dir,'desk'],[34,1,0,'cabinet'],[34,3,1,'armory'],[34,4,1,'toolCabinet'],[CELLA_ROSE.x,CELLA_ROSE.y,3,'roundWindow'],[30,3,3,'washstand'],[30,4,3,'bed'],[30,5,3,'bed'],[31,5,2,'chest'],[CELLA_WINDOW.x,CELLA_WINDOW.y,2,'cellaWindow'],[34,5,2,'tray']] as const)tiles[y][x].wallFacility={face,facility};
+ // A corner can have a station on both walls. The desk remains the primary station
+ // for the original downward camera glance; turning north opens the bookcase.
+ for(const shelf of CELLA_BOOKSHELVES){
+  const t=tiles[shelf.y][shelf.x],w={face:shelf.dir,facility:'bookshelf'} as const;
+  if(t.wallFacility)(t.wallFacilities??=[]).push(w);else t.wallFacility=w;
+ }
  return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465 · Večer',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
 }
 export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'cella'|'foculus'|'coquina'|'hibernaculum'|'refectorium'|'ala'|null{
@@ -136,6 +150,16 @@ export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&P
     const w=t.wallFacility;
     if(w&&(w.facility==='armory'||w.facility==='toolCabinet'))floor.tiles[y][x].wallFacility??=w;
   }));
+  // The desk moved from (32,1) north to (30,1) west; install only the three
+  // affected stations into older saves. Keep their tile kind, chalk, notes, etc.
+  const legacyDesk=old.tiles[1]?.[32]?.wallFacility?.facility==='desk';
+  for(const {x,y} of CELLA_BOOKSHELVES){
+    const t=floor.tiles[y][x],next=fresh.tiles[y][x];
+    t.wallFacility=next.wallFacility?{...next.wallFacility}:undefined;
+    if(next.wallFacilities)t.wallFacilities=next.wallFacilities.map(w=>({...w}));
+    else delete t.wallFacilities;
+  }
+  if(legacyDesk&&state.activeInscription?.facility==='desk')state.activeInscription=null;
   // The door at the end of the corridor is open now, its description is gone
   const read=state.activeInscription?.facility;
   if(read&&!Object.hasOwn(FACILITIES,read))state.activeInscription=null;

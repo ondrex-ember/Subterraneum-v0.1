@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState,interactDungeon,isPassable,moveParty,performHomeAction,returnToDesk,canReturnToDesk,revealAround} from './engine';
-import {CELLA,CELLA_DESK,CELLA_WINDOW,DESK_OUT,MONASTERY_FLOOR,inCella,type FacilityId} from './monasteryData';
+import {CELLA,CELLA_DESK,CELLA_WINDOW,CELLA_BOOKSHELVES,DESK_OUT,MONASTERY_FLOOR,inCella,facilityNote,installWinterGarden,wallFacilityFacing,type FacilityId} from './monasteryData';
 import {HOME_DOORS,PRECINCT,homeDoor,onMap} from './precinctData';
-import {readExpedition,serializeExpedition} from './saveState';
+import {readExpedition,serializeExpedition,loadExpeditionState,STORAGE_KEY,getSaveIssue} from './saveState';
 import {BREACH,SANCTUM} from './world/caveData';
 import {atRefuge,refreshOffers,setQuestMode} from './quests/questProgress';
 import {deskWordFits} from './deskWord';
@@ -44,6 +44,54 @@ test('Cella: everything that stands there can be looked at',()=>{
  }
  assert.deepEqual([at('desk').x,at('desk').y,at('desk').dir],[CELLA_DESK.x,CELLA_DESK.y,CELLA_DESK.dir]);
  assert.equal(at('cellaWindow').x,CELLA_WINDOW.x);
+});
+
+test('Cella: the relocated desk and all three bookcases face their own walls',()=>{
+ const state=home(CELLA_DESK.x,CELLA_DESK.y,CELLA_DESK.dir);
+ assert.deepEqual(CELLA_DESK,{x:30,y:1,dir:3});
+ const floor=state.floors[MONASTERY_FLOOR],corner=floor.tiles[1][30];
+ assert.ok(isPassable(corner));
+ assert.equal(wallFacilityFacing(corner,3),'desk');
+ assert.equal(wallFacilityFacing(corner,0),'bookshelf');
+ assert.equal(wallFacilityFacing(corner,1),undefined);
+ assert.equal(wallFacilityFacing(corner,2),undefined);
+ assert.equal(interactDungeon(state).state.activeInscription?.facility,'desk');
+ for(const shelf of CELLA_BOOKSHELVES){
+  const s=interactDungeon(home(shelf.x,shelf.y,shelf.dir)).state;
+  assert.equal(s.activeInscription?.facility,'bookshelf');
+  assert.equal(performHomeAction(s,{kind:'setOut'}),s,'no desk action at a bookcase');
+ }
+});
+
+test('Cella: a pre-relocation saved floor updates only the old desk/bookcase stations',()=>{
+ const state=home(32,1,0),floor=state.floors[MONASTERY_FLOOR];
+ floor.tiles[1][30].wallFacility={face:0,facility:'bookshelf'};
+ delete floor.tiles[1][30].wallFacilities;
+ delete floor.tiles[1][31].wallFacility;
+ floor.tiles[1][32].wallFacility={face:0,facility:'desk'};
+ floor.tiles[1][32].chalkMark=true;
+ floor.tiles[1][31].chalkMark=true;
+ state.activeInscription=facilityNote('desk');
+ const elsewhere=structuredClone(floor.tiles[3][30]);
+ const oldSave=serializeExpedition(state);
+ installWinterGarden(state);
+ assert.deepEqual([state.x,state.y,state.dir],[32,1,0],'do not move a saved party');
+ assert.equal(state.activeInscription,null,'a stale desk plaque cannot remain open');
+ assert.equal(floor.tiles[1][32].chalkMark,true);
+ assert.equal(floor.tiles[1][31].chalkMark,true);
+ assert.deepEqual(floor.tiles[3][30],elsewhere);
+ // Actual browser load performs the project's normal post-read migrations.
+ const g=globalThis as any,previous=g.window,storage=new Map([[STORAGE_KEY,oldSave]]);
+ let loaded:ReturnType<typeof loadExpeditionState>=null;
+ g.window={localStorage:{getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)}};
+ try{loaded=loadExpeditionState();}finally{if(previous===undefined)delete g.window;else g.window=previous;}
+ assert.ok(loaded,getSaveIssue()??'legacy save must open');
+ for(const migrated of [state,loaded]){
+  const f=migrated.floors[MONASTERY_FLOOR];
+  assert.equal(wallFacilityFacing(f.tiles[1][30],3),'desk');
+  for(const shelf of CELLA_BOOKSHELVES)assert.equal(wallFacilityFacing(f.tiles[shelf.y][shelf.x],shelf.dir),'bookshelf');
+  assert.equal(f.tiles[1][32].chalkMark,true);
+ }
 });
 
 test('Cella: the shutters close and open, the bed rests',()=>{
