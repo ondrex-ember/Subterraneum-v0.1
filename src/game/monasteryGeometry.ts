@@ -14,6 +14,7 @@ import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
 import {createCellaStove,createCellaFirewoodBasket,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET,CELLA_FIREWOOD} from './cellaStove';
 import {createWeaponMaterial} from './voxelWeapons';
 import {createCellaBookcase,createCellaBookcaseMaterials} from './cellaBookcase';
+import {createCellaHangingClothes} from './cellaClothes';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
  /** A window says which way it looks; the sky decides what comes through it. */
  facing?:Facing;
@@ -621,10 +622,10 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
    const mats={oak,darkWood,trim,iron,linen,voxel,haft:color(0xa98455),steel:color(0x9aa2aa,.35),stone:color(0xaaa293),rust:color(0x9a6040,.25)};
    for(const [z,make] of [[10.5,createWeaponCabinet],[13.5,createToolCabinet]] as const){
     const s=station(C1-.02,z,-Math.PI/2);plane(s,shadowMat,2.8,1.3,0,.009,.35,-Math.PI/2);s.add(make(mats));}}
-  // His cloak and hat on pegs, between the bifora and the tray
-  const peg=station(wx(x0+4),17.96,Math.PI),cloak=color(0x4a4038);
+  // Cella wall rack: original rail and pegs, hanging wool/linen clothing.
+  const peg=station(wx(x0+4),17.96,Math.PI);peg.name='cella-clothes-rack';
   box(peg,oak,1.30,.14,.08,0,1.95,.05);for(const x of [-.40,.05,.45])box(peg,darkWood,.05,.05,.20,x,1.95,.16);
-  {const w=cyl(peg,cloak,.10,.30,1.25,-.40,1.30,.20,8);w.scale.z=.45;const hood=mesh(peg,new THREE.SphereGeometry(.15,8,6),cloak,-.40,1.94,.21);hood.scale.set(1,1,.7);const hat=cyl(peg,color(0x9d8550),.10,.30,.10,.45,1.98,.22,10);hat.rotation.x=.45;}
+  peg.add(createCellaHangingClothes(extra,textures));
   // Lamps: two on the wall of the door (one between the cabinets), one by the round window
   sconce(station(C1-.08,12.0,-Math.PI/2),0,2.30,.0);sconce(station(C1-.08,5.3,-Math.PI/2),0,2.30,.0);sconce(station(C0+.08,11.9,Math.PI/2),0,2.30,.0);
   light((C0+C1)/2,3.3,10.5,0xffd0a0,26,19,'shrine');
