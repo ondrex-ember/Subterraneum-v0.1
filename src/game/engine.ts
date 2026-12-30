@@ -75,6 +75,7 @@ import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,che
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
 import {passageCrossing} from './wellPassage';
+import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
@@ -516,6 +517,12 @@ function movePartyCore(
     return { state: next, moved: false, bumpReason: reason };
   }
 
+  if (wallBetween(state.floor, state.x, state.y, tx, ty)) {
+    const reason = 'Mezi tím a tebou stojí zeď.';
+    if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
+    return { state: next, moved: false, bumpReason: reason };
+  }
+
   if (barredByIce(state, tx, ty)) {
     const reason = 'Nad hlavou led a tady je mělko. Tudy to nejde.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
@@ -650,9 +657,10 @@ function movePartyCore(
 }
 
 function crossPassage(state:GameState):void{
- const to=passageCrossing(state);
+ const to=passageCrossing(state)??undercroftCrossing(state);
  if(!to)return;
  if(to.floor===GALLERY)installGallery(state);
+ if(to.floor===UNDERCROFT)installUndercroft(state);
  delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;
  state.floor=to.floor;state.x=to.x;state.y=to.y;
  syncWorldEnemies(state);revealAround(state,state.floor,state.x,state.y);
@@ -1123,6 +1131,10 @@ export function getContextualInteractLabel(state: GameState,realtimeMode=false):
   }
   if (state.floor === 1 && here?.kind === 'foculus_up') return 'Vystoupat žebříkem do Foculu';
   if (state.floor === GALLERY && here?.kind === 'hatch_up') return 'Vylézt studnou na zahradu';
+  const stair = undercroftStair(state);
+  if (stair) return stair === 'down' ? 'Sejít po schodech pod kostel' : 'Vystoupat po schodech do kostela';
+  if (state.floor === GALLERY && front?.kind === 'floor' && front.note && frontPos.x === DOOR.x && frontPos.y === DOOR.y) return 'Přečíst nápis nad dveřmi';
+  if (state.floor === GALLERY && front?.loot && !front.loot.collected && frontPos.x === CABINET.x && frontPos.y === CABINET.y) return 'Vzít klíč ze skříňky';
   const way = homeDoor(state);
   if (way) return way.leaving ? way.door.leave : way.door.come;
   const facility = facingHomeFacility(state);
@@ -1513,6 +1525,21 @@ function interactDungeonCore(
     next.activeInscription = null;
     revealAround(next, next.floor, dest.x, dest.y);
     appendLog(next, 'narrative', 'Vystoupal jsi žebříkem a zavřel za sebou moravský poklop ve Foculu.');
+    return { state: next, sound: 'stairs' };
+  }
+  const stair = undercroftStair(next);
+  if (stair) {
+    const down = stair === 'down', dest = down ? STAIR_FOOT : STAIR_TOP;
+    if (down) installUndercroft(next);
+    delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;
+    next.floor = down ? UNDERCROFT : PRECINCT;
+    next.x = dest.x;
+    next.y = dest.y;
+    next.dir = arrivalDirection(next, dest.dir);
+    next.activeInscription = null;
+    syncWorldEnemies(next);
+    revealAround(next, next.floor, dest.x, dest.y);
+    appendLog(next, 'narrative', down ? 'Sešel jsi po schodech pod chrám. Dole je chladno, suchý kámen voní starou hlínou a kdesi vpředu hoří svíce.' : 'Vystoupal jsi po schodech zpět do chrámu.');
     return { state: next, sound: 'stairs' };
   }
   const way = homeDoor(next);

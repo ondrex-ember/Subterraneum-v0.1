@@ -7,6 +7,7 @@ import {validCrate} from './enemyCrates';
 import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
 import {installPassage} from './wellPassage';
+import {installUndercroftPassage} from './undercroft';
 import {installSanctum} from './sanctum';
 import {installTonicBrick} from './tonic';
 import {validCatBond,validStock} from './catBond';
@@ -302,7 +303,7 @@ export function loadExpeditionState():GameState|null{
   }
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);}
   // A level that does not fit where the party stands is forgotten before the ground is checked
   if(s.relief&&!onLevel(s))delete s.relief;
   reconcileCaveRelief(s);

@@ -48,6 +48,7 @@ import {
   yawToCardinal,
 } from '../game/freeLook';
 import { passageShift } from '../game/wellPassage';
+import { undercroftShift } from '../game/undercroft';
 import { sitEase, stepSitting, type Seat, type Sitting } from '../game/seats';
 import {
   buildRealtimeHudSnapshot,
@@ -1655,7 +1656,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
 
               const afterStep = stateRef.current;
-              const along = passageShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
+              const along = passageShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
+                ?? undercroftShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
               if (along) {
                 // The passage to the well goes on: only the numbers of the squares change, the eye stays where it was
                 pose.x += along.x;

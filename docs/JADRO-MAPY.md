@@ -46,7 +46,8 @@ Místa, která už mají příběh. V závorce je, odkud pochází.
 | Vlk | v noci obchází klášterní zeď, u brány je slyšet vytí (Chronicon, zápis vrátného) |
 | Brod pod klášterem | led je tenký, probořil se vůz (Chronicon, dopis formanů) |
 | Zahradní studna | za husitských válek v ní tři léta ležely ostatky patrona (Chronicon, zápis převora). Nad hladinou je vchod do Studničních chodeb (Subterraneum, herní smyšlenka) |
-| Studniční chodby | vodní dílo pod zahradou a rajským dvorem: studnař, jeho zpráva o tichu nad vodou a zazděná chodba ke kostelu s nápisem NONDUM TEMPUS (herní smyšlenka). **Chodba je volná, čeká na příběh.** |
+| Studniční chodby | vodní dílo pod zahradou a rajským dvorem: studnař, jeho zpráva o tichu nad vodou a otevřená chodba ke kostelu s nápisem NONDUM TEMPUS nad dveřmi (herní smyšlenka) |
+| Pod kostelem | krypta opatů, starý labyrint a skříňka s klíčem u dveří ke kostelu (herní smyšlenka). Co klíč otevírá, je **volné, čeká na příběh.** |
 | Vinohrad u jižní zdi | víno na svatého Martina (Chronicon, zápis sklepmistra) |
 | Pec za zdí | „Jest místo za zdí, kde oheň nespí“ (Scriptorium, dopis o athanoru) |
 | Starý kostel | první kamenný kostel, postavil ho opat Godefrid (Scriptorium) |
@@ -80,6 +81,7 @@ Zkontrolováno proti stavu z 27. 12. 2026. Každá stavba Scriptoria má na map�
 | 29. 12. 2026 | **Hřbitov vsi se zvětšil** z 23 × 6 na 31 × 14 polí (plán x −17 až 13, y 53 až 66) a dá se po něm chodit: nízká zeď s brankou na severu, uličky, hroby a kostnice podle autorova modelu. **Jižní klášterní zeď za ním ustoupila o 8 polí** (x −19 až 14 na y = 68), mapa je na jih o 10 polí delší. Ostatní místa se nepohnula. Uložené hry platí; kdo stál na poli, kde je dnes zeď nebo hrob, stojí po nahrání vedle. | autor |
 | 29. 12. 2026 | **Kostel je dostavěný.** Staveniště nahradil autorův model (Carbunculi v0.6) na stejném půdorysu 24 × 11 + 6 × 9 polí. Dovnitř se zatím nedá; přízemí a podzemí s chodbou NONDUM TEMPUS přijdou v dalších krocích. Horní podlaží jsou fáze 2. | autor |
 | 29. 12. 2026 | **Do kostela se dá vejít** všemi čtyřmi portály: loď, boční lodě, chór a kněžiště s oltářem. Zdi, sloupy, chórové lavice a oltář stojí, uvnitř neprší a svítí svíce. Půdorys je v `src/game/churchData.ts`. Na mapě se nic nepohnulo ani nezměnilo velikost. Podzemí a nápis NONDUM TEMPUS přijdou v dalším kroku. | autor |
+| 29. 12. 2026 | **Pod kostelem je podzemí** (patro 5, v hloubce krypty): krypta opatů a labyrint pod chrámem, ze sboru k nim vedou schody. Zazděná chodba ze Studničních chodeb je otevřená, nápis NONDUM TEMPUS je nad dveřmi a vede se jí pod kostel. Na povrchu se nic nepohnulo. | autor |
 
 ## Seznam míst
 

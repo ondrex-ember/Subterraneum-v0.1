@@ -1,3 +1,4 @@
+import {wallBetween} from './undercroft';
 import {bondedCat} from './catBond';
 import {appendLog,cloneState,isPassable} from './engine';
 import {changeBag,fitsInBag} from './inventory';
@@ -25,7 +26,7 @@ export function catCanPass(s:GameState,x:number,y:number):boolean{
 /** The same for a step from where she stands: a hole is entered and left only along its own direction. */
 export function catCanStep(s:GameState,fx:number,fy:number,x:number,y:number):boolean{
  if(fx===x&&fy===y)return true;
- if(!catCanPass(s,x,y))return false;
+ if(!catCanPass(s,x,y)||wallBetween(s.floor,fx,fy,x,y))return false;
  const along=(a:'x'|'y'|null)=>a===null||(a==='x'?fy===y:fx===x);
  return along(holeAxis(here(s),x,y))&&along(holeAxis(here(s),fx,fy));
 }

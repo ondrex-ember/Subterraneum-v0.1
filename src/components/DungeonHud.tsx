@@ -424,7 +424,7 @@ export function DungeonHud({
         >
           <div className="ap03-panel-heading ap03-mobile-only"><h2>Mapa podzemí</h2>{close('Mapa')}</div>
           <div className="ap03-panel-heading ap03-desktop-only">
-            {renderSectionToggle('map', 'Mapa podzemí', game.floor === 4 ? 'Pod studnou' : `Patro ${game.floor === -1 ? '0' : game.floor}`)}
+            {renderSectionToggle('map', 'Mapa podzemí', game.floor === 4 ? 'Pod studnou' : game.floor === 5 ? 'Pod kostelem' : `Patro ${game.floor === -1 ? '0' : game.floor}`)}
           </div>
           <div className="ap03-sec-body">
             <Automap quests={questMarks(game)} floor={floor} playerX={game.x} playerY={game.y} dir={game.dir} enemies={game.enemies} visibleEnemies={visibleEnemyIds(game)} containers={game.containers} crates={game.crates} fires={caveFireEnabled(game)?Object.values(game.world.fires??{}).map(f=>({...f,lit:fireRemaining(game,f)>0})):[]} seed={game.floor===3?game.world.seed:game.seed}/>

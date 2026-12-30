@@ -10,6 +10,7 @@ import {buildFloorFromBlueprint} from '../src/game/mapBlueprints';
 import {createInitialFloors} from '../src/game/dungeonData';
 import {PASSAGE} from '../src/game/wellPassage';
 import {BREACH} from '../src/game/world/caveData';
+import {UNDERCROFT_BLUEPRINT,TWIN,DOOR,STAIR_TOP,STAIR_FOOT} from '../src/game/undercroft';
 import {isPassable} from '../src/game/engine';
 const docs=new URL('../docs/',import.meta.url),file=(n:string)=>new URL(n,docs);
 const map=createPrecinct();
@@ -21,7 +22,7 @@ const extra=[
 const core={
  schema:'subterra-core-map/1',frozen:'2026-12-27',tile:'3 × 3 m',axes:'x roste na východ, y na jih, Foculus začíná na 1,1',floor:PRECINCT,bounds:PLAN,walls:WALLS,reserve:RESERVE,
  anchors:{ladder:{x:LADDER.x,y:LADDER.y},postern:POSTERN,mainGate:MAIN_GATE,scrub:SCRUB,foculusHatch:{x:HOME_POS.hatch.x,y:HOME_POS.hatch.y}},
- underground:{patro1:{dx:HOME_POS.hatch.x-HOME_POS.cellar.x,dy:HOME_POS.hatch.y-HOME_POS.cellar.y},patro2:{dx:4,dy:-5},patro4:GALLERY_PLAN,poznamka:'souřadnice patra + posun = souřadnice plánu'},
+ underground:{patro1:{dx:HOME_POS.hatch.x-HOME_POS.cellar.x,dy:HOME_POS.hatch.y-HOME_POS.cellar.y},patro2:{dx:4,dy:-5},patro4:GALLERY_PLAN,patro5:{dx:GALLERY_PLAN.dx+TWIN.dx,dy:GALLERY_PLAN.dy+TWIN.dy},poznamka:'souřadnice patra + posun = souřadnice plánu'},
  rooms:{patro:-1,poznamka:'místnosti mají stejné souřadnice jako plán, severní křídlo je v datech posunuté',severniKridlo:{dx:-WING.dx,dy:-WING.dy}},
  doors:HOME_DOORS.map(d=>({inside:d.inside,floor:d.floor,door:d.door,label:d.leave})),
  places,points:extra,
@@ -67,23 +68,24 @@ writeFileSync(file('klaster-plan.svg'),`<svg xmlns="http://www.w3.org/2000/svg" 
 // ---------- under the ground: the same plan, faded, with the floors laid over it where they really are
 {
  const floors=createInitialFloors(1465),gallery=buildFloorFromBlueprint(GALLERY_BLUEPRINT),u=core.underground;
- const view={x0:-13,y0:-9,x1:21,y1:44},vx=px(view.x0),vy=py(view.y0),vw=(view.x1-view.x0)*T,vh=(view.y1-view.y0)*T,HEAD=150,FOOT=200;
+ const view={x0:-13,y0:-9,x1:21,y1:52},vx=px(view.x0),vy=py(view.y0),vw=(view.x1-view.x0)*T,vh=(view.y1-view.y0)*T,HEAD=178,FOOT=250;
  const under:string[]=[];
  const cell=(x:number,y:number,c:string,inset=0)=>under.push(`<rect x="${px(x)+inset}" y="${py(y)+inset}" width="${T-inset*2+.4}" height="${T-inset*2+.4}" fill="${c}"/>`);
  const dug=(f:typeof gallery,off:{dx:number;dy:number},paint:(x:number,y:number,kind:string)=>[string,number])=>f.tiles.forEach((r,y)=>r.forEach((t,x)=>{if(['wall','secret_wall','breachable_wall'].includes(t.kind))return;const [c,inset]=paint(x,y,t.kind);cell(x+off.dx,y+off.dy,c,inset);}));
  dug(floors[1],u.patro1,()=>['#c8702a',0]);
  dug(floors[2],u.patro2,(x,y)=>x===PASSAGE.crypt.x&&y>=PASSAGE.crypt.y0?['#a3322a',2]:['#6b3f8f',4]);
  dug(gallery,u.patro4,(x,y,k)=>x===PASSAGE.gallery.x&&y<=PASSAGE.gallery.y1?['#a3322a',2]:[k==='water'?'#1f5f8b':'#12877a',0]);
+ dug(buildFloorFromBlueprint(UNDERCROFT_BLUEPRINT),u.patro5,()=>['#8a5a2b',0]);
  const g=PASSAGE.grate;under.push(`<path d="M${px(g.x+u.patro4.dx)-3} ${py(g.y+u.patro4.dy)+T/2} h${T+6}" stroke="#1d130b" stroke-width="5"/>`);
  const dot=(x:number,y:number,n:number)=>under.push(`<circle cx="${px(x+.5)}" cy="${py(y+.5)}" r="11" fill="#1d130b" stroke="#fff" stroke-width="2"/><text x="${px(x+.5)}" y="${py(y+.5)+5}" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">${n}</text>`);
  dot(LADDER.x,LADDER.y,1);dot(HOME_POS.hatch.x,HOME_POS.hatch.y,2);dot(floors[2].entryFromAbove!.x+u.patro2.dx,floors[2].entryFromAbove!.y+u.patro2.dy,3);
- dot(BREACH.x+u.patro2.dx,BREACH.y+u.patro2.dy,4);dot(g.x+u.patro4.dx,g.y+u.patro4.dy,5);dot(0,12,6);dot(0,32,7);
+ dot(BREACH.x+u.patro2.dx,BREACH.y+u.patro2.dy,4);dot(g.x+u.patro4.dx,g.y+u.patro4.dy,5);dot(0,12,6);dot(DOOR.x+u.patro4.dx,DOOR.y+u.patro4.dy,7);dot(STAIR_FOOT.x+u.patro5.dx,STAIR_FOOT.y+u.patro5.dy,8);dot(STAIR_TOP.x+PLAN.x0,STAIR_TOP.y+PLAN.y0,9);
  const t=(x:number,y:number,s:string,z=16,w='normal',c='#1d130b')=>`<text x="${x}" y="${y}" font-size="${z}" font-weight="${w}" fill="${c}">${s}</text>`;
  const key=(x:number,y:number,c:string,s:string)=>`<rect x="${x}" y="${y-14}" width="18" height="18" fill="${c}"/>`+t(x+26,y,s);
  const head=t(14,34,'Podzemí pod klášterem',26,'bold')+t(14,58,'1 čtverec = 3 × 3 m · sever nahoře · povrch je vybledlý · kresleno z dat hry',15,'normal','#6d5138')
   +key(14,90,'#c8702a','Staré sklepy (1. patro)')+key(320,90,'#6b3f8f','Krypta (2. patro, hlouběji)')
-  +key(14,118,'#12877a','Studniční chodby')+key(230,118,'#1f5f8b','voda')+key(320,118,'#a3322a','chodba z krypty ke studni');
- const list=['1  žebřík ze sklepa do křovin','2  poklop ve Foculu','3  schody ze sklepů do krypty','4  průlom do jeskyně (generuje se, na plánu není)','5  mříž se závorou, poprvé jde otevřít jen od studny','6  zahradní studna','7  zazděná chodba ke kostelu (NONDUM TEMPUS)'];
+  +key(14,118,'#12877a','Studniční chodby')+key(230,118,'#1f5f8b','voda')+key(320,118,'#a3322a','chodba z krypty ke studni')+key(14,146,'#8a5a2b','Pod kostelem: chodba, labyrint a krypta opatů');
+ const list=['1  žebřík ze sklepa do křovin','2  poklop ve Foculu','3  schody ze sklepů do krypty','4  průlom do jeskyně (generuje se, na plánu není)','5  mříž se závorou, poprvé jde otevřít jen od studny','6  zahradní studna','7  otevřené dveře ke kostelu (NONDUM TEMPUS)','8  schody z kostela, dole','9  schody z kostela, nahoře v chóru'];
  const bare=o.join('\n').replace(/<circle[^>]*\/>\s*<text[^>]*>[^<]*<\/text>/g,'');
  writeFileSync(file('podzemi-plan.svg'),`<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${HEAD+vh+FOOT}" viewBox="0 0 ${vw} ${HEAD+vh+FOOT}" font-family="DejaVu Serif, Georgia, serif"><rect width="${vw}" height="${HEAD+vh+FOOT}" fill="#f9f2e1"/>${head}<svg x="0" y="${HEAD}" width="${vw}" height="${vh}" viewBox="${vx} ${vy} ${vw} ${vh}"><g opacity=".4">${bare}</g>${under.join('')}</svg>${list.map((s,i)=>t(14,HEAD+vh+30+i*26,s)).join('')}</svg>\n`);
 }

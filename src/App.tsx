@@ -148,6 +148,7 @@ import { Direction, EnemyCondition, GameState } from './game/types';
 import {speak,spellByKey,type SpellId} from './game/spells';
 import {drink,sourceBlocker,sourceLabel,useSource} from './game/water';
 import {GALLERY,installGallery} from './game/galleryData';
+import {UNDERCROFT,installUndercroft} from './game/undercroft';
 
 interface PlaytestParams {
   floor: number;
@@ -222,6 +223,7 @@ function Game() {
       // The editor knows the scrub as floor 0; in the game it is a part of the big outdoor map
       if (playtest.floor === 0) Object.assign(playtest, fromScrub(playtest.x, playtest.y), { floor: PRECINCT });
       if (playtest.floor === GALLERY) installGallery(s);
+      if (playtest.floor === UNDERCROFT) { installGallery(s); installUndercroft(s); }
       const targetFloor = s.floors[playtest.floor] ? playtest.floor : 1;
       const targetMap = s.floors[targetFloor];
       s.floor = targetFloor;
@@ -1454,7 +1456,7 @@ function Game() {
   }
 
   const currentFloor = getLocationInfo(game);
-  const inRoom = currentFloor.id !== 3 && 'rooms' in currentFloor && (currentFloor.id === 1 || currentFloor.id < 0) ? currentFloor.rooms?.find((r) => game.x >= r.x0 && game.x <= r.x1 && game.y >= r.y0 && game.y <= r.y1) : undefined;
+  const inRoom = currentFloor.id !== 3 && 'rooms' in currentFloor && (currentFloor.id === 1 || currentFloor.id === 5 || currentFloor.id < 0) ? currentFloor.rooms?.find((r) => game.x >= r.x0 && game.x <= r.x1 && game.y >= r.y0 && game.y <= r.y1) : undefined;
   const activeEnemy = game.activeEnemyId
     ? game.enemies.find((e) => e.id === game.activeEnemyId && !e.defeated) ?? null
     : null;

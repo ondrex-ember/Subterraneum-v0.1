@@ -1,6 +1,7 @@
 /** Where the ground is and what stands on it, in metres. The free view takes the height of the eye from here,
  * the body walks and jumps on it, and whatever is drawn there is drawn from the same numbers.
  * Plain arithmetic, no drawing and no changes of the state. */
+import {undercroftGround} from './undercroft';
 import {PLAN,PRECINCT} from './precinctData';
 import {churchGround} from './churchSolids';
 import {PONDS,groundAt,pondAt} from './ponds';
@@ -17,7 +18,7 @@ export type GroundState=Pick<GameState,'floor'|'x'|'y'|'relief'|'frost'|'ponds'|
 export function terrainHeight(state:GroundState,x:number,z:number):number{
  // The bottom of the pit and the top of the overhang are ground of their own
  const level=onLevel(state);if(level)return LEVELS[level].height;
- if(state.floor!==PRECINCT)return 0;
+ if(state.floor!==PRECINCT)return undercroftGround(state,x,z);
  const u=x/S+PLAN.x0,v=z/S+PLAN.y0;
  let h=groundAt(u,v);
  // On the ice of winter or of Glacies one stands on the water instead of wading in it.

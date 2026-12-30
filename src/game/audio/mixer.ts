@@ -25,6 +25,7 @@ export const ROOM_PROFILES={
   1:{cellar:.19,crypt:0,lowpass:16500},
   2:{cellar:0,crypt:.26,lowpass:14000},
   3:{cellar:.1,crypt:.32,lowpass:12800},
+  5:{cellar:0,crypt:.26,lowpass:14000},
 } as const;
 
 /** Original synthetic impulse response models early wall reflections + diffuse decaying air.

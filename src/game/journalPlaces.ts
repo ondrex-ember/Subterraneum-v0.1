@@ -31,7 +31,7 @@ const CAVE_NOTES:Record<'dome'|'fissure'|'mine'|'labyrinth',string>={
   labyrinth:'Vápenec vymletý vodou do slepých kapes a smyček. Bez křídy se tu chodí v kruhu.',
 };
 const REFUGE_NOTE='Vchod do jeskyní hned za průlomem. Tady se berou a odevzdávají zakázky.';
-const FLOORS=[0,1,2,4];
+const FLOORS=[0,1,2,4,5];
 /** A chunk counts as seen once a fair piece of it was lit, not a square or two at its edge. */
 const SEEN_SQUARES=12;
 

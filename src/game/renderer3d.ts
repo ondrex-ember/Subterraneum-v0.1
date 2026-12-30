@@ -129,6 +129,8 @@ import { createHouseViews, houseFootprint } from './portalViews';
 import {applySkyToView} from './portalViews';
 import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
 import { passageTwin } from './wellPassage';
+import {UNDERCROFT,DOOR,CABINET,doorOpen,undercroftGround} from './undercroft';
+import {buildUndercroft,type UndercroftVisual} from './undercroftView';
 import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
 import {springFacing} from './world/caveSprings';
 
@@ -283,6 +285,7 @@ export class Dungeon3DRenderer {
     this.outdoor?.dress.restore();this.outdoor?.falling.dispose();this.outdoor=null;
   }
   private precinctVisual: PrecinctVisual | null = null;
+  private undercroftVisual: UndercroftVisual | null = null;
   private foculusHatch: THREE.Group | null = null;
   private breachVisual:ReturnType<typeof createBreachVisual>|null=null;
   private sanctumVisual:ReturnType<typeof createSanctumVisual>|null=null;
@@ -1161,7 +1164,7 @@ export class Dungeon3DRenderer {
     const sky=this.skyNow(atmosphere);
       if(state.floor===3){
       if(!this.caveRenderer){
-        this.leaveOutdoors();this.monasteryVisual?.dispose();this.monasteryVisual=null;this.cellaViews=null;this.views=[];this.precinctVisual?.dispose();this.precinctVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
+        this.leaveOutdoors();this.monasteryVisual?.dispose();this.monasteryVisual=null;this.cellaViews=null;this.views=[];this.precinctVisual?.dispose();this.precinctVisual=null;this.undercroftVisual?.dispose();this.undercroftVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
         if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];this.drips=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
@@ -1269,7 +1272,7 @@ export class Dungeon3DRenderer {
     if(splash)this.caveRenderer?.splash(splash.x,splash.z,timeSec);
 
     // 3. Atmospheric lighting, fog & first-person torch flicker
-    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3,state.torchKind);
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||state.floor===UNDERCROFT,state.torchKind);
     const fuel=appearance.fuel;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
@@ -1438,7 +1441,8 @@ export class Dungeon3DRenderer {
       if(near)faceFoliage(this.foliageBatches,fx,fz,timeSec);
     }
 
-    if(state.floor===PRECINCT)this.standInPonds(state);else this.catLift.position.y=0;
+    if(state.floor===PRECINCT)this.standInPonds(state);else this.catLift.position.y=undercroftGround(state,this.catModel.root.position.x,this.catModel.root.position.z);
+    this.undercroftVisual?.key(!state.floors[DOOR.floor]?.tiles[CABINET.y]?.[CABINET.x]?.loot?.collected);
     this.standYard(yardSolids(state).length>0);
 
     // 8. Render crisp pixel-art WebGL frame
@@ -2397,6 +2401,8 @@ export class Dungeon3DRenderer {
     this.monasteryVisual?.dispose();
     this.precinctVisual?.dispose();
     this.precinctVisual=null;
+    this.undercroftVisual?.dispose();
+    this.undercroftVisual=null;
     this.silvaVisual=null;
     this.monasteryVisual = null;
     this.cellaViews = null;
@@ -2474,11 +2480,20 @@ export class Dungeon3DRenderer {
       const fogHex = isCrypt ? 0x09141c : 0x080e18;
       this.scene.background = new THREE.Color(fogHex);
       this.scene.fog = new THREE.FogExp2(fogHex, isCrypt ? 0.112 : 0.097);
-      this.buildIndoorGothicDungeon(group, floorId, map);
-      this.addCracks(group, floorId, map);
-      mergeStatic(group, CELL_SIZE * 4);
-      this.addWashBasins(group, floorId, map);
-      this.findHatches(group);
+      // Under the church stands the author's model, not the built stone of the other floors
+      if(floorId===UNDERCROFT)this.addChalk(group,map);
+      else{
+        this.buildIndoorGothicDungeon(group, floorId, map);
+        this.addCracks(group, floorId, map);
+        mergeStatic(group, CELL_SIZE * 4);
+        this.addWashBasins(group, floorId, map);
+        this.findHatches(group);
+      }
+      // the galleries show it through the open door
+      if(floorId===UNDERCROFT||floorId===DOOR.floor&&doorOpen({[floorId]:map})){
+        this.undercroftVisual=buildUndercroft(group,floorId);
+        this.worldLights.push(...this.undercroftVisual.lights);
+      }
       if(floorId===SANCTUM.floor&&hasSanctum(map)){
         this.breachVisual=createBreachVisual(map.tiles[BREACH.y][BREACH.x].kind==='floor',this.cryptWallMats[0],this.mistTex);
         this.sanctumVisual=createSanctumVisual(map.tiles[SANCTUM.portal.y][SANCTUM.portal.x].kind==='breach',this.cryptWallMats[0],this.mistTex);
@@ -2489,6 +2504,16 @@ export class Dungeon3DRenderer {
 
     matteTree(group);
     this.scene.add(group);
+  }
+
+  /** Chalk crosses on a floor whose stone is not built square by square. */
+  private addChalk(group:THREE.Group,map:FloorMap):void{
+    map.tiles.forEach((row,ty)=>row.forEach((tile,tx)=>{
+      if(!tile.chalkMark)return;
+      const x=(tx+.5)*CELL_SIZE,z=(ty+.5)*CELL_SIZE,chalk=new THREE.Mesh(this.floorPlaneGeo,this.chalkMat);
+      chalk.scale.set(.45,1,.45);chalk.position.set(x,undercroftGround({floor:UNDERCROFT},x,z)+.02,z);
+      group.add(chalk);
+    }));
   }
 
   /** The movement yard comes and goes without the grounds being built again. */
@@ -2519,7 +2544,7 @@ export class Dungeon3DRenderer {
       if (!node) {
         node = bare?this.createLootGlint():this.createContainerMesh(c);
         node.group.userData.bare=bare;
-        node.group.position.set((c.x + 0.5) * CELL_SIZE, 0, (c.y + 0.5) * CELL_SIZE);
+        node.group.position.set((c.x + 0.5) * CELL_SIZE, undercroftGround(state,(c.x + 0.5) * CELL_SIZE,(c.y + 0.5) * CELL_SIZE), (c.y + 0.5) * CELL_SIZE);
         if(c.kind==='cocoon'){
           const [dx,dy]=VECTORS.find(([dx,dy])=>tileAt(state,c.floor,c.x+dx,c.y+dy)?.kind==='wall')??[0,-1];
           node.group.position.x+=dx*.62;node.group.position.z+=dy*.62;
@@ -2685,10 +2710,14 @@ export class Dungeon3DRenderer {
     const useVertexColor=(m:THREE.MeshStandardMaterial)=>{if(!m.vertexColors){m.vertexColors=true;m.needsUpdate=true;}};
     useVertexColor(vaultMat);
 
+    // Past the door to the church the square is the model's, not built here
+    const opened=floorId===DOOR.floor&&doorOpen({[floorId]:map});
+    const modelled=(x:number,y:number)=>opened&&x===DOOR.x&&y===DOOR.y;
+
     for (let ty = 0; ty < map.height; ty++) {
       for (let tx = 0; tx < map.width; tx++) {
         const tile = map.tiles[ty][tx];
-        if (isSolidRayWall(tile)) continue;
+        if (isSolidRayWall(tile)||modelled(tx,ty)) continue;
 
         const cx = (tx + 0.5) * CELL_SIZE;
         const cz = (ty + 0.5) * CELL_SIZE;
@@ -2757,7 +2786,7 @@ export class Dungeon3DRenderer {
           [1, 0, Math.PI / 2],  // East boundary
         ];
         for (const [dx, dz, rotY] of adjDirs) {
-          if (isOpen(tx + dx, ty + dz)) {
+          if (isOpen(tx + dx, ty + dz)&&!modelled(tx+dx,ty+dz)) {
             const key = `${Math.min(tx, tx + dx)},${Math.min(ty, ty + dz)}-${Math.max(tx, tx + dx)},${Math.max(ty, ty + dz)}`;
             if (!placedTransverse.has(key)) {
               placedTransverse.add(key);
@@ -2775,7 +2804,7 @@ export class Dungeon3DRenderer {
             const vx = tx + (ox > 0 ? 1 : 0);
             const vz = ty + (oz > 0 ? 1 : 0);
             const cKey = `${vx},${vz}`;
-            if (placedCorners.has(cKey)) continue;
+            if (placedCorners.has(cKey)||opened&&vz===DOOR.y&&(vx===DOOR.x||vx===DOOR.x+1)) continue;
             // Place pilaster if at least one adjacent cell around this corner is solid wall
             const touchesWall =
               !isOpen(tx + ox, ty) || !isOpen(tx, ty + oz) || !isOpen(tx + ox, ty + oz);
@@ -2805,6 +2834,12 @@ export class Dungeon3DRenderer {
         for (let si = 0; si < wallSides.length; si++) {
           const side = wallSides[si];
           const nTile = getTile(side.nx, side.ny);
+          if (modelled(side.nx,side.ny)) {
+            // above the stone of the door the vault is closed as over a wall
+            const above=new THREE.Mesh(this.spandrelPlaneGeo,spandrelMat);
+            above.position.set(side.px,WALL_HEIGHT+VAULT_RISE*.5+.05,side.pz);above.rotation.y=side.rotY;
+            root.add(above);continue;
+          }
           if (!isSolidRayWall(nTile)) continue;
           // The portal's face carries its own stone arch: nothing else is hung there, and the chamber has no torches
           const shrineFace = floorId===SANCTUM.floor&&side.nx===SANCTUM.portal.x&&side.ny===SANCTUM.portal.y;

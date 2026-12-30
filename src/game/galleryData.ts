@@ -10,6 +10,10 @@ export const GALLERY_PLAN={dx:-8,dy:11} as const;
 /** Where the party stands after climbing down: on the ledge under the rungs, looking into the gallery. */
 export const GALLERY_ENTRY={x:8,y:1,dir:2 as Direction};
 
+/** What is read above the door of the passage to the church, and what the open cupboard beside it holds. */
+export const PASSAGE_NOTE={title:'Chodba ke kostelu',latin:'NONDUM TEMPUS',body:'Chodba vede ke kostelu. Nad otevřenými dveřmi je vytesáno: „Ještě není čas.“'};
+export const CABINET_LOOT={id:'nondum_cabinet',label:'Otevřená skříňka vedle dveří',items:[{item:'clavis_nondum_tempus' as const,amount:1}]};
+
 export const GALLERY_BLUEPRINT:StaticFloorBlueprint={
  id:GALLERY,name:'Studniční chodby',subtitle:'Pod zahradou a rajským dvorem',era:'Klášterní vodní dílo · herní smyšlenka',
  isOutdoors:false,visualTheme:'crypt',wallKind:'wall',
@@ -36,7 +40,7 @@ export const GALLERY_BLUEPRINT:StaticFloorBlueprint={
   '########.###~~~~~######',
   '########.###~~~~~######',
   '########.#####.########',
-  '########I#####A########',
+  '########.#####A########',
   '#######################',
   '#######################',
  ],
@@ -46,7 +50,9 @@ export const GALLERY_BLUEPRINT:StaticFloorBlueprint={
   '6,14':{secretDc:10,note:{title:'Dutě znějící zdivo',body:'Na téhle straně chodby sedí kameny jen nasucho. Za nimi je cítit mouka a plíseň.'}},
   '1,14':{loot:{id:'gallery_kettle',label:'Cellarářův kotlík a zapomenutý bochník',items:[{item:'kettle',amount:1},{item:'bread',amount:1}]}},
   '14,21':{loot:{id:'gallery_cache',label:'Suchý výklenek nad hladinou',items:[{item:'grose',amount:12},{item:'bandage',amount:1}]}},
-  '8,21':{note:{title:'Zazděná chodba ke kostelu',latin:'NONDUM TEMPUS',body:'Chodba pokračovala směrem ke kostelu, ale uzavírá ji čerstvější zdivo. Do malty kdosi vyryl: „Ještě není čas.“'}},
+  // The door NONDUM TEMPUS stands open on the north side of this square, beside it the cupboard with its key
+  '8,21':{note:{...PASSAGE_NOTE}},
+  '9,20':{loot:{...CABINET_LOOT}},
  },
 };
 

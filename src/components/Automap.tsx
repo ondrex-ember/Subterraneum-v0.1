@@ -7,6 +7,8 @@ import {CELLA,FACILITIES,WING,inCella} from '../game/monasteryData';
 import {PRECINCT,SITES,onMap} from '../game/precinctData';
 import type {DungeonTile} from '../game/types';
 import {cracksOn,crackSquares} from '../game/cracks';
+import {UNDERCROFT} from '../game/undercroft';
+import {UNDERCROFT_EDGES} from '../game/undercroftData';
 
 interface AutomapProps {
   floor: MapView;
@@ -129,7 +131,7 @@ export const Automap: React.FC<AutomapProps> = ({
           </div>
         </div>
         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
-          {floor.id === PRECINCT ? 'Povrch' : floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : floor.id === 4 ? 'Pod studnou' : `Patro ${floor.id}`}
+          {floor.id === PRECINCT ? 'Povrch' : floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : floor.id === 4 ? 'Pod studnou' : floor.id === 5 ? 'Pod kostelem' : `Patro ${floor.id}`}
         </span>
       </div>
 
@@ -279,6 +281,13 @@ export const Automap: React.FC<AutomapProps> = ({
               );
             })
           )}
+
+          {/* Thin walls between two walked squares under the church */}
+          {floor.id === UNDERCROFT && UNDERCROFT_EDGES.map(([ax, ay, bx, by]) => {
+            if (!floor.explored[ay]?.[ax] && !floor.explored[by]?.[bx]) return null;
+            const x = pad + bx * cell - 0.5, y = pad + by * cell - 0.5, across = ax !== bx;
+            return <line key={`${ax},${ay},${bx},${by}`} x1={x} y1={y} x2={across ? x : x + cell} y2={across ? y + cell : y} stroke="#4a3b2c" strokeWidth="2.2" />;
+          })}
 
           {!big && typeof floor.id==='number' && cracksOn(floor.id).filter(c=>crackSquares(c).every(s=>floor.explored[s.y]?.[s.x])).map(c=>{
             const east=c.side==='E',x=pad+(c.x+(east?1:0))*cell-.5,y=pad+(c.y+(east?0:1))*cell-.5,s=cell/4;

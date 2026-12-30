@@ -69,6 +69,10 @@
    "dx": -8,
    "dy": 11
   },
+  "patro5": {
+   "dx": -1,
+   "dy": 31
+  },
   "poznamka": "souřadnice patra + posun = souřadnice plánu"
  },
  "rooms": {

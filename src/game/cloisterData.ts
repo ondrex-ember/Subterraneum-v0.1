@@ -3,6 +3,8 @@ import {cemeteryPosts} from './cemeteryData';
 import {PLAN,PRECINCT,siteById} from './precinctData';
 import {CHURCH_SOLIDS} from './churchSolids';
 import type {Solid} from './ground';
+import {undercroftSolids} from './undercroft';
+import type {GameState} from './types';
 import {TILE_METERS as S} from './world/coords';
 
 /** The middle of the garth. The building fills the fifteen squares of the old site around it. */
@@ -28,6 +30,5 @@ const TRUNKS=LINDENS.map(([x,z])=>post(x,z,.45,8));
 const PIERS=SIDE_TURN.flatMap((_,side)=>Array.from({length:BAYS},(_,j)=>{const [x,z]=turned(side,bayAt(j)-1.5,-16.49);return post(x,z,.3,5);}));
 const churchyard=siteById('hrbitov')!;
 const IN_THE_WAY:readonly Solid[]=[...TRUNKS,...PIERS,...cemeteryPosts((churchyard.x-PLAN.x0)*S,(churchyard.y-PLAN.y0)*S,S),...CHURCH_SOLIDS];
-const NONE:readonly Solid[]=[];
 /** What a body cannot walk through here although the square itself is open. */
-export const gardenSolids=(state:{floor:number}):readonly Solid[]=>state.floor===PRECINCT?IN_THE_WAY:NONE;
+export const gardenSolids=(state:{floor:number;floors?:GameState['floors']}):readonly Solid[]=>state.floor===PRECINCT?IN_THE_WAY:undercroftSolids(state);

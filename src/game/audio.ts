@@ -37,14 +37,14 @@ const fontHeard=(s:GameState):{x:number;y:number;gain:number}|undefined=>{
   const [dx,dy]=VECTORS[f.dir],gain=(f.kind==='stream'?.62:.4)*(1-Math.hypot(f.x-s.x,f.y-s.y)/8)*occlusionProfile(acousticObstruction(s,{x:f.x,y:f.y})).gain;
   return gain>.02?{x:f.x+dx*.4,y:f.y+dy*.4,gain:Math.round(gain*50)/50}:undefined;
 };
-const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'subterraBed',4:'cryptBed'};
+const bedIds:Record<Scene['floor'],SoundId>={[-2]:'groveBed',[-1]:'groveBed',0:'groveBed',1:'cellarBed',2:'cryptBed',3:'subterraBed',4:'cryptBed',5:'cryptBed'};
 const MUSIC_PREF='scriptorium.subterraneum.musica.v1';
 const TRACK_PREF='scriptorium.subterraneum.musica.track';
 const REPEAT_PREF='scriptorium.subterraneum.musica.repeat';
 function readPref(key:string){try{return localStorage.getItem(key);}catch{return null;}}
 function writePref(key:string,value:string){try{localStorage.setItem(key,value);}catch{}}
 function readMusicEnabled(){try{return localStorage.getItem(MUSIC_PREF)!=='off';}catch{return true;}}
-const scoreScenes:Record<Scene['floor'],MusicScene>={[-2]:'grove',[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt'};
+const scoreScenes:Record<Scene['floor'],MusicScene>={[-2]:'grove',[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt',5:'crypt'};
 
 export class DungeonAudio {
   private ctx:AudioContext|null=null;
@@ -270,7 +270,7 @@ export class DungeonAudio {
       desired.set('cookfire',{signature:file,bus:def.bus,gain:def.gain*.58,position:{x:9,y:1,z:.55},fade:.6,load:()=>bank.load(file)});
     }else{
       // Forest has its own wind/leaf/bird bed. Leave existing grove and cellar audio unchanged.
-      ambient('environment',scene.silva?'silvaBed':bedIds[scene.floor],scene.silva?(scene.silvaMist?.85:1):scene.floor>0&&scene.torchFuel<=0?1.18:1);
+      ambient('environment',scene.silva?'silvaBed':bedIds[scene.floor]??'cellarBed',scene.silva?(scene.silvaMist?.85:1):scene.floor>0&&scene.torchFuel<=0?1.18:1);
       if(scene.floor!==0&&scene.floor!==-2&&scene.torchFuel>0)ambient('torch','torchBed',.37+.63*Math.sqrt(scene.torchFuel/100),.46);
       if(scene.spring){
        // the spring is heard from where its water strikes the pool
