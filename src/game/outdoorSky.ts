@@ -85,6 +85,8 @@ export function paintSkyDome(sky:Sky,twilightArt:CanvasImageSource|null):THREE.C
 }
 
 /** Rain and snow round the one who walks there. */
+/** Two for the church, eight for the shelters of the farmyard. */
+export const DRY_PLACES=10;
 export function createFallingWeather(){
  const root=new THREE.Group();root.name='weather';
  const TALL=9,HALF=13;
@@ -103,15 +105,15 @@ export function createFallingWeather(){
  const rain=new THREE.LineSegments(scatter(1500,(x,y,z,o)=>o.push(x,y,z,x-.04,y-.34,z)),rainMat);
  const snow=new THREE.Points(scatter(1700,(x,y,z,o)=>o.push(x,y,z)),snowMat);
  rain.frustumCulled=snow.frustumCulled=false;rain.visible=snow.visible=false;root.add(rain,snow);
- // Under a roof nothing falls: up to two rectangles of the world (x0,z0,x1,z1) where drops and flakes are not drawn
- const roofs={value:[new THREE.Vector4(),new THREE.Vector4()]};
+ // Under a roof nothing falls: rectangles of the world (x0,z0,x1,z1) where drops and flakes are not drawn
+ const roofs={value:Array.from({length:DRY_PLACES},()=>new THREE.Vector4())};
  for(const m of [rainMat,snowMat]){
   m.onBeforeCompile=shader=>{
    shader.uniforms.roofs=roofs;
    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vOver;')
     .replace('#include <project_vertex>','#include <project_vertex>\nvOver=(modelMatrix*vec4(transformed,1.0)).xz;');
-   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vOver;\nuniform vec4 roofs[2];')
-    .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nfor(int i=0;i<2;i++)if(vOver.x>roofs[i].x&&vOver.y>roofs[i].y&&vOver.x<roofs[i].z&&vOver.y<roofs[i].w)discard;');
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vOver;\nuniform vec4 roofs['+DRY_PLACES+'];')
+    .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nfor(int i=0;i<'+DRY_PLACES+';i++)if(vOver.x>roofs[i].x&&vOver.y>roofs[i].y&&vOver.x<roofs[i].z&&vOver.y<roofs[i].w)discard;');
   };
   m.customProgramCacheKey=()=>'falling-under-roofs';
  }

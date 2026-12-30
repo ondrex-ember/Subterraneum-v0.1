@@ -13,6 +13,8 @@ import {GARDEN_BEDS,MAIN_GATE,PLAN,POSTERN,PRECINCT,PRECINCT_H,PRECINCT_W,RESERV
 import {BANK_Z,FAR_Z,bankY,buildPonds,openGround} from './pondView';
 import {RIVER_LEVEL,groundAt,type PondState} from './ponds';
 import {buildSilvaForest} from './silvaRenderer';
+import {SHELTER_ROOFS,shelterBoard} from './shelterData';
+import {buildShelters} from './shelterView';
 import type {FloorMap} from './types';
 
 /** From how far the crypt under the church is brought in, in metres of the stair's opening. */
@@ -308,12 +310,6 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   for(const y of [.32,.55,.78])box(y===.55?wood:pale,len,.16,.055,(x0+x1)/2,y,(z0+z1)/2,yaw);if(snow)box(white,len,.05,.10,(x0+x1)/2,.89,(z0+z1)/2,yaw);
  };
  const around=(s:Site,inset:number,f:(x0:number,z0:number,x1:number,z1:number,i:number)=>void)=>{const x0=wx(s.x)+inset,z0=wz(s.y)+inset,x1=wx(s.x+s.w)-inset,z1=wz(s.y+s.h)-inset;f(x0,z0,x1,z0,0);f(x1,z0,x1,z1,1);f(x0,z1,x1,z1,2);f(x0,z0,x0,z1,3);};
- const hut=(x:number,z:number,w:number,d:number,yaw:number,h=2.1)=>{
-  const c=Math.cos(yaw),s=Math.sin(yaw),q=(a:number,y:number,b:number)=>[x+a*c+b*s,y,z-a*s+b*c] as const;
-  box(wood,w,h,d,x,h/2,z,yaw);{const [a,,b]=q(0,0,d/2+.03);box(dark,1.0,1.65,.05,a,.85,b,yaw);}
-  const cover=snow?white:straw;quad(cover,[q(-w/2-.3,h-.15,d/2+.4),q(w/2+.3,h-.15,d/2+.4),q(w/2+.3,h+1.3,0),q(-w/2-.3,h+1.3,0)]);quad(cover,[q(w/2+.3,h-.15,-d/2-.4),q(-w/2-.3,h-.15,-d/2-.4),q(-w/2-.3,h+1.3,0),q(w/2+.3,h+1.3,0)]);
-  quad(wood,[q(-w/2,h,-d/2),q(-w/2,h,d/2),q(-w/2,h+1.2,0)]);quad(wood,[q(w/2,h,d/2),q(w/2,h,-d/2),q(w/2,h+1.2,0)]);
- };
  const pegs=(s:Site)=>{const x0=wx(s.x)+.3,z0=wz(s.y)+.3,x1=wx(s.x+s.w)-.3,z1=wz(s.y+s.h)-.3,c=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];c.forEach(([x,z],i)=>{cyl(pale,.05,.05,.8,x,.4,z,5);const [a,b]=c[(i+1)%4];stick(rope,[x,.68,z],[a,.68,b],.016);});};
  let ambit:ReturnType<typeof buildCloister>|null=null,churchyard:ReturnType<typeof buildCemetery>|null=null,church:ReturnType<typeof buildChurch>|null=null,crypt:ReturnType<typeof buildCryptBelow>|null=null;
  let dry:ReadonlyArray<readonly [number,number,number,number]>=[];
@@ -378,14 +374,6 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
    {const x=wx(s.x+9)+.4,z=wz(6)+1.6;cyl(earth,3.4,3.5,.06,x,.0,z,14);for(let i=0;i<5;i++)cone(straw,.42,.9,x-3.6+i*.7,.45,z-3.1-(i%2)*.4,7);stick(pale,[x+1.4,.08,z-.8],[x+2.6,.10,z+.7],.04);stick(pale,[x+2.6,.10,z+.7],[x+3.0,.08,z+1.3],.055);}
    for(const [x,z,r] of [[wx(s.x+5)+1.1,wz(7)+1,1.0],[wx(s.x+11)-.2,wz(14)+1.4,1.1]])cone(straw,r,r*1.6,x,r*.8,z,9);
    timber(wx(s.x+14)+.7,wz(14)+1.2,.1,2.2);
-  }else if(s.style==='pen'){
-   const long=ww>=hh,west=s.x<SITES.find(q=>q.id==='dvur')!.x+8,dove=s.id==='columbarium';
-   if(dove){cyl(wall,1.7,1.85,4.6,cx,2.3,cz,10);cyl(trim,1.85,1.85,.16,cx,4.5,cz,10);cone(snow?white:roof,2.3,1.9,cx,5.5,cz,10);for(let i=0;i<8;i++)for(const y of [2.6,3.5]){const a=i*Math.PI/4+.2;box(dark,.24,.3,.06,cx+Math.sin(a)*1.76,y,cz+Math.cos(a)*1.76,a);box(trim,.4,.06,.2,cx+Math.sin(a)*1.84,y-.2,cz+Math.cos(a)*1.84,a);}}
-   else{
-    fence(wx(s.x)+.3,wz(s.y)+.3,wx(s.x+s.w)-.3,wz(s.y)+.3);fence(wx(s.x)+.3,wz(s.y+s.h)-.3,wx(s.x+s.w)-.3,wz(s.y+s.h)-.3);fence(wx(s.x)+.3,wz(s.y)+.3,wx(s.x)+.3,wz(s.y+s.h)-.3);fence(wx(s.x+s.w)-.3,wz(s.y)+.3,wx(s.x+s.w)-.3,wz(s.y+s.h)-.3);
-    const small=ww*hh<60;if(s.y===1)hut(cx,wz(s.y)+2.5,ww-2.6,3.4,0,2.3);else if(small)hut(cx+(west?-ww*.2:ww*.2),cz,3.2,2.6,west?Math.PI/2:-Math.PI/2,1.6);else hut(west?wx(s.x)+2.5:wx(s.x+s.w)-2.5,cz,hh-2.2,3.4,west?Math.PI/2:-Math.PI/2,2.1);
-    const tx=cx+(long?1.2:0),tz=wz(s.y+s.h)-1.4;box(wood,1.8,.38,.6,tx,.24,tz);box(s.id==='suile'?earth:straw,1.6,.08,.44,tx,.43,tz);
-   }
   }else if(s.style==='barn'){
    // The granary: stone up to the sill, timber frame above, no thatch yet
    box(wall,ww-1.6,1.5,hh-1.6,cx,.75,cz);box(top,ww-1.4,.14,hh-1.4,cx,1.55,cz);
@@ -445,12 +433,15 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
    for(let i=0;i<9;i++){const x=wx(s.x)+3+i*3.5,z=wz(s.y+s.h)-2.1;box(wood,1.0,.35,.8,x,.18,z);cyl(straw,.30,.40,.62,x,.66,z,9);cone(snow?white:straw,.36,.36,x,1.14,z,9);box(dark,.14,.08,.04,x,.46,z-.40);}
   }
   if(s.sign===false)return;
+  if(s.style==='pen'){boards.push({s,...shelterBoard(s.id)});return;}
   // The board stands where most people pass
   const sides=[{yaw:N,n:s.w,at:(i:number)=>[s.x+i,s.y-1],p:(i:number)=>[wx(s.x+i)+1.5,wz(s.y)+.12]},{yaw:S,n:s.w,at:(i:number)=>[s.x+i,s.y+s.h],p:(i:number)=>[wx(s.x+i)+1.5,wz(s.y+s.h)-.12]},{yaw:WW,n:s.h,at:(i:number)=>[s.x-1,s.y+i],p:(i:number)=>[wx(s.x)+.12,wz(s.y+i)+1.5]},{yaw:E,n:s.h,at:(i:number)=>[s.x+s.w,s.y+i],p:(i:number)=>[wx(s.x+s.w)-.12,wz(s.y+i)+1.5]}];
   let best:{score:number;x:number;z:number;yaw:number}|null=null;
   for(const side of sides)for(let i=0;i<side.n;i++){const [a,b]=side.at(i),t=tileAt(a,b),own=tileAt(...([[s.x+i,s.y],[s.x+i,s.y+s.h-1],[s.x,s.y+i],[s.x+s.w-1,s.y+i]] as const)[sides.indexOf(side)]);if(t?.kind!=='floor'||own?.site!==s.id)continue;const score=(t.yard==='path'?10:1)-Math.abs(i-(side.n-1)/2)*.5;if(!best||score>best.score){const [x,z]=side.p(i);best={score,x,z,yaw:side.yaw};}}
   if(best)boards.push({s,...best});
  });
+ const shelters=buildShelters(root,{wood,iron,straw,white},snow);
+ dry=[...dry,...SHELTER_ROOFS];
  const names=boardTexture(boards.map(b=>b.s.name));if(names)textures.push(names);
  const written=own(new THREE.MeshLambertMaterial(names?{map:names}:{color:0x8a6b47}));
  boards.forEach(({x,z,yaw},i)=>{
@@ -489,10 +480,10 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  const {part,woods}=kept!;root.add(part);
  let shown=false;
  return {lights,update:(time,x,z,wet,inside,now,state,sunk,frost)=>{
-  ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);church?.update(x,z);
+  ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);church?.update(x,z);shelters.update(x,z);
   crypt?.update(stairDistance(x,z)<CRYPT_NEAR,stairUnder(PRECINCT,x,z)/FLIGHT.drop);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;
- },daylight:day=>church?.daylight(day),church:()=>({under:church?.under()??0,seen:!!church?.seen(),dry}),dispose:()=>{ambit?.dispose();churchyard?.dispose();church?.dispose();crypt?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+ },daylight:day=>church?.daylight(day),church:()=>({under:church?.under()??0,seen:!!church?.seen(),dry}),dispose:()=>{ambit?.dispose();churchyard?.dispose();church?.dispose();crypt?.dispose();shelters.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }

@@ -36,7 +36,10 @@ export const MAIN_GATE={x:-42,ys:[29,30]} as const;
 export const RESERVE={x:28,y:46,w:12,h:5} as const;
 
 export type SiteStyle='pen'|'barn'|'vines'|'pond'|'pit'|'athanor'|'found'|'cloister'|'church'|'ruin'|'yard'|'well'|'gate'|'beds'|'orchard'|'graves'|'built';
-export interface Site {id:string;x:number;y:number;w:number;h:number;style:SiteStyle;name:string;latin:string;body:string;more?:readonly (readonly [number,number,number,number])[];sign?:false;
+export interface Site {id:string;x:number;y:number;w:number;h:number;style:SiteStyle;name:string;latin:string;body:string;
+ /** A pen: the side of the parcel its gate is in. */
+ entry?:'N'|'S'|'W'|'E';
+ more?:readonly (readonly [number,number,number,number])[];sign?:false;
  /** What Scriptorium calls the same thing: keys of its GameState, for later when a finished house there should stand here too. */
  keys?:readonly string[]}
 export const SITES:readonly Site[]=[
@@ -72,15 +75,15 @@ export const SITES:readonly Site[]=[
  {id:'zelna',x:28,y:14,w:12,h:9,style:'beds',name:'Zelná zahrada',latin:'HORTUS',body:'Zelí, pór a řepa. Kuchyně sem posílá dvakrát denně.',keys:['garden']},
  {id:'sad',x:28,y:24,w:12,h:21,style:'orchard',name:'Sad a včelín',latin:'POMARIUM',body:'Jabloně a hrušně v řadách, na jihu u plotu včelí úly.',keys:['orchard','apiary']},
  // The farmyard: every pen of Scriptorium has its own place inside the fence
- {id:'bovile',x:-40,y:1,w:5,h:3,style:'pen',name:'Kravín',latin:'ARMENTUM',body:'Zatím přístřešek na kůlech. Kravín má být z kamene, aby zimu přestály i dojnice.',keys:['cowbyre']},
- {id:'stabulum',x:-34,y:1,w:4,h:3,style:'pen',name:'Stáj',latin:'STABULUM',body:'Místo pro koně, který doveze zboží na vzdálené trhy a opata do Olomouce.',keys:['stable']},
- {id:'asinarium',x:-29,y:1,w:3,h:3,style:'pen',name:'Oslí stání',latin:'STABULUM ASINORUM',body:'Osel tu stojí nerad a dává to najevo.',keys:['donkeyStall']},
- {id:'ovile',x:-40,y:5,w:4,h:3,style:'pen',name:'Ovčín',latin:'OVILE',body:'Vlna, mléko a kůže na pergamen. Po setmění se zavírá, kvůli vlkovi.',keys:['sheepfold']},
- {id:'caprile',x:-40,y:9,w:4,h:2,style:'pen',name:'Kozí chlívek',latin:'CAPRILE',body:'Kozy už jednou spásly sousedovi zelí. Plot je od té doby o dvě příčky vyšší.',keys:['goatpen']},
- {id:'suile',x:-40,y:12,w:4,h:3,style:'pen',name:'Prasečí chlév',latin:'SUILE',body:'Sele tu doroste za dva měsíce.',keys:['pigsty']},
- {id:'gallinarium',x:-29,y:5,w:3,h:2,style:'pen',name:'Kurník',latin:'GALLINARIUM',body:'Slepice o zimě mlčí a šetří vejci.',keys:['henhouse']},
- {id:'cuniculi',x:-29,y:8,w:3,h:2,style:'pen',name:'Králíkárna',latin:'CUNICULI',body:'Dva králíci stačí, o zbytek se postarají sami.',keys:['rabbitry']},
- {id:'columbarium',x:-29,y:11,w:2,h:2,style:'pen',name:'Holubník',latin:'COLUMBARIUM',body:'Poštovní holubi odtud létají k opatovi do Olomouce a zpátky.',keys:['columbarium']},
+ {id:'bovile',x:-40,y:1,w:5,h:3,style:'pen',entry:'S',name:'Kravín',latin:'ARMENTUM',body:'Zatím přístřešek na kůlech. Kravín má být z kamene, aby zimu přestály i dojnice.',keys:['cowbyre']},
+ {id:'stabulum',x:-34,y:1,w:4,h:3,style:'pen',entry:'S',name:'Stáj',latin:'STABULUM',body:'Místo pro koně, který doveze zboží na vzdálené trhy a opata do Olomouce.',keys:['stable']},
+ {id:'asinarium',x:-29,y:1,w:3,h:3,style:'pen',entry:'W',name:'Oslí stání',latin:'STABULUM ASINORUM',body:'Osel tu stojí nerad a dává to najevo.',keys:['donkeyStall']},
+ {id:'ovile',x:-40,y:5,w:4,h:3,style:'pen',entry:'E',name:'Ovčín',latin:'OVILE',body:'Vlna, mléko a kůže na pergamen. Po setmění se zavírá, kvůli vlkovi.',keys:['sheepfold']},
+ {id:'caprile',x:-40,y:9,w:4,h:2,style:'pen',entry:'E',name:'Kozí chlívek',latin:'CAPRILE',body:'Kozy už jednou spásly sousedovi zelí. Plot je od té doby o dvě příčky vyšší.',keys:['goatpen']},
+ {id:'suile',x:-40,y:12,w:4,h:3,style:'pen',entry:'N',name:'Prasečí chlév',latin:'SUILE',body:'Sele tu doroste za dva měsíce.',keys:['pigsty']},
+ {id:'gallinarium',x:-29,y:5,w:3,h:2,style:'pen',entry:'W',name:'Kurník',latin:'GALLINARIUM',body:'Slepice o zimě mlčí a šetří vejci.',keys:['henhouse']},
+ {id:'cuniculi',x:-29,y:8,w:3,h:2,style:'pen',entry:'W',name:'Králíkárna',latin:'CUNICULI',body:'Dva králíci stačí, o zbytek se postarají sami.',keys:['rabbitry']},
+ {id:'columbarium',x:-29,y:11,w:2,h:2,style:'pen',entry:'W',name:'Holubník',latin:'COLUMBARIUM',body:'Poštovní holubi odtud létají k opatovi do Olomouce a zpátky.',keys:['columbarium']},
  {id:'horreum',x:-35,y:9,w:5,h:4,style:'barn',name:'Sýpka',latin:'HORREUM',body:'Má stát v suchu, chráněná před myšmi i vlhkem. Plná sýpka je prý modlitba nejjistější.',keys:['storage.horreum']},
  {id:'susarna',x:-41,y:51,w:7,h:5,style:'found',name:'Sušárna dřeva',latin:'SICCATORIUM',body:'Kamenná stavba se železnými rošty nad tlejícím ohništěm. Stojí stranou, kvůli ohni.',keys:['storage.susarna']},
  {id:'vinohrad',x:24,y:53,w:16,h:6,style:'vines',name:'Vinohrad u jižní zdi',latin:'VINEA',body:'Zeď drží teplo ještě večer. Víno odtud pil opat na svatého Martina a povolil bratřím pohár navíc.',keys:['storage.vinea']},
