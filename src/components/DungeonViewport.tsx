@@ -34,6 +34,7 @@ import {
   createFreeCameraFromState,
   FREE_PLAYER_RADIUS,
   FREE_SPRINT_MULT,
+  FREE_WALK_SPEED,
   FreeCameraPose,
   getTileEyeOffsetY,
   isFreeTileWalkable,
@@ -50,7 +51,7 @@ import {
 import { passageShift } from '../game/wellPassage';
 import { stairArrow, stairLead, stairPassage, undercroftShift } from '../game/undercroft';
 import { stairSolids } from '../game/churchSolids';
-import { CLIMB_PACE, TOWER_DOOR, TOWER_LANDING, TOWER_NEWEL, STATIONS, TOWER, climbStep, stairDir, stationAt, towerDoor, towerPoint, type Climb, type TowerPlace } from '../game/churchTower';
+import { CLIMB_PACE, TOWER_DOOR, TOWER_LANDING, TOWER_NEWEL, STATIONS, TOWER, climbStep, stairDir, stationAt, towerArrow, towerDoor, towerFunnel, towerPoint, type Climb, type TowerPlace } from '../game/churchTower';
 import { sitEase, stepSitting, type Seat, type Sitting } from '../game/seats';
 import {
   buildRealtimeHudSnapshot,
@@ -742,8 +743,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         return true;
       }
       // on the stair under the church the arrows lead along the middle of the flight, not of the squares
+      // and into the niche of the tower past the pier beside its door
+      const fromSquare = { x: Math.floor(from.x), y: Math.floor(from.y) }, toSquare = { x: Math.floor(glide.x), y: Math.floor(glide.y) };
       const spot = !soulRef.current && move !== 'turn_left' && move !== 'turn_right'
-        ? stairArrow(s.floor, { x: Math.floor(from.x), y: Math.floor(from.y) }, { x: Math.floor(glide.x), y: Math.floor(glide.y) }) : null;
+        ? towerArrow(s.floor, s.relief, fromSquare, toSquare) ?? stairArrow(s.floor, fromSquare, toSquare) : null;
       if (spot) { glide.x = spot.x / TILE_METERS; glide.y = spot.z / TILE_METERS; }
       const open = soulRef.current
         ? catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
@@ -1519,6 +1522,14 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             if (onStair && !climbRef.current) {
               const at = stateRef.current.climb ?? 0;
               climbRef.current = { c: { s: at, sense: 1, held: false, slip: { x: 0, z: 0 }, skew: 0, target: null }, saved: at };
+            }
+            // from the nave the pier beside the door is in the way: who walks into the niche is eased past it
+            if (!soul && !leap && !onStair && forward) {
+              const way = Math.sign(forward);
+              const shift = towerFunnel(stateRef.current.floor, stateRef.current.relief, pose.x * TILE_METERS, pose.y * TILE_METERS,
+                Math.cos(pose.yaw) * way, Math.sin(pose.yaw) * way, FREE_WALK_SPEED * TILE_METERS * movementScale * dt);
+              const aside = pose.y + shift / TILE_METERS;
+              if (shift && !collidesAt(pose.x, aside, FREE_PLAYER_RADIUS, walkHere) && !barred(pose.x, pose.y, pose.x, aside)) pose.y = aside;
             }
 
             const moved = stepFree3DPosition(

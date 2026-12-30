@@ -199,3 +199,24 @@ export function towerLamp(floor:number,relief:string|undefined,eye:{x:number;z:n
  const r=Math.hypot(lamp.x-cx,lamp.z-cz),to=Math.max(.45,Math.min(1.55,r));
  return to===r||!r?null:{x:cx+(lamp.x-cx)*to/r,z:cz+(lamp.z-cz)*to/r};
 }
+
+// ---- from the nave: the pier beside the door --------------------------------------------------------------------------
+
+/** A pier stands before the niche on its south side: who walks straight at the door from the nave would stop on it.
+ * The way in runs north of it (FOOT_Z). This far east of the door, in metres of the plot, one is eased onto that way. */
+const FUNNEL_FROM=7.15,FUNNEL_TO=10.8,FUNNEL_NORTH=6.6;
+/** How far the body of one walking (hx, hz) into the niche is shifted across this frame, at most `step`, in metres of
+ * the grounds; north is negative. 0 when he is not on his way into it. */
+export function towerFunnel(floor:number,relief:string|undefined,x:number,z:number,hx:number,hz:number,step:number):number{
+ if(floor!==PRECINCT||relief||hx>=-.5*Math.hypot(hx,hz))return 0;
+ const px=x-CHURCH_AT.x,pz=z-CHURCH_AT.z;
+ if(px<=FUNNEL_FROM||px>=FUNNEL_TO||pz<S*2||pz>=S*3)return 0;
+ // one who aims past the door to the north is held to it as well, inside the square of the door only
+ return pz>FOOT_Z?-Math.min(step,pz-FOOT_Z):pz<FUNNEL_NORTH?Math.min(step,FUNNEL_NORTH-pz):0;
+}
+/** The same for an arrow that walks a square: into the square before the door from the east it leads along that way,
+ * not to the middle of the square. In metres of the grounds. */
+export function towerArrow(floor:number,relief:string|undefined,from:{x:number;y:number},to:{x:number;y:number}):{x:number;z:number}|null{
+ if(floor!==PRECINCT||relief||to.x!==TOWER_DOOR.x||to.y!==TOWER_DOOR.y||from.x!==TOWER_DOOR.x+1||from.y!==TOWER_DOOR.y)return null;
+ return {x:(to.x+.5)*S,z:CHURCH_AT.z+FOOT_Z};
+}

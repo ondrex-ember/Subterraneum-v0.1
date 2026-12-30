@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {createInitialGameState,moveParty,walkTower} from './engine';
 import {
  CLIMB_PACE,LOFT_HEIGHT,STATIONS,TOWER,TOWER_DOOR,TOWER_LANDING,TOWER_NEWEL,TowerTravel,clampToLoft,climbStep,loftCell,loftSpot,overLoft,
- stairBend,towerDoor,towerLamp,towerStep,
+ stairBend,towerArrow,towerDoor,towerFunnel,towerLamp,towerStep,
 } from './churchTower';
+import {standing,stops} from './body';
+import {gardenSolids} from './cloisterData';
 import {CHURCH_AT} from './churchSolids';
-import {createFreeCameraFromState} from './freeLook';
+import {FREE_PLAYER_RADIUS,FREE_WALK_SPEED,collidesAt,createFreeCameraFromState,isPartyTileWalkable,padGlide,stepFree3DPosition,stepPadGlide} from './freeLook';
 import {terrainHeight} from './ground';
 import {PRECINCT} from './precinctData';
 import {readExpedition,serializeExpedition} from './saveState';
@@ -167,4 +169,56 @@ test('tower: a save made on the stair or on the loft comes back there; a stray o
  assert.equal(onLevel({...back,x:back.x+20}),undefined);
  const left=walkTower(back,{...TOWER_DOOR,dir:1});
  assert.deepEqual([left.relief,left.climb],[undefined,undefined]);
+});
+
+// ---- from the nave: the pier beside the door --------------------------------------------------------------------------
+
+const inChurch=(s:GameState)=>({
+ open:(x:number,y:number)=>isPartyTileWalkable(s,x,y),
+ barred:(fx:number,fy:number,tx:number,ty:number)=>stops(standing(),gardenSolids({floor:PRECINCT}),fx*S,fy*S,tx*S,ty*S),
+});
+/** One who holds W in the free view from x,z of the church's plot, as the view walks him. True once the door takes him. */
+function walkIn(x:number,z:number,yaw:number):boolean{
+ const {open,barred}=inChurch(party(WEST)),dt=1/60;
+ let px=(CHURCH_AT.x+x)/S,py=(CHURCH_AT.z+z)/S;
+ for(let i=0;i<300;i++){
+  const hx=Math.cos(yaw),hz=Math.sin(yaw);
+  if(towerDoor(PRECINCT,undefined,px*S,py*S,hx,hz,yaw))return true;
+  const ny=py+towerFunnel(PRECINCT,undefined,px*S,py*S,hx,hz,FREE_WALK_SPEED*S*dt)/S;
+  if(!collidesAt(px,ny,FREE_PLAYER_RADIUS,open)&&!barred(px,py,px,ny))py=ny;
+  ({x:px,y:py}=stepFree3DPosition(px,py,yaw,{forward:1,strafe:0,sprint:false},dt,open,FREE_PLAYER_RADIUS,barred));
+ }
+ return false;
+}
+
+test('from the nave one walks at the niche and the stair takes him, past the pier beside the door',()=>{
+ for(const x of [9.4,10.5,13.5])for(const z of [6.6,7.1,7.5,8])assert.ok(walkIn(x,z,Math.PI),`straight from ${x}, ${z}`);
+ for(const x of [10.5,13.5])assert.ok(walkIn(x,8.5,Math.PI),`straight from ${x}, 8.5`);
+ for(const turn of [-.35,.35])assert.ok(walkIn(10.5,7.5,Math.PI+turn),`aslant ${turn}`);
+});
+
+test('one who does not walk into the niche is not moved aside',()=>{
+ const at=(x:number,z:number,hx:number,hz:number,relief?:string)=>towerFunnel(PRECINCT,relief,CHURCH_AT.x+x,CHURCH_AT.z+z,hx,hz,.05);
+ assert.ok(at(10,8,-1,0)<0);
+ assert.ok(at(10,6.2,-1,0)>0);
+ assert.equal(at(10,6.9,-1,0),0,'already on the way in');
+ assert.equal(at(10,5.5,-1,0),0,'the square to the north');
+ assert.equal(at(10,8,1,0),0,'walking out');
+ assert.equal(at(10,8,0,-1),0,'walking by');
+ assert.equal(at(10,8,0,0),0,'standing');
+ assert.equal(at(14,8,-1,0),0,'far off');
+ assert.equal(at(10,10.5,-1,0),0,'the square beside');
+ assert.equal(at(10,8,-1,0,'loft'),0,'overhead');
+});
+
+test('the arrow before the niche walks past the pier into the square of the door',()=>{
+ const {open,barred}=inChurch(party(WEST));
+ const pose=createFreeCameraFromState({...party(WEST),x:TOWER_DOOR.x+1});
+ const glide=padGlide(pose,null,'forward');
+ const spot=towerArrow(PRECINCT,undefined,{x:Math.floor(pose.x),y:Math.floor(pose.y)},{x:Math.floor(glide.x),y:Math.floor(glide.y)});
+ assert.ok(spot);
+ glide.x=spot.x/S;glide.y=spot.z/S;
+ for(let i=0;i<200&&stepPadGlide(pose,glide,1/60,open,1,barred);i++);
+ assert.deepEqual([Math.floor(pose.x),Math.floor(pose.y)],[TOWER_DOOR.x,TOWER_DOOR.y]);
+ assert.ok(Math.abs(pose.x*S-CHURCH_AT.x-7.5)<.1,'in the middle of the way: '+(pose.x*S-CHURCH_AT.x));
 });
