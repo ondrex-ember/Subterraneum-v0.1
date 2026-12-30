@@ -37,6 +37,7 @@ import {
   getTacticalActionMeta,
   resolveRollMode,
   rollD20Mode,
+  attackHits,
   BARE_HANDS,
   BLINDED_DAMAGE_MULT,
   UNBALANCED_DAMAGE_BONUS,
@@ -76,7 +77,7 @@ import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,che
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
 import {passageCrossing} from './wellPassage';
-import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,stairCrossing,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
+import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
@@ -518,8 +519,7 @@ function movePartyCore(
     return { state: next, moved: false, bumpReason: reason };
   }
 
-  // The free view meets the rail of the stair in the church as walls of its own, in metres
-  if (!(onFoot && state.floor === PRECINCT) && wallBetween(state.floor, state.x, state.y, tx, ty)) {
+  if (wallBetween(state.floor, state.x, state.y, tx, ty)) {
     const reason = 'Mezi tím a tebou stojí zeď.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
     return { state: next, moved: false, bumpReason: reason };
@@ -653,24 +653,14 @@ function movePartyCore(
   }
   ageExplorationSmoke(next);
   // Half way along the passage to the well the crypt becomes the galleries, and back
-  if(!next.activeEnemyId)crossPassage(next,onFoot?null:state);
+  if(!next.activeEnemyId)crossPassage(next);
 
   return { state: next, moved: true, steppedWater };
 }
 
-/** `from` is where the step started, or null for the free view, which changes the floors of the stair by itself. */
-function crossPassage(state:GameState,from:GameState|null):void{
- const to=passageCrossing(state)??undercroftCrossing(state)??(from?stairCrossing(from,state):null);
- if(to)changeFloor(state,to);
-}
-/** The free view has walked over the line in the turn of the stair: the same stone, another floor. */
-export function takeStair(state:GameState,to:{floor:number;x:number;y:number}):GameState{
- if(state.mode!=='playing'||state.activeEnemyId)return state;
- const next=cloneState(state);
- changeFloor(next,to);
- return reconcileFriendlyCat(next,state);
-}
-function changeFloor(state:GameState,to:{floor:number;x:number;y:number}):void{
+function crossPassage(state:GameState):void{
+ const to=passageCrossing(state)??undercroftCrossing(state);
+ if(!to)return;
  if(to.floor===GALLERY)installGallery(state);
  if(to.floor===UNDERCROFT)installUndercroft(state);
  delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;
@@ -2869,6 +2859,7 @@ function resolveEnemyTurn(
   const d20 = rolled.value;
   const modTag = formatRollModeTag(atkMode);
   const total = d20 + enemy.atkBonus;
+  const landed = attackHits(d20, total, effectiveAc);
 
   const wasEmpowered = Boolean(enemy.empoweredNextAttack && intent.kind === 'heavy');
   const disrupted =
@@ -2878,10 +2869,10 @@ function resolveEnemyTurn(
   // Presentation only: capture the resolved attack before health/guarding changes.
   recordEnemyAttackSound(state,{
     enemy:{id:enemy.id,sprite:enemy.sprite,...(enemy.look&&{look:enemy.look}),floor:enemy.floor,x:enemy.x,y:enemy.y},
-    intent:intent.kind,target:target.id,hit:total>=effectiveAc,guarded:target.guarding,
+    intent:intent.kind,target:target.id,hit:landed,guarded:target.guarding,
     opportunity:isOpportunityAttack,
   });
-  if (total >= effectiveAc) {
+  if (landed) {
     const [minD, maxD] = intent.damageRange;
     // Fixed off-by-one: strictly maps 1..100 -> [minD, maxD]
     const rollZeroBased = Math.max(0, Math.min(99, roll(100) - 1));
@@ -2958,7 +2949,7 @@ function resolveEnemyTurn(
         if(state.party.player.hp<=0)break;
         const victim=state.party.havel.hp>0&&state.party.havel.hp>state.party.player.hp?state.party.havel:state.party.player;
         const ac=victim.ac+(victim.guarding?3:0)+getCalmModifiers(state.calm).acPenalty;
-        const d20=roll(20),hit=d20+ally.atkBonus>=ac;
+        const d20=roll(20),hit=attackHits(d20,d20+ally.atkBonus,ac);
         const damage=hit?Math.max(1,Math.floor((ally.sprite==='spider_mother'?3:1+roll(2))/(victim.guarding?2:1))):0;
         recordSpiderSupport(state,{enemy:{id:ally.id,sprite:ally.sprite,floor:ally.floor,x:ally.x,y:ally.y},intent:'quick',target:victim.id,hit,guarded:!!victim.guarding,opportunity:false});
         if(hit){victim.hp=Math.max(0,victim.hp-damage);pushFx(state,{id:state.nextLogId,target:victim.id,text:`-${damage} HP`,tone:'hit',shake:4,hitFlash:true});}
@@ -3531,6 +3522,7 @@ export function resolveRealtimeEnemyStrike(
   const d20 = rollD20Mode(roll, atkMode).value;
   const modTag = formatRollModeTag(atkMode);
   const total = d20 + enemy.atkBonus;
+  const landed = attackHits(d20, total, effectiveAc);
 
   const wasEmpowered = Boolean(enemy.empoweredNextAttack && intent.kind === 'heavy');
   const disrupted = Boolean(intent.disruptable) && (enemy.conditions.includes('blinded') || enemy.conditions.includes('unbalanced'));
@@ -3539,7 +3531,7 @@ export function resolveRealtimeEnemyStrike(
     enemy: { id: enemy.id, sprite: enemy.sprite, ...(enemy.look && { look: enemy.look }), floor: enemy.floor, x: enemy.x, y: enemy.y },
     intent: intent.kind,
     target: target.id,
-    hit: total >= effectiveAc,
+    hit: landed,
     guarded: guarding,
     opportunity: false,
   });
@@ -3547,7 +3539,7 @@ export function resolveRealtimeEnemyStrike(
   let outcome: 'blocked' | 'hit' | 'miss' = 'miss';
   let dmg = 0;
 
-  if (total >= effectiveAc) {
+  if (landed) {
     const [minD, maxD] = intent.damageRange;
     const rollZeroBased = Math.max(0, Math.min(99, roll(100) - 1));
     dmg = Math.max(minD, Math.min(maxD, minD + Math.floor((rollZeroBased / 100) * (maxD - minD + 1))));

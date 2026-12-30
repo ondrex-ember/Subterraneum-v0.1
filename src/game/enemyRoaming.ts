@@ -129,7 +129,7 @@ function noiseFor(s:GameState,t:ExplorationTrigger):number{
 /** Contact uses the existing initiative resolver. Only its first roll may have
  * advantage; all existing attack actions, odds and cost of darkness remain intact. */
 export function openingSurprise(state:GameState,e:DungeonEnemy,partyApproached:boolean):'party'|'enemy'|null{
- if(e.sprite==='giant_snake'&&awarenessOf(e,state).level!=='alerted'&&10+state.party.player.stats.duv<13)return 'enemy';
+ if(e.sprite==='giant_snake'&&awarenessOf(e,state).level!=='alerted'&&10+state.party.player.stats.vul<13)return 'enemy';
  if(!partyApproached||e.dnd.archetype!=='humanoid'||awarenessOf(e,state).level!=='unaware'||facingParty(state,e))return null;
  const dim=!getLocationInfo(state).isOutdoors&&effectiveLight(state)<=25;
  return (dim||smokeHidesParty(state))&&partyNoiseRadius(state)<=2?'party':null;

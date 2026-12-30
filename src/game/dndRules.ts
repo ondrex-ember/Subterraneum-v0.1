@@ -217,6 +217,11 @@ export function rollD20Mode(roll: RollFn, mode: D20RollMode): D20RollResult {
   return { value, rolls: [first, second], mode };
 }
 
+/** Natural 20 always hits and natural 1 always misses, for enemies as for the party. */
+export function attackHits(d20: number, total: number, ac: number): boolean {
+  return d20 !== 1 && (d20 === 20 || total >= ac);
+}
+
 export function formatRollModeTag(mode: D20RollMode): string {
   if (mode === 'advantage') return 'Výh.';
   if (mode === 'disadvantage') return 'Nevýh.';

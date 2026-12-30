@@ -74,10 +74,10 @@ test('an unaware human can be surprised from the side or rear in low light, not 
  assert.ok(r.state.logs.some(e=>e.text.includes('Přepad ze stínu')));assert.equal(values.length,0);
 });
 test('snake remains coiled and uses passive perception on contact, toad hops every other dry step but can swim each step',()=>{
- const s=room(),snake=foe(s,'giant_snake',5,4);s.torchFuel=25;s.party.player.stats.duv=0;
+ const s=room(),snake=foe(s,'giant_snake',5,4);s.torchFuel=25;s.party.player.stats.vul=2;
  for(let i=0;i<4;i++)step(s);assert.deepEqual(xy(snake),[5,4]);
  assert.equal(openingSurprise({...s,y:5},snake,true),'enemy');
- s.party.player.stats.duv=3;assert.equal(openingSurprise({...s,y:5},snake,true),null);
+ s.party.player.stats.vul=3;assert.equal(openingSurprise({...s,y:5},snake,true),null);
  s.enemies=[];const toad=foe(s,'giant_toad',5,4);
  s.steps=1;advanceEnemyExploration(s,'step');assert.deepEqual(xy(toad),[5,4]);
  s.steps=2;advanceEnemyExploration(s,'step');assert.deepEqual(xy(toad),[5,5]);
