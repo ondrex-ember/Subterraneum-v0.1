@@ -2,11 +2,16 @@ import {FOOD_PROFILES,SHORT_REST_FUEL,SHORT_REST_RECOVERY,survivalStatus} from '
 import type {GameState} from '../game/types';
 import {bagCount} from '../game/inventory';
 import {itemDef,itemName} from '../game/itemCatalog';
-import {FIRE_RULES,fireInReach,fireRemaining,frontFirePosition,nearbyLitFire,CAMP_REST_FUEL,CAMP_REST_CALM,campMeal} from '../game/caveFire';
+import {FIRE_RULES,caveFireEnabled,fireInReach,fireRemaining,frontFirePosition,nearbyLitFire,CAMP_REST_FUEL,CAMP_REST_CALM,campMeal} from '../game/caveFire';
 import {FIRE_COSTS,BOIL_FUEL,BREW_FUEL,COOK_FUEL,MUSHROOM_COOK_FUEL,fireActionBlocker,type FireAction} from '../game/caveFireActions';
 import {skinOf,sips} from '../game/water';
 import {ItemIcon,type ItemIconName} from './ItemIcon';
 export function CaveFirePanel({state,onAction}:{state:GameState;onAction:(a:FireAction)=>void}){
+ if(!caveFireEnabled(state))return <section className="focus-fire-panel" data-testid="focus-fire-panel">
+  <header className="focus-fire-heading"><ItemIcon name="torch"/><div><h3>Oheň</h3><small>Tady se nerozdělává</small></div></header>
+  <div className="superstes-fire-needs"><span>Hlad <b>{Math.floor(survivalStatus(state).hunger)} %</b></span><span>Únava <b>{Math.floor(survivalStatus(state).fatigue)} %</b></span></div>
+  <p className="focus-fire-note">Vlastní oheň se rozdělává jen v jeskyni. Jinde si odpočineš u krbu ve Foculu nebo u Božích muk.</p>
+ </section>;
  const fire=fireInReach(state),left=fire?fireRemaining(state,fire):0,front=frontFirePosition(state);
  const rows: {id:FireAction;label:string;detail:string}[]=fire?[
   {id:'refuel',label:left?'Přiložit klacek':'Znovu zapálit',detail:`+${FIRE_RULES[fire.stage].refuel} kroků paliva (nejvýše ${FIRE_RULES[fire.stage].capacity})`},

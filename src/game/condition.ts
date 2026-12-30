@@ -12,7 +12,7 @@ export interface Gauge{id:'hunger'|'thirst'|'fatigue'|'calm';label:string;value:
  /** What it does now, or how to make it better. */
  hint:string;severity:Severity;
  /** Where it can be helped: a page of the Journal. */
- page:'bag'|'fire';}
+ page:'bag'|'fire'|'sheet';}
 export interface Ailment{id:string;name:string;cause:string;advice:string;cure:string;}
 export interface PartyCondition{body:Gauge[];mind:Gauge;effects:string[];ailments:Ailment[];}
 
@@ -31,7 +31,7 @@ export function conditionOf(s:GameState):PartyCondition{
    {id:'fatigue',label:'Únava',value:fatigue,tier:fatigueLabel(fatigue),severity:need(fatigue,[25,55,85]),page:'fire',
     hint:tired?`−${-tired} k fyzickým hodům`:'sníží ji odpočinek u ohně'},
   ],
-  mind:{id:'calm',label:'Klid',value:s.calm,tier:calmTier,severity:s.calm>=36?'good':s.calm>=1?'bad':'critical',page:'fire',
+  mind:{id:'calm',label:'Klid',value:s.calm,tier:calmTier,severity:s.calm>=36?'good':s.calm>=1?'bad':'critical',page:'sheet',
    hint:calmDoes??'ubírá ho tma, bázeň a syrová voda'},
   effects:[
    s.floor>0&&effectiveLight(s)<=0&&'Tma: nevýhoda k útoku',

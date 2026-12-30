@@ -12,7 +12,6 @@ import {LorePage,type LoreTab} from './journal/LorePage';
 import {MapPage} from './journal/MapPage';
 import {QuestsPage,type JournalQuestActions} from './journal/QuestsPage';
 import {SpellsPage} from './journal/SpellsPage';
-import {caveFireEnabled} from '../game/caveFire';
 import {localFriendlyCat} from '../game/friendlyCat';
 import type {SpellId} from '../game/spells';
 import type {MemberId} from '../game/itemCatalog';
@@ -75,7 +74,7 @@ export function Journal({state,member,tab,onMember,onTab,onClose,quests,onSpell,
           </>}
           {section==='bag'&&<div className="jr-chips" role="group" aria-label="Filtr">
             {FILTERS.map(f=><button key={f.id} type="button" data-testid={'bag-filter-'+f.id} aria-pressed={tab==='bag'&&filter===f.id} onClick={()=>{setFilter(f.id);onTab('bag');}}>{f.label}</button>)}
-            {caveFireEnabled(state)&&<button type="button" data-testid="bag-filter-fire" aria-pressed={tab==='fire'} onClick={()=>onTab('fire')}>Oheň</button>}
+            <button type="button" data-testid="bag-filter-fire" aria-pressed={tab==='fire'} onClick={()=>onTab('fire')}>Oheň</button>
           </div>}
 
           {tab==='quests'&&<QuestsPage state={state} locked={locked} actions={quests} onMap={id=>{setFocus(id);onTab('map');}}/>}

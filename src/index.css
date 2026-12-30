@@ -592,6 +592,10 @@
 .pb09-abilities b{display:block;font:600 18px/1.25 var(--font-mono);}
 .pb09-abilities span{font:11px var(--font-mono);color:#5d4732;}
 .pb09-effects{list-style:disc;padding-left:18px;}
+.pb09-vitals small{display:block;font-size:10px;line-height:1.3;}
+.calm-help dl{display:grid;gap:5px;margin:0;}
+.calm-help dt{font-weight:600;}
+.calm-help dd{margin:0;color:#5d4732;}
 .pb09-slot{padding:7px 0;border-bottom:1px solid #6e523240;}
 .pb09-slot:last-child{border-bottom:0;}
 .pb09-slot h4{margin-top:4px;}

@@ -1,5 +1,6 @@
 import {canPrepareSling,isSlingReady} from '../game/slingSystem';
 import {Needs} from './ConditionPage';
+import {acNote,calmName,calmNow,CALM_HELP,effectiveAc} from '../game/calmHelp';
 import {thirstLabel,FOOD_PROFILES,isFood,survivalStatus,hungerLabel,fatigueLabel,fatiguePenalty,type FoodId} from '../game/survival';
 import {caveFireEnabled,effectiveLight} from '../game/caveFire';
 import type {FireAction} from '../game/caveFireActions';
@@ -91,10 +92,10 @@ export function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
   ];
   const needs=survivalStatus(state),tired=fatiguePenalty(state);
   const effects = [
-    caveFireEnabled(state)&&`Hlad ${Math.floor(needs.hunger)} % · ${hungerLabel(needs.hunger)}`,
-    caveFireEnabled(state)&&`Žízeň ${Math.floor(needs.thirst??0)} % · ${thirstLabel(needs.thirst??0)}`,
+    `Hlad ${Math.floor(needs.hunger)} % · ${hungerLabel(needs.hunger)}`,
+    `Žízeň ${Math.floor(needs.thirst??0)} % · ${thirstLabel(needs.thirst??0)}`,
     state.lux&&`Lux: světlo ještě ${state.lux} kroků`,
-    caveFireEnabled(state)&&`Únava ${Math.floor(needs.fatigue)} % · ${fatigueLabel(needs.fatigue)}${tired?' · '+tired+' k fyzickým hodům':''}`,
+    `Únava ${Math.floor(needs.fatigue)} % · ${fatigueLabel(needs.fatigue)}${tired?' · '+tired+' k fyzickým hodům':''}`,
     calm.label && `Klid ${state.calm} %: ${calm.label}`,
     m.guarding && 'Štítová hradba (+3 AC)',
     m.id === 'havel' && state.deathSaves && 'Leží na zemi, hází záchrany proti smrti',
@@ -104,7 +105,7 @@ export function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
     <>
       <div className="pb09-vitals">
         <span>HP <b>{m.hp}/{m.maxHp}</b></span>
-        <span>AC <b>{m.ac}</b></span>
+        <span data-testid="sheet-ac">AC <b>{effectiveAc(state,m)}</b>{acNote(state,m)&&<small>{acNote(state,m)}</small>}</span>
         <span>Úroveň <b>{m.level}/3</b></span>
         <span>XP <b>{m.level >= 3 ? m.xp : `${m.xp}/${m.nextLevelXp}`}</b></span>
       </div>
@@ -124,7 +125,13 @@ export function Sheet({ state, m }: { state: GameState; m: PartyMember }) {
         </>
       )}
       <h4>Stav</h4>
-      {effects.length ? <ul className="pb09-effects">{effects.map((e) => <li key={e}>{e}</li>)}</ul> : <p className="pb09-muted">Nic zvláštního.</p>}
+      <ul className="pb09-effects">{effects.map((e) => <li key={e}>{e}</li>)}</ul>
+      <p className="pb09-muted">Hlad, žízeň a únava rostou jen v jeskyni.</p>
+      <div className="pb09-detail calm-help" data-testid="calm-help">
+        <strong>Klid {state.calm} % · {calmName(state.calm)}</strong>
+        <p>{calmNow(state.calm)}</p>
+        <dl>{CALM_HELP.map((row) => <div key={row.id}><dt>{row.title}</dt><dd>{row.text}</dd></div>)}</dl>
+      </div>
       <p className="pb09-muted">
         {m.id === 'player'
           ? `Písař krev neprolévá: podráží, kouří, ošetřuje, vyjednává a modlí se. Ránu vede ${state.party.havel.name}.`
@@ -217,14 +224,14 @@ function SurvivalCraft({state,actions}:{state:GameState;actions:PartyBookActions
 }
 
 function SurvivalFood({state,actions}:{state:GameState;actions:PartyBookActions}){
- const needs=survivalStatus(state);
+ const needs=survivalStatus(state),cave=caveFireEnabled(state);
  const items=(['cooked_meat','bread','cooked_mushrooms'] as FoodId[]).filter(id=>bagCount(state,id)>0);
  return <section className="pb09-detail superstes-food" data-testid="survival-food">
    <div className="superstes-food-head"><strong>Jídlo družiny</strong><span>Hlad <b>{Math.floor(needs.hunger)} %</b></span></div>
    {items.length?items.map(id=>{
     const f=FOOD_PROFILES[id],why=useBlocker(state,id);
     return <div key={id} className="superstes-food-row">
-     <ItemIcon name={itemDef(id).icon}/><div><strong>{itemName(id)} <small>×{bagCount(state,id)}</small></strong><span>−{f.satiety} Hlad · +{f.heal} HP do 80 %</span></div>
+     <ItemIcon name={itemDef(id).icon}/><div><strong>{itemName(id)} <small>×{bagCount(state,id)}</small></strong><span>{cave?`−${f.satiety} Hlad · +${f.heal} HP do 80 %`:id==='bread'?'+5 HP zraněnějšímu · Hlad jen v jeskyni':id==='cooked_meat'?'+8 HP · Hlad jen v jeskyni':'Jí se jen v jeskyni'}</span></div>
      <button type="button" data-testid={'eat-'+id} disabled={!!why} title={why??'Sníst jednu porci'} onClick={()=>actions.onUse(id)}>Sníst</button>
     </div>;
    }):<p className="pb09-muted">Žádné hotové jídlo. Opeč maso nebo jedlé jeskynní houby u ohniště.</p>}
@@ -258,9 +265,7 @@ export function Bag({ state, locked, actions, filter }: { state: GameState; lock
   if (filter === 'craft') return (
     <>
       {torchCraft}
-      {state.floor===3&&state.world.generatorVersion>=2
-        ? <SurvivalCraft state={state} actions={actions}/>
-        : <p className="pb09-muted">Další výrobu ze surovin zkusíš v jeskyni.</p>}
+      <SurvivalCraft state={state} actions={actions}/>
     </>
   );
   return (
@@ -312,7 +317,7 @@ export function Bag({ state, locked, actions, filter }: { state: GameState; lock
         </div>
       )}
       {(filter === 'all' || filter === 'use') && <>
-        {caveFireEnabled(state)&&<SurvivalFood state={state} actions={actions}/>}
+        <SurvivalFood state={state} actions={actions}/>
       </>}
       {(filter === 'all' || filter === 'material') && (coal>0||wood>0) && torchCraft}
       <h4>Groše a klíčová výbava <small>(nezabírají místo)</small></h4>

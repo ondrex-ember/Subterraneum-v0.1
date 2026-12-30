@@ -1,3 +1,4 @@
+import {acNote,effectiveAc} from '../game/calmHelp';
 import {conditionOf,type Gauge} from '../game/condition';
 import {itemName} from '../game/itemCatalog';
 import type {GameState} from '../game/types';
@@ -26,7 +27,7 @@ export function ConditionPage({state,onOpen}:{state:GameState;onOpen:(page:Gauge
  return <div data-testid="journal-condition-page">
   <div className="stav-people">{[state.party.player,state.party.havel].map(m=><div key={m.id}>
    <img src={portraits[m.id]} alt="" draggable={false}/>
-   <div><strong>{m.name}</strong><span>HP {m.hp}/{m.maxHp} · AC {m.ac} · úroveň {m.level}</span>
+   <div><strong>{m.name}</strong><span>HP {m.hp}/{m.maxHp} · AC {effectiveAc(state,m)}{acNote(state,m)&&` (${acNote(state,m)})`} · úroveň {m.level}</span>
     <span className="stav-track" data-kind="hp" role="progressbar" aria-label={`${m.name}: zdraví`} aria-valuemin={0} aria-valuemax={m.maxHp} aria-valuenow={m.hp}><i style={{width:Math.max(0,m.hp/m.maxHp*100)+'%'}}/></span>
     <small>{[m.gear.weapon,m.gear.armor].filter(id=>id!==null).map(id=>itemName(id!)).join(' · ')}</small></div>
   </div>)}</div>
