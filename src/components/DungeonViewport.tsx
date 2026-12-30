@@ -48,7 +48,8 @@ import {
   yawToCardinal,
 } from '../game/freeLook';
 import { passageShift } from '../game/wellPassage';
-import { undercroftShift } from '../game/undercroft';
+import { stairArrow, stairLead, stairPassage, undercroftShift } from '../game/undercroft';
+import { stairSolids } from '../game/churchSolids';
 import { sitEase, stepSitting, type Seat, type Sitting } from '../game/seats';
 import {
   buildRealtimeHudSnapshot,
@@ -123,6 +124,8 @@ interface DungeonViewportProps {
   /** Puts the weapon and the shield away, or takes them out. */
   onWeaponsAway: (away: boolean) => void;
   onFreeStepTile: (dx: number, dy: number, leap?: boolean) => void;
+  /** The free view has walked through the turn of the stair under the church onto the other floor. */
+  onFreeStair: (to: { floor: number; x: number; y: number }) => void;
   onFreeSetDir: (dir: Direction) => void;
   /** The seats sat down on, or nothing while on one's feet. */
   sit: readonly Seat[] | null;
@@ -241,6 +244,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatInteract,
   onWeaponsAway,
   onFreeStepTile,
+  onFreeStair,
   onFreeSetDir,
   sit,
   onStandUp,
@@ -333,6 +337,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   weaponsAwayRef.current = onWeaponsAway;
   const freeStepRef = useRef(onFreeStepTile);
   freeStepRef.current = onFreeStepTile;
+  const freeStairRef = useRef(onFreeStair);
+  freeStairRef.current = onFreeStair;
   const freeDirRef = useRef(onFreeSetDir);
   freeDirRef.current = onFreeSetDir;
   const gaitNowRef = useRef(gaitNow);
@@ -714,6 +720,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const from = glideRef.current ?? freePoseRef.current;
       const glide = padGlide(freePoseRef.current, glideRef.current, move);
       const s = stateRef.current;
+      // on the stair under the church the arrows lead along the middle of the flight, not of the squares
+      const spot = !soulRef.current && move !== 'turn_left' && move !== 'turn_right'
+        ? stairArrow(s.floor, { x: Math.floor(from.x), y: Math.floor(from.y) }, { x: Math.floor(glide.x), y: Math.floor(glide.y) }) : null;
+      if (spot) { glide.x = spot.x / TILE_METERS; glide.y = spot.z / TILE_METERS; }
       const open = soulRef.current
         ? catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
         : isPartyTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current)
@@ -777,7 +787,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       (x, y) => collidesAt(x, y, FREE_PLAYER_RADIUS, walkable),
       (x, y) => crackDepth(s.floor, x, y, FREE_PLAYER_RADIUS) > 1e-9);
     glideRef.current = null;
-    leapRef.current = takeOff(bodyRef.current, pose.x, pose.y, dx, dy, len, [...yardSolids(s), ...gardenSolids(s), ...monasterySolids(s)]);
+    leapRef.current = takeOff(bodyRef.current, pose.x, pose.y, dx, dy, len, [...yardSolids(s), ...gardenSolids(s), ...monasterySolids(s),
+      ...stairSolids(s, pose.x * TILE_METERS, pose.y * TILE_METERS)]);
     if (!leapRef.current) return false;
     jumpWaitRef.current = 0;
     jumpStartRef.current();
@@ -1446,7 +1457,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const pace = swim ? swimPace : gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
             const yard = yardSolids(stateRef.current);
             // the yard of the test desk, the trunks of the garth and the furniture of the refectory
-            const solids = [...yard, ...gardenSolids(stateRef.current), ...monasterySolids(stateRef.current)];
+            const solids = [...yard, ...gardenSolids(stateRef.current), ...monasterySolids(stateRef.current),
+              ...stairSolids(stateRef.current, pose.x * TILE_METERS, pose.y * TILE_METERS)];
             // a crack or the side of a block; `reach` is what a leap under way is going over
             const barred = (fx: number, fy: number, tx: number, ty: number) => cracked(fx, fy, tx, ty)
               || (!soul && stops(bodyRef.current, solids, fx * TILE_METERS, fy * TILE_METERS, tx * TILE_METERS, ty * TILE_METERS));
@@ -1629,6 +1641,28 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                   pose.eyeOffsetY = 0;
                   leapLiftRef.current = 0;
                 }
+              }
+            }
+
+            // The stair under the church is walked: round its corners one is led, and in the turn the floor changes
+            if (!soul && !leap && (forward || strafe)) {
+              const hx = Math.cos(pose.yaw) * forward - Math.sin(pose.yaw) * strafe;
+              const hz = Math.sin(pose.yaw) * forward + Math.cos(pose.yaw) * strafe;
+              const led = stairLead(stateRef.current.floor, pose.x * TILE_METERS, pose.y * TILE_METERS, hx, hz, 2.4 * dt);
+              pose.x = led.x / TILE_METERS;
+              pose.y = led.z / TILE_METERS;
+            }
+            const stair = soul || pitFallRef.current ? null : stairPassage(stateRef.current.floor,
+              { x: glideFrom.x * TILE_METERS, z: glideFrom.y * TILE_METERS }, { x: pose.x * TILE_METERS, z: pose.y * TILE_METERS });
+            if (stair) {
+              const ox = stair.dx / TILE_METERS, oy = stair.dz / TILE_METERS;
+              freeStairRef.current({ floor: stair.floor, x: Math.floor(pose.x + ox), y: Math.floor(pose.y + oy) });
+              if (stateRef.current.floor === stair.floor) {
+                // the same stone on the other floor: only the numbers change, the eye stays where it was
+                pose.x += ox;
+                pose.y += oy;
+                if (glideRef.current) { glideRef.current.x += ox; glideRef.current.y += oy; }
+                if (leapRef.current) { leapRef.current.x += ox; leapRef.current.y += oy; }
               }
             }
 

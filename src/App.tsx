@@ -81,6 +81,7 @@ import { descendWell,
   getContextualInteractLabel,
   interactDungeon,
   moveParty,
+  takeStair,
   performCombatAction,
   performHomeAction,
   RealtimeMeleeHitResult,
@@ -780,6 +781,17 @@ function Game() {
       commit(prev, res.state, { kind: 'move', moved: res.moved, bumpReason: res.bumpReason, leap });
     },
     [commit, playFx, paceNow]
+  );
+
+  const handleFreeStair = useCallback(
+    (to: { floor: number; x: number; y: number }) => {
+      const prev = stateRef.current;
+      const next = takeStair(prev, to);
+      if (next === prev) return;
+      animRef.current.floatingText = null;
+      commit(prev, next, { kind: 'move', moved: true });
+    },
+    [commit]
   );
 
   const handleRealtimePlayerSwing = useCallback(
@@ -1503,6 +1515,7 @@ function Game() {
             onCanvasInteract={() => handleInteract('default')}
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
+            onFreeStair={handleFreeStair}
             onFreeSetDir={handleFreeSetDir}
             sit={seated}
             onStandUp={standUp}

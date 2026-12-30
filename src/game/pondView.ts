@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {CHURCH_AT} from './churchSolids';
+import {HOLE} from './churchStair';
 import {CELL_SIZE as C} from './gothicVaultGeo';
 import {PONDS,RIVER_LEVEL,SLUICES,basinOf,flowing,fullPonds,pondAt,slope,type PondState} from './ponds';
 import {SUNKEN} from './swim';
@@ -17,13 +19,15 @@ const SIDES=48;
 const oval=(i:number)=>{const p=PONDS[i],b=basinOf(p);return {cx:wx(b.cx),cz:wz(b.cy),rx:b.rx*C,rz:b.ry*C,p};};
 const heightAt=(i:number,x:number,z:number)=>{const o=oval(i);return o.p.bed*slope(Math.hypot((x-o.cx)/o.rx,(z-o.cz)/o.rz));};
 
-/** A flat piece of ground from `x0,z0` to `x1,z1`, open where the ponds are dug. `uv` says what picture lies where. */
+/** A flat piece of ground from `x0,z0` to `x1,z1`, open where the ponds are dug and over the stair under the church. `uv` says what picture lies where. */
 export function openGround(x0:number,z0:number,x1:number,z1:number,uv?:(x:number,z:number)=>readonly [number,number]):THREE.BufferGeometry{
  const shape=new THREE.Shape([new THREE.Vector2(x0,-z1),new THREE.Vector2(x1,-z1),new THREE.Vector2(x1,-z0),new THREE.Vector2(x0,-z0)]);
  PONDS.forEach((_,i)=>{
   const o=oval(i);if(o.cx<x0||o.cx>x1||o.cz<z0||o.cz>z1)return;
   shape.holes.push(new THREE.Path(Array.from({length:SIDES},(_,k)=>{const a=k/SIDES*Math.PI*2;return new THREE.Vector2(o.cx+Math.cos(a)*o.rx,-(o.cz+Math.sin(a)*o.rz));})));
  });
+ const a=CHURCH_AT.x+HOLE.x0,b=CHURCH_AT.x+HOLE.x1,c=CHURCH_AT.z+HOLE.z0,d=CHURCH_AT.z+HOLE.z1;
+ if(a>x0&&b<x1&&c>z0&&d<z1)shape.holes.push(new THREE.Path([new THREE.Vector2(a,-c),new THREE.Vector2(a,-d),new THREE.Vector2(b,-d),new THREE.Vector2(b,-c)]));
  const g=new THREE.ShapeGeometry(shape);g.rotateX(-Math.PI/2);
  const at=g.attributes.position,t=g.attributes.uv;
  for(let i=0;i<at.count;i++){const [u,v]=uv?uv(at.getX(i),at.getZ(i)):[at.getX(i)/9,at.getZ(i)/9];t.setXY(i,u,v);}

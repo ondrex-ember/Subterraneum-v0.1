@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHURCH_SQUARES,churchRise} from './churchData';
-import {CHURCH_AT} from './churchSolids';
+import {CHURCH_AT,stairSolids} from './churchSolids';
+import {LANE,LANE_EYE} from './churchStair';
 import {gardenSolids} from './cloisterData';
 import {standing,stops} from './body';
 import {collidesAt,FREE_PLAYER_RADIUS} from './freeLook';
@@ -28,7 +29,7 @@ function roam(shut:boolean){
    const a=i+di,b=j+dj,key=b*size.x+a;
    if(a<0||b<0||a>=size.x||b>=size.z||seen.has(key))continue;
    const to=at(a,b);
-   if(collidesAt(to.x/S,to.z/S,FREE_PLAYER_RADIUS,open)||stops(body,solids,from.x,from.z,to.x,to.z))continue;
+   if(collidesAt(to.x/S,to.z/S,FREE_PLAYER_RADIUS,open)||stops(body,[...solids,...stairSolids({floor:PRECINCT},from.x,from.z)],from.x,from.z,to.x,to.z))continue;
    seen.add(key);queue.push({i:a,j:b});
   }
  }
@@ -40,15 +41,27 @@ test('the church is entered by its four doors and every walked square is reached
  assert.equal(doors.length,4);
  const free=roam(false),barred=roam(true);
  for(const {col,row} of walked){
-  assert.ok(free((col+.5)*S,(row+.5)*S),`square ${col},${row} is not reached`);
-  assert.ok(!barred((col+.5)*S,(row+.5)*S)||doors.some(d=>d.col===col&&d.row===row),`square ${col},${row} is reached past a wall`);
+  // on the flight of the stair one stands on its middle, not in the middle of the square
+  const stair=LANE.findIndex(q=>q.col===col&&q.row===row),x=stair<0?(col+.5)*S:LANE_EYE[stair].x,z=stair<0?(row+.5)*S:LANE_EYE[stair].z;
+  assert.ok(free(x,z),`square ${col},${row} is not reached`);
+  assert.ok(!barred(x,z)||doors.some(d=>d.col===col&&d.row===row),`square ${col},${row} is reached past a wall`);
  }
 });
 
-test('walls, pillars, the altar and the stair hole are not walked through',()=>{
+test('walls, pillars and the altar are not walked through',()=>{
  const free=roam(false);
- // the outer wall between two doors, a pillar of the nave, the high altar, the hole of the stairs down
- for(const [x,z] of [[36,1],[18,11],[80.75,16.5],[77,9.4],[4.5,7]])assert.ok(!free(x,z),`${x}, ${z}`);
+ // the outer wall between two doors, a pillar of the nave, the high altar, the tower stair
+ for(const [x,z] of [[36,1],[18,11],[80.75,16.5],[4.5,7]])assert.ok(!free(x,z),`${x}, ${z}`);
+});
+
+test('the well of the stair is entered at its head only: the rail stops one from the floor, the walls on the stair',()=>{
+ assert.ok(roam(false)(77,9.4),'down the flight from the head of it');
+ const across=(x:number,z:number,tx:number,tz:number)=>stops(standing(),stairSolids({floor:PRECINCT},CHURCH_AT.x+x,CHURCH_AT.z+z),CHURCH_AT.x+x,CHURCH_AT.z+z,CHURCH_AT.x+tx,CHURCH_AT.z+tz);
+ // from the floor: from the north, from the south and from the east end
+ assert.ok(across(77,7.8,77,8.2));assert.ok(across(77,11,77,10.5));assert.ok(across(81.7,9.4,81,9.4));
+ // on the stair: not out through either side, and at the foot the way goes south
+ assert.ok(across(77,9.2,77,8.9));assert.ok(across(77,9.9,77,10.2));assert.ok(!across(80.1,9.9,80.1,10.2));
+ assert.ok(!across(73,9.4,74.5,9.4),'the head is open');
 });
 
 test('the map: walked squares of the church are paved ground, the rest stays the church',()=>{

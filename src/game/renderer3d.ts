@@ -130,7 +130,7 @@ import { createHouseViews, houseFootprint } from './portalViews';
 import {applySkyToView} from './portalViews';
 import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
 import { passageTwin } from './wellPassage';
-import {UNDERCROFT,DOOR,CABINET,doorOpen,undercroftGround} from './undercroft';
+import {UNDERCROFT,DOOR,CABINET,doorOpen,stairDistance,stairEyeGround,stairShift,stairSpot,stairTilt,stairTorch,undercroftGround} from './undercroft';
 import {buildUndercroft,type UndercroftVisual} from './undercroftView';
 import { createGothicStoneTextures, gothicFloorAO, gothicWallAO, gothicVaultAO, GOTHIC_LIGHT_OFFSET, GOTHIC_TORCH_Z, type GothicStone } from './gothicPolish';
 import {springFacing} from './world/caveSprings';
@@ -251,6 +251,8 @@ export class Dungeon3DRenderer {
   private outdoor:{dress:ReturnType<typeof outdoorDressing>;falling:ReturnType<typeof createFallingWeather>;moon:THREE.Object3D|null}|null=null;
   private wasUnder=false;
   private diveGlance=0;
+  /** The tilt of the grid view along the stair under the church. */
+  private flightGlance=0;
   private readonly deepColor=new THREE.Color();
   private readonly waterTint=new THREE.Color();
   private dome:{key:string;texture:THREE.Texture}|null=null;
@@ -981,7 +983,7 @@ export class Dungeon3DRenderer {
   /** She arches her back and blinks slowly right when the player clicks on her. */
   public petCat():void{this.catModel.pet();}
   /** How high the ground under the eye lies. A step off a bank is a fall, however short; the way up is climbed. */
-  private underfoot(state:GameState,x:number,z:number,dt:number,time:number):number{
+  private underfoot(state:GameState,x:number,z:number,dt:number,time:number,flight:number|null=null):number{
    const at=state.floor===PRECINCT?pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):null;
    // The pool past the Průlom: sinking in from the bank, floating, or down among the drains
    if(state.floor===3&&swimming(state)){
@@ -990,7 +992,7 @@ export class Dungeon3DRenderer {
      this.groundFloor=state.floor;this.groundFall=0;
      return this.groundY;
    }
-   const to=terrainHeight(state,x,z);
+   const to=flight??terrainHeight(state,x,z);
    // Swimming: the eyes ride just over the water, or well under it; neither falls nor climbs, it floats there
    const pond=state.floor===PRECINCT&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5)??at:null;
    if(pond&&state.floor===this.groundFloor){
@@ -1230,7 +1232,15 @@ export class Dungeon3DRenderer {
         -freePose.swayYaw * 0.14
       );
     } else {
-      this._isCameraMoving = stepCameraTowards(this.cam, state.x, state.y, state.dir, state.floor, dt);
+      // On the stair under the church the eye keeps to the middle of the flight, and through its turn it glides
+      // on to the other floor: the same stone, other numbers
+      const spot = stairSpot(state.floor, state.x, state.y);
+      const toX = spot ? spot.x / CELL_SIZE - 0.5 : state.x, toY = spot ? spot.z / CELL_SIZE - 0.5 : state.y;
+      const over = stairShift(this.cam.floorId, state.floor);
+      if (over && Math.hypot(this.cam.x + over.x - toX - 0.5, this.cam.y + over.y - toY - 0.5) < 1.6) {
+        this.cam.x += over.x; this.cam.y += over.y; this.cam.floorId = state.floor;
+      }
+      this._isCameraMoving = stepCameraTowards(this.cam, toX, toY, state.dir, state.floor, dt);
 
       worldX = this.cam.x * CELL_SIZE;
       worldZ = this.cam.y * CELL_SIZE;
@@ -1238,7 +1248,7 @@ export class Dungeon3DRenderer {
       bobAmp = this.cam.bobAmp;
       const walkBobY = Math.sin(bobPhase) * 0.055 * bobAmp;
 
-      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt,timeSec) + walkBobY - stepDip + shakeY;
+      const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt,timeSec,stairEyeGround(state.floor,state.x,state.y,worldX)) + walkBobY - stepDip + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
 
       const lookAngle = this.cam.angle + anim.turnPulse * 0.14;
@@ -1256,7 +1266,8 @@ export class Dungeon3DRenderer {
       // Under water the grid view looks down, to where things lie
       this.diveGlance+=((state.dive&&swimming(state)?1:0)-this.diveGlance)*Math.min(1,dt*4);
       this.camera.position.x-=dirX*this.stepBack;this.camera.position.z-=dirZ*this.stepBack;
-      _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7 - this.diveGlance * 1.1 + Math.tan(glance) * 4, worldZ + dirZ * 4);
+      this.flightGlance+=(stairTilt(state.floor,state.x,state.y,state.dir)-this.flightGlance)*Math.min(1,dt*5);
+      _vLook.set(worldX + dirX * 4, eyeY - 0.04 - this.chestGlance * 2.7 - this.diveGlance * 1.1 + Math.tan(glance) * 4 + Math.tan(this.flightGlance) * 4, worldZ + dirZ * 4);
       this.camera.lookAt(_vLook);
     }
 
@@ -1273,7 +1284,9 @@ export class Dungeon3DRenderer {
     if(splash)this.caveRenderer?.splash(splash.x,splash.z,timeSec);
 
     // 3. Atmospheric lighting, fog & first-person torch flicker
-    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||state.floor===UNDERCROFT,state.torchKind);
+    // Down the well of the stair under the church the light goes over to that of the crypt, before the floors change
+    const deep=state.floor===PRECINCT&&stairDistance(worldX,worldZ)<9?THREE.MathUtils.clamp((-this.groundY-.2)/2,0,1):0;
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||state.floor===UNDERCROFT||deep>.5,state.torchKind);
     const fuel=appearance.fuel;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
@@ -1295,11 +1308,11 @@ export class Dungeon3DRenderer {
       if(d2<25&&enemySight(state,state,{x:Math.floor(a.x/CELL_SIZE),y:Math.floor(a.z/CELL_SIZE)}))
         nearbyGlow=Math.max(nearbyGlow,a.baseIntensity/(10+d2));
     }
-    const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):Math.min(.57,(house?.1+sky.indoor*.44:.08+sky.daylight*.44)+nearbyGlow*.44);
+    const bodyAmbient=indoor?Math.min(.57,.24+nearbyGlow*.44):Math.min(.57,(house?.1+sky.indoor*.44:THREE.MathUtils.lerp(.08+sky.daylight*.44,.24,deep))+nearbyGlow*.44);
     const inHand=state.party.havel.gear.weapon;
     this.authoredProps.modelStrike=Boolean(this.strikingModel(state));
     this.authoredProps.noShield=Boolean(inHand&&itemDef(inHand).twoHanded);
-    this.authoredProps.update(!indoor&&!dark,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
+    this.authoredProps.update(!indoor&&!dark&&deep<=.5,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
     if (state.floor === -1) {
       if(dark&&appearance.lit)this.carryTorch(appearance,.86,anim);
       else{this.torchLight.visible=false;this.torchLight.intensity=0;this.emberPoints.visible=false;}
@@ -1315,7 +1328,7 @@ export class Dungeon3DRenderer {
       for(const v of this.views)if(v.visible)applySkyToView(v,sky,timeSec);
     } else if (floorMap.isOutdoors) {
       // In the open the sky decides (outdoorSky.ts): by day no help is needed, after dark only what burns.
-      if(dark&&appearance.lit)this.carryTorch(appearance,.95,anim);
+      if((dark||deep>.5)&&appearance.lit)this.carryTorch(appearance,THREE.MathUtils.lerp(.95,1.06,deep),anim);
       else{this.torchLight.visible=false;this.torchLight.intensity=0;this.emberPoints.visible=false;}
       outdoorLight(sky,timeSec,this.hemiLight,this.moonDirLight);
       const wooded=state.floor!==PRECINCT&&!!getTile(state,state.x,state.y)?.silva;
@@ -1326,6 +1339,14 @@ export class Dungeon3DRenderer {
         this.scene.fog.color.setHex(sky.horizon).lerp(_sky.setHex(0x17110c),under);
         const thick=fogDensity(sky)+(state.floor===PRECINCT?0:wooded?.022:.012);
         this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,THREE.MathUtils.lerp(thick,.006,under),Math.min(1,dt*(under?3:1.1)));
+        if(deep>0){this.scene.fog.color.lerp(_sky.setHex(0x09141c),deep);this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,.112,deep);}
+      }
+      if(deep>0){
+        this.scene.backgroundIntensity*=1-deep;
+        this.hemiLight.color.lerp(_sky.setHex(0x88afc6),deep);
+        this.hemiLight.groundColor.lerp(_sky.setHex(0x314751),deep);
+        this.hemiLight.intensity=THREE.MathUtils.lerp(this.hemiLight.intensity,.56,deep);
+        this.moonDirLight.intensity*=1-deep;
       }
       if(this.outdoor){
         this.outdoor.falling.keepDry(roofed?.dry??[]);
@@ -1471,6 +1492,13 @@ export class Dungeon3DRenderer {
     });
   }
 
+  /** Between the walls of a stair the light must not end up on the far side of one. */
+  private keepTorchWithin():void{
+    this.camera.updateMatrixWorld();
+    const held=this.camera.localToWorld(_vBody.copy(this.torchLight.position)),kept=stairTorch(this.cam.floorId,this.camera.position,held);
+    if(kept)this.torchLight.position.copy(this.camera.worldToLocal(held.set(kept.x,held.y,kept.z)));
+  }
+
   /** The torch in the hand: its light and the sparks over it. */
   private carryTorch(appearance:ReturnType<typeof torchAppearance>,strength:number,anim:ViewportAnimState):void{
     const fire=torchFlicker(appearance,this.handTorch.clock);
@@ -1485,6 +1513,7 @@ export class Dungeon3DRenderer {
 
     const flameHeight=this.authoredProps.flameHeight,anchor=this.authoredProps.flameAnchor;
     this.torchLight.position.set(anchor.x+fire.x,anchor.y+flameHeight*.24+fire.y,anchor.z+fire.z);
+    this.keepTorchWithin();
 
     // A tiny batch of sparks rises from the cage itself, not randomly around
     // the corridor. Near extinction only a stray ember remains.
@@ -1520,7 +1549,7 @@ export class Dungeon3DRenderer {
       this.hemiLight.color.setHex(spoken?0xbcd9a2:0xe0c27a);this.hemiLight.intensity=Math.max(spoken?1.05:.95,this.hemiLight.intensity*1.6);
       this.torchLight.visible=true;this.torchLight.color.setHex(lit?0xffab3e:spoken?0xc4e89a:0xe9b84a);
       this.torchLight.intensity=Math.max(this.torchLight.intensity,k);this.torchLight.distance=Math.max(this.torchLight.distance||0,15);
-      if(!lit)this.torchLight.position.set(-.25,-.55,-1.7);
+      if(!lit){this.torchLight.position.set(-.25,-.55,-1.7);this.keepTorchWithin();}
     }
   }
 

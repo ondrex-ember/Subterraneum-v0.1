@@ -76,7 +76,7 @@ import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,che
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
 import {passageCrossing} from './wellPassage';
-import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
+import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,stairCrossing,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
@@ -518,7 +518,8 @@ function movePartyCore(
     return { state: next, moved: false, bumpReason: reason };
   }
 
-  if (wallBetween(state.floor, state.x, state.y, tx, ty)) {
+  // The free view meets the rail of the stair in the church as walls of its own, in metres
+  if (!(onFoot && state.floor === PRECINCT) && wallBetween(state.floor, state.x, state.y, tx, ty)) {
     const reason = 'Mezi tím a tebou stojí zeď.';
     if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
     return { state: next, moved: false, bumpReason: reason };
@@ -652,14 +653,24 @@ function movePartyCore(
   }
   ageExplorationSmoke(next);
   // Half way along the passage to the well the crypt becomes the galleries, and back
-  if(!next.activeEnemyId)crossPassage(next);
+  if(!next.activeEnemyId)crossPassage(next,onFoot?null:state);
 
   return { state: next, moved: true, steppedWater };
 }
 
-function crossPassage(state:GameState):void{
- const to=passageCrossing(state)??undercroftCrossing(state);
- if(!to)return;
+/** `from` is where the step started, or null for the free view, which changes the floors of the stair by itself. */
+function crossPassage(state:GameState,from:GameState|null):void{
+ const to=passageCrossing(state)??undercroftCrossing(state)??(from?stairCrossing(from,state):null);
+ if(to)changeFloor(state,to);
+}
+/** The free view has walked over the line in the turn of the stair: the same stone, another floor. */
+export function takeStair(state:GameState,to:{floor:number;x:number;y:number}):GameState{
+ if(state.mode!=='playing'||state.activeEnemyId)return state;
+ const next=cloneState(state);
+ changeFloor(next,to);
+ return reconcileFriendlyCat(next,state);
+}
+function changeFloor(state:GameState,to:{floor:number;x:number;y:number}):void{
  if(to.floor===GALLERY)installGallery(state);
  if(to.floor===UNDERCROFT)installUndercroft(state);
  delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;

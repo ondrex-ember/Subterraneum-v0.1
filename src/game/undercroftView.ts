@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import {GLTFLoader,type GLTF} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import {flightEdges} from './flightView';
 import {makeMatte} from './matteMaterial';
 import {TWIN,UNDERCROFT} from './undercroft';
 import {TILE_METERS as S} from './world/coords';
@@ -54,6 +55,30 @@ function darkness():THREE.Mesh{
  return new THREE.Mesh(shape,new THREE.MeshBasicMaterial({color:0x07090b,side:THREE.DoubleSide}));
 }
 
+/** A copy of a loaded model with materials of its own for this visit; the loaded file keeps its. */
+function dressed(scene:THREE.Object3D,own:Set<THREE.Material>,geometries:Set<THREE.BufferGeometry>,textures:Set<THREE.Texture>,key?:(mesh:THREE.Mesh)=>void):THREE.Object3D{
+ const copy=scene.clone(true),twins=new Map<THREE.Material,THREE.MeshStandardMaterial>();
+ copy.traverse(o=>{
+  const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;
+  const was=mesh.material as THREE.MeshStandardMaterial;
+  let m=twins.get(was);
+  if(!m){
+   m=makeMatte(was.clone());twins.set(was,m);own.add(m);
+   if(m.name.includes('candle flame'))m.userData.selfLit='fire';
+   for(const t of [m.map,m.normalMap,m.emissiveMap])if(t)textures.add(t);
+  }
+  mesh.material=m;geometries.add(mesh.geometry);
+  if(m.name==='clavis')key?.(mesh);
+ });
+ return copy;
+}
+
+/** The edges of the stair to the church, in the metres of the floor under it. */
+function stairEdges(group:THREE.Group,own:Set<THREE.Material>,geometries:Set<THREE.BufferGeometry>):void{
+ const edges=flightEdges({x:49.5,y:3.2},36.42,38.38);
+ group.add(edges);own.add(edges.material as THREE.Material);geometries.add(edges.geometry);
+}
+
 export interface UndercroftVisual {
  /** Does the key still hang in the cupboard? */
  key:(there:boolean)=>void;
@@ -70,24 +95,8 @@ export function buildUndercroft(root:THREE.Group,floor:number):UndercroftVisual{
  root.add(group);
  const own=new Set<THREE.Material>(),geometries=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>(),keys:THREE.Mesh[]=[];
  let gone=false,there=true;
- if(whole){const dark=darkness();group.add(dark);own.add(dark.material as THREE.Material);geometries.add(dark.geometry);}
- /** Materials of its own for every visit; the loaded file keeps its. */
- const dress=(scene:THREE.Object3D)=>{
-  const copy=scene.clone(true),twins=new Map<THREE.Material,THREE.MeshStandardMaterial>();
-  copy.traverse(o=>{
-   const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;
-   const was=mesh.material as THREE.MeshStandardMaterial;
-   let m=twins.get(was);
-   if(!m){
-    m=makeMatte(was.clone());twins.set(was,m);own.add(m);
-    if(m.name.includes('candle flame'))m.userData.selfLit='fire';
-    for(const t of [m.map,m.normalMap,m.emissiveMap])if(t)textures.add(t);
-   }
-   mesh.material=m;geometries.add(mesh.geometry);
-   if(m.name==='clavis'){keys.push(mesh);mesh.visible=there;}
-  });
-  return copy;
- };
+ if(whole){const dark=darkness();group.add(dark);own.add(dark.material as THREE.Material);geometries.add(dark.geometry);stairEdges(group,own,geometries);}
+ const dress=(scene:THREE.Object3D)=>dressed(scene,own,geometries,textures,mesh=>{keys.push(mesh);mesh.visible=there;});
  for(const part of (whole?['krypta','chodba','portal']:['chodba','portal']) as Part[]){
   const now=ready.get(part);
   if(now){group.add(dress(now.scene));continue;}
@@ -98,6 +107,28 @@ export function buildUndercroft(root:THREE.Group,floor:number):UndercroftVisual{
  return {
   lights,
   key(next){if(next===there)return;there=next;for(const k of keys)k.visible=next;},
+  dispose(){
+   gone=true;group.removeFromParent();
+   own.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());textures.forEach(t=>t.dispose());
+  },
+ };
+}
+
+/** The same crypt seen from the church above, down the open well of the stair: set under the church at x,y,z and
+ * brought in only when one is near. Its flames light up as one goes down (`deep`, 0 at the floor to 1 at the foot). */
+export function buildCryptBelow(root:THREE.Group,x:number,y:number,z:number){
+ const group=new THREE.Group();group.name='crypt-below';group.position.set(x,y,z);group.visible=false;root.add(group);
+ const own=new Set<THREE.Material>(),geometries=new Set<THREE.BufferGeometry>(),textures=new Set<THREE.Texture>();
+ let gone=false,asked=false;
+ stairEdges(group,own,geometries);
+ const lights=LEVEL_FLAMES.map(([fx,fy,fz])=>({x:fx+x,y:fy+y,z:fz+z,color:0xffa653,baseIntensity:0,distance:9,phase:fx+fz,kind:'sconce' as const}));
+ return {
+  lights,
+  update(near:boolean,deep:number){
+   group.visible=near;
+   if(near&&!asked){asked=true;void load('krypta').then(g=>{if(g&&!gone)group.add(dressed(g.scene,own,geometries,textures));else if(!g)asked=false;});}
+   for(const l of lights)l.baseIntensity=7*deep;
+  },
   dispose(){
    gone=true;group.removeFromParent();
    own.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());textures.forEach(t=>t.dispose());

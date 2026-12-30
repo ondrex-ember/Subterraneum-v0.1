@@ -3,13 +3,20 @@ import {CELL_SIZE} from './gothicVaultGeo';
 import {CLOISTER,LINDENS,SIDE_TURN,turned} from './cloisterData';
 import {buildCloister} from './cloisterView';
 import {ROOFED,buildChurch} from './churchView';
+import {CHURCH_AT} from './churchSolids';
+import {FLIGHT} from './flight';
+import {stairDistance,stairUnder} from './undercroft';
+import {buildCryptBelow} from './undercroftView';
 import {BIRCHES,GRAVE_COLS,GRAVE_ROWS} from './cemeteryData';
 import {WALL_LINES,buildCemetery} from './cemeteryView';
-import {GARDEN_BEDS,MAIN_GATE,PLAN,POSTERN,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
+import {GARDEN_BEDS,MAIN_GATE,PLAN,POSTERN,PRECINCT,PRECINCT_H,PRECINCT_W,RESERVE,SITES,WALLS,WOODS,gateOpen,type Site} from './precinctData';
 import {BANK_Z,FAR_Z,bankY,buildPonds,openGround} from './pondView';
 import {RIVER_LEVEL,groundAt,type PondState} from './ponds';
 import {buildSilvaForest} from './silvaRenderer';
 import type {FloorMap} from './types';
+
+/** From how far the crypt under the church is brought in, in metres of the stair's opening. */
+const CRYPT_NEAR=22;
 
 /** The abbey and the land around it in 3D: finished houses, building sites, walls, gardens, trodden ways and the river. Everything stands still, so
  * it is poured into one mesh per material and part of the map. */
@@ -308,7 +315,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   quad(wood,[q(-w/2,h,-d/2),q(-w/2,h,d/2),q(-w/2,h+1.2,0)]);quad(wood,[q(w/2,h,d/2),q(w/2,h,-d/2),q(w/2,h+1.2,0)]);
  };
  const pegs=(s:Site)=>{const x0=wx(s.x)+.3,z0=wz(s.y)+.3,x1=wx(s.x+s.w)-.3,z1=wz(s.y+s.h)-.3,c=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];c.forEach(([x,z],i)=>{cyl(pale,.05,.05,.8,x,.4,z,5);const [a,b]=c[(i+1)%4];stick(rope,[x,.68,z],[a,.68,b],.016);});};
- let ambit:ReturnType<typeof buildCloister>|null=null,churchyard:ReturnType<typeof buildCemetery>|null=null,church:ReturnType<typeof buildChurch>|null=null;
+ let ambit:ReturnType<typeof buildCloister>|null=null,churchyard:ReturnType<typeof buildCemetery>|null=null,church:ReturnType<typeof buildChurch>|null=null,crypt:ReturnType<typeof buildCryptBelow>|null=null;
  let dry:ReadonlyArray<readonly [number,number,number,number]>=[];
  /** The churchyard: wall, graves and chapel come from the model, the birches and the snow are added here. */
  const buildChurchyard=(s:Site)=>{
@@ -422,6 +429,8 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   }else if(s.style==='church'){
    church=buildChurch(root,wx(s.x),wz(s.y),[[s.x,s.y,s.w,s.h],...(s.more??[])].map(([px,py,w,h])=>({x:wx(px)-wx(s.x),z:wz(py)-wz(s.y),w:w*C,d:h*C})),snow);
    lights.push(...church.lights);dry=ROOFED.map(([x0,x1,z0,z1])=>[wx(s.x)+x0,wz(s.y)+z0,wx(s.x)+x1,wz(s.y)+z1] as const);
+   // The crypt under it, in sight down the well of the stair: the floor below counts x-24, y+3.2, z+28
+   crypt=buildCryptBelow(root,CHURCH_AT.x+24,.015-FLIGHT.drop,CHURCH_AT.z-28);lights.push(...crypt.lights);
   }else if(s.style==='graves'){
    churchyard=buildChurchyard(s);lights.push(...churchyard.lights);
   }else if(s.style==='beds'){
@@ -481,8 +490,9 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  let shown=false;
  return {lights,update:(time,x,z,wet,inside,now,state,sunk,frost)=>{
   ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);church?.update(x,z);
+  crypt?.update(stairDistance(x,z)<CRYPT_NEAR,stairUnder(PRECINCT,x,z)/FLIGHT.drop);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);
   const to=gateOpen(now)?Math.PI/2:0;for(const {leaf,way} of leaves)leaf.rotation.y+=(to*way-leaf.rotation.y)*(shown?.06:1);shown=true;
- },daylight:day=>church?.daylight(day),church:()=>({under:church?.under()??0,seen:!!church?.seen(),dry}),dispose:()=>{ambit?.dispose();churchyard?.dispose();church?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+ },daylight:day=>church?.daylight(day),church:()=>({under:church?.under()??0,seen:!!church?.seen(),dry}),dispose:()=>{ambit?.dispose();churchyard?.dispose();church?.dispose();crypt?.dispose();part.removeFromParent();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
 }

@@ -47,7 +47,8 @@ test('Undercroft: every square of the level is reached from the stair, round the
  const s=party(UNDERCROFT,STAIR_FOOT.x,STAIR_FOOT.y,2);
  const all=s.floors[UNDERCROFT].tiles.flatMap((r,y)=>r.flatMap((t,x)=>t.kind==='floor'?[`${x},${y}`]:[]));
  assert.equal(DOOR.floor,GALLERY);
- assert.equal(all.length,78);
+ // the two squares of the landing at the foot of the walked stair among them
+ assert.equal(all.length,80);
  assert.equal(reach(s,STAIR_FOOT.x,STAIR_FOOT.y).size,all.length);
  assert.equal(UNDERCROFT_BLUEPRINT.rows.length,19);
 });
@@ -91,10 +92,10 @@ test('Undercroft: in the free view every square is still reached, and no thin wa
 
 test('Undercroft: down the stair from the church and up again',()=>{
  for(const t of STAIR_TOPS){
-  const s=party(PRECINCT,t.x,t.y,2);
+  const s=party(PRECINCT,t.x,t.y,1);
   assert.equal(getContextualInteractLabel(s),'Sejít po schodech pod kostel');
  }
- let s=party(PRECINCT,STAIR_TOP.x,STAIR_TOP.y,2);
+ let s=party(PRECINCT,STAIR_TOP.x,STAIR_TOP.y,1);
  delete (s.floors as Partial<GameState['floors']>)[UNDERCROFT];
  s=interactDungeon(s,'default',roll).state;
  assert.deepEqual([s.floor,s.x,s.y,s.dir],[UNDERCROFT,STAIR_FOOT.x,STAIR_FOOT.y,STAIR_FOOT.dir]);

@@ -10,6 +10,8 @@ import { DIR_TO_RAD } from './raycasterMath';
 import { Direction, GameState } from './types';
 import { barredByIce, deepAt } from './swim';
 import { openOnFoot } from './monasterySolids';
+import { stairSpot } from './undercroft';
+import { TILE_METERS } from './world/coords';
 
 export type CameraControlMode = 'grid' | 'free3d';
 export type CombatControlMode = 'realtime3d' | 'turn_based';
@@ -209,10 +211,12 @@ export function deltaToMoveKind(
 }
 
 export function createFreeCameraFromState(state: GameState): FreeCameraPose {
+  // on the stair under the church the eye stands on the flight, not in the middle of the square
+  const spot = stairSpot(state.floor, state.x, state.y);
   return {
     active: true,
-    x: state.x + 0.5,
-    y: state.y + 0.5,
+    x: spot ? spot.x / TILE_METERS : state.x + 0.5,
+    y: spot ? spot.z / TILE_METERS : state.y + 0.5,
     yaw: DIR_TO_RAD[state.dir],
     pitch: 0,
     eyeOffsetY: getTileEyeOffsetY(state, state.x, state.y),
