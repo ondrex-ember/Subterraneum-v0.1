@@ -4,7 +4,7 @@
  * seat nobody has written down.
  *
  * Sitting is only a way of looking. The body stays where it stood, nothing of it is saved. */
-import {CELLA,WING,MONASTERY_FLOOR} from './monasteryData';
+import {CELLA,CELLA_DESK,CELLA_DESK_ALONG_OFFSET,WING,MONASTERY_FLOOR} from './monasteryData';
 import {DAIS,SIDE_CHAIR_X} from './monasterySolids';
 import {takenPlaces} from './monasteryFigures';
 import type {Point} from './monasteryWalk';
@@ -54,7 +54,9 @@ export function placesOf(f:Furniture):Seat[]{
 }
 const piece=(family:SeatFamily,x:number,z:number,top:number,yaw:number,more:Partial<Furniture>={}):Furniture=>({family,x,z,top,yaw,...more});
 
-const bedX=(CELLA.x0+1)*S+1.19,wingX=WING.x0*S+3.40,stool={x:98.28,z:4.09};
+const bedX=(CELLA.x0+1)*S+1.19,wingX=WING.x0*S+3.40;
+// the desk stands on the west wall of its square, and its stool goes where the desk goes
+const deskX=CELLA_DESK.x*S,deskZ=(CELLA_DESK.y+.5)*S+CELLA_DESK_ALONG_OFFSET,stool={x:deskX+1.09,z:deskZ-.78};
 export const HOUSE_FURNITURE:readonly Furniture[]=[
  // the abbot's table: the middle chair is his, the two beside it are for guests
  piece('chair',DAIS.x-SIDE_CHAIR_X,4.66,DAIS.top+.55,SOUTH),
@@ -67,7 +69,7 @@ export const HOUSE_FURNITURE:readonly Furniture[]=[
  piece('bench',3.76,13.25,.62,EAST),
  piece('bench',wingX,7.5,.50,EAST),
  // the Cella: the stool at the desk, the edge of the bed
- piece('stool',stool.x,stool.z,.44,towards(stool.x,stool.z,97.6,3.3)),
+ piece('stool',stool.x,stool.z,.44,towards(stool.x,stool.z,deskX+.30,deskZ-.10)),
  piece('bed',bedX,14.6,.81,EAST),piece('bed',bedX,16.1,.81,EAST),
 ];
 export const HOUSE_SEATS:readonly Seat[]=HOUSE_FURNITURE.flatMap(placesOf);
