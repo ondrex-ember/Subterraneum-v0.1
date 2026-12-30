@@ -31,7 +31,7 @@ export const ENTITY_UI_PROFILES: Readonly<Record<EntityEmbodiment, EntityUiProfi
   party: {
     id: 'party',
     label: 'Družina',
-    subtitle: 'Bratr Písař a Hanuš',
+    subtitle: 'Písař Ondřej a Hanuš',
     hidesHumanChrome: false,
     accentHex: '#c5a059',
     senseLabel: 'Pochodeň a breviář',

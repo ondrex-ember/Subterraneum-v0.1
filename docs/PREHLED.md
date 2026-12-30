@@ -10,6 +10,7 @@ Než vznikne nový, podívej se sem.
 
 | Soubor | kB | Načítá |
 |---|---|---|
+| `characters/ondrej.glb` | 875 | `heroModel.ts` |
 | `church/chodba.glb` | 369 | `churchView.ts`, `undercroftView.ts` |
 | `church/kostel_inner.glb` | 4917 | `churchView.ts`, `undercroftView.ts` |
 | `church/kostel_lod.glb` | 3885 | `churchView.ts`, `undercroftView.ts` |

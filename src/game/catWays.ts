@@ -30,6 +30,19 @@ export function catCanStep(s:GameState,fx:number,fy:number,x:number,y:number):bo
  const along=(a:'x'|'y'|null)=>a===null||(a==='x'?fy===y:fx===x);
  return along(holeAxis(here(s),x,y))&&along(holeAxis(here(s),fx,fy));
 }
+/** How far clear of the man she may take over, in squares (1.5 m, else 0.9 m): looking back she sees him whole and
+ * not only his boots. */
+export const CAT_CLEAR=[.5,.3];
+/** Where she stands as he moves into her: ahead if `fits` there, else to a side or behind, and where there is no room
+ * at all, where he stands. `x`, `y` and the result are in squares. */
+export function catStart(x:number,y:number,yaw:number,fits:(x:number,y:number)=>boolean):[number,number]{
+ for(const turn of [0,Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2,Math.PI])for(const far of CAT_CLEAR){
+  const nx=x+Math.cos(yaw+turn)*far,ny=y+Math.sin(yaw+turn)*far;
+  // the way there as well as the place: a thin wall is not to be stepped through
+  if(fits((x+nx)/2,(y+ny)/2)&&fits(nx,ny))return [nx,ny];
+ }
+ return [x,y];
+}
 /** The squares she reaches, by the number of steps from the party. */
 export function scoutRings(s:GameState,x:number,y:number,reach:number):{x:number;y:number}[][]{
  const seen=new Set([x+','+y]),rings=[[{x,y}]];

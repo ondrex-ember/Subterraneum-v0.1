@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {CatPose} from './catPowers';
 import {CELL_SIZE} from './gothicVaultGeo';
+import {dressHero,loadHero,type HeroFigure} from './heroModel';
 
 /** Puts Felis where a power needs her for one frame and gives her back to her own walk after it. The model stays untouched. */
 export class CatStage {
@@ -37,8 +38,8 @@ export class CatStage {
  }
 }
 
-/** The scribe's body while he is elsewhere: a man in a cowl with a staff and a torch, seen from a cat's height. */
-export function createEmptyBody():THREE.Group{
+/** The plain figure that stands in until the scribe's file is read, or for good if it cannot be. */
+function plainFigure():THREE.Group{
  const g=new THREE.Group(),mat=(color:number,emissive=0x000000,k=0)=>new THREE.MeshLambertMaterial({color,flatShading:true,emissive,emissiveIntensity:k});
  const cloth=mat(0x4a3626),dark=mat(0x1b130d),skin=mat(0x9a7452),wood=mat(0x5e4128),rope=mat(0xa58c5e);
  const add=(geo:THREE.BufferGeometry,m:THREE.Material,x:number,y:number,z:number,rx=0,rz=0)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx,0,rz);g.add(o);return o;};
@@ -51,6 +52,39 @@ export function createEmptyBody():THREE.Group{
  add(new THREE.CylinderGeometry(.019,.024,1.86,6),wood,-.33,.93,.29);
  add(new THREE.CylinderGeometry(.03,.022,.56,6),wood,.33,1.12,.33);
  const flame=add(new THREE.ConeGeometry(.075,.26,7),mat(0xffb24a,0xff8a24,1.4),.33,1.52,.33);flame.name='body_flame';
- g.visible=false;
  return g;
+}
+
+const dropTree=(o:THREE.Object3D)=>o.traverse(c=>{if(c instanceof THREE.Mesh){c.geometry.dispose();(c.material as THREE.Material).dispose();}});
+
+/** The scribe's body while he is elsewhere: he stands with his staff and torch, to be seen from a cat's height. */
+export class EmptyBody{
+ readonly root=new THREE.Group();
+ private plain:THREE.Group|null=plainFigure();
+ private hero:HeroFigure|null=null;
+ private gone=false;private asked=false;
+ constructor(){this.root.name='empty-body';this.root.visible=false;this.root.add(this.plain!);}
+ /** Reads his file, once. Called as soon as she could take him out of his body, so that he is there when she does;
+  * until then a game without that power never downloads it. */
+ fetch():void{
+  if(this.asked)return;
+  this.asked=true;
+  void loadHero().then(file=>{
+   if(!file||this.gone)return;
+   this.hero=dressHero(file);
+   if(this.plain){this.root.remove(this.plain);dropTree(this.plain);this.plain=null;}
+   this.root.add(this.hero.root);
+  }).catch(e=>console.warn('[scribe] figure could not be dressed',e));
+ }
+ /** The flame of his torch at this moment; `lit` is whether the party has any fire left. */
+ update(time:number,lit:boolean):void{
+  this.fetch();this.hero?.update(time,lit);
+  const flame=this.plain?.getObjectByName('body_flame');
+  if(flame){flame.visible=lit;flame.scale.set(1,.85+.2*Math.sin(time*13),1);}
+ }
+ dispose():void{
+  this.gone=true;
+  this.hero?.dispose();this.hero=null;
+  if(this.plain){dropTree(this.plain);this.plain=null;}
+ }
 }

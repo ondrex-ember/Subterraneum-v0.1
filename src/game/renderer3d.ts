@@ -10,7 +10,9 @@ import {SpiderModel} from './spiderModel';
 import {isSpider} from './spiderNest';
 import {createSpiderWeb} from './spiderWeb';
 import {FriendlyCatModel} from './friendlyCatModel';
-import {CatStage,createEmptyBody} from './catStage';
+import {CatStage,EmptyBody} from './catStage';
+import {CAT_POWERS} from './catPowers';
+import {HERO_STAND} from './hero';
 import {FirstPersonWeapons} from './firstPersonWeapons';
 import {WEAPON_HOLD} from './weaponModels';
 import {HandTorch} from './handTorch';
@@ -302,7 +304,7 @@ export class Dungeon3DRenderer {
   private groundY=0;private groundFall=0;private groundFloor=Number.NaN;
   private readonly relief=new ReliefTravel();private readonly tower=new TowerTravel();private towerRelief:string|undefined;private dryWater:{fog:number;fogColor:THREE.Color;back:THREE.Color|THREE.Texture|null}|null=null;
   private readonly catStage=new CatStage(this.catModel.root);
-  private readonly emptyBody=createEmptyBody();
+  private readonly emptyBody=new EmptyBody();
   private catPetted:boolean|null=null;
   private readonly catRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
@@ -465,7 +467,7 @@ export class Dungeon3DRenderer {
 
     this.scene = new THREE.Scene();
     this.catLift.add(this.catModel.root);this.scene.add(this.catLift);
-    this.scene.add(this.emptyBody);
+    this.scene.add(this.emptyBody.root);
     this.scene.background = new THREE.Color(0x0b0e1d);
     this.scene.fog = new THREE.FogExp2(0x0b0e1d, 0.088);
 
@@ -1042,7 +1044,6 @@ export class Dungeon3DRenderer {
    for(const node of this.enemyNodes.values())stand(node.group);
    for(const node of this.containerNodes.values())stand(node.group);
    for(const group of this.crateNodes.values())stand(group);
-   if(this.emptyBody.visible)stand(this.emptyBody);
    const cat=this.catModel.root.position,at=pondAt(cat.x/CELL_SIZE+PLAN.x0,cat.z/CELL_SIZE+PLAN.y0);
    this.catLift.position.y=at?Math.max(PONDS[at.index].bed*slope(at.r),(state.ponds?.level[at.index]??PONDS[at.index].full)-.14):0;
   }
@@ -1464,8 +1465,9 @@ export class Dungeon3DRenderer {
     if(onLevel(state))this.catModel.root.visible=false;
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
     this.catStage.enter(rtView?.cat??null,!!soul);
-    this.emptyBody.visible=!!soul;
-    if(soul){this.emptyBody.position.set(soul.x*CELL_SIZE,0,soul.y*CELL_SIZE);this.emptyBody.rotation.y=Math.PI/2-soul.yaw;const flame=this.emptyBody.getObjectByName('body_flame');if(flame){flame.visible=state.torchFuel>0;flame.scale.set(1,.85+.2*Math.sin(timeSec*13),1);}}
+    const body=this.emptyBody.root;body.visible=!!soul;
+    if((state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
+    if(soul){body.position.set(soul.x*CELL_SIZE,terrainHeight(state,soul.x*CELL_SIZE,soul.y*CELL_SIZE),soul.y*CELL_SIZE);body.rotation.y=Math.PI/2-soul.yaw;this.emptyBody.update(timeSec,state.torchFuel>0);}
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
 
     if((state.floor===2 || ('visualTheme' in floorMap && floorMap.visualTheme==='crypt')) && this.cryptArtReady){
@@ -1556,7 +1558,10 @@ export class Dungeon3DRenderer {
       this.hemiLight.color.setHex(0xb9c79a);this.hemiLight.groundColor.setHex(0x5a6340);this.hemiLight.intensity=Math.max(1.35,this.hemiLight.intensity*2.4);
       if(state.floor!==-1&&!getLocationInfo(state).isOutdoors){
         this.camera.updateMatrixWorld();
-        this.torchLight.position.copy(this.camera.worldToLocal(_vBody.set(soul.x*CELL_SIZE+Math.cos(soul.yaw)*.4,1.55,soul.y*CELL_SIZE+Math.sin(soul.yaw)*.4)));
+        // by the flame in his right hand: `x` to his left and `z` ahead of him, as the figure stands. A little further out
+        // than the flame itself, or his sleeve and cheek burn white
+        const [gx,gy,gz]=HERO_STAND.torch.grip,x=gx-.2,y=gy+.6,z=gz+.3,bx=soul.x*CELL_SIZE,bz=soul.y*CELL_SIZE,c=Math.cos(soul.yaw),n=Math.sin(soul.yaw);
+        this.torchLight.position.copy(this.camera.worldToLocal(_vBody.set(bx+n*x+c*z,terrainHeight(state,bx,bz)+y,bz-c*x+n*z)));
       }
       this.emberPoints.visible=false;this.handTorch.root.visible=false;
     }else if(state.catBond?.shining||state.lux){
@@ -3732,12 +3737,7 @@ export class Dungeon3DRenderer {
     this.disposed = true;
     this.catModel.dispose();
     this.iceAssets?.geo.dispose();this.iceAssets?.mat.map?.dispose();this.iceAssets?.mat.dispose();this.iceAssets=null;
-    this.emptyBody.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
-        (o.material as THREE.Material).dispose();
-      }
-    });
+    this.emptyBody.dispose();
     for(const w of this.staticSpiderWebs.values())w.dispose();this.staticSpiderWebs.clear();
     if(this.caveRenderer){this.scene.remove(this.caveRenderer.root);this.caveRenderer.dispose();this.caveRenderer=null;}
     this.monasteryVisual?.dispose();

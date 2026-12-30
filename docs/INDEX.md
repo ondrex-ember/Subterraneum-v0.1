@@ -18,6 +18,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 |---|---|---|---|---|
 | Mapa | `JADRO-MAPY.md`, `jadro-mapy.json` | `precinctData.ts`, `maps/precinct-edits.json` | `precinctLock.test.ts` | **uzamčeno** |
 | Podzemí a spojky pater | `PODZEMI.md` | `connectors.ts`, `wellPassage.ts`, `undercroft.ts` | `connectors.test.ts` | **golden**; věci na zemi ve spojce zatím nesdílené |
+| Hlavní postava | `PISAR-ONDREJ.md` | `hero.ts`, `heroModel.ts`, `catStage.ts` | `hero.test.ts` | **golden**; pro režiséra chybí klid a sed |
 | Sedání | `SEDANI.md` | `seats.ts` | `seats.guard.test.ts`, `seats.test.ts` | **golden** |
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |
@@ -50,5 +51,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Točité schody s vedeným stoupáním (cesta po metrech) | `spiral.ts` (obecné), vzor použití `churchTower.ts`, hlídá `churchTower.test.ts`; ve volném pohledu vede `DungeonViewport.tsx` |
 | Hrany stupňů točitých schodů | `nosingGeometry` v `spiralView.ts` |
 | Hlášková páska | `speak()` v `engine.ts` |
+| Louč v ruce postavy nebo v držáku (s plamenem) | `createWorldTorch` v `worldTorch.ts` |
+| Dlouhá hůl opřená o zem | `staffVoxels(foot)` v `voxelWeapons.ts` |
+| Model, písař s holí a loučí | `dressHero` v `heroModel.ts` |
 
 Karty u těchto dílů zatím nejsou, kromě pásky a spojek.

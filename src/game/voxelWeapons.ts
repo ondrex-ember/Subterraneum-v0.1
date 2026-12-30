@@ -172,9 +172,10 @@ const darkerOrLighter = (c: number, k: number): number => {
   const [r, g, b] = hex(c), f = (n: number) => Math.min(255, Math.round(n * 255 * k));
   return (f(r) << 16) | (f(g) << 8) | f(b);
 };
-export function staffVoxels(): Voxels {
+/** `foot` is the lowest cube of the shaft: the hand's staff is cut short below the view, a figure's reaches the ground. */
+export function staffVoxels(foot = -28): Voxels {
   const v = new Voxels();
-  bar(v, -28, 38, 1.4, grain(OAK));
+  bar(v, foot, 38, 1.4, grain(OAK));
   for (const y of [-12, -4, 9, 21]) v.set(1, y, 1, 0x4a2e18).set(1, y + 1, 1, 0x55361d);
   bar(v, 32, 33, 2, (x, y, z) => pick(BRASS, x, y, z));
   bar(v, 39, 43, 1.6, iron);

@@ -78,6 +78,7 @@ import {buildOf,canAimAtHead,stoneChance,stoneZone,throwLevel,STONE_RANGE,type S
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
+import { HERO } from './hero';
 import {passageCrossing} from './wellPassage';
 import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,stairCrossing,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
@@ -224,7 +225,7 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
     party: {
       player: {
         id: 'player',
-        name: 'Bratr Písař',
+        name: HERO.name,
         role: 'Kronikář & Ranhojič',
         level: 1,
         xp: 20,

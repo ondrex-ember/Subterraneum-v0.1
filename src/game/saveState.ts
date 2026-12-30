@@ -26,6 +26,7 @@ import {buildExpeditionResult,newExpeditionId,type ExpeditionResult} from './exp
 import {validQuests} from './quests/questSave';
 import {validJournal} from './journalStore';
 import {KEPT_WORLDS,type KeptWorld} from './worlds';
+import {HERO} from './hero';
 export const GAME_STATE_VERSION=6;
 export const STORAGE_KEY='subterraneum_expedition_v6';
 export const PREVIOUS_KEY='subterraneum_expedition_v5';
@@ -216,15 +217,17 @@ function setAside(raw:string,storage:Storage):void{
  if(keys.some(k=>storage.getItem(k)===raw))return;
  storage.setItem(keys.find(k=>!storage.getItem(k))??keys[2],raw);
 }
+/** A game saved under the scribe's former name takes the one he has now. */
+function nameHero(s:GameState):GameState{if(HERO.formerNames.includes(s.party.player.name))s.party.player.name=HERO.name;return s;}
 /** An expedition from a file: any version the game itself can still read, mended the same way. Throws with the faulty part. */
 export function readExpedition(raw:string):GameState{
  let version:unknown;
  try{version=JSON.parse(raw)?.stateVersion;}catch{throw new Error('Soubor není čitelný.');}
- if(version===5)return migrateV5(JSON.parse(raw));
+ if(version===5)return nameHero(migrateV5(JSON.parse(raw)));
  fault='';
  const saved=readSaved(raw);
  if(!saved)throw new Error('Nečitelná část: '+(fault||'neznámá')+'.');
- return saved.preWorld?upgradeWorld(saved.state,6):saved.state;
+ return nameHero(saved.preWorld?upgradeWorld(saved.state,6):saved.state);
 }
 /** null for a save that cannot be read at all. */
 function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
@@ -303,6 +306,7 @@ export function loadExpeditionState():GameState|null{
    if(!storage.getItem(BACKUP_KEY))storage.setItem(BACKUP_KEY,legacy);
    storage.setItem(STORAGE_KEY,serializeExpedition(s));
   }
+  nameHero(s);
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
   if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);syncConnectors(s.floors);}

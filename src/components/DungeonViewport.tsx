@@ -89,7 +89,7 @@ import {
   offerCat,
   stepCat,
 } from '../game/catPowers';
-import { catCanStep, threadHole } from '../game/catWays';
+import { catCanStep, catStart, threadHole } from '../game/catWays';
 import { CatHud, CatHudSnapshot } from './CatHud';
 import { SanctuaryViewportCrest } from './SanctuaryInstruments';
 import { computeUiMood, yawToHeadingDeg } from '../game/uiMood';
@@ -686,6 +686,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         setShieldBlock(rt, s, false);
         glideRef.current = null;
         soulRef.current = { x: pose.x, y: pose.y, yaw: pose.yaw, pitch: pose.pitch, left: CAT_POWERS.become.seconds, tile: '' };
+        // she takes over a step away from him, by the rules of her own walk
+        const fx = Math.floor(pose.x), fy = Math.floor(pose.y);
+        const step = (tx: number, ty: number) => catCanStep(stateRef.current, fx, fy, tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty));
+        [pose.x, pose.y] = catStart(pose.x, pose.y, pose.yaw, (x, y) => step(Math.floor(x), Math.floor(y)) && !collidesAt(x, y, FREE_PLAYER_RADIUS, step));
       }
       rtCallbacksRef.current.onCatPower(res);
       pushHudNow();
