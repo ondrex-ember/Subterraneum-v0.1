@@ -11,7 +11,7 @@ import {DAIS,PULPIT,SIDE_CHAIR_X} from './monasterySolids';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
-import {createCellaStove,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET} from './cellaStove';
+import {createCellaStove,createCellaFirewoodBasket,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET,CELLA_FIREWOOD} from './cellaStove';
 import {createWeaponMaterial} from './voxelWeapons';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
  /** A window says which way it looks; the sky decides what comes through it. */
@@ -591,8 +591,12 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // The exact square from the Cella automap: (30,4), facing west. The existing
   // washstand (30,3) is already to the right; the bed and its action remain intact.
   const stove=station(C0+CELLA_STOVE_WALL_OFFSET,wx(CELLA_STOVE_TILE.y)+CELLA_STOVE_Z_OFFSET,Math.PI/2);
-  plane(stove,shadowMat,1.14,1.06,0,.011,.41,-Math.PI/2);
+  plane(stove,shadowMat,1.58,1.31,0,.011,.54,-Math.PI/2);
   stove.add(createCellaStove(extra,textures));
+  // One wicker basket of split logs to its right, before the original washstand.
+  const firewood=station(C0+CELLA_FIREWOOD.wallOffset,CELLA_FIREWOOD.centerZ,Math.PI/2);
+  plane(firewood,shadowMat,1.02,.92,0,.011,.36,-Math.PI/2);
+  firewood.add(createCellaFirewoodBasket(extra));
   // Bed along the west wall, its head to the south
   const bed=station(C0+.04,15.55,Math.PI/2),wool=color(0x6b332b),straw=color(0xb59a5b);
   plane(bed,shadowMat,4.2,2.4,0,.010,.75,-Math.PI/2);

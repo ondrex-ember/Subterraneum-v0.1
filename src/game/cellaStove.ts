@@ -2,10 +2,13 @@
 import * as THREE from 'three';
 
 export const CELLA_STOVE_TILE = { x: 30, y: 4, dir: 3 } as const;
-export const CELLA_STOVE_SIZE = { width: .95, height: 1.75, depth: .75 } as const;
-// 17 cm north of the grid centre, leaving the foot of the existing bed untouched.
-export const CELLA_STOVE_Z_OFFSET = -.17;
+export const CELLA_STOVE_SCALE = { x: 1.42, y: 1.50, z: 1.30 } as const;
+export const CELLA_STOVE_SIZE = { width: 1.349, height: 2.625, depth: 1.007 } as const;
+// Enlarge within the same tile: 40 cm north of its centre, keeping the bed intact.
+export const CELLA_STOVE_Z_OFFSET = -.40;
 export const CELLA_STOVE_WALL_OFFSET = .04;
+// Between the stove and the existing washstand, on the same west wall.
+export const CELLA_FIREWOOD = { centerZ: 11.77, wallOffset: .10 } as const;
 
 type Maps = readonly [string, string, string];
 const urls: Record<'green0'|'green1'|'green2'|'stone'|'iron', Maps> = {
@@ -190,5 +193,138 @@ export function createCellaStove(materials: THREE.Material[], textures: THREE.Te
   step(.76,.035,.59,1.663,upperZ);
   step(.81,.037,.635,1.699,upperZ);
   step(.765,.032,.59,1.734,upperZ);
+  // The original, approved shape and materials; only its dimensions change.
+  parent.scale.set(CELLA_STOVE_SCALE.x,CELLA_STOVE_SCALE.y,CELLA_STOVE_SCALE.z);
+  return parent;
+}
+
+/** Low, oval willow basket filled with split, dry firewood; decoration only.
+ * Back at z=0, front +z, like the stove. Individual strands are modelled so
+ * the wicker stays readable under Cella's torchlight and coarse pixel filter.
+ */
+export function createCellaFirewoodBasket(materials: THREE.Material[]): THREE.Group {
+  const parent=new THREE.Group();
+  parent.name='cella-wicker-firewood-basket';
+  const mat=(color:number,roughness=.91)=>{
+    const m=new THREE.MeshStandardMaterial({color,roughness});
+    materials.push(m);return m;
+  };
+  const reed=[mat(0x81613b),mat(0x947149),mat(0x705032),mat(0xa17b51)];
+  const rim=mat(0x765333),baseMat=mat(0x4e3724);
+  const bark=[mat(0x51402d),mat(0x66513a),mat(0x3c3023)];
+  const wood=[mat(0xb28b5e),mat(0xc4a071),mat(0x9c774e)];
+  const end=mat(0xc6a270),grain=mat(0x8e6945);
+  const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
+  const mesh=(p:THREE.Object3D,g:THREE.BufferGeometry,m:THREE.Material,x=0,y=0,z=0)=>{
+    const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o;
+  };
+  const tube=(p:THREE.Object3D,pts:THREE.Vector3[],r:number,m:THREE.Material,closed=false,segments=40)=>{
+    const curve=new THREE.CatmullRomCurve3(pts,closed,'centripetal');
+    return mesh(p,new THREE.TubeGeometry(curve,segments,r,5,closed),m);
+  };
+  const D=.335,H=.42,TAU=Math.PI*2;
+  const radius=(y:number)=>{const t=THREE.MathUtils.clamp((y-.035)/(H-.035),0,1);return [.315+.085*t,.215+.080*t] as const;};
+  const oval=(y:number,a:number,offset=0)=>{
+    const [rx,rz]=radius(y);
+    return v((rx+offset)*Math.cos(a),y,D+(rz+offset)*Math.sin(a));
+  };
+  // Strong oval base; tightly wound lower hoop and the alternating over/under wicker.
+  const base=mesh(parent,new THREE.CylinderGeometry(1,1,.036,28),baseMat,0,.018,D);
+  base.scale.set(.32,1,.22);
+  for(const [yy,rr] of [[.046,.018],[.071,.013]] as const)
+    tube(parent,Array.from({length:64},(_,i)=>oval(yy,i/64*TAU)),rr,rim,true,64);
+  const ribs=24,rows=13;
+  for(let j=0;j<rows;j++){
+    const y=.085+j*.0255;
+    const points=Array.from({length:ribs*4},(_,i)=>{
+      const a=i/(ribs*4)*TAU;
+      // The strand alternates around each upright; the following row reverses.
+      return oval(y+Math.sin(a*3+j*.8)*.0018,a,Math.cos(a*ribs/2+j*Math.PI)*.009);
+    });
+    tube(parent,points,.0121,reed[(j*3)%reed.length],true,ribs*4);
+  }
+  for(let i=0;i<ribs;i++){
+    const a=TAU*i/ribs;
+    const pts=Array.from({length:18},(_,j)=>{
+      const y=.045+j*(H-.045)/17;
+      return oval(y,a+.012*Math.sin(j*.7+i),Math.cos((y-.085)/.0255*Math.PI+i*Math.PI)*.005);
+    });
+    tube(parent,pts,.0105,reed[(i+2)%reed.length],false,18);
+  }
+  // Rounded binding and two short loop handles, not a fragile tall arch.
+  for(const [yy,rr] of [[.412,.019],[.437,.018]] as const)
+    tube(parent,Array.from({length:64},(_,i)=>oval(yy,i/64*TAU)),rr,rim,true,64);
+  for(const s of [-1,1]){
+    const pts=Array.from({length:13},(_,i)=>{
+      const a=i/12*Math.PI;
+      return v(s*(.381+.025*Math.sin(a)),.416+.135*Math.sin(a),D+.10*Math.cos(a));
+    });
+    tube(parent,pts,.022,reed[1],false,20);
+    for(const z of [D-.102,D+.102])
+      tube(parent,[v(s*.365,.372,z),v(s*.405,.405,z),v(s*.401,.444,z)],.014,rim,false,6);
+  }
+
+  // Split logs use separate bark, split surfaces and end grain, not uniformly
+  // coloured cylinders. Shape each by a different deterministic cross section.
+  const faceGeo=(vertices:number[],uvs:number[])=>{
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    g.computeVertexNormals();return g;
+  };
+  const log=(index:number,r:number,len:number,x:number,y:number,z:number,rx:number,ry:number,rz:number)=>{
+    const q=new THREE.Group();q.name='cella-firewood-log-'+index;q.position.set(x,y,z);q.rotation.set(rx,ry,rz);parent.add(q);
+    const shape=[
+      [0,-.64*r],[-.83*r,-.09*r],[-.74*r,.38*r],
+      [-.23*r,.65*r],[.32*r,.62*r],[.78*r,.29*r],[.85*r,-.06*r],
+    ];
+    const zz=len/2;
+    const push=(p:number[],a:number[],b:number[],c:number[])=>p.push(...a,...b,...c);
+    const at=(i:number,side:number)=>[shape[i][0],shape[i][1],side*zz];
+    // CW cross section: each side is outward, with the narrow split faces lighter.
+    for(let i=0;i<shape.length;i++){
+      const j=(i+1)%shape.length,a=at(i,-1),b=at(j,-1),c=at(j,1),d=at(i,1);
+      const vertices:number[]=[];
+      push(vertices,a,c,b);push(vertices,a,d,c);
+      const split=i===0||i===shape.length-1;
+      mesh(q,faceGeo(vertices,[0,0,1,1,1,0,0,0,0,1,1,1]),split?wood[(index+i)%wood.length]:bark[(index+i)%bark.length]);
+      // Long bark ridges on two broad outer facets.
+      if(!split&&i%2===0){
+        const ax=(a[0]+b[0])/2,ay=(a[1]+b[1])/2;
+        tube(q,[v(ax*1.012,ay*1.012,-zz+.014),v(ax*1.012,ay*1.012,-zz*.20),v(ax*1.012,ay*1.012,zz-.014)],.0035,bark[2],false,5);
+      }
+    }
+    for(const side of [-1,1]){
+      const vertices:number[]=[],uvs:number[]=[];
+      const center=[0,.10*r,side*zz];
+      for(let i=0;i<shape.length;i++){
+        const j=(i+1)%shape.length,a=at(i,side),b=at(j,side);
+        const tri=side>0?[center,b,a]:[center,a,b];
+        for(const v0 of tri){vertices.push(...v0);uvs.push(v0[0]/(2*r)+.5,v0[1]/(2*r)+.5);}
+      }
+      mesh(q,faceGeo(vertices,uvs),end);
+      // A few restrained curved grain lines on each split end.
+      for(const k of [.14,.39]){
+        const pts=Array.from({length:7},(_,i)=>{
+          const a=i/6*2-1;
+          return v(a*r*.50,r*(k+.12*(1-a*a)),side*(zz+.001));
+        });
+        tube(q,pts,.0017,grain,false,8);
+      }
+    }
+  };
+  // Bottom layer and a cross-laid top layer with visible cut grain and bark.
+  const pieces=[
+    [-.19,.128,.335,.070,.26, .03,-.05,.05],
+    [-.065,.13,.335,.076,.36,-.03,.04,-.06],
+    [ .082,.135,.335,.076,.35, .02,-.04,.04],
+    [ .205,.13,.335,.066,.24,-.03,.05,-.05],
+    [-.15,.275,.335,.081,.33,-.03,-.10,.07],
+    [ .015,.28,.335,.086,.41,.035,.06,-.06],
+    [ .18,.265,.335,.075,.29,-.06,-.08,.04],
+    [-.11,.455,.335,.094,.42,-.10,.16,.12],
+    [ .115,.43,.335,.095,.40,.08,-.16,-.10],
+  ];
+  pieces.forEach(([x,y,z,r,len,rx,ry,rz],i)=>log(i,r,len,x,y,z,rx,ry,rz));
   return parent;
 }
