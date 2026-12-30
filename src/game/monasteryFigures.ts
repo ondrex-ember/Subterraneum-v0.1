@@ -17,7 +17,7 @@ import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {makeMatte} from './matteMaterial';
 import {createWalk,stepWalk} from './monasteryWalk';
 import {createBernard,stepBernard,floorUnder,STRIDE,type BernardState} from './bernardRound';
-import {createAugustin,stepAugustin,augustinFloor,AUGUSTIN_STRIDE,type AugustinState} from './augustinRound';
+import {createAugustin,stepAugustin,augustinFloor,onHisSeat,AUGUSTIN_STRIDE,SEAT as PRIOR_SEAT,type AugustinState} from './augustinRound';
 
 export type Brother='bernard'|'brother'|'augustin';
 /** `x`, `y`, `z` are metres in the house, `y` under the floor for one who sits; a figure faces +z. */
@@ -160,6 +160,8 @@ function legs(model:THREE.Object3D):(stride:number,gait:number)=>void{
 
 // One walk each for the whole visit: the house may be built anew without anybody jumping back.
 const walk=createWalk(),abbot=createBernard(),prior=createAugustin();
+/** Places a brother sits on just now: nobody else is offered them (seats.ts). */
+export const takenPlaces=():ReadonlyArray<{x:number;z:number}>=>onHisSeat(prior)?[PRIOR_SEAT]:[];
 
 export interface Brothers {group:THREE.Group;
  /** `time` in seconds, `eye` where the player looks from, in metres. */

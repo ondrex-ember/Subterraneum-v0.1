@@ -45,6 +45,9 @@ const RISES:readonly (readonly [number,number])[]=[
  ...PULPIT.stairs.map(s=>[PULPIT.z+(s.x0+s.x1)/2,s.top] as const),
  [PULPIT.z+PULPIT.stairs[PULPIT.stairs.length-1].x1+.15,0],
 ];
+/** His place on the bench is taken from the moment he lets himself down until he has got up. */
+export const onHisSeat=(a:AugustinState):boolean=>a.phase==='sitting'||a.phase==='rising'||(a.phase==='settling'&&a.timer>0);
+
 /** Height of what is under him along his way. */
 export function augustinFloor(z:number):number{
  if(z<=RISES[0][0])return PULPIT.top;

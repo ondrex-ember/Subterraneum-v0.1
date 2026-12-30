@@ -25,3 +25,9 @@
 - Před prací na patrech pod zemí si přečti `docs/PODZEMI.md`.
 - Úsek, který drží dvě patra, se zapisuje jen do `CONNECTORS` v `src/game/connectors.ts`. Křídu, prozkoumání a dveře na dlaždicích měň přes `patchTile` a `revealAt`, jinak se druhá polovina nedozví.
 - Čísla pater se nemění. `src/game/connectors.test.ts` neupravuj, aby prošel.
+
+## Sedání (30. 12. 2026)
+
+- Každé nakreslené sedadlo (lavice, křeslo, židle, stolička, kmen, pelest) patří do `src/game/seats.ts`. Karta `docs/SEDANI.md`.
+- Nesedá se jen na kus s `closed` nebo obsazený.
+- `src/game/seats.guard.test.ts` neupravuj, aby prošel. Dřevo ve výšce sedadla zapiš jako nábytek, nebo do `NOT_SEATS` s důvodem.

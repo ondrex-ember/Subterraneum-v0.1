@@ -1,7 +1,16 @@
-/** Where one can sit down: chairs, benches, stools, the logs by a fire and the edge of the bed.
+/** GOLDEN: whatever one may sit on (docs/SEDANI.md). Every bench, stall, chair, stool, log and bed edge drawn in
+ * a world is written down here with its family, and from that alone it can be sat on. It may not only when the piece
+ * says so (`closed`) or somebody sits there just now. seats.guard.test.ts reads what is drawn and fails on a wooden
+ * seat nobody has written down.
+ *
  * Sitting is only a way of looking. The body stays where it stood, nothing of it is saved. */
 import {CELLA,WING,MONASTERY_FLOOR} from './monasteryData';
 import {DAIS,SIDE_CHAIR_X} from './monasterySolids';
+import {takenPlaces} from './monasteryFigures';
+import type {Point} from './monasteryWalk';
+import {churchSquare} from './churchData';
+import {CHURCH_AT} from './churchSolids';
+import {PRECINCT} from './precinctData';
 import {CAVE_CAMP} from './world/caveRelief';
 import {onLevel} from './world/caveLevels';
 import {worldLayout,isRoom,roomAnchor} from './world/worldLayout';
@@ -14,34 +23,74 @@ import type {GameState} from './types';
 export interface Seat {x:number;z:number;top:number;eye:number;yaw:number;pitch?:number}
 const EAST=0,SOUTH=Math.PI/2,WEST=Math.PI,NORTH=-Math.PI/2;
 const towards=(x:number,z:number,tx:number,tz:number)=>Math.atan2(tz-z,tx-x);
-/** Eyes above the seat; a soft bed gives way more. */
-const seat=(x:number,z:number,top:number,yaw:number,over=.64):Seat=>({x,z,top,eye:top+over,yaw});
+
+export type SeatFamily='bench'|'stall'|'chair'|'stool'|'log'|'bed';
+/** `over`: the eyes above the seat (a soft bed gives way more); `place`: metres of it one sitter takes. */
+export const SEAT_FAMILIES:Readonly<Record<SeatFamily,{name:string;over:number;place:number}>>={
+ bench:{name:'lavice',over:.64,place:1.1},
+ stall:{name:'chórové sedadlo',over:.64,place:1.1},
+ chair:{name:'křeslo a židle',over:.64,place:.8},
+ stool:{name:'stolička',over:.64,place:.6},
+ log:{name:'kmen u ohně',over:.64,place:1.2},
+ bed:{name:'pelest lůžka',over:.48,place:1.5},
+};
+
+/** One piece of furniture: `x`,`z` its middle, `yaw` where one who sits on it faces. */
+export interface Furniture {
+ family:SeatFamily;x:number;z:number;top:number;yaw:number;
+ /** Metres from end to end, for a piece that seats more than one: a place for each sitter's width. */
+ length?:number;
+ pitch?:number;
+ /** Why nobody is offered it. */
+ closed?:string;
+}
+export function placesOf(f:Furniture):Seat[]{
+ if(f.closed)return [];
+ const family=SEAT_FAMILIES[f.family],length=f.length??0,n=Math.max(1,Math.round(length/family.place));
+ return Array.from({length:n},(_,i)=>{
+  const off=(i+.5)*length/n-length/2;
+  return {x:f.x-Math.sin(f.yaw)*off,z:f.z+Math.cos(f.yaw)*off,top:f.top,eye:f.top+family.over,yaw:f.yaw,...(f.pitch===undefined?{}:{pitch:f.pitch})};
+ });
+}
+const piece=(family:SeatFamily,x:number,z:number,top:number,yaw:number,more:Partial<Furniture>={}):Furniture=>({family,x,z,top,yaw,...more});
 
 const bedX=(CELLA.x0+1)*S+1.19,wingX=WING.x0*S+3.40,stool={x:98.28,z:4.09};
-export const HOUSE_SEATS:readonly Seat[]=[
- // the guests' chairs at the abbot's table; he has the middle one
- seat(DAIS.x-SIDE_CHAIR_X,4.66,DAIS.top+.55,SOUTH),seat(DAIS.x+SIDE_CHAIR_X,4.66,DAIS.top+.55,SOUTH),
+export const HOUSE_FURNITURE:readonly Furniture[]=[
+ // the abbot's table: the middle chair is his, the two beside it are for guests
+ piece('chair',DAIS.x-SIDE_CHAIR_X,4.66,DAIS.top+.55,SOUTH),
+ piece('chair',DAIS.x,4.66,DAIS.top+.55,SOUTH,{closed:'opatovo křeslo'}),
+ piece('chair',DAIS.x+SIDE_CHAIR_X,4.66,DAIS.top+.55,SOUTH),
  // the brothers' benches, a place for each square of the table
- ...[13.5,16.5,19.5].map(z=>seat(39.42,z,.55,EAST)),
- ...[16.5,19.5,22.5].map(z=>seat(50.58,z,.55,WEST)),
+ ...[13.5,16.5,19.5].map(z=>piece('bench',39.42,z,.55,EAST)),
+ ...[16.5,19.5,22.5].map(z=>piece('bench',50.58,z,.55,WEST)),
  // the bench by the hearth, and the one under the cloaks in the north wing
- seat(3.76,13.25,.62,EAST),
- seat(wingX,7.5,.50,EAST),
+ piece('bench',3.76,13.25,.62,EAST),
+ piece('bench',wingX,7.5,.50,EAST),
  // the Cella: the stool at the desk, the edge of the bed
- seat(stool.x,stool.z,.44,towards(stool.x,stool.z,97.6,3.3)),
- seat(bedX,14.6,.81,EAST,.48),seat(bedX,16.1,.81,EAST,.48),
+ piece('stool',stool.x,stool.z,.44,towards(stool.x,stool.z,97.6,3.3)),
+ piece('bed',bedX,14.6,.81,EAST),piece('bed',bedX,16.1,.81,EAST),
 ];
+export const HOUSE_SEATS:readonly Seat[]=HOUSE_FURNITURE.flatMap(placesOf);
+
+/** The abbey church, in metres from the corner of its plot, as its model counts: the oak benches along the side
+ * walls and the two rows of the choir stalls. */
+export const CHURCH_FURNITURE:readonly Furniture[]=[
+ ...[15.6,30.1,39.0].flatMap(x=>[piece('bench',x,2.4,.65,SOUTH,{length:2.2}),piece('bench',x,30.6,.65,NORTH,{length:2.2})]),
+ ...[46.8,48.1,49.5,50.8,52.1,53.5,54.8,56.2,57.5,58.8,60.2,61.5].flatMap(x=>[piece('stall',x,12.2,.64,SOUTH),piece('stall',x,20.8,.64,NORTH)]),
+];
+/** The same seats on the grounds. */
+export const CHURCH_SEATS:readonly Seat[]=CHURCH_FURNITURE.flatMap(placesOf).map(s=>({...s,x:s.x+CHURCH_AT.x,z:s.z+CHURCH_AT.z}));
 
 /** The camp by the pool: two logs, each turned to the fire and looking down into it. */
 const fire={x:(CAVE_CAMP.x+.5)*S,z:(CAVE_CAMP.y+.5)*S};
 export const CAMP_LOG_SEATS:readonly Seat[]=[
- {...seat(fire.x-1.24,fire.z-.1,.37,EAST),pitch:-.3},
- {...seat(fire.x+.05,fire.z+1.24,.35,NORTH),pitch:-.3},
-];
+ piece('log',fire.x-1.24,fire.z-.1,.37,EAST,{pitch:-.3}),
+ piece('log',fire.x+.05,fire.z+1.24,.35,NORTH,{pitch:-.3}),
+].flatMap(placesOf);
 /** A pitched camp has a stool by its fire. The offsets are those of `camp()` in the chunk renderer. */
 export function campStool(tx:number,ty:number):Seat{
  const mx=(tx+.5)*S,mz=(ty+.5)*S,x=mx-.88,z=mz+.68;
- return {...seat(x,z,.55,towards(x,z,mx-.70,mz-.64)),pitch:-.25};
+ return placesOf(piece('stool',x,z,.55,towards(x,z,mx-.70,mz-.64),{pitch:-.25}))[0];
 }
 function stoolSquare(state:GameState,tx:number,ty:number):boolean{
  const cx=chunkOf(tx),cy=chunkOf(ty),version=state.world.generatorVersion;
@@ -53,10 +102,27 @@ function stoolSquare(state:GameState,tx:number,ty:number):boolean{
  return tx===cx*CHUNK+lx&&ty===cy*CHUNK+ly;
 }
 
+/** Drawn wood at the height of a seat that is none, and why. `where` is the house, the church, the crypt or a part of
+ * an outdoor kit; the box is in that one's own metres. */
+const anywhere={x0:-99,x1:99,z0:-99,z1:99};
+const spot=(x:number,z:number)=>({x0:x-.3,x1:x+.3,z0:z-.3,z1:z+.3});
+export const NOT_SEATS:ReadonlyArray<{where:string;x0:number;x1:number;z0:number;z1:number;why:string}>=[
+ {where:'house',...spot(17.2,3.71),why:'sud u polic'},
+ {where:'house',...spot(34.49,14.15),why:'sud ve spíži'},
+ {where:'house',...spot(145.5,28.6),why:'sud v severním křídle'},
+ {where:'house',...spot(94.5,17.4),why:'truhla'},
+ {where:'house',...spot(139.54,24.48),why:'špalek se zaseknutou sekerou'},
+ {where:'house',x0:21,x1:36,z0:26,z1:27.3,why:'truhlíky v zimní zahradě'},
+ {where:'crypt',x0:15,x1:19,z0:33,z1:39,why:'truhly a regál v Uzavřeném archivu'},
+ {where:'shelters/zlab',...anywhere,why:'koryto pro zvěř'},
+ {where:'shelters/jesle',...anywhere,why:'jesle na seno'},
+];
+
 /** The seats standing on one square of the party's floor. */
 export function seatsOn(state:GameState,tx:number,ty:number):Seat[]{
  const on=(s:Seat)=>Math.floor(s.x/S)===tx&&Math.floor(s.z/S)===ty;
  if(state.floor===MONASTERY_FLOOR)return HOUSE_SEATS.filter(on);
+ if(state.floor===PRECINCT)return CHURCH_SEATS.filter(on);
  if(state.floor!==3)return [];
  return [...CAMP_LOG_SEATS.filter(on),...(stoolSquare(state,tx,ty)?[campStool(tx,ty)]:[])];
 }
@@ -82,12 +148,18 @@ export const sitEase=(k:number)=>k*k*(3-2*k);
 
 /** How near a living enemy may be for anyone to think of sitting down. */
 const WARY=3;
-/** What the party could sit down on from where it stands: its own square first, else the one it faces. */
-export function seatsInReach(state:GameState):Seat[]{
+/** How near a sitter's place nobody else squeezes in, metres. */
+const SHOULDERS=.8;
+/** What the party could sit down on from where it stands: its own square first, else the one it faces. `taken` are
+ * the places in the house somebody sits on just now. */
+export function seatsInReach(state:GameState,taken:readonly Point[]=takenPlaces()):Seat[]{
  if(state.mode!=='playing'||state.activeEnemyId||swimming(state)||onLevel(state)||state.party.player.hp<=0)return [];
  if(state.enemies.some(e=>e.floor===state.floor&&!e.defeated&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)<=WARY))return [];
- const here=seatsOn(state,state.x,state.y);
+ // the church's seats are for one who stands inside it, never through its wall
+ if(state.floor===PRECINCT&&churchSquare(state.x-CHURCH_AT.x/S,state.y-CHURCH_AT.z/S)!=='floor')return [];
+ const free=(seats:Seat[])=>state.floor!==MONASTERY_FLOOR?seats:seats.filter(s=>!taken.some(p=>Math.hypot(p.x-s.x,p.z-s.z)<SHOULDERS));
+ const here=free(seatsOn(state,state.x,state.y));
  if(here.length)return here;
  const [dx,dy]=VECTORS[state.dir];
- return seatsOn(state,state.x+dx,state.y+dy);
+ return free(seatsOn(state,state.x+dx,state.y+dy));
 }
