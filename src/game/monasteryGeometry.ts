@@ -13,6 +13,7 @@ import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
 import {createCellaStove,createCellaFirewoodBasket,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET,CELLA_FIREWOOD} from './cellaStove';
 import {createWeaponMaterial} from './voxelWeapons';
+import {createCellaBookcase,createCellaBookcaseMaterials} from './cellaBookcase';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
  /** A window says which way it looks; the sky decides what comes through it. */
  facing?:Facing;
@@ -539,59 +540,14 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   }
   ring(rose,trim,.13,.045,0,Y,.08);
   light(C0+1.3,2.6,wx(CELLA_ROSE.y),0xd9c3a0,5,9,'moon','W');
-  // Three north-wall bookcases. Keep the original one exactly; only the two
-  // added cupboards differ in their collection of standing/lying codices and scrolls.
+  // Three north-wall bookcases: shared oak/leather/parchment materials, original placement.
   const leather=[color(0x5a2a22),color(0x2f3d2b),color(0x3b2f4a),color(0x6a4a28),color(0x42301f)],vellum=color(0xd8c9a0);
+  const cellaBooks=createCellaBookcaseMaterials(extra,textures);
   for(const [variant,where] of CELLA_BOOKSHELVES.entries()){
    const books=station(wx(where.x),3.04);books.name='cella-bookshelf-'+where.x;
    plane(books,shadowMat,2.4,1.2,0,.009,.35,-Math.PI/2);
-   for(const n of [-1,1])box(books,oak,.10,2.45,.48,n*.86,1.225,.25);box(books,darkWood,1.72,2.45,.05,0,1.225,.04);
-   for(const y of [.18,.86,1.54,2.22])box(books,oak,1.76,.075,.50,0,y,.25);box(books,trim,1.90,.14,.58,0,2.50,.26);
-   if(variant===0){
-    for(const [row,y] of [.22,.90,1.58].entries()){
-     let x=-.74;for(let i=0;x<(row===1?.20:.62);i++){const w=.085+((i*7+row*3)%4)*.022,h=.38+((i*5+row)%4)*.045,b=box(books,leather[(i+row*2)%5],w,h,.34,x+w/2,y+h/2,.27);if(i%5===4)b.rotation.z=.16;box(books,copper,w*1.04,.02,.345,x+w/2,y+h*.72,.27);x+=w+.012;}
-     if(row===1)for(let i=0;i<5;i++){const roll=cyl(books,vellum,.062,.062,.36,.36+(i%3)*.145,y+.065+Math.floor(i/3)*.12,.27,9);roll.rotation.x=Math.PI/2;}
-    }
-    sprite(books,'herbs',.55,1.78,.56,.72);sprite(books,'jug',-.45,2.56,.28,.40);
-    continue;
-   }
-   const upright=(row:number,y:number,start:number,limit:number)=>{
-    for(let i=0,x=start;x<limit-.055;i++){
-     const w=Math.min(limit-x,.090+((i*5+row*3+variant)%5)*.021),h=.31+((i*7+row*2+variant)%5)*.047,d=.29+((i+row)%3)*.025;
-     const cover=leather[(i+row+variant*2)%leather.length],cx=x+w/2,z=.25+d*.08;
-     box(books,cover,w,h,d,cx,y+h/2,z);
-     for(const yy of [.17,.79])box(books,copper,w*.92,.012,d+.006,cx,y+h*yy,z);
-     if((i+variant)%3===0)box(books,vellum,w*.55,.038,.007,cx,y+h*.59,z+d/2+.004);
-     x+=w+.012;
-    }
-   };
-   const stack=(x:number,y:number,count:number,seed:number)=>{
-    for(let i=0;i<count;i++){
-     const w=.43+((i+seed)%3)*.042,d=.30+((i+seed)%2)*.07,h=.058+((i*3+seed)%4)*.015,z=.29;
-     const binding=group(books,x+((i%3)-1)*.025,y,z,(i%2?.055:-.04));
-     const cover=leather[(i+seed+variant)%leather.length];
-     box(binding,cover,w,.018,d,0,.009,0);box(binding,vellum,w-.032,h,d-.025,0,h/2+.018,.007);
-     box(binding,cover,w,.018,d,0,h+.027,0);box(binding,cover,.025,h+.036,d,-w/2+.013,(h+.036)/2,0);
-     if(i===count-1)box(binding,copper,.035,.012,d*.82,.13,h+.04,0);
-     y+=h+.038;
-    }
-   };
-   const scrolls=(x:number,y:number,count:number)=>{
-    for(let i=0;i<count;i++){
-     const r=.045+(i%3)*.010,xx=x+(i%3)*.142,yy=y+r+Math.floor(i/3)*.118,zz=.28,roll=cyl(books,vellum,r,r,.30+(i%2)*.025,xx,yy,zz,10);
-     roll.rotation.x=Math.PI/2;
-     const tie=cyl(books,trim,r+.004,r+.004,.028,xx,yy,zz,10);tie.rotation.x=Math.PI/2;
-    }
-   };
-   if(variant===1){
-    upright(0,.22,-.74,.17);stack(.49,.22,4,0);
-    stack(-.46,.90,3,2);upright(1,.90,-.13,.73);
-    upright(2,1.58,-.74,.30);scrolls(.38,1.58,4);
-   }else{
-    stack(-.47,.22,3,1);upright(0,.22,-.12,.73);
-    scrolls(-.65,.90,6);stack(.37,.90,3,4);
-    upright(2,1.58,-.74,.72);
-   }
+   books.add(createCellaBookcase(cellaBooks,variant));
+   if(variant===0){sprite(books,'herbs',.55,1.78,.56,.72);sprite(books,'jug',-.45,2.56,.28,.40);}
   }
   // Writing desk: a sloping board with the Journal and the Book of Commissions, inkwell, quills and a candle
   // Same complete desk, rotated to the west wall at the arrow on the automap.
