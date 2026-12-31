@@ -12,6 +12,11 @@ export const CELLA_TRAY={
  bread:{x:-.22,z:-.03},cheese:{x:.19,z:.09},jug:{x:.38,z:-.12},onions:[[.05,-.16],[-.02,.19]] as const,crumbs:{x:-.36,z:.21},
 } as const;
 
+/** The walls of the Cella, metres: what a fly stays within when she goes her own way. */
+export const CELLA_BOX={
+ min:[(CELLA.x0+1)*CELL_SIZE,0,(CELLA.y0+1)*CELL_SIZE],max:[CELLA.x1*CELL_SIZE,8,CELLA.y1*CELL_SIZE],
+} as const;
+
 /** From the table to the world: the tray is turned about, to face north. */
 export const fromTray=(x:number,y:number,z:number):[number,number,number]=>[CELLA_TRAY.x-x,y,CELLA_TRAY.z-CELLA_TRAY.out-z];
 

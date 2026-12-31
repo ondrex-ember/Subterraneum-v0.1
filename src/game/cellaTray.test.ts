@@ -5,8 +5,8 @@ import {buildMonasteryLevel} from './monasteryGeometry';
 import {createMonasteryFloor,inCella,CELLA} from './monasteryData';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {MuscaRayIndex} from './muscaRayIndex';
-import {createAutopilot,stepAutopilot,PERCH_EYE} from './flyAutopilot';
-import {CELLA_PERCHES} from './cellaTray';
+import {createAutopilot,stepAutopilot,PERCH_EYE,type FlyRoom} from './flyAutopilot';
+import {CELLA_BOX,CELLA_PERCHES} from './cellaTray';
 import {CELLA_FLY_HOME} from './cellaFly';
 import {createBreadBasket,createCheeseWheels,BREAD_RADIUS,BREAD_HEIGHT,CHEESE_RADIUS,CHEESE_HEIGHT} from './foodModels';
 
@@ -63,11 +63,12 @@ test('Autopilot in the Cella: from where the fly hangs it never goes through any
   const a=createAutopilot(CELLA_PERCHES,home,new THREE.Quaternion(),seed),last=home.clone(),step=new THREE.Vector3();
   for(let t=0;t<120;t+=1/30){
    const view=stepAutopilot(a,1/30),far=step.copy(view.position).sub(last).length();
+   
    assert.ok(far<.40,`a jump of ${far.toFixed(2)} m`);
    if(far>1e-5){
     ray.set(last,step.normalize());ray.far=far;
     const hit=index.intersect(ray)[0];
-    assert.ok(!hit,`seed ${seed} at ${t.toFixed(1)} s goes through something at ${view.position.toArray().map(v=>v.toFixed(2))}, bound for ${CELLA_PERCHES[a.target].id}`);
+    assert.ok(!hit,`seed ${seed} at ${t.toFixed(1)} s goes through something at ${view.position.toArray().map(v=>v.toFixed(2))}, bound for ${a.spot.id}`);
    }
    last.copy(view.position);
    if(view.perch){
@@ -89,4 +90,47 @@ test('Autopilot: the same seed flies the same way, another seed another way',()=
   return out.join('|');
  };
  assert.equal(run(7),run(7));assert.notEqual(run(7),run(8));
+});
+
+test('Autopilot with the room to feel: it leaves the food for walls and vault, and still goes through nothing',()=>{
+ const {index,visual}=house(),ray=new THREE.Raycaster(),feel=new THREE.Raycaster();
+ // as the renderer answers the game (muscaProbe)
+ const room:FlyRoom={...CELLA_BOX,probe:(origin,dir,distance)=>{
+  feel.set(origin,dir);feel.near=.001;feel.far=distance;
+  const h=index.intersect(feel).find(v=>!!v.face);
+  if(!h?.face)return;
+  const normal=h.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
+  if(normal.dot(dir)>0)normal.negate();
+  return {point:h.point.clone(),normal,distance:h.distance};
+ }};
+ const home=new THREE.Vector3((CELLA_FLY_HOME.x+.5)*CELL_SIZE,1.3,(CELLA_FLY_HOME.y+.5)*CELL_SIZE);
+ const time:Record<string,number>={};let all=0,longest=0;const ends:THREE.Vector3[]=[];
+ for(let seed=1;seed<=6;seed++){
+  const a=createAutopilot(CELLA_PERCHES,home,new THREE.Quaternion(),seed,room),last=home.clone(),step=new THREE.Vector3(),mark=home.clone();
+  let since=0;
+  for(let t=0;t<150;t+=1/30){
+   const view=stepAutopilot(a,1/30),far=step.copy(view.position).sub(last).length();
+   assert.ok(far<.40,`a jump of ${far.toFixed(2)} m, seed ${seed} at ${t.toFixed(1)} s, ${view.perch??'flying to '+a.spot.id}`);
+   if(far>1e-5){
+    ray.set(last,step.normalize());ray.far=far;
+    assert.ok(!index.intersect(ray)[0],`seed ${seed} at ${t.toFixed(1)} s goes through something at ${view.position.toArray().map(v=>v.toFixed(2))} (${view.perch??'flying to '+a.spot.id})`);
+   }
+   last.copy(view.position);
+   for(let i=0;i<3;i++)assert.ok(view.position.getComponent(i)>CELLA_BOX.min[i]-.05&&view.position.getComponent(i)<CELLA_BOX.max[i]+.05,`seed ${seed}: out of the Cella at ${view.position.toArray().map(v=>v.toFixed(2))}`);
+   const food=view.perch&&CELLA_PERCHES.find(p=>p.id===view.perch)?.food;
+   const kind=!view.perch?'air':food?'food':view.perch;
+   time[kind]=(time[kind]??0)+1;all+=1;
+   if(view.position.distanceTo(mark)>.35){mark.copy(view.position);since=0;}else longest=Math.max(longest,since+=1/30);
+  }
+  ends.push(last.clone());
+ }
+ const share=(k:string)=>(time[k]??0)/all;
+ const told=Object.entries(time).map(([k,v])=>`${k} ${(v/all*100).toFixed(0)} %`).join(', ');
+ assert.ok(share('stena')+share('strop')>.4,told);
+ assert.ok(share('stena')>.1&&share('strop')>.08,told);
+ assert.ok(share('food')>.05&&share('food')<.4,told);
+ assert.ok(longest<30,`${longest.toFixed(0)} s about one spot`);
+ assert.ok(ends.every((p,i)=>ends.every((q,j)=>i===j||p.distanceTo(q)>.05)),'every take ends somewhere else');
+ console.log(`# wandering: ${told}; longest at one spot ${longest.toFixed(1)} s`);
+ visual.dispose();
 });

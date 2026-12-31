@@ -14,7 +14,7 @@ Zavedeno 31. 12. 2026. Kdo v Celle v klidu sedí, tomu se po chvíli ukáže sv�
 
 ## První klapka: moucha
 
-Vzlétne tam, kde visí, a dál ji vede autopilot (`AUTOPILOT.md`), hlavně po tácu s jídlem (`JIDLO.md`). Zrak je stejný jako u Muscy (`MuscaOptics`), bzukot také. Vzorec Musca se nemění.
+Vzlétne tam, kde visí, a dál ji vede autopilot (`AUTOPILOT.md`): začne na tácu s jídlem (`JIDLO.md`) a pak se toulá po stěnách a klenbě Celly, občas se k jídlu vrátí. Zrak je stejný jako u Muscy (`muscaVision.ts`, přechází plynule s kamerou), bzukot také. Vzorec Musca se nemění.
 
 ## Další klapky (zatím nejsou)
 

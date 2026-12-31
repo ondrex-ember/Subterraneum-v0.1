@@ -1,4 +1,6 @@
 import {MuscaRayIndex} from './muscaRayIndex';
+import {HOUSE_LIGHT,houseLight,lampGain} from './houseLight';
+import {MuscaVision,muscaVerticalFov} from './muscaVision';
 import type {FlyHit} from './muscaMotion';
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
@@ -312,6 +314,7 @@ export class Dungeon3DRenderer {
   private catPetted:boolean|null=null;
   private readonly catRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
+  private muscaVision: MuscaVision|null=null;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private chestGlance = 0;
@@ -389,6 +392,7 @@ export class Dungeon3DRenderer {
 
   // Lighting rig
   private readonly hemiLight: THREE.HemisphereLight;
+  private cellaCosy=0;
   private readonly moonDirLight: THREE.DirectionalLight;
   private readonly torchLight: THREE.PointLight;
   private readonly wetReflection=new TorchWetReflection();
@@ -1378,12 +1382,12 @@ export class Dungeon3DRenderer {
       if(dark&&appearance.lit)this.carryTorch(appearance,.86,anim);
       else{this.torchLight.visible=false;this.torchLight.intensity=0;this.emberPoints.visible=false;}
       const day=sky.indoor,flash=lightning(sky,timeSec),dim=Math.min(1,day*1.6);
-      this.hemiLight.color.setHex(0x34406a).lerp(_sky.setHex(0xa6b6c8),dim);
-      this.hemiLight.groundColor.setHex(0x1a1512).lerp(_sky.setHex(0x655a4d),dim);
-      this.hemiLight.intensity=.09+day*1.17+sky.moon*.05+flash*.55;
+      // the step through the Cella's door is taken softly
+      this.cellaCosy+=((inCella(state.x)?1:0)-this.cellaCosy)*Math.min(1,dt*3);
+      this.hemiLight.intensity=houseLight(day,sky.moon,flash,this.cellaCosy,this.hemiLight.color,this.hemiLight.groundColor);
       this.moonDirLight.intensity = 0;
       if(this.scene.background instanceof THREE.Color)this.scene.background.setHex(0x040408).lerp(_sky.setHex(0x211810),dim);
-      if(this.scene.fog instanceof THREE.FogExp2)this.scene.fog.color.setHex(0x040508).lerp(_sky.setHex(0x221b18),dim);
+      if(this.scene.fog instanceof THREE.FogExp2)this.scene.fog.color.setHex(HOUSE_LIGHT.fog.night).lerp(_sky.setHex(HOUSE_LIGHT.fog.day),dim);
       this.monasteryVisual?.update(state.monastery, timeSec, state.y, state.x, sky, this.camera.position);
       if(this.cellaViews){const inside=inCella(state.x);for(const v of this.cellaViews.inside)v.visible=inside;for(const v of this.cellaViews.outside)v.visible=!inside;}
       for(const v of this.views)if(v.visible)applySkyToView(v,sky,timeSec);
@@ -1440,7 +1444,7 @@ export class Dungeon3DRenderer {
     if(state.floor===3&&!this.torchLight.visible){this.torchLight.intensity=0;this.torchLight.visible=true;}
     // the lamps that are lit are the ones round the eyes, wherever those have gone
     const lampsX=shot?worldX+(this.camera.position.x-worldX)*shot.k:worldX,lampsZ=shot?worldZ+(this.camera.position.z-worldZ)*shot.k:worldZ;
-    this.updatePooledWorldLights(lampsX, lampsZ, timeSec,state.floor===3);
+    this.updatePooledWorldLights(lampsX, lampsZ, timeSec,state.floor===3,state.floor===-1);
     this.wetReflection.beginFrame(timeSec);
     if(indoor){
       this.wetReflection.setLight(0,this.torchLight);
@@ -1512,8 +1516,10 @@ export class Dungeon3DRenderer {
     if(onLevel(state))this.catModel.root.visible=false;
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
     this.catStage.enter(rtView?.cat??null,!!soul&&soul.kind!=='fly');
-    // a fly sees wide, and from a finger's width off a loaf
-    const fov=shot?64+23*shot.k:soul?.kind==='fly'?87:64,near=shot?.02:.12;
+    // A fly sees wide, and from a finger's width off a loaf. Whoever looks through her eyes sees as she does: the
+    // one who has become her, and the director's watcher, whose sight goes over as gradually as the camera.
+    const flyEyes=shot?shot.k:soul?.kind==='fly'?1:0;
+    const fov=64+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes,near=shot?.02:.12;
     if(this.camera.fov!==fov||this.camera.near!==near){this.camera.fov=fov;this.camera.near=near;this.camera.updateProjectionMatrix();}
     const body=this.emptyBody.root;body.visible=!!soul;
     if(soul||(state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
@@ -1545,6 +1551,10 @@ export class Dungeon3DRenderer {
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
+    if(flyEyes>0){
+      this.muscaVision??=new MuscaVision();
+      this.muscaVision.paint(this.renderer,this.camera.aspect,!!floorMap.isOutdoors,flyEyes);
+    }
     this.catStage.leave();
     this.prewarmCaveApertures();
   }
@@ -1918,7 +1928,7 @@ export class Dungeon3DRenderer {
     m.instanceMatrix.needsUpdate=true;atlas.needsUpdate=true;
   }
 
-  private updatePooledWorldLights(playerX: number, playerZ: number, timeSec: number, stableCave=false): void {
+  private updatePooledWorldLights(playerX: number, playerZ: number, timeSec: number, stableCave=false, house=false): void {
     _vLightSort.length = 0;
     for (let i = 0; i < this.worldLights.length; i++) {
       const a = this.worldLights[i];
@@ -1945,7 +1955,7 @@ export class Dungeon3DRenderer {
         pl.position.set(a.x+(candle?fire.x:0),a.y+(candle?fire.y:0),a.z+(candle?fire.z:0));
         pl.color.setHex(a.color);
         if(candle)pl.color.lerp(_sconceTint,fire.warmth*.16);
-        pl.intensity = a.baseIntensity * (candle?fire.intensity:flick);
+        pl.intensity = a.baseIntensity * (candle?fire.intensity:flick) * (house?lampGain(a.kind,this.cellaCosy):1);
         pl.distance = a.distance;
       } else {
         pl.visible = stableCave;
@@ -3856,6 +3866,7 @@ export class Dungeon3DRenderer {
     for (const m of this.ownedMaterials) m.dispose();
     for (const t of this.ownedTextures) t.dispose();
 
+    this.muscaVision?.dispose();this.muscaVision=null;
     this.renderer.dispose();
   }
 }

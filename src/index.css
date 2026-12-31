@@ -1801,9 +1801,6 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 /* Musca – insect sight, not a second independent game view. */
 .formule-row{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr) minmax(0,4fr)}
 .formule-row button[data-musca-ready=true]{border-color:#b4bd7d;background:#293122;color:#e3e8b3}
-[data-musca=true] canvas{filter:saturate(.58) sepia(.13) hue-rotate(19deg) contrast(1.05) blur(.65px)}
-.musca-optics{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
-.musca-optics svg{width:100%;height:100%;display:block}
 .musca-hud{position:absolute;z-index:24;left:50%;bottom:12px;transform:translateX(-50%);width:min(425px,calc(100% - 24px));background:linear-gradient(180deg,#22271eec,#101510f5);border:1px solid #818461;box-shadow:0 3px 14px #000b;padding:9px 12px;color:#dce1cb;font-size:12px;pointer-events:auto;font-family:Georgia,serif}
 .musca-hud header{display:flex;align-items:center;gap:8px;letter-spacing:1.5px;font-size:11px;color:#c3ca9e}
 .musca-hud header strong{margin-left:auto;font-size:14px;color:#d8cb93}
@@ -1817,7 +1814,6 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 .musca-actions kbd{font-size:9px;color:#afbb8a}
 :root[data-ui-embodiment=fly] .ap03-dock,:root[data-ui-embodiment=fly] .ap03-location{opacity:.35}
 @media (max-width:639px){.musca-hud{bottom:8px}.musca-actions kbd{display:none}.musca-actions button{min-height:38px}}
-.musca-optics::after{content:"";position:absolute;inset:0;backdrop-filter:blur(1.7px) saturate(.72);mask-image:radial-gradient(ellipse at center,transparent 35%,#000 88%);pointer-events:none}
 .musca-hud .musca-heading{border-left:1px solid #6c7654;padding-left:9px;color:#c1ceac}
 .musca-warning{color:#e6c27a;background:#34291a;padding:3px 6px;margin-top:5px;text-align:center}
 :root[data-ui-embodiment=fly] .ap03-dock{pointer-events:none}

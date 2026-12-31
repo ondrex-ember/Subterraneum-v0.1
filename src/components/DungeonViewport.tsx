@@ -3,7 +3,7 @@ import {createFlyMotion,flyTurn,flyView,flySurface,stepFly,toggleFlySnap,flyAcou
 import {terrainHeight} from '../game/ground';
 import {CELLA_FLY_ID,CELLA_FLY_HOME} from '../game/cellaFly';
 import {muscaSight,muscaTarget,MUSCA_SECONDS} from '../game/musca';
-import {MuscaHud,MuscaOptics,type MuscaSnapshot} from './MuscaHud';
+import {MuscaHud,type MuscaSnapshot} from './MuscaHud';
 import {createDirector,openTake,stepDirector,takeOnOffer} from '../game/director';
 import {stepAutopilot,type Autopilot} from '../game/flyAutopilot';
 import {MONASTERY_FLOOR} from '../game/monasteryData';
@@ -1635,7 +1635,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         if (director.on && !was) {
           const actor = rtRef.current.enemies.get(CELLA_FLY_ID), fly = curState.enemies.find(e => e.id === CELLA_FLY_ID)!;
           const from = { x: (actor?.wx ?? fly.x + .5) * TILE_METERS, z: (actor?.wz ?? fly.y + .5) * TILE_METERS };
-          takeRef.current = openTake(from, terrainHeight(curState, from.x, from.z), (Math.random() * 0x100000000) >>> 0);
+          rendererRef.current?.prepareMuscaGeometry(curState);
+          takeRef.current = openTake(from, terrainHeight(curState, from.x, from.z), (Math.random() * 0x100000000) >>> 0,
+            (o, d, l) => rendererRef.current?.muscaProbe(stateRef.current, o, d, l));
           takeSoundRef.current = 0;
         }
         const take = takeRef.current;
@@ -2585,7 +2587,6 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       />
       {directing && (
         <div className="subterra-director" data-testid="director-take">
-          <MuscaOptics />
           <p className="subterra-director-hint">Klepni nebo stiskni klávesu a jsi zpátky</p>
         </div>
       )}

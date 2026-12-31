@@ -197,3 +197,23 @@ prostorové kontroly, zatímco `npm run check` stále zahrnuje kompletní sadu.
   životní cyklus audio enginu. Po převtělení se vnější bzukot vypne;
   původní odlišné vnitřní vnímání Muscy zůstává beze změny. Útok a
   umírání mají vlastní krátké efekty. Pohyb a kolize v1.3.1 se nemění.
+
+## Musca v1.3.3 · Oculi compositi
+- Jedna souvislá scéna složená z drobných hexagonálních vzorků. GPU průměruje
+  pět vzorků z každého ommatidia a zachová jemně čitelnější střed, bez
+  obrysů velkých panelů, duplicitních pohledů nebo rozmazaného HUD. Hustota
+  je 28–58 buněk přes krátkou stranu podle velikosti framebufferu.
+- Dlouhovlnná červená nepřispívá k jasu, hnědé materiály jsou chladnější,
+  jasné oranžové plameny žlutozelené až bělavé, vegetace je výrazně zelená
+  a silné krátkovlnné modré světlo má fialový nádech. Jde o herní falešné
+  barvy z RGB (textury neobsahují měřenou UV odrazivost), nikoli fyzikální
+  simulaci spektra či přesnou biologickou rekonstrukci zvířecího vidění.
+- Široké přední zorné pole 94° vertikálně, adaptivně až 118° na úzkém
+  displeji, bez druhé kamery a bez předstírání skutečného 360° pohledu.
+  Jeden GPU kopírovací krok a malý full-screen shader po normálním renderu
+  pouze při převtělení. Aktualizace každý snímek, žádný limit FPS ani umělé zpomalení,
+  časový filtr ani přerušování pohybu; lidské a kočičí vidění beze změny.
+- Pohyb, SNAP, let, čas formule, audio i souboj jsou beze změny.
+
+Jas (31. 12. 2026): po zesvětlení kláštera zůstávala v muším zraku klenba a kouty skoro černé, protože falešné
+barvy vypouštějí červenou. Stíny se proto zvedají (`pow(…, 0.68)` v `muscaVision.ts`); barvy a fasety jsou beze změny.

@@ -32,6 +32,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Nepřátelé a modely | `GRAFICKY-STANDARD.md` (P), `PREHLED.md` | `creatureSkin.ts`, `assets/subterraneum/models/` | `creatureModels.test.ts` | standard čeká na schválení |
 | Stavby a díly | `stavby-koncept.md` (P) | `assets/subterraneum/cloister/`, `cemetery/`, `tools/export_*.py` | **chybí** | návrh |
 | Zvuky | `PREHLED.md` (soupis) | `audio/catalog.ts`, `assets/subterraneum/audio/` | `audioEvents.test.ts` | v main |
+| Světlo v domě | `SVETLO.md` | `houseLight.ts` | `houseLight.test.ts` | **golden**; čeká na další ladění |
 | Nebe a počasí | `navrh-pocasi-cas-rocni-doby.md` (P) | `sky.ts`, `outdoorSky.ts`, `astro.ts` | `sky`, `outdoorSky`, `astro` testy | v main, kroky 1–3 |
 | Pohyb | `schody-a-vyskovy-pohyb-navrh.md` (P) | `ground.ts`, `body.ts`, `leap.ts` | `ground`, `body`, `movement` testy | v main, etapa 1 |
 
@@ -40,8 +41,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Co | Kde |
 |---|---|
 | Chléb v košíku, sýr, drobky (`JIDLO.md`) | `foodModels.ts` |
-| Autopilot mouchy a místa přistání (`AUTOPILOT.md`) | `flyAutopilot.ts`, vzor míst `cellaTray.ts` |
-| Mušší zrak (překryv) | `MuscaOptics` v `MuscaHud.tsx` |
+| Autopilot mouchy: místa přistání a volná chůze po stěnách a klenbě (`AUTOPILOT.md`) | `flyAutopilot.ts`, vzor míst `cellaTray.ts` |
+| Mušší zrak (fasety a falešné barvy nad hotovým snímkem) | `MuscaVision` v `muscaVision.ts` |
 | Schody | `createStairUp`, `createStairDown` v `stairwell.ts` |
 | Otevřená skříň | `createOpenCabinet` v `cellaCabinets.ts` |
 | Model zbraně z `.vox` | `loadWeaponModel` v `weaponModels.ts` |
