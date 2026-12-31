@@ -20,13 +20,13 @@ test('manifest is relative to deployment folder and icon sizes match the real PN
   }
 });
 
-test('worker only handles the standalone game document, never editor, linked launch, writes or assets', async () => {
+test('worker leaves editor, linked launch, writes, source assets and other sites alone', async () => {
   const listeners = new Map<string, (event: any) => void>();
   let offline = false;
   const online = new Response('online game');
   runInNewContext(readFileSync(new URL('sw.js', publicDir), 'utf8'), {
     self: { registration: { scope }, addEventListener: (type: string, handler: (event: any) => void) => listeners.set(type, handler) },
-    URL, Response,
+    URL, Response, caches: { keys: async () => [] },
     fetch: async () => { if (offline) throw new Error('offline'); return online; }
   });
   const navigate = (url: string, method = 'GET', mode = 'navigate') => {

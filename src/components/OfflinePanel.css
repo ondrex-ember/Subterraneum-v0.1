@@ -1,0 +1,3 @@
+/* Stav stažení pro hraní offline */
+.offline-progress{display:grid;gap:5px}
+.offline-progress progress{width:100%;height:4px;accent-color:#c5a059}

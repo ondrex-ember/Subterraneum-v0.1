@@ -25,6 +25,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Vlastní poznámky | `POZNAMKY.md` | `notes.ts`, `NotesPage.tsx` | `notes.test.ts` | **golden** |
 | Veřejná edice | `VEREJNA-EDICE.md` | `edition.ts`, `editionGate.ts` | `edition.test.ts` | **golden**; cesta nahoru zavřená |
+| Hraní offline | `OFFLINE.md` | `offline.ts`, `offlineFiles.ts`, `public/sw.js`, `OfflinePanel.tsx` | `offline.test.ts`, `pwa.test.ts` | **golden** |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |
 | D&D a boj | `PRAVIDLA-DND.md` | `dndRules.ts`, `engine.ts` | `rulesGolden.test.ts`, `dndRules.test.ts`, `combatParity.test.ts` | **golden**, otevřený strop bonusu (R4) |
 | Progrese | `PRAVIDLA-DND.md` §2 | `engine.ts` (strop úrovně 3) | `rulesGolden.test.ts`, `partyGear.test.ts`, `expeditionResult.test.ts` | rozšíření čeká na uložené hry |

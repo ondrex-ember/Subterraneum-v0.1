@@ -1,9 +1,11 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import {execFileSync} from 'child_process';
+import {createHash} from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {offlineFiles} from './src/game/offlineFiles';
 
 // Číslo verze na úvodní obrazovce. Poslední číslice = počet commitů nad základ, takže roste sama.
 // Novou řadu (0.10, 1.0) určuje autor: přepíše RADA a ZAKLAD na tehdejší počet commitů.
@@ -64,6 +66,24 @@ export default defineConfig(({mode}) => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      // Offline play: the list of files that make up this build (see docs/OFFLINE.md).
+      {
+        name: 'subterraneum-offline-files',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const dist = path.resolve(__dirname, 'dist');
+          if (!fs.existsSync(dist)) return;
+          const all = (fs.readdirSync(dist, {recursive: true}) as string[])
+            .map((file) => file.split(path.sep).join('/'))
+            .filter((file) => fs.statSync(path.join(dist, file)).isFile());
+          const sha = (file: string) => createHash('sha256').update(fs.readFileSync(path.join(dist, file))).digest('hex');
+          const listed = offlineFiles(all, (file) => fs.readFileSync(path.join(dist, file), 'utf8'));
+          const files = listed.map((u) => ({u, s: fs.statSync(path.join(dist, u)).size}));
+          const stamp = createHash('sha256').update(listed.map((u) => u + sha(u)).join()).digest('hex').slice(0, 16);
+          fs.writeFileSync(path.join(dist, 'offline-files.json'), JSON.stringify({version: stamp, index: sha('index.html'), files}));
         },
       },
       {

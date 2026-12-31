@@ -43,6 +43,7 @@ import { BestiaryBook } from './components/BestiaryBook';
 import { ViewportHudDrawers } from './components/ViewportHudDrawers';
 import { TitleScreen } from './components/TitleScreen';
 import { SaveFilePanel } from './components/SaveFilePanel';
+import { OfflinePanel } from './components/OfflinePanel';
 import { WorldsPanel } from './components/WorldsPanel';
 import { awaitWorld, holdWorld, travel } from './game/worlds';
 import { countSpoils } from './game/world/worldStore';
@@ -1502,7 +1503,7 @@ function Game() {
         onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
         worlds={saved&&saved.mode==='playing'&&!saved.launch?<WorldsPanel state={saved} onEnter={enterWorld} onHold={keepWorld}/>:null}
-        saveFile={<SaveFilePanel place="title" canLoad onLoaded={continueRun}/>}
+        saveFile={<><SaveFilePanel place="title" canLoad onLoaded={continueRun}/><OfflinePanel/></>}
         musicPlayer={<MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>}
         archive={results.length>0?<details className="ap05-title-archive" data-testid="expedition-archive"><summary>Archiv výprav ({results.length})</summary><div className="ap05-title-archive-list">{[...results].reverse().map(r=><button key={r.expeditionId} type="button" onClick={()=>downloadResult(r)}>{r.expeditionId.slice(0,8)} · {r.outcome} · {r.steps??'—'} kroků · JSON</button>)}</div></details>:null}
       />

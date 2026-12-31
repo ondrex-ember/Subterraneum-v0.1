@@ -1,7 +1,9 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {WorldPreview} from './components/WorldPreview';
+import './assets/fonts/fonts.css';
 import './index.css';
+import {refreshOffline} from './game/offlineStore';
 import './ui-skins.css';
 import './ui-sanctuary.css';
 
@@ -14,6 +16,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && window.top === windo
   const register = () => {
     void navigator.serviceWorker.register(new URL('sw.js', base), { scope: base.href })
       .catch((error) => console.warn('Subterraneum PWA:', error));
+    void refreshOffline();
   };
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });
