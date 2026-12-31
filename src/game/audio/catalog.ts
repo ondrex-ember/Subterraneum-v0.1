@@ -189,6 +189,9 @@ export const SOUND_CATALOG={
   // The spring under the overhang past the Průlom, and whoever leaps into its pool (synthesized, not recorded).
   springBed:{bus:'ambience',files:['amb-spring'],gain:.55,rate:[1,1]},
   diveSplash:{bus:'foley',files:['splash-dive'],gain:.95,rate:[.96,1.04]},
+  // Flint and steel over the tinder, and an axe in a fallen trunk (both synthesized by tools/synth_stove_sounds.py, docs/TOPENI.md).
+  flintStrike:{bus:'foley',files:['flint-strike'],gain:.80,rate:[.97,1.03]},
+  axeChop:{bus:'foley',files:['axe-chop'],gain:.72,rate:[.95,1.04]},
 } as const satisfies Record<string,SoundSpec>;
 export type SoundId=keyof typeof SOUND_CATALOG;
 export const CLIP_NAMES=Array.from(new Set(Object.values(SOUND_CATALOG).flatMap(s=>[...s.files])));

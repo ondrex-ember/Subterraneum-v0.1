@@ -10,6 +10,7 @@ import { survivalEnabled } from '../game/survival';
 import { conditionOf } from '../game/condition';
 import { SKIN_SIPS, sips } from '../game/water';
 import { torchRemaining } from '../game/torchSystem';
+import { houseGlow } from '../game/monasteryData';
 import { DungeonEnemy, GameState, PartyMember } from '../game/types';
 import type { BookTab } from './PartyBook';
 
@@ -115,7 +116,7 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({
       })()
     : null;
 
-  const torchPct = Math.round(game.floor === -1 ? game.monastery.fuel / 864 : torchRemaining(game));
+  const torchPct = Math.round(game.floor === -1 ? houseGlow(game).pct : torchRemaining(game));
 
   return (
     <div className="vdraw-root" data-testid="viewport-hud-drawers">
@@ -442,7 +443,7 @@ export const ViewportHudDrawers: React.FC<ViewportHudDrawersProps> = ({
                   <div
                     className="vdraw-mini-torch"
                     data-low={torchPct <= 20 ? 'true' : undefined}
-                    title={`${game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}: ${torchPct} % · Klid: ${Math.round(game.calm)} %`}
+                    title={`${game.floor === -1 ? houseGlow(game).label : 'Pochodeň'}: ${torchPct} % · Klid: ${Math.round(game.calm)} %`}
                   >
                     <Flame size={11} strokeWidth={2} />
                     <span className="font-mono-num">{torchPct}%</span>

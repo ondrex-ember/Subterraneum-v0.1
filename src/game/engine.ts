@@ -48,6 +48,9 @@ import {
   BLINDED_DAMAGE_MULT,
   UNBALANCED_DAMAGE_BONUS,
   BLEED_TURNS,
+  CELLA_WARMTH,
+  cellaWarmth,
+  restedCalm,
 } from './dndRules';
 import {
   advanceMonastery,
@@ -75,6 +78,8 @@ import {createWorld, tileAt, patchTile, revealAt, getLocationInfo, syncWorldEnem
 import {BREACH,CAVE_ENTRY,CAVE_PICKAXE,SANCTUM} from './world/caveData';
 import {facesStatue,installSanctum,PORTAL_TILE} from './sanctum';
 import {forageInReach,forageDuration} from './world/caveForage';
+import {coldStove,stoveLit,useStove} from './stove';
+import {harvestWood,woodBlocker,woodLabel,woodSpot} from './woodcutting';
 import {hash32,TILE_METERS} from './world/coords';
 import {pickLine,recordSpeech} from './speech';
 import {restStone,stoneInReach,takeStone,unrestStone} from './looseStones';
@@ -1244,6 +1249,8 @@ export function getContextualInteractLabel(state: GameState,realtimeMode=false):
   if (front?.kind === 'hatch_up') return 'Přistoupit k žebříku nahoru';
   if (front?.kind === 'stairs_down') return 'Přistoupit ke schodům dolů';
 
+  const timber=woodSpot(state,frontPos);
+  if(timber)return woodLabel(state,timber);
   const forage=!front?.note&&forageInReach(state,frontPos);
   if(forage)return forage.label;
   const water=waterSource(state);
@@ -1346,7 +1353,7 @@ function shortRest(state: GameState): void {
 export function restParty(
   state: GameState,
   sanctuaryName = 'Foculus',
-  warmHearth = true
+  warmth: boolean | number = true
 ): GameState {
   if (state.mode !== 'playing' || state.activeEnemyId) return state;
   const next = cloneState(state);
@@ -1358,14 +1365,19 @@ export function restParty(
 
   p.hp = p.maxHp;
   h.hp = h.maxHp;
-  next.calm = warmHearth ? 100 : Math.min(100, next.calm + 30);
+  // A hearth warms fully or not at all; the Cella hands over its share of warmth
+  const share = warmth === true ? 1 : warmth === false ? 0 : warmth;
+  const before = next.calm;
+  next.calm = restedCalm(before, share);
   next.visionCloudedTurns = 0;
   appendLog(
     next,
     'narrative',
-    warmHearth
+    share >= 1
       ? `Družina si odpočinula (${sanctuaryName}). Zranění jsou ošetřena a Klid obnoven na 100 %.`
-      : `Družina si krátce vydechla (${sanctuaryName}). Zranění jsou ošetřena (+30 Klid, bez žáru krbu je však chladno).`
+      : share <= 0
+        ? `Družina si krátce vydechla (${sanctuaryName}). Zranění jsou ošetřena (+30 Klid, ${typeof warmth === 'number' ? 'kamna i krb jsou však studené' : 'bez žáru krbu je však chladno'}).`
+        : `Družina si odpočinula (${sanctuaryName}). Zranění jsou ošetřena (+${next.calm - before} Klid, ${share >= CELLA_WARMTH.stove ? 'kamna hřejí, krb ve Foculu je vyhaslý' : 'jen trocha tepla od krbu, kamna jsou studená'}).`
   );
   if(restoreNeeds)appendLog(next,'narrative','V bezpečí kláštera se družina najedla a zbavila únavy.');
   return next;
@@ -1898,6 +1910,19 @@ function interactDungeonCore(
   if (front?.note) {
     next.activeInscription = front.note;
     return { state: next, sound: 'none' };
+  }
+
+  // A fallen trunk or bracket fungi in the forest: wood and tinder for the stove
+  const timber=woodSpot(next,frontPos);
+  if(timber){
+    const done=harvestWood(next,timber);
+    if(!done){
+      const why=woodBlocker(next,timber)!;
+      if(next.logs[0]?.text!==why)appendLog(next,'warning',why);
+      return {state:next,sound:'fail'};
+    }
+    appendLog(next,'loot',done);
+    return {state:next,sound:'loot'};
   }
 
   // Natural sources do not use the stockroom XP/reward cap. Collected one time.
@@ -3200,6 +3225,15 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       message = 'Prostudoval jsi ' + item.title + '. Formule Aranea má 2. úroveň.';
       break;
     }
+    case 'stove': {
+      if (fixture !== 'stove') return state;
+      const stove = h.stove ?? coldStove();
+      const done = useStove(next, stove, action.op);
+      if (!done) return state;
+      h.stove = stove;
+      message = done;
+      break;
+    }
     case 'fuel': {
       if (fixture !== 'hearth' || current.stock[action.fuel] < 1 || current.fuel >= HOME_FUEL_MAX) return state;
       h.stock[action.fuel]--;
@@ -3253,8 +3287,9 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       break;
     case 'rest': {
       if (fixture !== 'hearth' && fixture !== 'bench' && fixture !== 'bed') return state;
-      const warm = h.fuel > 0;
-      const rested = restParty(next, fixture === 'bed' ? 'Cella · na lůžku' : 'Foculus · u krbu', warm);
+      // The bed is in the Cella, which has its own stove; the hearth is the Foculus' own
+      const warmth = fixture === 'bed' ? cellaWarmth(stoveLit(h.stove), h.fuel > 0) : h.fuel > 0;
+      const rested = restParty(next, fixture === 'bed' ? 'Cella · na lůžku' : 'Foculus · u krbu', warmth);
       if (rested === next) return state;
       advanceMonastery(rested.monastery, 3600);
       return rested;

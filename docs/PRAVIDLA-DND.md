@@ -80,7 +80,7 @@ Výhoda a nevýhoda se vzájemně ruší.
 **Morálka:** záchrana MOU nepřítele proti jeho `moraleDc` (+2 pod čtvrtinou HP, +2 vystrašený, +3 oheň u tvora, který se ho bojí). INT 0 nikdy neustoupí.
 **Formule:** stojí klid (Lux 8, Aqua 6, Glacies 6, Musca 12, Aranea 12), účinkují bez hodu. Síť pavoučí matky se ve 3D míří, nehází se na ni, a nezraňuje.
 **Smrt:** Písař na 0 HP = konec výpravy. Havel hází záchrany proti smrti (10+ úspěch, 1 = dva neúspěchy, 20 = vstane s 1 HP, tři neúspěchy = Infirmarium na 1–2 dny, neumírá).
-**Léčení:** obvaz 8 + DUV. Táboření = plné HP a +35 klidu; ohniště jen únava; Boží muka půl HP a +30 klidu za louč a chléb; Foculus vše naplno.
+**Léčení:** obvaz 8 + DUV. Táboření = plné HP a +35 klidu; ohniště jen únava; Boží muka půl HP a +30 klidu za louč a chléb; Foculus vše naplno. Lůžko v Celle: HP naplno, klid +30 a ze zbytku do 100 dají hořící kamna 80 % a krb Foculu 20 % (`cellaWarmth`, `restedCalm`; čísla drží `stove.test.ts`, karta `TOPENI.md`).
 
 ## 4. Záměrné rozdíly krok × 3D
 

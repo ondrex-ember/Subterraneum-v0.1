@@ -20,6 +20,8 @@ const assets = {
   cave_root: new URL('../assets/subterraneum/interface/cave-root.png', import.meta.url).href,
   wooden_stick: new URL('../assets/subterraneum/interface/wooden-stick.png', import.meta.url).href,
   dry_moss: new URL('../assets/subterraneum/interface/dry-moss.png', import.meta.url).href,
+  firewood: new URL('../assets/subterraneum/interface/firewood.png', import.meta.url).href,
+  tinder: new URL('../assets/subterraneum/interface/tinder.png', import.meta.url).href,
   pine_resin: new URL('../assets/subterraneum/interface/pine-resin.png', import.meta.url).href,
   animal_fat: new URL('../assets/subterraneum/interface/animal-fat.png', import.meta.url).href,
   tallow: new URL('../assets/subterraneum/interface/tallow.png', import.meta.url).href,

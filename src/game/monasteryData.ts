@@ -1,10 +1,11 @@
 import type {HomeChest} from './stores';
 import type {ItemId} from './itemCatalog';
+import {burnStove,stoveLit,type StoveOp,type StoveState} from './stove';
 import {createWinterGarden,TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,type GardenAction,type WinterGarden} from './winterGarden';
 import type { Direction, DungeonTile, FloorMap, FloorRoomZone, GameState, TileNote } from './types';
 
 export const MONASTERY_FLOOR=-1 as const;
-export type FacilityId='desk'|'bookshelf'|'cabinet'|'armory'|'toolCabinet'|'bed'|'washstand'|'tray'|'cellaWindow'|'roundWindow'|'vestiary'|'woodpile'|'wingStairs'|'hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest';
+export type FacilityId='desk'|'bookshelf'|'cabinet'|'armory'|'toolCabinet'|'bed'|'washstand'|'tray'|'cellaWindow'|'roundWindow'|'vestiary'|'woodpile'|'wingStairs'|'hearth'|'window'|'gardenWindow'|'tea'|'drying'|'incense'|'bench'|'shelves'|'gossip'|'cookfire'|'blackKitchen'|'smokehouse'|'lordKitchen'|'cheese'|'pantry'|'trough'|'abbotTable'|'refectoryTable'|'pulpit'|'herbShelf'|'chest'|'stove';
 export type FuelId='stick'|'log'|'charcoal'|'wood';
 export const FUEL_SECONDS:Record<FuelId,number>={stick:3600,log:14400,charcoal:28800,wood:7200};
 export const FUEL_LABEL:Record<FuelId,string>={stick:'Větev',log:'Kulatina',charcoal:'Uhel',wood:'Dřevo'};
@@ -28,6 +29,11 @@ export function wallFacilityFacing(tile:DungeonTile|null|undefined,dir:Direction
   return tile?.wallFacilities?.find(w=>w.face===dir)?.facility;
 }
 export const inCella=(x:number)=>x>=CELLA.x0&&x<=CELLA.x1+.5;
+/** The fire the HUD watches at home, in percent of a day: the stove in the Cella, elsewhere the hearth of the Foculus. */
+export const houseGlow=(s:{x:number;monastery:MonasteryState})=>{
+  if(!inCella(s.x))return {label:'Žár krbu',pct:s.monastery.fuel/864};
+  return {label:'Žár kamen',pct:stoveLit(s.monastery.stove)?s.monastery.stove!.heat/864:0};
+};
 /** First column of the refectory. */
 export const REFECTORY_X=13;
 export const HOME_POS={entry:{x:3,y:6,dir:0 as Direction},preview:{x:3,y:5,dir:0 as Direction},garden:{x:6,y:4,dir:3 as Direction},hatch:{x:1,y:3,dir:1 as Direction},cellar:{x:3,y:8,dir:0 as Direction}};
@@ -37,6 +43,7 @@ export const FACILITIES:Record<FacilityId,{label:string;latin:string;description
   cabinet:{label:'Skříňka',latin:'ARMARIOLUM',description:'Úzká skříňka s kovanými závěsy. Uvnitř je čistá košile, náhradní řemen a krabička s křesadlem.'},
   armory:{label:'Skříň na zbraně',latin:'ARMAMENTARIUM',description:'Vysoká dubová skříň s dveřmi dokořán. Visí tu od každé zbraně jedna a nikdy neubude. Co si vezmeš, je jen půjčené: do Scriptoria to neodejde.'},
   toolCabinet:{label:'Skříň na nářadí',latin:'INSTRUMENTA',description:'Krumpáče a louče. Věci k práci, kterými se dá v nouzi i bít. Co si vezmeš, je jen půjčené: do Scriptoria to neodejde.'},
+  stove:{label:'Kachlová kamna',latin:'FORNAX',description:'Zelená kachlová kamna na kamenném soklu a vedle nich proutěný koš na polena. Chtějí dřevo, troud a jiskru z křesadla.'},
   bed:{label:'Postel',latin:'LECTUS',description:'Dubové lůžko se slamníkem, lněným prostěradlem a vlněnou přikrývkou. Tvrdé, ale tvoje.'},
   washstand:{label:'Umyvadlo',latin:'LAVABUM',description:'Cínová mísa na stolku, džbán studené vody a lněný ručník. Ráno se tu lámou ledové střípky.'},
   tray:{label:'Tác s jídlem',latin:'PRANDIUM',description:'Dřevěný tác s chlebem, kusem sýra, cibulí a džbánkem slabého piva. Někdo z kuchyně na tebe myslel.'},
@@ -79,6 +86,8 @@ export interface MonasteryState {
   cellaWindowOpen?:boolean;
   /** Optional: the chest in the Cella. No places = none has been made yet. */
   chest?:HomeChest;
+  /** Optional: the tiled stove of the Cella and its basket. Missing = cold and empty. */
+  stove?:StoveState;
 }
 export function createMonasteryState():MonasteryState {
   return {time:0,fuel:8*3600,windowOpen:true,gardenWindowOpen:true,candleLit:true,incenseUntil:0,lastSweep:null,
@@ -125,7 +134,7 @@ export function createMonasteryFloor():FloorMap {
  for(let i=0;i<TROUGH_COUNT;i++)tiles[TROUGH_Y][TROUGH_FIRST_X+i].wallFacility={face:2,facility:'trough'};
  tiles[7][7].wallFacility={face:3,facility:'herbShelf'};
  // The Cella: the things stand against its walls, every square stays walkable. The chest moved here from the Foculus.
- for(const [x,y,face,facility] of [[CELLA_DESK.x,CELLA_DESK.y,CELLA_DESK.dir,'desk'],[34,1,0,'cabinet'],[34,3,1,'armory'],[34,4,1,'toolCabinet'],[CELLA_ROSE.x,CELLA_ROSE.y,3,'roundWindow'],[30,3,3,'washstand'],[30,4,3,'bed'],[30,5,3,'bed'],[31,5,2,'chest'],[CELLA_WINDOW.x,CELLA_WINDOW.y,2,'cellaWindow'],[34,5,2,'tray']] as const)tiles[y][x].wallFacility={face,facility};
+ for(const [x,y,face,facility] of [[CELLA_DESK.x,CELLA_DESK.y,CELLA_DESK.dir,'desk'],[34,1,0,'cabinet'],[34,3,1,'armory'],[34,4,1,'toolCabinet'],[CELLA_ROSE.x,CELLA_ROSE.y,3,'roundWindow'],[30,3,3,'washstand'],[30,4,3,'stove'],[31,4,3,'stove'],[30,5,3,'bed'],[31,5,2,'chest'],[CELLA_WINDOW.x,CELLA_WINDOW.y,2,'cellaWindow'],[34,5,2,'tray']] as const)tiles[y][x].wallFacility={face,facility};
  // A corner can have a station on both walls. The desk remains the primary station
  // for the original downward camera glance; turning north opens the bookcase.
  for(const shelf of CELLA_BOOKSHELVES){
@@ -150,6 +159,11 @@ export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&P
     const w=t.wallFacility;
     if(w&&(w.facility==='armory'||w.facility==='toolCabinet'))floor.tiles[y][x].wallFacility??=w;
   }));
+  // The square beside the bed, once a second bed station, is the stove's
+  const stoveWall=floor.tiles[4]?.[30];
+  if(stoveWall&&(!stoveWall.wallFacility||stoveWall.wallFacility.facility==='bed'))stoveWall.wallFacility={...fresh.tiles[4][30].wallFacility!};
+  const stoveFront=floor.tiles[4]?.[31];
+  if(stoveFront&&!stoveFront.wallFacility)stoveFront.wallFacility={...fresh.tiles[4][31].wallFacility!};
   // The desk moved from (32,1) north to (30,1) west; install only the three
   // affected stations into older saves. Keep their tile kind, chalk, notes, etc.
   const legacyDesk=old.tiles[1]?.[32]?.wallFacility?.facility==='desk';
@@ -170,6 +184,7 @@ export function advanceMonastery(home:MonasteryState,seconds:number){
   const n=Math.max(0,Math.floor(seconds));
   home.time+=n;
   home.fuel=Math.max(0,home.fuel-n);
+  if(home.stove)burnStove(home.stove,n);
 }
 export const JOB_DEFS:Record<LocalJobId,{label:string;duration:number;inputs:Partial<HomeStock>;output:keyof HomeStock;facility:FacilityId;needsFire?:boolean}> = {
  tea:{label:'Heřmánkový čaj',duration:43,inputs:{chamomile:1,water:1},output:'tea',facility:'tea',needsFire:true},
@@ -179,7 +194,7 @@ export const JOB_DEFS:Record<LocalJobId,{label:string;duration:number;inputs:Par
  cured:{label:'Uzené maso',duration:16*3600,inputs:{saltedPork:1,log:2},output:'cured',facility:'smokehouse'},
  almond:{label:'Mandlová pasta',duration:3600,inputs:{almond:3},output:'almondPaste',facility:'lordKitchen'},
 };
-export type HomeAction={kind:'take';item:ItemId}|{kind:'giveBack';item:ItemId}|{kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'}|{kind:'setOut'}|{kind:'toYard'}|{kind:'study';item:string}|GardenAction;
+export type HomeAction={kind:'take';item:ItemId}|{kind:'giveBack';item:ItemId}|{kind:'fuel';fuel:FuelId}|{kind:'sweep'}|{kind:'window'}|{kind:'candle'}|{kind:'incense'}|{kind:'wait';seconds:60|3600}|{kind:'start';job:LocalJobId}|{kind:'collect';job:LocalJobId}|{kind:'rest'}|{kind:'setOut'}|{kind:'toYard'}|{kind:'study';item:string}|{kind:'stove';op:StoveOp}|GardenAction;
 export function canStartJob(home:MonasteryState,id:LocalJobId):boolean {
  const d=JOB_DEFS[id];return (!d.needsFire||home.fuel>0)&&!home.jobs.some(j=>j.id===id&&!j.collected)&&Object.entries(d.inputs).every(([k,n])=>home.stock[k as keyof HomeStock]>=n!);
 }

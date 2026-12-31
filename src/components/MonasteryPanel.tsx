@@ -7,6 +7,9 @@ import {DeskPanel,type DeskActions} from './DeskPanel';
 import {CabinetList} from './CabinetList';
 import {LibraryShelf} from './LibraryShelf';
 import {isCabinet} from '../game/cabinets';
+import {BASKET_LOGS,LOG_SECONDS,STOVE_LOGS,coldStove,stoveBlocker,stoveLit,stoveLogs} from '../game/stove';
+import {cellaWarmth,restedCalm} from '../game/dndRules';
+import {bagCount} from '../game/inventory';
 const time=(s:number)=>s>=172800?Math.ceil(s/86400)+' d':s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
 export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void;desk:Omit<DeskActions,'onSetOut'|'onYard'>}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
@@ -15,6 +18,9 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:Ga
  const now=gardenTime(home),stage=trough&&troughStage(trough,now),grown=!trough||stage==='empty'||stage==='dry'?0:Math.round(100-troughReadyIn(trough,now)/troughGrow(trough)*100);
  const unbuilt=garden?.linked&&!garden.built,prep=garden?.prep,kept=HERB_IDS.filter(k=>garden?.herbs[k]);
  const partyNeedsRest=state.party.player.hp<state.party.player.maxHp||state.party.havel.hp<state.party.havel.maxHp||state.calm<100||state.world.generatorVersion>=2&&survivalNeeded(state);
+ const stove=home.stove??coldStove(),logs=stoveLogs(stove),warmth=cellaWarmth(stoveLit(stove),home.fuel>0);
+ // one line of advice: first what keeps wood out of the stove, then what keeps the spark from it
+ const stoveNeed=id!=='stove'?null:(logs<STOVE_LOGS&&stove.basket+bagCount(state,'firewood')<1?stoveBlocker(state,stove,'add'):null)??(stove.lit?null:stoveBlocker(state,stove,'light'));
  return <div className="fc08-panel" role="dialog" aria-label={f.label} data-testid="facility-panel">
    <div className="fc08-panel-head"><div><small>{f.latin}</small><strong>{f.label}</strong></div><button type="button" onClick={onClose} className="fc08-close" aria-label="Zavřít">×</button></div>
    {id==='chest'&&!home.chest?.places?<p>Dlažba je tu světlejší, jako by na ní léta stála truhla. {state.launch?'Nová přibude, až si ve Scriptoriu vyrobíš Malou truhlu (Výroba: ingot, kování, 6 fošen, 2 kůže, 2 provazy) nebo koupíš Velkou.':'Teď je tu prázdno.'}</p>:<p>{f.description}</p>}
@@ -31,15 +37,28 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:Ga
        {btn(home.candleLit?'Zhasnout svíci':'Zapálit svíci',{kind:'candle'})}
      </div><small>Popel: {home.stock.ash} · Saze: {home.stock.carbonBlack}</small>
    </>}
+   {id==='stove'&&<>
+     <div className="fc08-meter"><span>{stoveLit(stove)?'Kamna hoří':logs?'Naloženo, nezapáleno':'Kamna jsou studená'}</span><b>{logs} / {STOVE_LOGS} polen{logs?' · '+time(stove.heat):''}</b></div>
+     <div className="fc08-progress" role="progressbar" aria-label="Dřevo v kamnech" aria-valuenow={Math.round(stove.heat/(STOVE_LOGS*LOG_SECONDS)*100)}><i style={{width:stove.heat/(STOVE_LOGS*LOG_SECONDS)*100+'%'}}/></div>
+     <div className="fc08-actions">
+       {btn('Přiložit poleno',{kind:'stove',op:'add'},!!stoveBlocker(state,stove,'add'))}
+       {btn('Naložit kamna',{kind:'stove',op:'fill'},!!stoveBlocker(state,stove,'fill'))}
+       {btn('Zatopit (troud '+bagCount(state,'tinder')+')',{kind:'stove',op:'light'},!!stoveBlocker(state,stove,'light'))}
+       {btn('Uložit dřevo do koše',{kind:'stove',op:'store'},!!stoveBlocker(state,stove,'store'))}
+     </div>
+     <small>V koši {stove.basket} / {BASKET_LOGS} · v batohu dřevo {bagCount(state,'firewood')}, troud {bagCount(state,'tinder')}</small>
+     {stoveNeed&&<small>{stoveNeed}</small>}
+   </>}
    {id==='desk'&&<DeskPanel {...desk} onSetOut={()=>onAction({kind:'setOut'})} onYard={()=>onAction({kind:'toYard'})}/>}
    {(id==='hearth'||id==='bench'||id==='bed')&&<div className="fc08-rest">
      <button type="button" className="fc08-action fc08-rest-btn" disabled={!partyNeedsRest} onClick={()=>onAction({kind:'rest'})}>
        {partyNeedsRest
          ? id==='bed'
-           ? (home.fuel>0 ? 'Lehnout si (plné HP a Klid · 1 h)' : 'Lehnout si v chladné cele (+HP, +Klid · 1 h)')
+           ? (warmth>=1 ? 'Lehnout si (plné HP a Klid · 1 h)' : warmth===0 ? 'Lehnout si v chladné cele (plné HP, Klid +30 · 1 h)' : 'Lehnout si (plné HP, Klid na '+restedCalm(state.calm,warmth)+' % · 1 h)')
            : (home.fuel>0 ? 'Odpočinout u ohně (plné HP a Klid · 1 h)' : 'Odpočinout u chladného krbu (+HP, +Klid · 1 h)')
          : 'Družina je plně odpočatá (HP i Klid 100 %)'}
      </button>
+     {id==='bed'&&partyNeedsRest&&warmth<1&&<small>{warmth===0?'Kamna i krb jsou studené.':stoveLit(stove)?'Kamna hřejí, ve Foculu je vyhaslo.':'Ve Foculu hoří, kamna jsou studená.'} Plný Klid dají až oboje.</small>}
      {survivalNeeded(state)&&<small>Odpočinek v klášteře obnoví i sytost a síly.</small>}
    </div>}
    {id==='cellaWindow'&&<div className="fc08-actions">{btn(home.cellaWindowOpen!==false?'Zavřít okenice':'Otevřít okenice',{kind:'window'})}</div>}
@@ -72,6 +91,6 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:Ga
       return <div key={k} className="fc08-job"><div><b>{d.label}</b><small>{j?(j.readyAt>home.time?'Zbývá '+time(j.readyAt-home.time):'Připraveno'):'Délka '+time(d.duration)+' · hotovo '+home.stock[d.output]}</small></div>
       {j?btn('Odebrat',{kind:'collect',job:k},j.readyAt>home.time):btn('Připravit',{kind:'start',job:k},!canStartJob(home,k))}</div>;
    })}
-   {(id==='bench'||id==='hearth'||id==='incense'||id==='trough'&&!garden?.linked||jobs.length>0)&&<div className="fc08-wait"><small>Čas místnosti: {time(home.time)} · lokální výprava</small><div className="fc08-actions">{btn('Počkat 1 min',{kind:'wait',seconds:60})}{btn('Počkat 1 h',{kind:'wait',seconds:3600})}</div></div>}
+   {(id==='bench'||id==='hearth'||id==='stove'||id==='incense'||id==='trough'&&!garden?.linked||jobs.length>0)&&<div className="fc08-wait"><small>Čas místnosti: {time(home.time)} · lokální výprava</small><div className="fc08-actions">{btn('Počkat 1 min',{kind:'wait',seconds:60})}{btn('Počkat 1 h',{kind:'wait',seconds:3600})}</div></div>}
  </div>;
 }

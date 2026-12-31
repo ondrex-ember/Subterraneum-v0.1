@@ -47,6 +47,8 @@ Zbraně s vlastním souborem jsou jen sekera a halapartna. Meč, dýku, hůl, ce
 | Zbraně a zásahy | 28 | `flail-*`, `shield-*`, `body-*`, `staff-*`, `dagger-*`, `blade-*`, `weapon-*`, `pick-*`, `metal-*`, `near-*` |
 | Akce a předměty | 20 | `parley-*`, `torch-*`, `bandage-*`, `gate-*`, `smoke-*`, `breath-*`, `chalk-*`, `cough-*`, `prayer-*`, `rummage-*` |
 
+Od sestavení tabulky přibyly mimo jiné `flint-strike` a `axe-chop` (karta `TOPENI.md`); 31. 12. je v repu 172 souborů WAV.
+
 ## Soubory, na které hra neodkazuje
 
 Nic jsem nesmazal. Do nasazení se kopírují, telefon je ale nestahuje.

@@ -1,10 +1,10 @@
 /** What the character card says about Calm and light, and the armour that Calm leaves.
  * Display only. calmHelp.test.ts plays every number here against the engine. */
 import {CAMP_REST_CALM} from './caveFire';
-import {getCalmModifiers} from './dndRules';
+import {CELLA_WARMTH,COLD_REST_CALM,getCalmModifiers} from './dndRules';
 import type {GameState,PartyMember} from './types';
 
-export const CALM_DARK_STEP=6,CALM_NEW_TORCH=10,CALM_OUTDOOR_STEP=2,CALM_BANDAGE=6,CALM_SHRINE=30,CALM_COLD_HEARTH=30;
+export const CALM_DARK_STEP=6,CALM_NEW_TORCH=10,CALM_OUTDOOR_STEP=2,CALM_BANDAGE=6,CALM_SHRINE=30,CALM_COLD_HEARTH=COLD_REST_CALM;
 /** From here on Calm costs nothing. */
 export const CALM_STEADY=36;
 
@@ -40,5 +40,5 @@ export const CALM_HELP:readonly {id:string;title:string;text:string}[]=[
   {id:'light',title:'Světlo',text:'Hořící louč pokles ze tmy zastaví, sama ale Klid nevrací.'},
   {id:'fresh',title:`Nová louč: +${CALM_NEW_TORCH}`,text:'Louč zapálená z batohu (Použít) dá jednou bonus, protože nový plamen zahání stíny. Zbytek té staré tím zahodíš.'},
   {id:'relight',title:'Znovu rozžehnutá: +0',text:'Zhasnutá a znovu zapálená louč nedá nic. Je to tentýž plamen, jinak by šel Klid doplňovat pouhým zhasínáním. Klávesa T zapálí nejdřív tu zhasnutou.'},
-  {id:'back',title:'Kde ho doplnit',text:`Obvaz mimo boj +${CALM_BANDAGE} (i bez zranění) · pod širým nebem +${CALM_OUTDOOR_STEP} za krok · krb ve Foculu na 100 % (vyhaslý +${CALM_COLD_HEARTH}) · Boží muka +${CALM_SHRINE} za louč a chléb · tábořiště v jeskyni +${CAMP_REST_CALM}.`},
+  {id:'back',title:'Kde ho doplnit',text:`Obvaz mimo boj +${CALM_BANDAGE} (i bez zranění) · pod širým nebem +${CALM_OUTDOOR_STEP} za krok · krb ve Foculu na 100 % (vyhaslý +${CALM_COLD_HEARTH}) · lůžko v Celle +${CALM_COLD_HEARTH} a ze zbytku do 100 % dají kamna ${CELLA_WARMTH.stove*100} % a krb ${CELLA_WARMTH.hearth*100} % · Boží muka +${CALM_SHRINE} za louč a chléb · tábořiště v jeskyni +${CAMP_REST_CALM}.`},
 ];

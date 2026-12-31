@@ -73,6 +73,17 @@ export interface CalmModifiers {
   disadvantage: boolean;
 }
 
+/** A rest under a roof always gives this much Calm, also with everything cold. */
+export const COLD_REST_CALM=30;
+/** Who warms the bed in the Cella: its own stove for the most part, the Foculus hearth through the wall for the rest. */
+export const CELLA_WARMTH={stove:.8,hearth:.2} as const;
+export const cellaWarmth=(stove:boolean,hearth:boolean)=>(stove?CELLA_WARMTH.stove:0)+(hearth?CELLA_WARMTH.hearth:0);
+/** Calm after such a rest: the cold gain, and of what is then still missing the share that the warmth gives (0..1). */
+export function restedCalm(calm:number,warmth:number):number{
+  const cold=Math.min(100,calm+COLD_REST_CALM);
+  return Math.round(cold+Math.min(1,Math.max(0,warmth))*(100-cold));
+}
+
 /** Mechanical D&D rules for Klid / Bázeň (0..100). */
 export function getCalmModifiers(calm: number): CalmModifiers {
   if (calm >= 80) {

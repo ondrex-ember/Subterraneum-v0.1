@@ -4,6 +4,8 @@ import {installCellaSpider} from './cellaSpider';
 import {foldPrecinct,installPrecinct,unfoldPrecinct,untouched} from './precinctData';
 import {readPonds} from './ponds';
 import {readStones,readStonesTaken} from './looseStones';
+import {readStove} from './stove';
+import {readWoodcut} from './woodcutting';
 import {validSilva} from './silvaData';
 import {installBestiary,installCatWays,installMuscaBestiary,installMuscaSpawns} from './dungeonData';
 import {validCrate} from './enemyCrates';
@@ -146,6 +148,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
  if(s.catBond!==undefined&&!validCatBond(s.catBond))return bad('kočka');
  if(s.borrowed!==undefined&&!validStock(s.borrowed))return bad('půjčené věci');
  if(record(s.monastery)&&s.monastery.chest!==undefined&&(!record(s.monastery.chest)||!int(s.monastery.chest.places)||s.monastery.chest.places<0||!validStock(s.monastery.chest.items)))return bad('truhla');
+ if(record(s.monastery)&&s.monastery.stove!==undefined&&!record(s.monastery.stove))return bad('kamna');
  if(!record(s.monastery)||!record(s.party)||!record(s.party.player)||!record(s.party.havel)||!record(s.bag)||!Array.isArray(s.enemies)||!Array.isArray(s.containers)||!Array.isArray(s.logs)||!Array.isArray(s.quick))return bad('družina');
  for(const p of [s.party.player,s.party.havel])if(!record(p.stats)||!record(p.base)||!record(p.gear)||!Number.isFinite(p.hp)||!Number.isFinite(p.maxHp))return bad('družina');
  if(!s.enemies.every((e:unknown)=>record(e)&&typeof e.id==='string'&&int(e.x)&&int(e.y)&&record(e.dnd)&&Array.isArray(e.intents)&&(e.roam===undefined||validRoam(e.roam)&&Math.abs(e.x-e.roam.homeX)+Math.abs(e.y-e.roam.homeY)<=6)))return bad('nepřátelé');
@@ -254,7 +257,10 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
   ...(mended.sunk!==undefined&&{sunk:Array.isArray(mended.sunk)?mended.sunk.filter(id=>typeof id==='string'):[]}),
   ...(mended.stones!==undefined&&{stones:readStones(mended.stones)}),
   ...(mended.stonesTaken!==undefined&&{stonesTaken:readStonesTaken(mended.stonesTaken)}),
+  ...(mended.woodcut!==undefined&&{woodcut:readWoodcut(mended.woodcut)}),
   ...(mended.stoneHits!==undefined&&{stoneHits:Number.isSafeInteger(mended.stoneHits)&&mended.stoneHits>0?mended.stoneHits:0})};
+ // A stove with nonsense in it is mended, not refused
+ if(state.monastery.stove!==undefined)state.monastery={...state.monastery,stove:readStove(state.monastery.stove)};
  // A game is always taken up at the surface
  delete state.dive;
  if(state.omen!==undefined&&!validOmen(state.omen))delete state.omen;

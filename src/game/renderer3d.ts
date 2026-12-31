@@ -1,3 +1,4 @@
+import {CELLA_STOVE_TILE} from './cellaStove';
 import {MuscaRayIndex} from './muscaRayIndex';
 import {HOUSE_LIGHT,houseLight,lampGain} from './houseLight';
 import {MuscaVision,muscaVerticalFov} from './muscaVision';
@@ -1323,7 +1324,8 @@ export class Dungeon3DRenderer {
       this.chestGlance+=(down-this.chestGlance)*Math.min(1,dt*5);
       const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,lookAngle,dt);
       // On a narrow screen what lies on a table does not fit from the middle of the square: take a step back
-      const back=facing==='desk'||facing==='washstand'||facing==='tray'?Math.min(.8,Math.max(0,1.1-this.camera.aspect)*1.8):0;
+      // The stove is tall and deep: from its own square the view steps back as far as the square before it
+      const back=facing==='desk'||facing==='washstand'||facing==='tray'?Math.min(.8,Math.max(0,1.1-this.camera.aspect)*1.8):facing==='stove'&&state.x===CELLA_STOVE_TILE.x?2.4:0;
       this.stepBack+=(back-this.stepBack)*Math.min(1,dt*5);
       // Under water the grid view looks down, to where things lie
       this.diveGlance+=((state.dive&&swimming(state)?1:0)-this.diveGlance)*Math.min(1,dt*4);

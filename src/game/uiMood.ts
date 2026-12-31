@@ -4,6 +4,7 @@
  * and playable entity embodiments can plug into one shared state contract.
  */
 
+import {houseGlow} from './monasteryData';
 import {isCellaFriend} from './cellaSpider';
 import { getCalmModifiers } from './dndRules';
 import { torchRemaining } from './torchSystem';
@@ -164,7 +165,7 @@ export function computeUiMood(state: GameState, hint: UiMoodRuntimeHint = {}): U
 
   const inCombat = Boolean(state.activeEnemyId || hint.realtimeCombat);
   const torchPct = isMonastery
-    ? Math.round(clamp01(state.monastery.fuel / 86400) * 100)
+    ? Math.round(clamp01(houseGlow(state).pct / 100) * 100)
     : Math.round(clamp01(torchRemaining(state) / 100) * 100);
 
   const inDarkness = !isMonastery && !loc.isOutdoors && state.torchFuel <= 0 && luxSteps <= 0;

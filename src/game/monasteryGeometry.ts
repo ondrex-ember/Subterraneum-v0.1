@@ -11,7 +11,8 @@ import {DAIS,PULPIT,SIDE_CHAIR_X} from './monasterySolids';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
-import {createCellaStove,createCellaFirewoodBasket,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET,CELLA_FIREWOOD} from './cellaStove';
+import {createCellaStove,createCellaFirewoodBasket,flickerStoveFire,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET,CELLA_FIREWOOD} from './cellaStove';
+import {stoveLit} from './stove';
 import {createBreadBasket,createCheeseWheels,createCrumbs} from './foodModels';
 import {CELLA_TRAY} from './cellaTray';
 import {createWeaponMaterial} from './voxelWeapons';
@@ -520,6 +521,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  }
  // CELLA — the player's own room: bifora to the garden, a round window with a cross to the west
  const cellaLights:{light:HomeLight;base:number}[]=[],cellaShutters:THREE.Group[]=[];
+ let stoveFire:THREE.Object3D|undefined,stoveLight:HomeLight|undefined;const stoveBasket:THREE.Object3D[]=[];
  if(cella){
   const firstLight=lights.length,wx=(x:number)=>(x+.5)*CELL_SIZE,x0=CELLA.x0;
   // Shafts in the corners, from which the ribs rise
@@ -596,11 +598,18 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // washstand (30,3) is already to the right; the bed and its action remain intact.
   const stove=station(C0+CELLA_STOVE_WALL_OFFSET,wx(CELLA_STOVE_TILE.y)+CELLA_STOVE_Z_OFFSET,Math.PI/2);
   plane(stove,shadowMat,1.58,1.31,0,.011,.54,-Math.PI/2);
-  stove.add(createCellaStove(extra,textures));
+  const stoveModel=createCellaStove(extra,textures);stove.add(stoveModel);
   // One wicker basket of split logs to its right, before the original washstand.
   const firewood=station(C0+CELLA_FIREWOOD.wallOffset,CELLA_FIREWOOD.centerZ,Math.PI/2);
   plane(firewood,shadowMat,1.02,.92,0,.011,.36,-Math.PI/2);
-  firewood.add(createCellaFirewoodBasket(extra));
+  const basket=createCellaFirewoodBasket(extra);firewood.add(basket);
+  // What changes leaves the batched house: the fire behind the door and the logs, one by one.
+  stat.updateMatrixWorld(true);
+  stoveFire=stoveModel.getObjectByName('stove-fire')!;dyn.attach(stoveFire);
+  for(const log of basket.children.filter(o=>o.name.startsWith('cella-firewood-log-'))){
+   batchByMaterial(log as THREE.Group);dyn.attach(log);log.userData.y=log.position.y;stoveBasket.push(log);
+  }
+  stoveLight=light(C0+1.40,.72,wx(CELLA_STOVE_TILE.y)+CELLA_STOVE_Z_OFFSET,0xff9a4a,0,6.5);
   // Bed along the west wall, its head to the south
   const bed=station(C0+.04,15.55,Math.PI/2),wool=color(0x6b332b),straw=color(0xb59a5b);
   plane(bed,shadowMat,4.2,2.4,0,.010,.75,-Math.PI/2);
@@ -702,12 +711,25 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   });
   const places=s.chest?.places??0;chest.visible=places>0;chestMark.visible=!places;chest.scale.setScalar(places>24?1.18:1);
   fire.visible=s.fuel>0;hearthLight.baseIntensity=s.fuel>0?17:0;candle.visible=s.candleLit;candleLight.baseIntensity=s.candleLit?2.1:0;
+  if(stoveFire&&stoveLight){const lit=stoveLit(s.stove);stoveFire.visible=lit;if(lit)flickerStoveFire(stoveFire,time);stoveLight.baseIntensity=lit&&inCella(viewerX)?7:0;}
+  // a few logs would lie out of sight behind the wicker: the little heap rides up to the rim
+  {const n=s.stove?.basket??0,lift=n<=4?.29:n<=7?.15:0;stoveBasket.forEach((l,i)=>{l.visible=i<n;l.position.y=l.userData.y+lift;});}
   shutters[0].rotation.y=s.windowOpen?-1.50:0;shutters[1].rotation.y=s.windowOpen?1.50:0;winLight.baseIntensity=s.windowOpen?5.8:.35;
   southPivot.rotation.y=Math.PI+(s.gardenWindowOpen!==false?-1.52:0);
   cellaShutters.forEach((q,i)=>{q.rotation.y=Math.PI+(s.cellaWindowOpen!==false?(i?1.50:-1.50):0);});gardenLight.baseIntensity=s.gardenWindowOpen!==false?5.0:3.4;
   incenseMist.visible=s.incenseUntil>s.time;incenseMist.children.forEach((o,i)=>{const phase=(time*.32+i*.24)%1;o.position.set(Math.sin(phase*5+i)*.15,phase*1.1,0);o.scale.set(.35+phase*.28,.40+phase*.36,1);});
   if(sky)daylight(sky,time,s);
  },dispose:()=>{textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+}
+
+/** Merges the meshes of one thing by material, so that a thing shown or hidden as a whole costs few draws. */
+function batchByMaterial(thing:THREE.Group):void{
+ thing.updateMatrixWorld(true);
+ const inverse=thing.matrixWorld.clone().invert(),batches=new Map<THREE.Material,THREE.BufferGeometry[]>(),meshes:THREE.Mesh[]=[];
+ thing.traverse(o=>{if(!(o instanceof THREE.Mesh)||Array.isArray(o.material))return;const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(inverse.clone().multiply(o.matrixWorld));
+  if(!batches.has(o.material))batches.set(o.material,[]);batches.get(o.material)!.push(g);meshes.push(o);});
+ meshes.forEach(o=>{o.removeFromParent();o.geometry.dispose();});
+ for(const [mat,geos] of batches){const g=mergeGeometries(geos);geos.forEach(o=>o.dispose());if(g)thing.add(new THREE.Mesh(g,mat));}
 }
 
 /** The rule of the sky indoors: windows give what the hour and the weather give; what is painted

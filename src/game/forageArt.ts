@@ -1,5 +1,5 @@
 /** Original pixel paintings. Same palette and pixel scale in cave and bag. */
-export type ForageArt='torch_simple'|'torch_tallow'|'torch_ember'|'flint_steel'|'harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass'|'toad_carcass'|'raw_meat'|'cooked_meat'|'cave_bone'|'cave_stone'|'harvest_stones'|'fire_bed'|'hearth_bed'|'fire_bed_lit'|'hearth_bed_lit'|'focus_fire'|'focus_fire_alt'|'animal_hide'|'sling'|'sling_hand'|'camp_bedroll'|'camp_bundle'|'harvest_mushrooms'|'cave_mushroom'|'cooked_mushrooms';
+export type ForageArt='torch_simple'|'torch_tallow'|'torch_ember'|'flint_steel'|'harvest_root'|'dry_moss'|'resin_root'|'cave_root'|'wooden_stick'|'pine_resin'|'animal_fat'|'tallow'|'rat_carcass'|'snake_carcass'|'wolf_carcass'|'toad_carcass'|'raw_meat'|'cooked_meat'|'cave_bone'|'cave_stone'|'harvest_stones'|'fire_bed'|'hearth_bed'|'fire_bed_lit'|'hearth_bed_lit'|'focus_fire'|'focus_fire_alt'|'animal_hide'|'sling'|'sling_hand'|'camp_bedroll'|'camp_bundle'|'harvest_mushrooms'|'cave_mushroom'|'cooked_mushrooms'|'firewood'|'tinder';
 type XY=readonly [number,number];
 export function foragePixels(kind:ForageArt):Uint8Array{
  const n=32,out=new Uint8Array(n*n*4);
@@ -169,6 +169,25 @@ export function foragePixels(kind:ForageArt):Uint8Array{
   ellipse(5,23,4,4,0x897957);ellipse(9,27,4,3,0xb7a383);
   ellipse(22,5,4,4,0xd5c4a0);ellipse(27,8,4,4,0xb6a685);
   path([[7,23],[14,16],[23,7]],0xe9d9b2,2);
+ }else if(kind==='firewood'){
+  // Three split logs, two below and one on top, each with its end grain to the front.
+  for(const [x,y] of [[8,21],[20,22],[14,11]] as const){
+   poly([[x-6,y-2],[x+1,y-9],[x+10,y-6],[x+10,y+1],[x+3,y+7],[x-6,y+3]],0x33231b);
+   poly([[x-4,y-3],[x+1,y-8],[x+9,y-5],[x+3,y]],0x69452a);
+   poly([[x+3,y],[x+9,y-5],[x+9,y+1],[x+3,y+6]],0x4c301f);
+   poly([[x-5,y-2],[x+3,y],[x+3,y+6],[x-5,y+3]],0xc7995f);
+   path([[x-3,y],[x+1,y+1],[x+1,y+4],[x-3,y+2],[x-3,y]],0x9a6f42);
+   dot(x-1,y+2,0x69452a);path([[x-1,y-4],[x+5,y-6]],0xa37b49);
+  }
+ }else if(kind==='tinder'){
+  // A slice of dried bracket fungus, its underside rubbed to loose fibres.
+  poly([[3,18],[6,10],[13,6],[22,6],[28,11],[29,18],[25,19],[7,20]],0x2f221a);
+  poly([[5,17],[8,11],[14,8],[21,8],[26,12],[27,17]],0x6b4a30);
+  path([[7,14],[12,10],[20,9],[25,13]],0x9c7248,2);path([[8,17],[13,14],[21,13],[26,16]],0x4c3322,2);
+  poly([[6,19],[27,18],[24,23],[18,26],[11,25]],0x8d6238);
+  poly([[8,20],[25,19],[22,22],[17,24],[12,23]],0xc99a5c);
+  for(let i=0;i<22;i++){const x=9+rnd(i*3)*14,y=20+rnd(i*3+1)*4;line([x,y],[x+(rnd(i*3+2)<.5?-3:3),y+1],i%3?0xdcb677:0xa87a48);}
+  dot(24,6,0xffd286);dot(26,4,0xebbf68);dot(22,3,0xc17a36);
  }else if(kind==='cave_stone'||kind==='harvest_stones'){
   for(const [x,y,r] of (kind==='cave_stone'?[[16,17,12]]:[[8,19,6],[21,20,8],[14,10,7],[27,14,4]])){
    poly([[x-r,y],[x-r*.6,y-r*.7],[x+r*.3,y-r],[x+r,y-r*.2],[x+r*.65,y+r*.65],[x-r*.35,y+r*.72]],0x3c3934);

@@ -48,6 +48,7 @@ import { BAG_PLACES, bagCount, bagPlacesUsed } from '../game/inventory';
 import { GEAR_SLOTS, itemName, MemberId } from '../game/itemCatalog';
 import type { BookTab } from './PartyBook';
 import { hurtLevel } from '../game/hurt';
+import { houseGlow } from '../game/monasteryData';
 import { GameState, PartyMember } from '../game/types';
 import { swimming } from '../game/swim';
 
@@ -314,8 +315,8 @@ export function DungeonHud({
             )}
             <div className="ap03-vitals">
               <Vital
-                label={game.floor === -1 ? 'Žár krbu' : 'Pochodeň'}
-                value={game.floor === -1 ? game.monastery.fuel / 864 : torchRemaining(game)}
+                label={game.floor === -1 ? houseGlow(game).label : 'Pochodeň'}
+                value={game.floor === -1 ? houseGlow(game).pct : torchRemaining(game)}
                 subLabel={game.floor===-1?undefined:inGas&&game.torchFuel>0?'Plamen zmodral · zátuch':torchRemaining(game)>0?`${TORCH_PROFILES[torchKind(game)].label} · ${torchReserve(game)>0?'zhasnutá · ':''}~${estimatedTorchSteps(game)} kroků`:'Vyhořelá'}
                 banked={game.floor!==-1&&torchReserve(game)>0}
                 variant="torch"

@@ -58,6 +58,8 @@ export const ITEM_CATALOG = {
   cave_root: {category:'material',icon:'cave_root',stack:5,localOnly:true,name:{en:'Dry root',cs:'Suchý kořen'},desc:{en:'Trim into one stick.',cs:'Opracuj na jeden klacek pro výrobu louče.'}},
   wooden_stick: {category:'material',icon:'wooden_stick',stack:5,localOnly:true,name:{en:'Wooden stick',cs:'Klacek'},desc:{en:'Torch handle.',cs:'Rukojeť louče. Přidej suchý mech a smolu nebo lůj.'}},
   dry_moss: {category:'material',icon:'dry_moss',stack:5,localOnly:true,name:{en:'Dry moss',cs:'Suchý mech'},desc:{en:'Fibrous torch wick.',cs:'Suchý vláknitý knot pro výrobu louče.'}},
+  firewood: {category:'material',icon:'firewood',stack:4,localOnly:true,name:{en:'Firewood',cs:'Dřevo'},desc:{en:'A split log for a stove. Chopped with an axe from a fallen trunk in the forest.',cs:'Naštípané poleno do kamen. Nasekáš ho sekerou z padlého kmene v lese.'}},
+  tinder: {category:'material',icon:'tinder',stack:5,localOnly:true,name:{en:'Tinder',cs:'Troud'},desc:{en:'Dried bracket fungus that catches a spark from flint and steel.',cs:'Suchý choroš, který chytne jiskru z křesadla. Seškrábneš ho v lese u hub.'}},
   pine_resin: {category:'material',icon:'pine_resin',stack:5,localOnly:true,name:{en:'Resin',cs:'Pryskyřice'},desc:{en:'Fuel from resinous roots.',cs:'Smolné palivo z kořenů. Použij s mechem a klackem.'}},
   animal_fat: {category:'material',icon:'animal_fat',stack:5,localOnly:true,name:{en:'Animal fat',cs:'Živočišný tuk'},desc:{en:'Process into tallow.',cs:'Zpracuj na lůj v nabídce výroby v jeskyni.'}},
   tallow: {category:'material',icon:'tallow',stack:5,localOnly:true,name:{en:'Tallow',cs:'Lůj'},desc:{en:'Alternative torch fuel.',cs:'Palivo do louče místo pryskyřice.'}},

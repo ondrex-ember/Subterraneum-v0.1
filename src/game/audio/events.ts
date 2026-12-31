@@ -168,7 +168,8 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
         add(footstep(after),{delay:.12,pan:-.1,gain:.72});
         add(footstep(after),{delay:.36,pan:.1,gain:.67});
         break;
-      case 'loot':add('rummage',{gain:.72});break;
+      // wood taken from a fallen trunk is chopped, not rummaged for (docs/TOPENI.md)
+      case 'loot':if(bagCount(after,'firewood')>bagCount(before,'firewood'))add('axeChop',{position:target});else add('rummage',{gain:.72});break;
       case 'fail': if(ft?.kind==='door_locked')add('locked',{position:target});else if(ft?.kind==='breachable_wall')add('bump',{position:target,gain:.8});else if(ft?.kind==='secret_wall')add('cloth',{gain:.55,position:target});break;
       default:break;
     }
@@ -287,6 +288,11 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
     else if(a.kind==='start'||a.kind==='collect')add('rummage',{gain:.38,position:pos});
     else if(a.kind==='candle')add(after.monastery.candleLit?'torchIgnition':'extinguish',{gain:.45,position:pos});
     else if(a.kind==='rest')add('cloth',{gain:.42,position:pos});
+    else if(a.kind==='stove'&&before.monastery.stove!==after.monastery.stove){
+      // wood being moved rustles; lighting is three strikes of steel on flint, then the fire takes
+      if(a.op==='light'){add('flintStrike',{position:pos});add('torchIgnition',{delay:.85,gain:.62,position:pos});}
+      else add('rummage',{gain:.45,position:pos});
+    }
   }else if(action.kind==='bandage_oob'){
     if(bagCount(after,'bandage')<bagCount(before,'bandage'))add('bandageWrap',{...near(-.08,2)});
   }else if(action.kind==='sling'){

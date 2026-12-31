@@ -39,6 +39,31 @@ const urls: Record<'green0'|'green1'|'green2'|'stone'|'iron', Maps> = {
   ],
 };
 
+const FIRE_GLOW=0xff9a3c;
+/** The fire behind a closed iron door (golden, docs/TOPENI.md): vent slits and the gap under the door.
+ * Hidden until somebody lights it; hang it on any door whose outer face is at z≈.032 and width ≈.4. */
+export function createStoveFire(materials: THREE.Material[]): THREE.Group {
+  const fire=new THREE.Group();
+  fire.name='stove-fire';
+  fire.visible=false;
+  const glow=new THREE.MeshBasicMaterial({color:FIRE_GLOW});
+  materials.push(glow);
+  const slit=(w:number,h:number,x:number,y:number,z:number)=>{
+    const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),glow);
+    o.position.set(x,y,z);fire.add(o);
+  };
+  for(let i=0;i<5;i++)slit(.017,.078-Math.abs(i-2)*.008,-.052+i*.038,-.052,.0325);
+  slit(.36,.014,0,-.197,.0125);
+  fire.userData.glow=glow;
+  return fire;
+}
+/** The glow breathes; time in seconds. */
+export function flickerStoveFire(fire:THREE.Object3D,time:number):void{
+  const glow=fire.userData.glow as THREE.MeshBasicMaterial;
+  const k=.86+Math.sin(time*8.3)*.09+Math.sin(time*21.7)*.05;
+  glow.color.setHex(FIRE_GLOW).multiplyScalar(k);
+}
+
 /**
  * The model's back is at z=0, front towards +z, feet at y=0.
  * Ownership of materials and textures is transferred to buildMonasteryLevel's
@@ -170,6 +195,7 @@ export function createCellaStove(materials: THREE.Material[], textures: THREE.Te
   }
   bead(door,rivet,.015,-.132,.014,.042);
   ring(door,rivet,.032,.006,-.132,-.023,.053);
+  door.add(createStoveFire(materials));
 
   // The deep cornice separates the slightly inset upper tower from the firebox.
   const step=(w:number,h:number,d:number,y:number,z=lowerZ,m=glaze[1])=>box(parent,m,w,h,d,0,y,z);

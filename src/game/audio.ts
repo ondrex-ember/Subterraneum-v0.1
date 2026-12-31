@@ -5,6 +5,7 @@ import {trackById,wrap,type TrackId,type RepeatMode} from './audio/musicaPlaylis
 import {getTile} from './world/worldStore';
 import {silvaWeather} from './silvaData';
 import {nearbyLitFire} from './caveFire';
+import {stoveLit} from './stove';
 import {CAVE_SPRING} from './world/caveRelief';
 import {springsNear} from './world/caveSprings';
 import {VECTORS} from './world/coords';
@@ -303,6 +304,11 @@ export class DungeonAudio {
       if(scene.monastery.fuel>0){
         const def=SOUND_CATALOG.torchBed,file=def.files[0];
         desired.set('hearth',{signature:file,bus:def.bus,gain:def.gain*.90,position:{x:3,y:1,z:.65},fade:.6,load:()=>bank.load(file)});
+      }
+      if(stoveLit(scene.monastery.stove)){
+        // the tiled stove in the Cella: the same crackle, heard from before it (docs/TOPENI.md)
+        const def=SOUND_CATALOG.torchBed,file=def.files[0];
+        desired.set('stove',{signature:file,bus:def.bus,gain:def.gain*.80,position:{x:31,y:4,z:.5},fade:.6,load:()=>bank.load(file)});
       }
       // A separate physical cooking fire; no dungeon drip loop and no personal torch.
       const def=SOUND_CATALOG.torchBed,file=def.files[0];
