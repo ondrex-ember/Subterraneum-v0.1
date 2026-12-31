@@ -20,6 +20,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Podzemí a spojky pater | `PODZEMI.md` | `connectors.ts`, `wellPassage.ts`, `undercroft.ts` | `connectors.test.ts` | **golden**; věci na zemi ve spojce zatím nesdílené |
 | Hlavní postava | `PISAR-ONDREJ.md` | `hero.ts`, `heroModel.ts`, `catStage.ts` | `hero.test.ts` | **golden**; pro režiséra chybí klid a sed |
 | Sedání | `SEDANI.md` | `seats.ts` | `seats.guard.test.ts`, `seats.test.ts` | **golden** |
+| Režisér | `REZISER.md` | `director.ts`, `DungeonViewport.tsx` | `director.test.ts` | **golden**; první klapka (moucha) |
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |
 | D&D a boj | `PRAVIDLA-DND.md` | `dndRules.ts`, `engine.ts` | `rulesGolden.test.ts`, `dndRules.test.ts`, `combatParity.test.ts` | **golden**, otevřený strop bonusu (R4) |
@@ -38,6 +39,9 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 
 | Co | Kde |
 |---|---|
+| Chléb v košíku, sýr, drobky (`JIDLO.md`) | `foodModels.ts` |
+| Autopilot mouchy a místa přistání (`AUTOPILOT.md`) | `flyAutopilot.ts`, vzor míst `cellaTray.ts` |
+| Mušší zrak (překryv) | `MuscaOptics` v `MuscaHud.tsx` |
 | Schody | `createStairUp`, `createStairDown` v `stairwell.ts` |
 | Otevřená skříň | `createOpenCabinet` v `cellaCabinets.ts` |
 | Model zbraně z `.vox` | `loadWeaponModel` v `weaponModels.ts` |
@@ -55,4 +59,4 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Dlouhá hůl opřená o zem | `staffVoxels(foot)` v `voxelWeapons.ts` |
 | Model, písař s holí a loučí | `dressHero` v `heroModel.ts` |
 
-Karty u těchto dílů zatím nejsou, kromě pásky a spojek.
+Karty u těchto dílů zatím nejsou, kromě pásky, spojek, jídla a autopilota.

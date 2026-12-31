@@ -142,6 +142,9 @@ export class AuthoredProps {
     this.ready = true;
   }
 
+  /** For a view that is not one's own: no hands before it. The next `update` brings them back. */
+  public hide():void{this.group.visible=false;this.torchShown=false;}
+
   /** Layout in the current camera frustum rather than hard-coded world X.
    * Sleeve artwork deliberately crosses the lower corners instead of floating.
    */

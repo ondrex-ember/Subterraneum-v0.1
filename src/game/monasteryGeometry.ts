@@ -12,6 +12,8 @@ import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './win
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
 import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
 import {createCellaStove,createCellaFirewoodBasket,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_STOVE_WALL_OFFSET,CELLA_FIREWOOD} from './cellaStove';
+import {createBreadBasket,createCheeseWheels,createCrumbs} from './foodModels';
+import {CELLA_TRAY} from './cellaTray';
 import {createWeaponMaterial} from './voxelWeapons';
 import {createCellaBookcase,createCellaBookcaseMaterials} from './cellaBookcase';
 import {createCellaHangingClothes} from './cellaClothes';
@@ -611,12 +613,15 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // A woven runner beside it
   {const rug=group(stat,C0+2.35,0,15.3);plane(rug,color(0x7d4031),1.15,2.9,0,.006,0,-Math.PI/2);for(const z of [-1.2,-.4,.4,1.2])plane(rug,color(0x8d744c),1.15,.09,0,.009,z,-Math.PI/2);}
   // A tray with bread, cheese, an onion and small beer
-  const tray=station(wx(x0+5),17.96,Math.PI);
+  const tray=station(CELLA_TRAY.x,CELLA_TRAY.z,Math.PI);
   plane(tray,shadowMat,2.1,1.5,0,.009,.55,-Math.PI/2);
-  {const t=group(tray,0,0,.55);table(t,1.30,.72,.80);box(t,linen,.62,.015,.74,.0,.885,0);
+  {const t=group(tray,0,0,CELLA_TRAY.out);table(t,1.30,.72,.80);box(t,linen,.62,.015,.74,.0,.885,0);
    box(t,oak,1.02,.035,.58,0,.91,0);for(const z of [-.29,.29])box(t,trim,1.04,.07,.04,0,.945,z);for(const x of [-.51,.51])box(t,trim,.04,.07,.58,x,.945,0);
-   sprite(t,'bread',-.24,.93,-.02,.40);sprite(t,'cheese',.14,.93,.12,.30);sprite(t,'jug',.38,.93,-.12,.40);
-   for(const [x,z] of [[.05,-.16],[-.02,.19]]){const o=mesh(t,new THREE.SphereGeometry(.07,10,7),color(0xb98a4e),x,.99,z);o.scale.y=.85;cyl(t,straw,.008,.018,.07,x,1.07,z,5);}}
+   // the loaves and the cheese are whole things, for a fly to go round; the jug is still a picture
+   for(const [make,at] of [[createBreadBasket,CELLA_TRAY.bread],[createCheeseWheels,CELLA_TRAY.cheese],[createCrumbs,CELLA_TRAY.crumbs]] as const){
+    const o=make(extra);o.position.set(at.x,CELLA_TRAY.board,at.z);t.add(o);}
+   sprite(t,'jug',CELLA_TRAY.jug.x,.93,CELLA_TRAY.jug.z,.40);
+   for(const [x,z] of CELLA_TRAY.onions){const o=mesh(t,new THREE.SphereGeometry(.07,10,7),color(0xb98a4e),x,.99,z);o.scale.y=.85;cyl(t,straw,.008,.018,.07,x,1.07,z,5);}}
   // Two cabinets right of the door, standing open: weapons, and things for work that can serve in a fight
   {const voxel=createWeaponMaterial();extra.push(voxel);
    const mats={oak,darkWood,trim,iron,linen,voxel,haft:color(0xa98455),steel:color(0x9aa2aa,.35),stone:color(0xaaa293),rust:color(0x9a6040,.25)};

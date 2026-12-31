@@ -1825,3 +1825,13 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 
 .musca-actions button:disabled{opacity:.42;cursor:default}
 .musca-actions button[aria-pressed=true]{border-color:#b9c697;background:#333c29;color:#e5efc8}
+
+/* The director's take (docs/REZISER.md): everything goes but the picture */
+:root[data-ui-director] .ap03-shell *{visibility:hidden!important}
+:root[data-ui-director] .ap03-shell :is(.subterra-scene,.subterra-scene *,.subterra-director,.subterra-director *){visibility:visible!important}
+/* the picture takes the whole screen, the dock's place too; the renderer follows its size by itself */
+:root[data-ui-director] .subterra-scene{position:fixed!important;z-index:90}
+:root[data-ui-director] .subterra-director{position:fixed;z-index:91}
+.subterra-director{position:absolute;inset:0;pointer-events:none;z-index:8}
+.subterra-director-hint{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;margin:0;white-space:nowrap;font:italic 12px Georgia,serif;color:#dce1cb;text-shadow:0 1px 3px #000;opacity:0;animation:subterra-director-hint 5s ease-out}
+@keyframes subterra-director-hint{0%{opacity:0}20%,70%{opacity:.85}100%{opacity:0}}

@@ -1,7 +1,8 @@
 import React from 'react';
 export type MuscaSnapshot={left:number;altitude:number;hp:number;maxHp:number;heading:string;surface:'air'|'floor'|'wall'|'ceiling';warning?:string};
-export function MuscaHud({hud,onReturn,onAltitude,onSnap}:{hud:MuscaSnapshot;onReturn:()=>void;onAltitude:(d:number)=>void;onSnap:()=>void}){
- return <>
+/** GOLDEN: the facets and the soft edge of a fly's sight, for whoever looks through her eyes. */
+export function MuscaOptics(){
+ return (
   <div className="musca-optics" aria-hidden="true">
    <svg viewBox="0 0 1000 600" preserveAspectRatio="none">
     <defs><radialGradient id="musca-vignette"><stop offset=".32" stopColor="#0b1510" stopOpacity="0"/><stop offset="1" stopColor="#101a11" stopOpacity=".72"/></radialGradient></defs>
@@ -12,6 +13,11 @@ export function MuscaHud({hud,onReturn,onAltitude,onSnap}:{hud:MuscaSnapshot;onR
     </g>
    </svg>
   </div>
+ );
+}
+export function MuscaHud({hud,onReturn,onAltitude,onSnap}:{hud:MuscaSnapshot;onReturn:()=>void;onAltitude:(d:number)=>void;onSnap:()=>void}){
+ return <>
+  <MuscaOptics/>
   <section className="musca-hud" aria-label="Převtělení Musca" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
    <header><span>✦</span> MUSCA CAVERNALIS <span className="musca-heading">{hud.heading}</span><strong>{Math.ceil(hud.left)} s</strong></header>
    {hud.warning&&<div className="musca-warning" role="status">Pohyb {hud.warning}</div>}

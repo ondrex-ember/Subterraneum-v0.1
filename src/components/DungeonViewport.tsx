@@ -3,7 +3,10 @@ import {createFlyMotion,flyTurn,flyView,flySurface,stepFly,toggleFlySnap,flyAcou
 import {terrainHeight} from '../game/ground';
 import {CELLA_FLY_ID,CELLA_FLY_HOME} from '../game/cellaFly';
 import {muscaSight,muscaTarget,MUSCA_SECONDS} from '../game/musca';
-import {MuscaHud,type MuscaSnapshot} from './MuscaHud';
+import {MuscaHud,MuscaOptics,type MuscaSnapshot} from './MuscaHud';
+import {createDirector,openTake,stepDirector,takeOnOffer} from '../game/director';
+import {stepAutopilot,type Autopilot} from '../game/flyAutopilot';
+import {MONASTERY_FLOOR} from '../game/monasteryData';
 import {wallBetween} from '../game/undercroft';
 import {stoneGiantBlocks} from '../game/stoneGiant';
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
@@ -246,6 +249,9 @@ const TONE_COLORS: Record<NonNullable<ViewportAnimState['floatingText']>['tone']
   fear: '#e8685c',
 };
 
+/** The keys that walk: they get a sitter to his feet. */
+const WALK_KEYS = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
 const FREE_KEYS = new Set([
   'KeyW',
   'KeyS',
@@ -330,6 +336,42 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const standUpRef = useRef(onStandUp);
   standUpRef.current = onStandUp;
   const sittingRef = useRef<Sitting | null>(null);
+  // the director (docs/REZISER.md): his state, the take that is running, and the word to give the eyes back
+  const directorRef = useRef(createDirector());
+  const takeRef = useRef<Autopilot | null>(null);
+  const takeSoundRef = useRef(0);
+  const returnRef = useRef(false);
+  const heldLookRef = useRef({ yaw: 0, pitch: 0 });
+  const [directing, setDirecting] = useState(false);
+  // While the take runs everything but the picture goes, and the first tap or key only brings one back
+  useEffect(() => {
+    if (!directing) return;
+    const root = document.documentElement;
+    root.dataset.uiDirector = 'fly';
+    const swallow = (e: Event) => { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); };
+    // the release and the click that follow a press belong to it
+    const tail = ['pointerup', 'mouseup', 'touchend', 'click'] as const;
+    const tap = (e: Event) => {
+      swallow(e);
+      returnRef.current = true;
+      tail.forEach(t => window.addEventListener(t, swallow, { capture: true, passive: false }));
+      window.setTimeout(() => tail.forEach(t => window.removeEventListener(t, swallow, true)), 700);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      returnRef.current = true;
+      // a walking key goes on to where it always goes, and gets him up
+      if (!WALK_KEYS.has(e.code)) swallow(e);
+    };
+    const press = ['pointerdown', 'mousedown', 'touchstart'] as const;
+    press.forEach(t => window.addEventListener(t, tap, { capture: true, passive: false }));
+    window.addEventListener('keydown', key, true);
+    return () => {
+      delete root.dataset.uiDirector;
+      press.forEach(t => window.removeEventListener(t, tap, true));
+      window.removeEventListener('keydown', key, true);
+    };
+  }, [directing]);
   const onPitFallRef = useRef(onPitFall);
   onPitFallRef.current = onPitFall;
   const pitFallRef = useRef<PitFall | null>(null);
@@ -1575,6 +1617,42 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         anim.seat = now ? { x: now.seat.x, z: now.seat.z, eye: now.seat.eye, k: sitEase(now.k) } : null;
       }
 
+      // The director: a quiet while on a seat in the Cella, and the view goes over to the fly
+      {
+        const director = directorRef.current, sitting = sittingRef.current, pose = freePoseRef.current, look = heldLookRef.current;
+        const seated = !!sitRef.current && !!sitting && sitting.k >= 1;
+        const allowed = !!sitting && takeOnOffer(curState, sitting.seat.x, sitting.seat.z) && !modalOpenRef.current
+          && !soulRef.current && !catRef.current.act && !(curRt && rtRef.current.combatActive) && !document.hidden;
+        const stirred = curFree && Math.abs(normalizeAngle(pose.yaw - look.yaw)) + Math.abs(pose.pitch - look.pitch) > .004;
+        const was = director.on;
+        stepDirector(director, { seated, allowed, stirred, returned: returnRef.current }, dt);
+        returnRef.current = false;
+        if (curState.floor !== MONASTERY_FLOOR || curState.mode === 'title') director.k = 0;
+        // where one looks stays put while the eyes are away
+        if (director.on) { pose.yaw = look.yaw; pose.pitch = look.pitch; }
+        else { look.yaw = pose.yaw; look.pitch = pose.pitch; }
+        if (director.on !== was) setDirecting(director.on);
+        if (director.on && !was) {
+          const actor = rtRef.current.enemies.get(CELLA_FLY_ID), fly = curState.enemies.find(e => e.id === CELLA_FLY_ID)!;
+          const from = { x: (actor?.wx ?? fly.x + .5) * TILE_METERS, z: (actor?.wz ?? fly.y + .5) * TILE_METERS };
+          takeRef.current = openTake(from, terrainHeight(curState, from.x, from.z), (Math.random() * 0x100000000) >>> 0);
+          takeSoundRef.current = 0;
+        }
+        const take = takeRef.current;
+        if (take && director.k > 0) {
+          const view = stepAutopilot(take, dt);
+          anim.director = { position: view.position, quaternion: view.quaternion, k: sitEase(director.k), enemyId: CELLA_FLY_ID };
+          if (now - takeSoundRef.current >= 100) {
+            takeSoundRef.current = now;
+            rtCallbacksRef.current.onMuscaMotion(director.on ? flyAcoustic(view.speed, view.vertical, view.attached) : null);
+          }
+        } else if (take) {
+          takeRef.current = null;
+          anim.director = null;
+          rtCallbacksRef.current.onMuscaMotion(null);
+        }
+      }
+
       if (curState.mode !== 'title') {
         if (curFree) {
           const pose = freePoseRef.current;
@@ -2503,8 +2581,14 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         ref={mountRef}
         data-musca={muscaHud?'true':undefined}
         aria-label="3D WebGL gotický pohled do podzemí kláštera"
-        className={`pixelated absolute inset-0 h-full w-full ${isFree3D ? 'subterra-touch-surface' : ''}`}
+        className={`subterra-scene pixelated absolute inset-0 h-full w-full ${isFree3D ? 'subterra-touch-surface' : ''}`}
       />
+      {directing && (
+        <div className="subterra-director" data-testid="director-take">
+          <MuscaOptics />
+          <p className="subterra-director-hint">Klepni nebo stiskni klávesu a jsi zpátky</p>
+        </div>
+      )}
       <div ref={touchStickRef} className="subterra-touch-stick" data-testid="touch-stick"
         aria-hidden="true">
         <div className="subterra-touch-knob" />

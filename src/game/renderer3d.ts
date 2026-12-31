@@ -417,6 +417,7 @@ export class Dungeon3DRenderer {
   private flyIndexRoot:THREE.Object3D|null=null;
   private flyIndex:MuscaRayIndex|null=null;
   private flyRay=new THREE.Raycaster();
+  private readonly sitterEyes=new THREE.Matrix4();
   /** Only stable indoor mesh geometry. Dynamic cave meshes are streamed; they keep the safe legacy flight envelope. */
   public muscaGeometry(state:GameState):boolean{return !!this.levelGroup&&state.floor!==3&&!getLocationInfo(state).isOutdoors;}
   /** Prepare once on possession, not on the first movement frame. */
@@ -1330,6 +1331,14 @@ export class Dungeon3DRenderer {
       this.camera.position.y+=(this.groundY+sit.eye+shakeY-this.camera.position.y)*sit.k;
     }
 
+    // The director's shot, over whatever view the player has: free, on the squares, or seated. Where the sitter's
+    // eyes are is kept, for what he holds stays with him.
+    const shot=anim.director&&anim.director.k>0?anim.director:null;
+    if(shot){
+      this.camera.updateMatrixWorld();this.sitterEyes.copy(this.camera.matrixWorld);
+      this.camera.position.lerp(shot.position,shot.k);this.camera.quaternion.slerp(shot.quaternion,shot.k);
+    }
+
     // Rope, steps and the leap: the state already stands at the far end, the eyes still have to get there
     const splash=this.relief.step(state,this.camera,dt);
     if(splash)this.caveRenderer?.splash(splash.x,splash.z,timeSec);
@@ -1364,6 +1373,7 @@ export class Dungeon3DRenderer {
     this.authoredProps.modelStrike=Boolean(this.strikingModel(state));
     this.authoredProps.noShield=Boolean(inHand&&itemDef(inHand).twoHanded);
     this.authoredProps.update(!indoor&&!dark&&deep<=.5,appearance,timeSec,tBobX,tBobY,anim,Boolean(state.activeEnemyId),Boolean(state.activeEnemyId||anim.realtimeView?.combat),state.party.havel.guarding||state.party.player.guarding,bodyAmbient,isSlingReady(state));
+    if(shot)this.authoredProps.hide();
     if (state.floor === -1) {
       if(dark&&appearance.lit)this.carryTorch(appearance,.86,anim);
       else{this.torchLight.visible=false;this.torchLight.intensity=0;this.emberPoints.visible=false;}
@@ -1428,7 +1438,9 @@ export class Dungeon3DRenderer {
     // avoid six pointless point-shadow passes during first reveal.
     this.torchLight.castShadow=!this.isSoftwareGl&&state.floor!==3;
     if(state.floor===3&&!this.torchLight.visible){this.torchLight.intensity=0;this.torchLight.visible=true;}
-    this.updatePooledWorldLights(worldX, worldZ, timeSec,state.floor===3);
+    // the lamps that are lit are the ones round the eyes, wherever those have gone
+    const lampsX=shot?worldX+(this.camera.position.x-worldX)*shot.k:worldX,lampsZ=shot?worldZ+(this.camera.position.z-worldZ)*shot.k:worldZ;
+    this.updatePooledWorldLights(lampsX, lampsZ, timeSec,state.floor===3);
     this.wetReflection.beginFrame(timeSec);
     if(indoor){
       this.wetReflection.setLight(0,this.torchLight);
@@ -1481,7 +1493,7 @@ export class Dungeon3DRenderer {
     this.weaponRig.setAmbient(bodyAmbient + (appearance.lit || !indoor ? 0.3 : 0));
     const props=this.authoredProps;
     this.handTorch.update(dt,props.torchShown,props.drawnFlame,props.torchSize,appearance,this.camera.position,this.camera.rotation.y);
-    if(under)this.handTorch.root.visible=false;
+    if(under||shot)this.handTorch.root.visible=false;
     this.weaponRig.swing(dt, struck && !this.wasStruck, this.camera.position, this.camera.rotation.y);
     this.wasStruck = struck;
 
@@ -1500,8 +1512,9 @@ export class Dungeon3DRenderer {
     if(onLevel(state))this.catModel.root.visible=false;
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
     this.catStage.enter(rtView?.cat??null,!!soul&&soul.kind!=='fly');
-    const fov=soul?.kind==='fly'?87:64;
-    if(this.camera.fov!==fov){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
+    // a fly sees wide, and from a finger's width off a loaf
+    const fov=shot?64+23*shot.k:soul?.kind==='fly'?87:64,near=shot?.02:.12;
+    if(this.camera.fov!==fov||this.camera.near!==near){this.camera.fov=fov;this.camera.near=near;this.camera.updateProjectionMatrix();}
     const body=this.emptyBody.root;body.visible=!!soul;
     if(soul||(state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
     if(soul){body.position.set(soul.x*CELL_SIZE,terrainHeight(state,soul.x*CELL_SIZE,soul.y*CELL_SIZE),soul.y*CELL_SIZE);body.rotation.y=Math.PI/2-soul.yaw;this.emptyBody.update(timeSec,state.torchFuel>0);}
@@ -1523,6 +1536,12 @@ export class Dungeon3DRenderer {
     if(state.floor===PRECINCT)this.standInPonds(state);else this.catLift.position.y=undercroftGround(state,this.catModel.root.position.x,this.catModel.root.position.z);
     this.undercroftVisual?.key(!state.floors[DOOR.floor]?.tiles[CABINET.y]?.[CABINET.x]?.loot?.collected);
     this.standYard(yardSolids(state).length>0);
+    if(shot){
+      // the torch in the sitter's hand does not fly off with his eyes
+      this.camera.updateMatrixWorld();
+      this.torchLight.position.copy(this.camera.worldToLocal(_vBody.copy(this.torchLight.position).applyMatrix4(this.sitterEyes)));
+      this.emberPoints.visible=false;
+    }
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
@@ -1601,6 +1620,11 @@ export class Dungeon3DRenderer {
         this.torchLight.position.copy(this.camera.worldToLocal(_vBody.set(bx+n*x+c*z,terrainHeight(state,bx,bz)+y,bz-c*x+n*z)));
       }
       this.emberPoints.visible=false;this.handTorch.root.visible=false;
+    }else if(anim.director){
+      // the fly's eyes, as when one goes into her: the dark is only dim
+      const k=anim.director.k;
+      this.hemiLight.color.lerp(_sky.setHex(0xb9c79a),k);this.hemiLight.groundColor.lerp(_sky.setHex(0x5a6340),k);
+      this.hemiLight.intensity+=k*Math.max(0,1.15-this.hemiLight.intensity);
     }else if(state.catBond?.shining||state.lux){
       // Lux is the same light as her eyes, only greener and a touch wider
       const spoken=!!state.lux,k=(spoken?11:10)+.8*Math.sin(timeSec*(spoken?2.3:5.1));
@@ -1619,7 +1643,7 @@ export class Dungeon3DRenderer {
     const away = this.putAway * this.putAway * (3 - 2 * this.putAway);
 
     const rt = anim.realtimeView;
-    if (rt?.soul) return;
+    if (rt?.soul || anim.director) return;
     if (rt && rt.active && state.mode === 'playing') {
       const havelDown = state.party.havel.hp <= 0;
       const weaponId = state.party.havel.gear.weapon;
@@ -2035,7 +2059,7 @@ export class Dungeon3DRenderer {
         this.enemyNodes.set(enemy.id, node);
         matteTree(node.group);this.enemyGroup.add(node.group);
       }
-      node.group.visible=anim.realtimeView?.soul?.targetId!==enemy.id;
+      node.group.visible=anim.realtimeView?.soul?.targetId!==enemy.id&&!(anim.director?.enemyId===enemy.id&&anim.director.k>.5);
       if(!node.group.visible)continue;
       const set = this.spriteSets[node.artId];
       const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel;
