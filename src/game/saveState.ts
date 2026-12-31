@@ -8,6 +8,7 @@ import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
 import {installPassage} from './wellPassage';
 import {syncConnectors} from './connectors';
+import {installStaticInfill} from './staticInfill';
 import {installStairLanding,installUndercroftPassage} from './undercroft';
 import {installSanctum} from './sanctum';
 import {installTonicBrick} from './tonic';
@@ -223,11 +224,15 @@ function nameHero(s:GameState):GameState{if(HERO.formerNames.includes(s.party.pl
 export function readExpedition(raw:string):GameState{
  let version:unknown;
  try{version=JSON.parse(raw)?.stateVersion;}catch{throw new Error('Soubor není čitelný.');}
- if(version===5)return nameHero(migrateV5(JSON.parse(raw)));
+ if(version===5)return restoreInfill(nameHero(migrateV5(JSON.parse(raw))));
  fault='';
  const saved=readSaved(raw);
  if(!saved)throw new Error('Nečitelná část: '+(fault||'neznámá')+'.');
- return nameHero(saved.preWorld?upgradeWorld(saved.state,6):saved.state);
+ return restoreInfill(nameHero(saved.preWorld?upgradeWorld(saved.state,6):saved.state));
+}
+function restoreInfill(s:GameState):GameState{
+ if(s.mode!=='gameover'&&installStaticInfill(s))syncConnectors(s.floors);
+ return s;
 }
 /** null for a save that cannot be read at all. */
 function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
@@ -309,7 +314,7 @@ export function loadExpeditionState():GameState|null{
   nameHero(s);
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);syncConnectors(s.floors);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);syncConnectors(s.floors);}
   // A level that does not fit where the party stands is forgotten before the ground is checked
   if(s.relief&&!onLevel(s))delete s.relief;
   if(s.relief!=='turris'||!Number.isFinite(s.climb))delete s.climb;

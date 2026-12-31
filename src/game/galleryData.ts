@@ -1,6 +1,7 @@
 import {createEnemyPreset} from './enemyCatalog';
 import {buildFloorFromBlueprint,type StaticFloorBlueprint} from './mapBlueprints';
 import {syncConnectors} from './connectors';
+import {addInfillBlueprint} from './staticInfill';
 import type {DungeonEnemy,Direction,GameState,WorldContainer} from './types';
 
 /** The water galleries under the garden, at the depth of the crypt. The way in is the garden well.
@@ -15,7 +16,7 @@ export const GALLERY_ENTRY={x:8,y:1,dir:2 as Direction};
 export const PASSAGE_NOTE={title:'Chodba ke kostelu',latin:'NONDUM TEMPUS',body:'Chodba vede ke kostelu. Nad otevřenými dveřmi je vytesáno: „Ještě není čas.“'};
 export const CABINET_LOOT={id:'nondum_cabinet',label:'Otevřená skříňka vedle dveří',items:[{item:'clavis_nondum_tempus' as const,amount:1}]};
 
-export const GALLERY_BLUEPRINT:StaticFloorBlueprint={
+export const GALLERY_BLUEPRINT:StaticFloorBlueprint=addInfillBlueprint({
  id:GALLERY,name:'Studniční chodby',subtitle:'Pod zahradou a rajským dvorem',era:'Klášterní vodní dílo · herní smyšlenka',
  isOutdoors:false,visualTheme:'crypt',wallKind:'wall',
  legend:{U:'hatch_up','~':'water',A:'alcove',I:'inscription',S:'secret_wall'},
@@ -55,7 +56,7 @@ export const GALLERY_BLUEPRINT:StaticFloorBlueprint={
   '8,21':{note:{...PASSAGE_NOTE}},
   '9,20':{loot:{...CABINET_LOOT}},
  },
-};
+});
 
 const foe=(species:'giant_rat'|'miner_wraith',x:number,y:number,name?:string):DungeonEnemy=>
  ({...createEnemyPreset(species,GALLERY,x,y,'gallery'),...(name&&{name,subtitle:'Stojí po kolena ve vodě a naslouchá'})});

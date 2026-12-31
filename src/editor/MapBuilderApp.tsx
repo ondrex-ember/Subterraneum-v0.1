@@ -24,6 +24,7 @@ import {
 import staticFloorsFallback from '../maps/static-floors.json';
 import caveRoomsFallback from '../maps/cave-rooms.json';
 import { EDITOR_DRAFT_STORAGE_KEY } from '../game/dungeonData';
+import {isInfillProjection,protectInfillBlueprint} from '../game/staticInfill';
 import {
   buildFloorFromBlueprint,
   CORE_PROTECTED_FLOOR_IDS,
@@ -279,7 +280,7 @@ export const MapBuilderApp: React.FC = () => {
     (mutator: (floorBp: StaticFloorBlueprint) => StaticFloorBlueprint) => {
       setStaticPack((prev) => ({
         ...prev,
-        floors: prev.floors.map((f) => (f.id === activeFloorId ? mutator(f) : f)),
+        floors: prev.floors.map((f) => (f.id === activeFloorId ? protectInfillBlueprint(f,mutator(f)) : f)),
       }));
       setDirty(true);
     },
@@ -593,6 +594,7 @@ export const MapBuilderApp: React.FC = () => {
   };
 
   const handlePlaceCreature = (x: number, y: number) => {
+    if(isInfillProjection(activeFloorBp,x,y)){setStatusMessage('K4 patří studničním chodbám (P4). Zde je jen jejich projekce.');return;}
     const placed = placeCreature(staticPack, activeFloorId, creatureBrush, x, y);
     setStatusMessage(placed.message);
     if (!placed.pack) return;
@@ -644,6 +646,7 @@ export const MapBuilderApp: React.FC = () => {
     label?: string
   ) => {
     if (!activeFloorBp) return;
+    if(isInfillProjection(activeFloorBp,fromX,fromY)||isInfillProjection(staticPack.floors.find(f=>f.id===toFloorId),toX,toY)){setStatusMessage('Do projekce K4 nelze umístit portál.');return;}
     pushHistory();
     setStaticPack((prev) =>
       linkPortalsBidirectional(prev, activeFloorBp.id, fromX, fromY, toFloorId, toX, toY, {
@@ -657,6 +660,7 @@ export const MapBuilderApp: React.FC = () => {
 
   const handlePlaytestFromHere = async () => {
     if (!activeFloorBp) return;
+    if(isInfillProjection(activeFloorBp,camera.x,camera.y)){setStatusMessage('Playtest K4 začni před studnou nebo na studniční straně původní spojky.');return;}
     try {
       window.localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(staticPack));
     } catch {
@@ -1224,6 +1228,9 @@ export const MapBuilderApp: React.FC = () => {
             onMoveCamera={setCamera}
             onPlaytestFromHere={() => void handlePlaytestFromHere()}
           />
+          {selectedCell&&isInfillProjection(activeFloorBp,selectedCell.x,selectedCell.y)&&mode==='floors'&&(
+            <p className="px-3 py-2 text-xs text-[#c5a059]">K4 · projekce studničních chodeb. Geometrii a obsah upravuj na P4.</p>
+          )}
           <InspectorPanel
             mode={mode}
             floorBp={activeFloorBp}
@@ -1232,7 +1239,7 @@ export const MapBuilderApp: React.FC = () => {
             selectedCell={selectedCell}
             enemyAtCell={enemyAtCell}
             crateAtCell={floorCrates.find((c) => c.x === selectedCell?.x && c.y === selectedCell?.y) ?? null}
-            onUpdateCrate={(updated) => mutateCrates((all) => all.map((c) => (c.id === updated.id ? updated : c)))}
+            onUpdateCrate={(updated) => {if(!isInfillProjection(staticPack.floors.find(f=>f.id===updated.floor),updated.x,updated.y))mutateCrates((all) => all.map((c) => (c.id === updated.id ? updated : c)));}}
             onDeleteCrate={(id) => mutateCrates((all) => all.filter((c) => c.id !== id))}
             containerAtCell={containerAtCell}
             issues={validation.issues}
@@ -1266,6 +1273,7 @@ export const MapBuilderApp: React.FC = () => {
             onOpenNewFloorModal={() => setShowNewFloorModal(true)}
             onDeleteFloor={handleDeleteFloor}
             onUpdateEnemy={(updated) => {
+              if(isInfillProjection(staticPack.floors.find(f=>f.id===updated.floor),updated.x,updated.y))return;
               pushHistory();
               setStaticPack((prev) => ({
                 ...prev,
@@ -1282,7 +1290,7 @@ export const MapBuilderApp: React.FC = () => {
               setDirty(true);
             }}
             onAddEnemyAtCell={(species: SpeciesId, x: number, y: number) => {
-              if (!activeFloorBp) return;
+              if (!activeFloorBp || isInfillProjection(activeFloorBp,x,y)) return;
               pushHistory();
               const fresh = createEnemyPreset(
                 species,
@@ -1295,6 +1303,7 @@ export const MapBuilderApp: React.FC = () => {
               setDirty(true);
             }}
             onUpdateContainer={(updated: WorldContainer) => {
+              if(isInfillProjection(staticPack.floors.find(f=>f.id===updated.floor),updated.x,updated.y))return;
               pushHistory();
               setStaticPack((prev) => ({
                 ...prev,
@@ -1311,7 +1320,7 @@ export const MapBuilderApp: React.FC = () => {
               setDirty(true);
             }}
             onAddContainerAtCell={(x: number, y: number) => {
-              if (!activeFloorBp) return;
+              if (!activeFloorBp || isInfillProjection(activeFloorBp,x,y)) return;
               pushHistory();
               const id = `container_${activeFloorBp.id}_${x}_${y}_${staticPack.containers.length + 1}`;
               const fresh: WorldContainer = {

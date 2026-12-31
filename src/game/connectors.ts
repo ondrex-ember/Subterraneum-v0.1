@@ -1,96 +1,145 @@
-/** Connectors ("spojky"): stretches of one physical space that two floors both hold, so that the party can change floor
- * under way and see no difference. One square has one state: chalk, map and doors are shared, sound follows the owner.
- * Every connector is listed here and nowhere else; the rules are in docs/PODZEMI.md, the guard is connectors.test.ts.
- * Only types are imported: the world store uses this file. */
-import type {DungeonTile,GameState} from './types';
+/** Connectors (spojky): one physical place with two map representations.
+ * Every shared place is registered here. Side-room masks share state but never
+ * introduce a floor transition. The existing straight passages remain unchanged. */
+import type {DungeonTile,FloorMap,GameState} from './types';
+import {INFILL_BLOCKS,infillAt} from './staticInfill';
 
 type Floors=GameState['floors'];
 type Size=readonly [width:number,height:number];
+type Cell=readonly [x:number,y:number];
+type Column={floor:number;x:number;y0:number;y1:number};
+type Mask={floor:number;cells:readonly Cell[]};
 export interface Connector{
  id:string;
- /** The floor that owns the stretch: its column x, rows y0..y1. Things lying there stand on this floor only. */
- owner:{floor:number;x:number;y0:number;y1:number};
- /** The same square on the other floor is (x+dx, y+dy). */
+ owner:Column|Mask;
  twin:{floor:number;dx:number;dy:number};
- /** The shipped sizes; an own map from the editor keeps to itself. */
  size:{owner:Size;twin:Size};
+ /** A shared footprint, not a second route or floor transition. */
+ mirrorOnly?:true;
 }
-
+const sizeOf=(floor:number):Size=>floor===2?[11,29]:[23,24];
 export const CONNECTORS:readonly Connector[]=[
- // The sealed room of the crypt and the Well Galleries (wellPassage.ts)
  {id:'well_passage',owner:{floor:2,x:5,y0:16,y1:27},twin:{floor:4,dx:12,dy:-16},size:{owner:[11,29],twin:[23,24]}},
- // The open door NONDUM TEMPUS between the galleries and the ground under the church (undercroft.ts)
  {id:'church_door',owner:{floor:4,x:8,y0:20,y1:21},twin:{floor:5,dx:-7,dy:-20},size:{owner:[23,24],twin:[21,19]}},
+ ...INFILL_BLOCKS.flatMap(b=>b.mirror?[{
+  id:b.mirror.id,owner:{floor:b.floor,cells:b.cells.map(([x,y])=>[x,y] as const)},
+  twin:{floor:b.mirror.floor,dx:b.mirror.dx,dy:b.mirror.dy},
+  size:{owner:sizeOf(b.floor),twin:sizeOf(b.mirror.floor)},mirrorOnly:true as const,
+ }]:[]),
 ];
-
-/** Both floors are there, of the shipped size, and the stretch is open on both. */
+export function connectorCells(c:Connector):readonly Cell[]{
+ const o=c.owner;
+ return 'cells' in o?o.cells:Array.from({length:o.y1-o.y0+1},(_,i)=>[o.x,o.y0+i] as const);
+}
+const isShape=(f:FloorMap|undefined,size:Size):f is FloorMap=>!!f&&f.width===size[0]&&f.height===size[1];
+const at=(f:FloorMap,x:number,y:number)=>f.tiles[y]?.[x];
+const grate=(t:DungeonTile)=>t.kind==='door_locked'||t.kind==='door_open';
+/** Both representations must contain the same authored shared footprint. An unrelated
+ * editor map (even when its dimensions match) is not linked. Open/closed is mutable state. */
 export function linked(floors:Floors,c:Connector):boolean{
  const a=floors[c.owner.floor],b=floors[c.twin.floor];
- if(!a||!b||a.width!==c.size.owner[0]||a.height!==c.size.owner[1]||b.width!==c.size.twin[0]||b.height!==c.size.twin[1])return false;
- for(let y=c.owner.y0;y<=c.owner.y1;y++)
-  if(a.tiles[y][c.owner.x].kind==='wall'||b.tiles[y+c.twin.dy][c.owner.x+c.twin.dx].kind==='wall')return false;
- return true;
+ if(!isShape(a,c.size.owner)||!isShape(b,c.size.twin))return false;
+ return connectorCells(c).every(([x,y])=>{
+  const one=at(a,x,y),two=at(b,x+c.twin.dx,y+c.twin.dy);
+  if(!one||!two||one.kind==='wall'||two.kind==='wall')return false;
+  if(!c.mirrorOnly)return true;
+  const expected=infillAt(c.owner.floor,x,y)?.kind;
+  return expected==='door_locked'?grate(one)&&grate(two):expected==='floor'&&one.kind==='floor'&&two.kind==='floor';
+ });
 }
-
 type Spot={floor:number;x:number;y:number};
-/** The other names of a square that lies in a connector, `beside` columns to either side of the walked one included. */
-function twins(floors:Floors,floor:number,x:number,y:number,beside:number):Spot[]{
- const found:Spot[]=[];
+type Pair={connector:Connector;owner:Spot;twin:Spot;onOwner:boolean};
+const contains=(c:Connector,x:number,y:number)=>connectorCells(c).some(([cx,cy])=>x===cx&&y===cy);
+/** Explicit matched connector, never a global test of the two floor IDs. K4 has
+ * opposite ownership from K2/K3 and the main passage. */
+function pairs(floors:Floors,floor:number,x:number,y:number,beside=false):Pair[]{
+ const found:Pair[]=[];
  for(const c of CONNECTORS){
-  const owner=floor===c.owner.floor;
-  if(!owner&&floor!==c.twin.floor)continue;
-  const ox=owner?x:x-c.twin.dx,oy=owner?y:y-c.twin.dy;
-  if(Math.abs(ox-c.owner.x)>beside||oy<c.owner.y0||oy>c.owner.y1||!linked(floors,c))continue;
-  found.push(owner?{floor:c.twin.floor,x:ox+c.twin.dx,y:oy+c.twin.dy}:{floor:c.owner.floor,x:ox,y:oy});
+  const onOwner=floor===c.owner.floor;
+  if(!onOwner&&floor!==c.twin.floor)continue;
+  const ox=onOwner?x:x-c.twin.dx,oy=onOwner?y:y-c.twin.dy;
+  const exact=contains(c,ox,oy);
+  if(!exact){
+   if(!beside)continue;
+   if(c.mirrorOnly){
+    if(!connectorCells(c).some(([cx,cy])=>Math.abs(cx-ox)+Math.abs(cy-oy)===1))continue;
+    const a=floors[c.owner.floor],b=floors[c.twin.floor];
+    if(a?.tiles[oy]?.[ox]?.kind!=='wall'||b?.tiles[oy+c.twin.dy]?.[ox+c.twin.dx]?.kind!=='wall')continue;
+   }else{
+    const o=c.owner as Column;
+    if(Math.abs(ox-o.x)>1||oy<o.y0||oy>o.y1)continue;
+   }
+  }
+  if(!linked(floors,c))continue;
+  found.push({connector:c,owner:{floor:c.owner.floor,x:ox,y:oy},twin:{floor:c.twin.floor,x:ox+c.twin.dx,y:oy+c.twin.dy},onOwner});
  }
  return found;
 }
-/** The same walked square on the other floor, if this one is shared. */
-export const twinSquare=(floors:Floors,floor:number,x:number,y:number):Spot|null=>twins(floors,floor,x,y,0)[0]??null;
-
-/** The square as the owner names it; any square outside the connectors names itself. */
-export function ownerSquare(floors:Floors,floor:number,x:number,y:number):Spot{
- const twin=twinSquare(floors,floor,x,y);
- return twin&&CONNECTORS.some(c=>c.owner.floor===twin.floor&&c.twin.floor===floor)?twin:{floor,x,y};
+export function twinSquare(floors:Floors,floor:number,x:number,y:number):Spot|null{
+ const p=pairs(floors,floor,x,y)[0];return p?(p.onOwner?p.twin:p.owner):null;
 }
-
-/** What the square is like; things lying or written on it stay with the owner. */
+export function ownerSquare(floors:Floors,floor:number,x:number,y:number):Spot{
+ return pairs(floors,floor,x,y)[0]?.owner??{floor,x,y};
+}
+/** Canonical decorative coordinates for side rooms, even before the other lazy floor
+ * exists. Only the exact registered footprint of a shipped-size local map qualifies. */
+export function infillVisualTwin(map:FloorMap,x:number,y:number):{floor:number;dx:number;dy:number}|null{
+ for(const c of CONNECTORS){
+  if(!c.mirrorOnly)continue;
+  const onOwner=map.id===c.owner.floor;
+  if(!onOwner&&map.id!==c.twin.floor)continue;
+  if(!isShape(map,onOwner?c.size.owner:c.size.twin))continue;
+  const ox=onOwner?x:x-c.twin.dx,oy=onOwner?y:y-c.twin.dy;
+  if(!contains(c,ox,oy))continue;
+  if(!connectorCells(c).every(([cx,cy])=>{
+   const t=at(map,onOwner?cx:cx+c.twin.dx,onOwner?cy:cy+c.twin.dy);
+   const expected=infillAt(c.owner.floor,cx,cy)?.kind;
+   return !!t&&(expected==='door_locked'?grate(t):t.kind===expected);
+  }))continue;
+  return onOwner?{floor:map.id,dx:0,dy:0}:{floor:c.owner.floor,dx:-c.twin.dx,dy:-c.twin.dy};
+ }
+ return null;
+}
 const STATE=['kind','chalkMark','doorUnlocked','barred','barFrom'] as const;
-
-/** Carries a change just made to a square over to its other name. */
 export function shareChange(floors:Floors,floor:number,x:number,y:number,patch:Partial<DungeonTile>):void{
  const to=twinSquare(floors,floor,x,y);
  if(!to)return;
  const tile=floors[to.floor]!.tiles[to.y][to.x];
  for(const key of STATE)if(key in patch)Object.assign(tile,{[key]:patch[key]});
 }
-
-/** Marks as seen, on the other floor too, a square just seen (the walls beside the stretch belong to the picture). */
 export function shareSeen(floors:Floors,floor:number,x:number,y:number):void{
- for(const t of twins(floors,floor,x,y,1)){
-  const row=floors[t.floor]!.explored[t.y];
+ for(const p of pairs(floors,floor,x,y,true)){
+  const t=p.onOwner?p.twin:p.owner,row=floors[t.floor]!.explored[t.y];
   if(row&&t.x>=0&&t.x<row.length)row[t.x]=true;
  }
 }
-
-/** Makes both halves of every connector agree: for a floor just made and for a game just loaded.
- * What either side knows, both know; a door open on one side is open. Safe to run again. */
+function syncSeen(a:FloorMap,b:FloorMap,x:number,y:number,dx:number,dy:number):void{
+ const ar=a.explored[y],br=b.explored[y+dy],tx=x+dx;
+ if(!ar||!br||x<0||tx<0||x>=ar.length||tx>=br.length||!(ar[x]||br[tx]))return;
+ ar[x]=br[tx]=true;
+}
+/** Legacy connector repair retains its open-wins rule. Newly authored room masks
+ * carry the current owner's exact door state, including closed-but-unlocked. */
 export function syncConnectors(floors:Floors):void{
  for(const c of CONNECTORS){
   if(!linked(floors,c))continue;
-  const a=floors[c.owner.floor]!,b=floors[c.twin.floor]!;
-  for(let y=c.owner.y0;y<=c.owner.y1;y++){
-   for(let x=c.owner.x-1;x<=c.owner.x+1;x++){
-    const tx=x+c.twin.dx,ty=y+c.twin.dy;
-    if(!(a.explored[y]?.[x]||b.explored[ty]?.[tx]))continue;
-    if(a.explored[y]&&x<a.width)a.explored[y][x]=true;
-    if(b.explored[ty]&&tx<b.width)b.explored[ty][tx]=true;
+  const a=floors[c.owner.floor]!,b=floors[c.twin.floor]!,{dx,dy}=c.twin;
+  for(const [x,y] of connectorCells(c)){
+   syncSeen(a,b,x,y,dx,dy);
+   for(const [nx,ny] of c.mirrorOnly?[[x-1,y],[x+1,y],[x,y-1],[x,y+1]]:[[x-1,y],[x+1,y]]){
+    if(!c.mirrorOnly||(at(a,nx,ny)?.kind==='wall'&&at(b,nx+dx,ny+dy)?.kind==='wall'))syncSeen(a,b,nx,ny,dx,dy);
    }
-   const one=a.tiles[y][c.owner.x],two=b.tiles[y+c.twin.dy][c.owner.x+c.twin.dx];
+   const one=a.tiles[y][x],two=b.tiles[y+dy][x+dx];
    if(one.chalkMark||two.chalkMark){one.chalkMark=true;two.chalkMark=true;}
-   const [open,shut]=one.kind==='door_open'?[one,two]:[two,one];
-   if(open.kind==='door_open'&&shut.kind==='door_locked')
-    Object.assign(shut,{kind:'door_open',doorUnlocked:true,barred:undefined,barFrom:undefined});
+   if(c.mirrorOnly){
+    // State and lock configuration, not the owner's loot, notes, entities or portal.
+    for(const key of ['kind','doorUnlocked','barred','barFrom','lockDc','lockKey'] as const){
+     if(one[key]===undefined)delete two[key];else Object.assign(two,{[key]:one[key]});
+    }
+   }else{
+    const [open,shut]=one.kind==='door_open'?[one,two]:[two,one];
+    if(open.kind==='door_open'&&shut.kind==='door_locked')Object.assign(shut,{kind:'door_open',doorUnlocked:true,barred:undefined,barFrom:undefined});
+   }
   }
  }
 }

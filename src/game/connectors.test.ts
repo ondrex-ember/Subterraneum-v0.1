@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {estimateRoomAcoustics} from './audio/acoustics';
-import {CONNECTORS,linked,syncConnectors,twinSquare} from './connectors';
+import {CONNECTORS,connectorCells,linked,syncConnectors,twinSquare} from './connectors';
 import {createInitialGameState,interactDungeon,moveParty,toggleChalkMark} from './engine';
 import {GALLERY,installGallery} from './galleryData';
 import {buildFloorFromBlueprint} from './mapBlueprints';
@@ -32,22 +32,23 @@ const offsets=JSON.parse(readFileSync(new URL('../../docs/jadro-mapy.json',impor
 
 test('Connectors: every one is one place on the plan, walked on both floors, with its things on one of them',()=>{
  const s=party(2,1,1,1),enemies=createInitialGameState(1465,true);installGallery(enemies);installUndercroft(enemies);
- assert.deepEqual(CONNECTORS.map(c=>c.id),['well_passage','church_door']);
+ assert.deepEqual(CONNECTORS.map(c=>c.id),['well_passage','church_door','well_infill_k2','well_infill_k3','well_infill_k4']);
  for(const c of CONNECTORS){
   assert.ok(linked(s.floors,c),c.id);
   const own=offsets['patro'+c.owner.floor],other=offsets['patro'+c.twin.floor];
   assert.deepEqual([own.dx,own.dy],[c.twin.dx+other.dx,c.twin.dy+other.dy],c.id+': one plan square');
-  for(let y:number=c.owner.y0;y<=c.owner.y1;y++){
-   const a=at(s,c.owner.floor,c.owner.x,y),b=at(s,c.twin.floor,c.owner.x+c.twin.dx,y+c.twin.dy);
+  for(const [x,y] of connectorCells(c)){
+   const a=at(s,c.owner.floor,x,y),b=at(s,c.twin.floor,x+c.twin.dx,y+c.twin.dy);
    assert.notEqual(a.kind,'wall');assert.equal(b.kind,a.kind,c.id+': the same stone on both floors');
    assert.deepEqual([b.loot,b.note,b.site,b.portal],[undefined,undefined,undefined,undefined],c.id+': things stand on the owner floor');
-   for(const t of [...s.containers,...enemies.enemies])assert.ok(!(t.floor===c.twin.floor&&t.x===c.owner.x+c.twin.dx&&t.y===y+c.twin.dy),c.id);
+   for(const t of [...s.containers,...enemies.enemies])assert.ok(!(t.floor===c.twin.floor&&t.x===x+c.twin.dx&&t.y===y+c.twin.dy),c.id);
   }
  }
 });
 
 test('Connectors: the registry says the same as the two passages that are walked',()=>{
  const [well,church]=CONNECTORS;
+ assert.ok('x' in well.owner&&'x' in church.owner);
  assert.deepEqual([well.owner.floor,well.owner.x,well.owner.y0,well.owner.y1],
   [PASSAGE.crypt.floor,PASSAGE.crypt.x,PASSAGE.gallery.y0+PASSAGE.shift,PASSAGE.crypt.y1]);
  assert.deepEqual(well.twin,{floor:PASSAGE.gallery.floor,dx:PASSAGE.gallery.x-PASSAGE.crypt.x,dy:-PASSAGE.shift});

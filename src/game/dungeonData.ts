@@ -10,6 +10,7 @@ import {
 } from './mapBlueprints';
 import type { EnemyCrate } from './enemyCrates';
 import { createMonasteryFloor } from './monasteryData';
+import {infillAt,withoutInfill} from './staticInfill';
 import staticFloorsData from '../maps/static-floors.json';
 import { GameState, DungeonEnemy, DungeonTile, FloorId, FloorMap, TileKind, WorldContainer } from './types';
 
@@ -186,7 +187,7 @@ export function installCatWays(state: Pick<GameState, 'floors' | 'seed'>): boole
   const start = createInitialFloors(state.seed);
   for (const id of [1, 2] as FloorId[]) {
     const old = state.floors[id];
-    const fresh = start[id];
+    const fresh = withoutInfill(start[id]);
     if (!old || old.width > fresh.width || old.height > fresh.height) continue;
     const mine = new Set(CAT_WAYS[id]);
     const at = (x: number, y: number): DungeonTile | undefined => old.tiles[y]?.[x];
@@ -194,7 +195,12 @@ export function installCatWays(state: Pick<GameState, 'floors' | 'seed'>): boole
     // The pickaxe and the statue's chamber came to the crypt later; older saves get them by their own installers
     const added = id === 2 ? [BREACH, CAVE_PICKAXE, SANCTUM.old, ...roomSquares()] : [];
     const fits = fresh.tiles.every((row, y) =>
-      row.every((t, x) => added.some((p) => p.x === x && p.y === y) || (mine.has(x + ',' + y) ? shape(at(x, y)) === 'wall' && !at(x, y)?.catHole : shape(at(x, y)) === shape(t)))
+      row.every((t, x) => {
+        if (added.some((p) => p.x === x && p.y === y)) return true;
+        const addition=infillAt(id,x,y);
+        if(addition)return shape(at(x,y))==='wall'||shape(at(x,y))===addition.kind;
+        return mine.has(x + ',' + y) ? shape(at(x, y)) === 'wall' && !at(x, y)?.catHole : shape(at(x, y)) === shape(t);
+      })
     );
     if (!fits) continue;
     state.floors[id] = {
@@ -212,7 +218,7 @@ export function installCatWays(state: Pick<GameState, 'floors' | 'seed'>): boole
  * south and east, so nothing the party has done or marked moves. A cellar of another shape is left alone. */
 export function installBestiary(state: Pick<GameState, 'floors' | 'enemies' | 'containers'>): boolean {
   const old = state.floors[1];
-  const fresh = buildFloorFromBlueprint(STATIC_PACK.floors.find((f) => f.id === 1)!);
+  const fresh = withoutInfill(buildFloorFromBlueprint(STATIC_PACK.floors.find((f) => f.id === 1)!));
   if (old?.width !== 11 || old.height !== 10) return false;
   const joined = (x: number, y: number) => (y === 8 && x === 7) || CAT_WAYS[1]!.includes(x + ',' + y);
   const same = old.tiles.every((row, y) =>

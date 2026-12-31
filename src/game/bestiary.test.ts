@@ -1,3 +1,4 @@
+import {withoutInfill} from './staticInfill';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState,getContextualInteractLabel,interactDungeon,moveParty,performCombatAction,throwExplorationSmoke} from './engine';
@@ -137,7 +138,7 @@ test('Save: crates survive, an expedition from before gets the hall and keeps ev
  const s=at(fresh(),7,7,1);s.crates=[crate({opened:true})];
  assert.ok(saveExpeditionState(s));assert.deepEqual(loadExpeditionState()!.crates,s.crates);
  const old=at(fresh(),7,7,1);delete old.crates;old.enemies=old.enemies.filter(e=>!e.caged);
- const f=old.floors[1];f.width=11;f.height=10;f.rooms=undefined;
+ const f=old.floors[1]=withoutInfill(old.floors[1]);f.width=11;f.height=10;f.rooms=undefined;
  f.tiles=f.tiles.slice(0,10).map(r=>r.slice(0,11));f.explored=f.explored.slice(0,10).map(r=>r.slice(0,11));
  f.tiles[8][7]={kind:'wall'};f.tiles[9]=f.tiles[9].map(()=>({kind:'wall'}));f.tiles[5][0]={kind:'wall'};
  f.tiles[5][10]={kind:'wall'};f.tiles[8][2]={kind:'wall'};

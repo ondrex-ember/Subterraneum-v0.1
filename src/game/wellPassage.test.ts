@@ -1,3 +1,4 @@
+import {infillAt,withoutInfill} from './staticInfill';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialFloors} from './dungeonData';
@@ -27,11 +28,11 @@ test('Passage: the two floors hold one straight corridor under the same plan col
  for(let y:number=crypt.y0;y<=crypt.y1;y++){
   assert.equal(f[2].tiles[y][crypt.x].kind,'floor');
   // no other corridor meets it: rock on both sides (the split wall of the statue's chamber stands beside it)
-  for(const x of [crypt.x-1,crypt.x+1])assert.ok(['wall','breachable_wall'].includes(f[2].tiles[y][x].kind),`${x},${y}`);
+  for(const x of [crypt.x-1,crypt.x+1])assert.ok(['wall','breachable_wall'].includes(f[2].tiles[y][x].kind)||infillAt(2,x,y)?.kind==='door_locked',`${x},${y}`);
  }
  for(let y:number=gallery.y0;y<=gallery.y1;y++){
   assert.equal(g.tiles[y][gallery.x].kind,y===grate.y?'door_locked':'floor');
-  assert.equal(g.tiles[y][gallery.x-1].kind,'wall');assert.equal(g.tiles[y][gallery.x+1].kind,'wall');
+  for(const x of [gallery.x-1,gallery.x+1])assert.equal(g.tiles[y][x].kind,infillAt(GALLERY,x,y)?.kind??'wall');
  }
 });
 
@@ -83,14 +84,15 @@ test('Passage: an expedition saved before it gets it on both floors, and nothing
  const s=party(crypt.floor,1,1,1);
  const cut=(f:FloorMap,height:number):FloorMap=>({...f,height,tiles:f.tiles.slice(0,height),explored:f.explored.slice(0,height)});
  const rock=():DungeonTile=>({kind:'wall'});
- const old2=cut(s.floors[2],crypt.before);old2.tiles[crypt.y0]=old2.tiles[crypt.y0].map((t,x)=>x===crypt.x?rock():t);
- const old4={...s.floors[GALLERY],tiles:s.floors[GALLERY].tiles.map((r,y)=>y<=gallery.y1?r.map((t,x)=>x===gallery.x?rock():t):r)};
+ const old2=cut(withoutInfill(s.floors[2]),crypt.before);old2.tiles[crypt.y0]=old2.tiles[crypt.y0].map((t,x)=>x===crypt.x?rock():t);
+ const oldGallery=withoutInfill(s.floors[GALLERY]);
+ const old4={...oldGallery,tiles:oldGallery.tiles.map((r,y)=>y<=gallery.y1?r.map((t,x)=>x===gallery.x?rock():t):r)};
  const before={floors:{...s.floors,2:old2,4:old4}};
  const snapshot=JSON.stringify(before.floors);
  const patched={floors:before.floors};installPassage(patched);
  const rest={enemies:[],containers:[],world:s.world};installSanctum({...rest,floors:patched.floors});
- assert.deepEqual(patched.floors[2].tiles,s.floors[2].tiles);
- assert.deepEqual(patched.floors[GALLERY].tiles,s.floors[GALLERY].tiles);
+ assert.deepEqual(patched.floors[2].tiles,withoutInfill(s.floors[2]).tiles);
+ assert.deepEqual(patched.floors[GALLERY].tiles,withoutInfill(s.floors[GALLERY]).tiles);
  assert.equal(patched.floors[2].height,crypt.height);
  assert.equal(JSON.stringify(before.floors),snapshot,'the old floors are not written into');
  const twice={floors:patched.floors};installPassage(twice);assert.equal(twice.floors,patched.floors);

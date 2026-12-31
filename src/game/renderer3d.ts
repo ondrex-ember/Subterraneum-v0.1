@@ -133,6 +133,7 @@ import { createHouseViews, houseFootprint } from './portalViews';
 import {applySkyToView} from './portalViews';
 import { createStairDown, createStairUp, stairSide, stairYaw, type StairLamp, type Way } from './stairwell';
 import { passageTwin } from './wellPassage';
+import { infillVisualTwin } from './connectors';
 import {GALLERY} from './galleryData';
 import {UNDERCROFT,DOOR,CABINET,doorOpen,stairDistance,stairEyeGround,stairShift,stairSpot,stairTilt,stairTorch,undercroftGround} from './undercroft';
 import {buildUndercroft,type UndercroftVisual} from './undercroftView';
@@ -2809,7 +2810,7 @@ export class Dungeon3DRenderer {
         const cx = (tx + 0.5) * CELL_SIZE;
         const cz = (ty + 0.5) * CELL_SIZE;
         // The passage to the well is built alike in both floors that hold it, so changing floors does not show
-        const twin = passageTwin(floorId, tx, ty);
+        const twin = infillVisualTwin(map, tx, ty) ?? passageTwin(floorId, tx, ty);
         const hashAt = (x: number, y: number, salt: number) => hashTile(x + twin.dx, y + twin.dy, salt);
         const h = hashAt(tx, ty, 31 + twin.floor * 17);
 
@@ -2820,7 +2821,7 @@ export class Dungeon3DRenderer {
         const stairUp = tile.kind==='stairs_up' && stairs!==null, stairDown = tile.kind==='stairs_down' && stairs!==null;
 
         // 1. Normal-mapped Flagstone / Water / Gas Floor Tile
-        let fMat = floorMats[(tx & 1) | ((ty & 1) << 1)];
+        let fMat = floorMats[((tx + twin.dx) & 1) | (((ty + twin.dy) & 1) << 1)];
         if (tile.kind === 'water') fMat = this.waterFloorMat;
         else if (tile.kind === 'gas') fMat = this.gasFloorMat;
 
@@ -3093,7 +3094,7 @@ export class Dungeon3DRenderer {
               authoredFlame.position.set(0,0.14,GOTHIC_TORCH_Z);
               sconce.add(authoredFlame);
             } else {
-              this.registerAnimatedFlames(sconce, tx * 1.7 + ty * 2.3 + si);
+              this.registerAnimatedFlames(sconce, (tx+twin.dx) * 1.7 + (ty+twin.dy) * 2.3 + si);
             }
 
             // The light reaches the vault, opposite wall and flagstones, not just its backplate.
@@ -3107,7 +3108,7 @@ export class Dungeon3DRenderer {
               color: isCrypt ? 0xffa653 : 0xffa052,
               baseIntensity: isCrypt ? 8.2 : 12.2,
               distance: isCrypt ? 8.5 : 9.8,
-              phase: tx * 2.1 + ty * 1.3 + si,
+              phase: (tx+twin.dx) * 2.1 + (ty+twin.dy) * 1.3 + si,
               kind: 'sconce',
             });
           }
@@ -3235,7 +3236,7 @@ export class Dungeon3DRenderer {
           const down = tile.kind === 'stairs_down', yaw = stairYaw(stairs);
           const si = [0, 3, 1, 2][stairs];
           const wall = wallMats[Math.floor(hashAt(tx + WAYS[stairs][0], ty + WAYS[stairs][1], 97 + si * 13) * wallMats.length) % wallMats.length];
-          const floor = floorMats[(tx & 1) | ((ty & 1) << 1)];
+          const floor = floorMats[((tx + twin.dx) & 1) | (((ty + twin.dy) & 1) << 1)];
           useVertexColor(wall); useVertexColor(floor);
           const trim = (ribMat as THREE.MeshStandardMaterial).clone(); trim.vertexColors = true;
           const art = { wall, floor, trim, props: this.propMats, beyond: (down ? this.cryptWallMats : this.cellarWallMats)[0]?.map ?? null };
