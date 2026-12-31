@@ -1,4 +1,4 @@
-import {isCellaFly} from './cellaFly';
+import {isCellaFriend} from './cellaSpider';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {catPlacement,catRestTile,localFriendlyCat,catFacing,catSafeTile,CAT_DELTAS,type FriendlyCat} from './friendlyCat';
@@ -606,7 +606,7 @@ export class FriendlyCatModel {
   if(this.petCooldown>0)this.petCooldown=Math.max(0,this.petCooldown-stepDt);
   // On the march she trots behind; when the party stops, she comes round by the side.
   const spot=[s.expeditionId,s.floor,s.x,s.y].join();
-  const danger=!!s.activeEnemyId||s.enemies.some(e=>!isCellaFly(e)&&!e.defeated&&e.floor===s.floor&&Math.abs(e.x-s.x)+Math.abs(e.y-s.y)<=3);
+  const danger=!!s.activeEnemyId||s.enemies.some(e=>!isCellaFriend(e)&&!e.defeated&&e.floor===s.floor&&Math.abs(e.x-s.x)+Math.abs(e.y-s.y)<=3);
   if(this.stoodAt!==spot||view.moving||danger){
    if(this.stoodAt!==spot||danger)this.rest=null;
    this.still=0;

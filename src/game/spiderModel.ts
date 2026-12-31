@@ -104,8 +104,8 @@ export class SpiderModel{
  private skin?:SkinRig;private disposed=false;
  /** Where each foot is, and how its last segment has turned since standing. */
  private readonly tips:{foot:THREE.Object3D;rest:THREE.Vector3;along:THREE.Vector3}[]=[];
- constructor(readonly mother:boolean,id:string){
-  this.scale=mother?1:.46;this.locomotion=new SpiderLocomotion(id,this.scale);
+ constructor(readonly mother:boolean,id:string,size=1){
+  this.scale=(mother?1:.46)*size;this.locomotion=new SpiderLocomotion(id,this.scale);
   this.root.name=mother?'Aranea / Matka':'Aranea / mládě';this.root.scale.setScalar(this.scale);this.root.add(this.body);
   const t=spiderTexture(!mother),t2=spiderTexture(!mother,2);this.maps.push(t,t2);
   const material=(color:number,map?:THREE.Texture)=>{

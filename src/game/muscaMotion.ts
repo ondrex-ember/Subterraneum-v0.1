@@ -7,7 +7,7 @@ const flat=(yaw:number)=>new Vector3(Math.cos(yaw),0,Math.sin(yaw));
 export type FlyHit={point:Vector3;normal:Vector3;distance:number};
 export type FlyProbe=(origin:Vector3,direction:Vector3,distance:number)=>FlyHit|undefined;
 export interface FlyWorld{probe:FlyProbe;valid:(from:Vector3,to:Vector3)=>boolean;ground:(at:Vector3)=>number;geometry:boolean}
-export interface FlyMotion{position:Vector3;heading:Vector3;normal:Vector3|null;yaw:number;speed:number;vertical:number}
+export interface FlyMotion{position:Vector3;heading:Vector3;normal:Vector3|null;yaw:number;speed:number;vertical:number;clearance?:number;pace?:number}
 export function createFlyMotion(x:number,y:number,z:number,yaw:number):FlyMotion{
  return {position:new Vector3(x,y,z),heading:flat(yaw),normal:null,yaw,speed:0,vertical:0};
 }
@@ -29,8 +29,8 @@ export function flyView(f:FlyMotion,pitch:number){
 export function flySurface(f:FlyMotion):'floor'|'wall'|'ceiling'|'air'{
  return !f.normal?'air':f.normal.y>.65?'floor':f.normal.y<-.65?'ceiling':'wall';
 }
-function cling(f:FlyMotion,hit:FlyHit,world:FlyWorld,want:Vector3):boolean{
- const n=hit.normal.clone().normalize(),p=hit.point.clone().addScaledVector(n,FLY_CLEARANCE);
+export function cling(f:FlyMotion,hit:FlyHit,world:FlyWorld,want:Vector3):boolean{
+ const n=hit.normal.clone().normalize(),p=hit.point.clone().addScaledVector(n,f.clearance??FLY_CLEARANCE);
  if(!world.valid(f.position,p))return false;
  f.position.copy(p);f.heading.copy(tangent(want,n));f.normal=n;return true;
 }
@@ -49,29 +49,29 @@ export function toggleFlySnap(f:FlyMotion,w:FlyWorld,pitch:number):boolean{
  * an approaching different surface allows inside-corner transfer. Lost support stops rather than tunnelling. */
 function advance(f:FlyMotion,delta:Vector3,w:FlyWorld){
  const len=delta.length();if(len<1e-8)return;
- const d=delta.clone().divideScalar(len),p=f.position.clone().add(delta);
- const hit=w.probe(f.position,d,len+FLY_CLEARANCE);
- if(hit&&hit.distance<=len+FLY_CLEARANCE){
+ const d=delta.clone().divideScalar(len),p=f.position.clone().add(delta),c=f.clearance??FLY_CLEARANCE;
+ const hit=w.probe(f.position,d,len+c);
+ if(hit&&hit.distance<=len+c){
   if(f.normal&&f.normal.dot(hit.normal)<.85&&cling(f,hit,w,f.heading))return;
-  const q=f.position.clone().addScaledVector(d,Math.max(0,hit.distance-FLY_CLEARANCE));
+  const q=f.position.clone().addScaledVector(d,Math.max(0,hit.distance-c));
   if(!f.normal&&w.valid(f.position,q))f.position.copy(q);
   return;
  }
  if(!w.valid(f.position,p))return;
  if(f.normal){
-  const n=f.normal,from=p.clone().addScaledVector(n,.23),support=w.probe(from,n.clone().negate(),.70);
+  const n=f.normal,from=p.clone().addScaledVector(n,c+.10),support=w.probe(from,n.clone().negate(),c+.57);
   if(support&&support.normal.dot(n)>.25)cling(f,support,w,f.heading);
   return;
  }
  const ground=w.ground(p),max=ground+(w.geometry?FLY_CEILING_LIMIT:1.65);
- p.y=Math.max(ground+FLY_CLEARANCE,Math.min(max,p.y));
+ p.y=Math.max(ground+c,Math.min(max,p.y));
  if(w.valid(f.position,p))f.position.copy(p);
 }
 export function stepFly(f:FlyMotion,w:FlyWorld,input:{forward:number;strafe:number;vertical:number;yaw:number},dt:number){
  flyTurn(f,input.yaw);const start=f.position.clone();
  const up=f.normal??UP,right=f.heading.clone().cross(up).normalize();
  const dir=f.heading.clone().multiplyScalar(input.forward).addScaledVector(right,input.strafe);
- if(dir.lengthSq()>1)dir.normalize();dir.multiplyScalar(f.normal?2.35:5.2);
+ if(dir.lengthSq()>1)dir.normalize();dir.multiplyScalar(f.normal?f.pace??2.35:5.2);
  if(!f.normal)dir.y+=Math.max(-1,Math.min(1,input.vertical))*2.4;
  const dist=dir.length()*Math.min(.10,Math.max(0,dt)),steps=Math.max(1,Math.ceil(dist/.10));
  for(let i=0;i<steps;i++)advance(f,dir.clone().multiplyScalar(Math.min(.10,Math.max(0,dt))/steps),w);

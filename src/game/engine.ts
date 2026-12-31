@@ -1,5 +1,6 @@
 import {infillAt,INFILL_GRATE_XP} from './staticInfill';
-import {installCellaFly,isCellaFly} from './cellaFly';
+import {installCellaFly} from './cellaFly';
+import {installCellaSpider,isCellaFriend} from './cellaSpider';
 import {generatedEnemyOrigin} from './world/worldStore';
 import {questActionHere,useQuestAction} from './quests/questProgress';
 import {openOnFoot} from './monasterySolids';
@@ -274,6 +275,7 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
   };
 
   installCellaFly(state);
+  installCellaSpider(state);
   state.startedWith={items:carriedItems(state),grose:state.grose};
   installCavePickaxe(state);
   installSanctum(state);
@@ -295,7 +297,7 @@ export function getTileAt(state:GameState,floorId:LocationId,x:number,y:number):
 }
 
 export function getEnemyAt(state: GameState, floorId: LocationId, x: number, y: number): DungeonEnemy | undefined {
-  return state.enemies.find((e) => !isCellaFly(e) && !e.defeated && e.floor === floorId && e.x === x && e.y === y);
+  return state.enemies.find((e) => !isCellaFriend(e) && !e.defeated && e.floor === floorId && e.x === x && e.y === y);
 }
 
 export function getContainerAt(
@@ -881,7 +883,7 @@ export interface StoneHit{state:GameState;damage:number;killed:boolean;resisted:
  * Null when it does nothing: no such foe, or one behind its bars. */
 export function resolveStoneHit(state:GameState,enemyId:string,zone:Zone,customRoll?:RollFn):StoneHit|null{
   if(state.mode!=='playing')return null;
-  const target=state.enemies.find(e=>e.id===enemyId&&!isCellaFly(e)&&!e.defeated&&e.floor===state.floor);
+  const target=state.enemies.find(e=>e.id===enemyId&&!isCellaFriend(e)&&!e.defeated&&e.floor===state.floor);
   if(!target||isCaged(state,target))return null;
   const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===enemyId)!;
   if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
@@ -892,7 +894,7 @@ export function resolveStoneHit(state:GameState,enemyId:string,zone:Zone,customR
   practiseThrow(next);
   if(killed){
     grantEnemyResolutionRewards(next,enemy,'killed');
-    if(next.deathSaves&&!next.enemies.some(e=>!isCellaFly(e)&&!e.defeated&&e.floor===next.floor&&Math.hypot(e.x-next.x,e.y-next.y)<=4))liftHavel(next);
+    if(next.deathSaves&&!next.enemies.some(e=>!isCellaFriend(e)&&!e.defeated&&e.floor===next.floor&&Math.hypot(e.x-next.x,e.y-next.y)<=4))liftHavel(next);
   }else{
     rememberRangedWound(next,enemy);markEnemyEngaged(next,enemy);
     checkMoraleAfterPlayerAttack(next,enemy,damage,roll);
@@ -2017,6 +2019,7 @@ export type CombatActionId =
   | 'spell_lux' // Rudimenta: the first formulae
   | 'spell_aqua'
   | 'spell_musca'
+  | 'spell_aranea'
   | 'spell_glacies'
   | 'retreat';
 
@@ -2249,6 +2252,7 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   if (action === 'player_tactic') return getTacticalActionMeta(enemy, state).disabledReason ?? null;
   if(action==='player_torch')return torchBlocker(state,undefined,true);
   if(action==='spell_musca')return 'Musca se sesílá pouze z 3D pohledu mimo boj';
+  if(action==='spell_aranea')return 'Aranea se sesílá pouze z 3D pohledu mimo boj';
   if(action==='spell_lux'||action==='spell_aqua'||action==='spell_glacies')return spellBlocker(state,action.slice(6) as SpellId,enemy);
   const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : action === 'player_tonic' ? TONIC : 'bandage';
   if (!state.quick.includes(item)) return 'Není na opasku';
@@ -3404,7 +3408,7 @@ export function resolveRealtimeMeleeStrike(
   let bestSound: 'hit' | 'crit' | 'miss' | 'combo' = 'miss';
 
   for (const t of targets) {
-    const enemy = next.enemies.find((e) => e.id === t.enemyId && !isCellaFly(e) && !e.defeated && e.floor === next.floor);
+    const enemy = next.enemies.find((e) => e.id === t.enemyId && !isCellaFriend(e) && !e.defeated && e.floor === next.floor);
     if (!enemy) continue;
     if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     if (provokeSpiderBrood(next, enemy)) {
@@ -3485,7 +3489,7 @@ export function resolveRealtimeMeleeStrike(
 
       if (killed) {
         grantEnemyResolutionRewards(next, enemy, 'killed');
-        if (next.deathSaves && !next.enemies.some((e) => !isCellaFly(e) && !e.defeated && e.floor === next.floor && Math.hypot(e.x - next.x, e.y - next.y) <= 4)) {
+        if (next.deathSaves && !next.enemies.some((e) => !isCellaFriend(e) && !e.defeated && e.floor === next.floor && Math.hypot(e.x - next.x, e.y - next.y) <= 4)) {
           liftHavel(next);
         }
       } else {
@@ -3522,7 +3526,7 @@ export function resolveRealtimeEnemyStrike(
   defense: { blocking: boolean; perfectParry: boolean; dodged: boolean },
   customRoll?: RollFn
 ): RealtimeEnemyStrikeResult {
-  const baseEnemy = state.enemies.find((e) => e.id === enemyId && !isCellaFly(e) && !e.defeated && e.floor === state.floor);
+  const baseEnemy = state.enemies.find((e) => e.id === enemyId && !isCellaFriend(e) && !e.defeated && e.floor === state.floor);
   if (state.mode !== 'playing' || !baseEnemy || isDormantStoneGiant(baseEnemy)) {
     return { state, outcome: 'miss', damage: 0, targetId: 'havel' };
   }
@@ -3678,6 +3682,7 @@ export type RealtimeScribeActionId =
   | 'spell_lux'
   | 'spell_aqua'
   | 'spell_musca'
+  | 'spell_aranea'
   | 'spell_glacies';
 
 /**
@@ -3690,11 +3695,11 @@ export function resolveRealtimeScribeAction(
   targetEnemyId: string | null,
   customRoll?: RollFn
 ): { state: GameState; ok: boolean; interrupted: boolean; sound: 'hit' | 'combo' | 'heal' | 'miss' } {
-  if (state.mode !== 'playing' || action === 'spell_musca') return { state, ok: false, interrupted: false, sound: 'miss' };
+  if (state.mode !== 'playing' || action === 'spell_musca' || action === 'spell_aranea') return { state, ok: false, interrupted: false, sound: 'miss' };
   const next = cloneState(state);
   const roll = resolveRollFn(next, customRoll);
   const enemy = targetEnemyId
-    ? next.enemies.find((e) => e.id === targetEnemyId && !isCellaFly(e) && !e.defeated && e.floor === next.floor) ?? null
+    ? next.enemies.find((e) => e.id === targetEnemyId && !isCellaFriend(e) && !e.defeated && e.floor === next.floor) ?? null
     : null;
   const calmMod = getCalmModifiers(next.calm);
   const darkPenalty = !getLocationInfo(next).isOutdoors && effectiveLight(next) <= 0;
@@ -3759,7 +3764,7 @@ export function resolveRealtimeScribeAction(
     const cy = enemy ? enemy.y : next.y;
     let blindedCount = 0;
     for (const foe of next.enemies) {
-      if (isCellaFly(foe) || foe.defeated || foe.floor !== next.floor) continue;
+      if (isCellaFriend(foe) || foe.defeated || foe.floor !== next.floor) continue;
       if (foe.id === enemy?.id || !isCaged(next, foe) && Math.hypot(foe.x - cx, foe.y - cy) <= 2.4) {
         setEnemyCondition(foe, 'blinded', 2);
         blindedCount++;
@@ -3895,7 +3900,7 @@ export function resolveRealtimeScribeAction(
 
 /** Ticks bleeding damage (-3 HP) on a bleeding enemy in real-time combat. */
 export function tickRealtimeEnemyBleed(state: GameState, enemyId: string): GameState {
-  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFly(e) && !e.defeated && e.floor === state.floor);
+  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFriend(e) && !e.defeated && e.floor === state.floor);
   if (!src || !src.conditions.includes('bleeding') || state.mode !== 'playing') return state;
   const next = cloneState(state);
   const enemy = next.enemies.find((e) => e.id === enemyId)!;
@@ -3908,7 +3913,7 @@ export function tickRealtimeEnemyBleed(state: GameState, enemyId: string): GameS
 
 /** Clears an expired temporary enemy condition in real-time mode. */
 export function expireRealtimeEnemyCondition(state: GameState, enemyId: string, cond: EnemyCondition): GameState {
-  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFly(e) && !e.defeated && e.floor === state.floor);
+  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFriend(e) && !e.defeated && e.floor === state.floor);
   if (!src || !src.conditions.includes(cond)) return state;
   const next = cloneState(state);
   const enemy = next.enemies.find((e) => e.id === enemyId)!;
@@ -3918,7 +3923,7 @@ export function expireRealtimeEnemyCondition(state: GameState, enemyId: string, 
 
 /** Resolves a fleeing enemy escaping in real-time mode. */
 export function resolveRealtimeEnemyFled(state: GameState, enemyId: string): GameState {
-  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFly(e) && !e.defeated && e.floor === state.floor);
+  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFriend(e) && !e.defeated && e.floor === state.floor);
   if (!src || state.mode !== 'playing') return state;
   const next = cloneState(state);
   const enemy = next.enemies.find((e) => e.id === enemyId)!;
@@ -3937,7 +3942,7 @@ export function tickRealtimeDeathSave(state: GameState, customRoll?: RollFn): Ga
 
 /** Updates an enemy's discrete tile coordinate when its 3D real-time position crosses a tile boundary. */
 export function syncRealtimeEnemyTile(state: GameState, enemyId: string, tx: number, ty: number): GameState {
-  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFly(e) && !e.defeated && e.floor === state.floor);
+  const src = state.enemies.find((e) => e.id === enemyId && !isCellaFriend(e) && !e.defeated && e.floor === state.floor);
   if (!src || (src.x === tx && src.y === ty)) return state;
   const next = cloneState(state);
   const enemy = next.enemies.find((e) => e.id === enemyId)!;

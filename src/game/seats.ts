@@ -15,7 +15,7 @@ import {CAVE_CAMP} from './world/caveRelief';
 import {onLevel} from './world/caveLevels';
 import {worldLayout,isRoom,roomAnchor} from './world/worldLayout';
 import {caveChunk,chunkOf,CHUNK,TILE_METERS as S,VECTORS} from './world/coords';
-import {isCellaFly} from './cellaFly';
+import {isCellaFriend} from './cellaSpider';
 import {swimming} from './swim';
 import type {GameState} from './types';
 
@@ -157,7 +157,7 @@ const SHOULDERS=.8;
  * the places in the house somebody sits on just now. */
 export function seatsInReach(state:GameState,taken:readonly Point[]=takenPlaces()):Seat[]{
  if(state.mode!=='playing'||state.activeEnemyId||swimming(state)||onLevel(state)||state.party.player.hp<=0)return [];
- if(state.enemies.some(e=>!isCellaFly(e)&&e.floor===state.floor&&!e.defeated&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)<=WARY))return [];
+ if(state.enemies.some(e=>!isCellaFriend(e)&&e.floor===state.floor&&!e.defeated&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)<=WARY))return [];
  // the church's seats are for one who stands inside it, never through its wall
  if(state.floor===PRECINCT&&churchSquare(state.x-CHURCH_AT.x/S,state.y-CHURCH_AT.z/S)!=='floor')return [];
  const free=(seats:Seat[])=>state.floor!==MONASTERY_FLOOR?seats:seats.filter(s=>!taken.some(p=>Math.hypot(p.x-s.x,p.z-s.z)<SHOULDERS));

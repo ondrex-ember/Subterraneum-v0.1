@@ -1,4 +1,5 @@
-import {CELLA_FLY_ID,CELLA_FLY_HOME,isCellaFly} from './cellaFly';
+import {CELLA_FLY_ID,CELLA_FLY_HOME} from './cellaFly';
+import {CELLA_SPIDER_ID,isCellaFriend} from './cellaSpider';
 import {isStoneGiant,isDormantStoneGiant,GIANT_WAKE_SECONDS,GIANT_RADIUS_TILES} from './stoneGiant';
 /**
  * Ultima Underworld II-Inspired Real-Time 3D D&D 5e Combat Simulation
@@ -174,6 +175,7 @@ export const SCRIBE_COOLDOWNS: Record<RealtimeScribeActionId, number> = {
   player_torch: 3.0,
   spell_lux: 4.0,
   spell_musca: 5.0,
+  spell_aranea: 5.0,
   spell_aqua: 6.0,
   spell_glacies: 7.0,
   player_tactic: 6.0,
@@ -268,6 +270,7 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
         player_torch: 0,
         spell_lux: 0,
         spell_musca: 0,
+        spell_aranea: 0,
         spell_aqua: 0,
         spell_glacies: 0,
         player_tactic: 0,
@@ -497,7 +500,7 @@ export function findMeleeTargets(
 
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
-    if (actor.id===rt.possessedEnemyId || !enemy || isCellaFly(enemy) || isCaged(state, enemy)) continue;
+    if (actor.id===rt.possessedEnemyId || !enemy || isCellaFriend(enemy) || isCaged(state, enemy)) continue;
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
@@ -539,7 +542,7 @@ export function selectFocusedEnemy(
 
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
-    if (actor.id===rt.possessedEnemyId || !enemy || isCellaFly(enemy) || isCaged(state, enemy)) continue;
+    if (actor.id===rt.possessedEnemyId || !enemy || isCellaFriend(enemy) || isCaged(state, enemy)) continue;
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
@@ -800,7 +803,7 @@ export function stepRealtimeCombat(
       pet.facingYaw=t+Math.PI/2;
     }
   }
-  const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId&&a.id!==CELLA_FLY_ID);
+  const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId&&a.id!==CELLA_FLY_ID&&a.id!==CELLA_SPIDER_ID);
   const guard = rt.guard;
   const isWalkableForFoe = guard
     ? (tx: number, ty: number) => isWalkable(tx, ty) && !(tx === Math.floor(guard.x) && ty === Math.floor(guard.y))
@@ -1177,7 +1180,7 @@ export function buildRealtimeHudSnapshot(
   if (rt.focusedEnemyId) {
     const actor = rt.enemies.get(rt.focusedEnemyId);
     const enemy = state.enemies.find((e) => e.id === rt.focusedEnemyId && !e.defeated && e.floor === state.floor);
-    if (actor && enemy && !isCellaFly(enemy)) {
+    if (actor && enemy && !isCellaFriend(enemy)) {
       const distTiles = Math.hypot(actor.wx - playerX, actor.wz - playerY);
       const intent = getEnemyCurrentIntent(enemy);
       focusedEnemy = {

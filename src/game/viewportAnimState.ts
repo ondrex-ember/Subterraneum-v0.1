@@ -34,7 +34,7 @@ export interface RealtimeViewportVisual {
   /** Felis while she uses one of her powers; null leaves her to her own walk. */
   cat: CatPose | null;
   /** The scribe is looking through her eyes; here his body stands (tiles). */
-  soul: { x: number; y: number; yaw: number; kind?:'cat'|'fly'; targetId?:string } | null;
+  soul: { x: number; y: number; yaw: number; kind?:'cat'|'fly'; targetId?:string; spider?:boolean } | null;
 }
 
 export interface ViewportAnimState {

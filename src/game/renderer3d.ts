@@ -1,6 +1,7 @@
 import {MuscaRayIndex} from './muscaRayIndex';
 import {HOUSE_LIGHT,houseLight,lampGain} from './houseLight';
 import {MuscaVision,muscaVerticalFov} from './muscaVision';
+import {AraneaVision} from './araneaVision';
 import type {FlyHit} from './muscaMotion';
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
@@ -72,6 +73,7 @@ import { enemySight, awarenessOf } from './enemyRoaming';
 import { SmugglerVitModel } from './smugglerVitModel';
 import {FlyModel} from './flyModel';
 import {FLY_PET,isFriendlyFly} from './flyPet';
+import {FRIENDLY_SPIDER_SIZE,isCellaSpider} from './cellaSpider';
 import {StoneGiantModel} from './stoneGiantModel';
 import {WolfModel} from './wolfModel';
 import {WraithModel} from './wraithModel';
@@ -316,6 +318,7 @@ export class Dungeon3DRenderer {
   private readonly catRaycaster=new THREE.Raycaster();
   private readonly renderer: THREE.WebGLRenderer;
   private muscaVision: MuscaVision|null=null;
+  private araneaVision: AraneaVision|null=null;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private chestGlance = 0;
@@ -1519,8 +1522,9 @@ export class Dungeon3DRenderer {
     this.catStage.enter(rtView?.cat??null,!!soul&&soul.kind!=='fly');
     // A fly sees wide, and from a finger's width off a loaf. Whoever looks through her eyes sees as she does: the
     // one who has become her, and the director's watcher, whose sight goes over as gradually as the camera.
-    const flyEyes=shot?shot.k:soul?.kind==='fly'?1:0;
-    const fov=64+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes,near=shot?.02:.12;
+    const spiderEyes=!shot&&soul?.kind==='fly'&&soul.spider;
+    const flyEyes=shot?shot.k:soul?.kind==='fly'&&!soul.spider?1:0;
+    const fov=64+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes+(spiderEyes?18:0),near=shot||spiderEyes?.02:.12;
     if(this.camera.fov!==fov||this.camera.near!==near){this.camera.fov=fov;this.camera.near=near;this.camera.updateProjectionMatrix();}
     const body=this.emptyBody.root;body.visible=!!soul;
     if(soul||(state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
@@ -1555,6 +1559,10 @@ export class Dungeon3DRenderer {
     if(flyEyes>0){
       this.muscaVision??=new MuscaVision();
       this.muscaVision.paint(this.renderer,this.camera.aspect,!!floorMap.isOutdoors,flyEyes);
+    }
+    if(spiderEyes){
+      this.araneaVision??=new AraneaVision();
+      this.araneaVision.paint(this.renderer,this.camera.aspect,'young');
     }
     this.catStage.leave();
     this.prewarmCaveApertures();
@@ -2377,7 +2385,7 @@ export class Dungeon3DRenderer {
     const kind=namedModel(enemy,!!set.authored);
     if(kind||isSpider(enemy.sprite)||set.authored){
       try{
-        if(isSpider(enemy.sprite))spiderModel=new SpiderModel(enemy.sprite==='spider_mother',enemy.id);
+        if(isSpider(enemy.sprite))spiderModel=new SpiderModel(enemy.sprite==='spider_mother',enemy.id,isCellaSpider(enemy)?FRIENDLY_SPIDER_SIZE:1);
         if(set.authored&&artId==='smuggler')vitModel=new SmugglerVitModel(set.colorFrames[0]);
         else if(set.authored&&artId==='wolf')wolfModel=new WolfModel(set.colorFrames[0],enemy.id);
         else if(set.authored&&artId==='wraith')wraithModel=new WraithModel(set.colorFrames[0],enemy.id);
@@ -3878,6 +3886,7 @@ export class Dungeon3DRenderer {
     for (const t of this.ownedTextures) t.dispose();
 
     this.muscaVision?.dispose();this.muscaVision=null;
+    this.araneaVision?.dispose();this.araneaVision=null;
     this.renderer.dispose();
   }
 }

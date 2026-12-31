@@ -23,8 +23,6 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Režisér | `REZISER.md` | `director.ts`, `DungeonViewport.tsx` | `director.test.ts` | **golden**; první klapka (moucha) |
 | Přátelská moucha v místnosti | `AUTOPILOT.md` | `flyPet.ts` | `flyPet.test.ts` | **golden**; poloviční, toulá se sama |
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
-| Vlastní poznámky | `POZNAMKY.md` | `notes.ts`, `NotesPage.tsx` | `notes.test.ts` | **golden** |
-| Veřejná edice | `VEREJNA-EDICE.md` | `edition.ts`, `editionGate.ts` | `edition.test.ts` | **golden**; cesta nahoru zavřená |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |
 | D&D a boj | `PRAVIDLA-DND.md` | `dndRules.ts`, `engine.ts` | `rulesGolden.test.ts`, `dndRules.test.ts`, `combatParity.test.ts` | **golden**, otevřený strop bonusu (R4) |
 | Progrese | `PRAVIDLA-DND.md` §2 | `engine.ts` (strop úrovně 3) | `rulesGolden.test.ts`, `partyGear.test.ts`, `expeditionResult.test.ts` | rozšíření čeká na uložené hry |
@@ -46,6 +44,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Chléb v košíku, sýr, drobky (`JIDLO.md`) | `foodModels.ts` |
 | Autopilot mouchy: místa přistání a volná chůze po stěnách a klenbě (`AUTOPILOT.md`) | `flyAutopilot.ts`, vzor míst `cellaTray.ts` |
 | Mušší zrak (fasety a falešné barvy nad hotovým snímkem) | `MuscaVision` v `muscaVision.ts` |
+| Pavoučí zrak, lezení s vláknem a chvění ([ARANEA.md](ARANEA.md)) | `AraneaVision`, `araneaMotion.ts`, `araneaSense.ts` |
 | Schody | `createStairUp`, `createStairDown` v `stairwell.ts` |
 | Otevřená skříň | `createOpenCabinet` v `cellaCabinets.ts` |
 | Model zbraně z `.vox` | `loadWeaponModel` v `weaponModels.ts` |

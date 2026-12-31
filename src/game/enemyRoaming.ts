@@ -1,4 +1,4 @@
-import {isCellaFly} from './cellaFly';
+import {isCellaFriend} from './cellaSpider';
 import {isSpider,sameBrood,inSpiderNest} from './spiderNest';
 import {crackBetween} from './cracks';
 import {effectiveLight} from './caveFire';
@@ -119,7 +119,7 @@ function setLevel(state:GameState,e:DungeonEnemy,a:EnemyAwareness,level:Awarenes
 function walkFor(state:GameState,e:DungeonEnemy,occupied:Set<string>,containers:Set<string>){
  return (p:Point)=>dist(p,state)>0&&terrain(state,e,p)&&(!occupied.has(key(p))||key(p)===key(e))&&!containers.has(key(p));
 }
-const localEnemies=(s:GameState)=>s.enemies.filter(e=>alive(e)&&e.floor===s.floor&&!isCellaFly(e));
+const localEnemies=(s:GameState)=>s.enemies.filter(e=>alive(e)&&e.floor===s.floor&&!isCellaFriend(e));
 const containerKeys=(s:GameState)=>new Set(s.containers.filter(c=>c.floor===s.floor).map(key));
 function moveActor(state:GameState,e:DungeonEnemy,roam:EnemyRoam,p:Point,occupied:Set<string>){
  const a=roam.awareness!;a.facing=face(e,p);occupied.delete(key(e));e.x=p.x;e.y=p.y;occupied.add(key(e));
@@ -166,7 +166,7 @@ function patrolGoal(state:GameState,e:DungeonEnemy,home:Point,containers:Set<str
 }
 /** Which foes would go and look when a stone clatters down: people and beasts that are not already on to the party.
  * The dead, the armour of the forge, the giant, spiders and a coiled snake pay a falling stone no mind. */
-export const followsNoise=(state:GameState,e:DungeonEnemy)=>alive(e)&&e.floor===state.floor&&!isCellaFly(e)&&!isCaged(state,e)&&e.moraleState==='steady'&&
+export const followsNoise=(state:GameState,e:DungeonEnemy)=>alive(e)&&e.floor===state.floor&&!isCellaFriend(e)&&!isCaged(state,e)&&e.moraleState==='steady'&&
  (kindOf(e)==='humanoid'||kindOf(e)==='beast')&&!isStoneGiant(e)&&!isSpider(e.sprite)&&e.sprite!=='giant_snake'&&e.sprite!=='fire_guardian';
 /** The square next on the way to `to`, or undefined when there is no way within `limit` squares. */
 export const routeStep=(from:Point,to:Point,limit:number,walk:(p:Point)=>boolean):Point|undefined=>

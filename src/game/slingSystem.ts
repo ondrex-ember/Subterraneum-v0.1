@@ -1,4 +1,4 @@
-import {isCellaFly} from './cellaFly';
+import {isCellaFriend} from './cellaSpider';
 import type {GameState,DungeonEnemy} from './types';
 import {bagCount} from './inventory';
 import {caveFireEnabled,effectiveLight} from './caveFire';
@@ -10,7 +10,7 @@ import {STONE_RANGE} from './stoneOdds';
 export const SLING_RANGE=4;
 export const SLING_MIN_RANGE=2;
 export type SlingTarget={enemy:DungeonEnemy;distance:number};
-const living=(s:GameState)=>s.enemies.filter(e=>e.floor===s.floor&&!isCellaFly(e)&&!e.defeated&&e.hp>0);
+const living=(s:GameState)=>s.enemies.filter(e=>e.floor===s.floor&&!isCellaFriend(e)&&!e.defeated&&e.hp>0);
 export function canPrepareSling(s:GameState):boolean{
  return caveFireEnabled(s)&&s.mode==='playing'&&!s.activeEnemyId&&!s.activeContainerId&&!s.activeInscription&&s.party.havel.hp>0&&bagCount(s,'sling')>0;
 }

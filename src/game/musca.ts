@@ -1,4 +1,5 @@
 import {isCellaFly} from './cellaFly';
+import {isCellaSpider} from './cellaSpider';
 import {appendLog,cloneState} from './engine';
 import {SPELLS} from './spells';
 import {awarenessOf} from './enemyRoaming';
@@ -10,37 +11,49 @@ import {swimming} from './swim';
 import type {GameState} from './types';
 export const MUSCA_RANGE=3, MUSCA_SECONDS=30, MUSCA_CONE=Math.PI/5;
 export type MuscaOffer={id:string;x:number;y:number}|{why:string};
+/** Who may be slipped into, and how the chronicle names them. */
+export const HOSTS={
+ musca:{sprite:'giant_fly',calm:'Na Muscu nemáš dost klidu',only:'Musca pouze mimo boj a na pevné zemi',none:'Žádná živá moucha do 3 polí',face:'Otoč se čelem k mouše',look:'Podívej se přímo na mouchu',hidden:'Moucha není vidět',noticed:'Moucha už si tě všimla'},
+ aranea:{sprite:'spiderling',calm:'Na Araneu nemáš dost klidu',only:'Aranea pouze mimo boj a na pevné zemi',none:'Žádný pavouček do 3 polí',face:'Otoč se čelem k pavoučkovi',look:'Podívej se přímo na pavoučka',hidden:'Pavouček není vidět',noticed:'Pavouček už si tě všiml'},
+} as const;
+export type HostSpell=keyof typeof HOSTS;
 /** Actual continuous positions, not tile centres: no targeting through a wall or from behind. */
-export function muscaTarget(s:GameState,rt:RealtimeCombatRuntime,p:{x:number;y:number;yaw:number;pitch?:number},walk:(x:number,y:number)=>boolean):MuscaOffer{
- if(s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription||s.party.player.hp<=0||rt.combatActive||[...rt.enemies.values()].some(a=>!['idle','fleeing','surrendering'].includes(a.aiState))||rt.possessedEnemyId||onLevel(s)||swimming(s))return {why:'Musca pouze mimo boj a na pevné zemi'};
- if(s.calm<SPELLS.musca.cost)return {why:'Na Muscu nemáš dost klidu'};
- const candidates=s.enemies.filter(e=>e.floor===s.floor&&e.sprite==='giant_fly'&&!e.defeated&&e.hp>0&&!isCaged(s,e));
- let reason='Žádná živá moucha do 3 polí';
+export function muscaTarget(s:GameState,rt:RealtimeCombatRuntime,p:{x:number;y:number;yaw:number;pitch?:number},walk:(x:number,y:number)=>boolean,spell:HostSpell='musca'):MuscaOffer{
+ const host=HOSTS[spell];
+ if(s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription||s.party.player.hp<=0||rt.combatActive||[...rt.enemies.values()].some(a=>!['idle','fleeing','surrendering'].includes(a.aiState))||rt.possessedEnemyId||onLevel(s)||swimming(s))return {why:host.only};
+ if(s.calm<SPELLS[spell].cost)return {why:host.calm};
+ const candidates=s.enemies.filter(e=>e.floor===s.floor&&e.sprite===host.sprite&&!e.defeated&&e.hp>0&&!isCaged(s,e));
+ let reason:string=host.none;
  const offers:({id:string;x:number;y:number;d:number})[]=[];
  for(const e of candidates){
   const a=rt.enemies.get(e.id);if(!a)continue;
   const dx=a.wx-p.x,dy=a.wz-p.y,d=Math.hypot(dx,dy);
   if(d>MUSCA_RANGE||d<.01)continue;
-  if((dx*Math.cos(p.yaw)+dy*Math.sin(p.yaw))/d<Math.cos(MUSCA_CONE)){reason='Otoč se čelem k mouše';continue;}
-  if(Math.abs(p.pitch??0)>Math.PI/4){reason='Podívej se přímo na mouchu';continue;}
-  if(!walk(Math.floor(a.wx),Math.floor(a.wz))||!muscaSight(s.floor,p.x,p.y,a.wx,a.wz,walk)){reason='Moucha není vidět';continue;}
-  if(a.aiState!=='idle'||a.lure||awarenessOf(e,s).level!=='unaware'||e.roam?.investigation){reason='Moucha už si tě všimla';continue;}
+  if((dx*Math.cos(p.yaw)+dy*Math.sin(p.yaw))/d<Math.cos(MUSCA_CONE)){reason=host.face;continue;}
+  if(Math.abs(p.pitch??0)>Math.PI/4){reason=host.look;continue;}
+  if(!walk(Math.floor(a.wx),Math.floor(a.wz))||!muscaSight(s.floor,p.x,p.y,a.wx,a.wz,walk)){reason=host.hidden;continue;}
+  if(a.aiState!=='idle'||a.lure||awarenessOf(e,s).level!=='unaware'||e.roam?.investigation){reason=host.noticed;continue;}
   offers.push({id:e.id,x:a.wx,y:a.wz,d});
  }
  return offers.sort((a,b)=>a.d-b.d)[0]??{why:reason};
 }
-export function enterMusca(s:GameState,id:string):GameState{
- if(s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription||s.party.player.hp<=0||s.calm<SPELLS.musca.cost)return s;
- const e=s.enemies.find(e=>e.id===id&&e.sprite==='giant_fly'&&e.floor===s.floor&&!e.defeated&&e.hp>0);
+export function enterHost(s:GameState,id:string,spell:HostSpell):GameState{
+ const cost=SPELLS[spell].cost;
+ if(s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription||s.party.player.hp<=0||s.calm<cost)return s;
+ const e=s.enemies.find(e=>e.id===id&&e.sprite===HOSTS[spell].sprite&&e.floor===s.floor&&!e.defeated&&e.hp>0);
  if(!e||isCaged(s,e)||awarenessOf(e,s).level!=='unaware')return s;
- const next=cloneState(s);next.calm-=SPELLS.musca.cost;
- appendLog(next,'narrative',isCellaFly(e)?'„Musca.“ Přátelská moucha z Celly ti propůjčila svůj zrak (−12 Klidu).':'„Musca.“ Díváš se očima jeskynní mouchy. Tvé tělo zůstává na místě (−12 Klidu).');
+ const next=cloneState(s);next.calm-=cost;
+ const line=spell==='musca'
+  ?isCellaFly(e)?'„Musca.“ Přátelská moucha z Celly ti propůjčila svůj zrak':'„Musca.“ Díváš se očima jeskynní mouchy. Tvé tělo zůstává na místě'
+  :isCellaSpider(e)?'„Aranea.“ Pavouček z Celly tě pustil k sobě. Podlaha se najednou chvěje každým krokem':'„Aranea.“ Osm nohou cítí každý dotek kamene. Tvé tělo zůstává na místě';
+ appendLog(next,'narrative',`${line} (−${cost} Klidu).`);
  return next;
 }
-export function endMusca(s:GameState,alarm:boolean):GameState{
+export const enterMusca=(s:GameState,id:string):GameState=>enterHost(s,id,'musca');
+export function endMusca(s:GameState,alarm:boolean,spell:HostSpell='musca'):GameState{
  if(s.mode!=='playing')return s;
- const next=cloneState(s);
- appendLog(next,alarm?'warning':'narrative',alarm?'Nebezpečí u tvého těla přerušilo Muscu.':'„Musca.“ Vědomí se vrátilo do těla.');
+ const next=cloneState(s),name=SPELLS[spell].latin;
+ appendLog(next,alarm?'warning':'narrative',alarm?`Nebezpečí u tvého těla přerušilo ${spell==='musca'?'Muscu':'Araneu'}.`:`„${name}.“ Vědomí se vrátilo do těla.`);
  return next;
 }
 

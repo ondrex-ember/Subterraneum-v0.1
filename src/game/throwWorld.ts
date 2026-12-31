@@ -1,4 +1,4 @@
-import {isCellaFly} from './cellaFly';
+import {isCellaFriend} from './cellaSpider';
 /** The floor the party is on, as a flying stone meets it: ground, water, holes, walls, furniture and bodies.
  * Reads the state only. */
 import type {DungeonEnemy,DungeonTile,GameState} from './types';
@@ -47,7 +47,7 @@ function front(state:GameState,e:DungeonEnemy,x:number,z:number,eye:{x:number;z:
 /** Where the foes of the floor stand, in metres. `moved` holds their places in real time; `eye` is the thrower's. */
 export function foeBodies(state:GameState,moved?:ReadonlyMap<string,MovedFoe>,eye?:{x:number;z:number}):ThrowBody[]{
  const from=eye??{x:(state.x+.5)*S,z:(state.y+.5)*S};
- return state.enemies.filter(e=>e.floor===state.floor&&!isCellaFly(e)&&!e.defeated&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)<=8).map(e=>{
+ return state.enemies.filter(e=>e.floor===state.floor&&!isCellaFriend(e)&&!e.defeated&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)<=8).map(e=>{
   const at=moved?.get(e.id),x=(at?at.wx:e.x+.5)*S,z=(at?at.wz:e.y+.5)*S;
   return {id:e.id,x,z,base:terrainHeight(state,x,z)+(e.sprite==='giant_fly'?.83:0),build:buildOf(e),front:front(state,e,x,z,from,at?.aiState??'idle')};
  });

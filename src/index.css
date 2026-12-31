@@ -1799,7 +1799,7 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 @keyframes subterra-unroll-back{from{clip-path:inset(-25% -5% -25% 100%);opacity:0}to{clip-path:inset(-25% -5% -25% -5%);opacity:1}}
 
 /* Musca – insect sight, not a second independent game view. */
-.formule-row{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr) minmax(0,4fr)}
+.formule-row{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,3fr) minmax(0,3fr) minmax(0,3fr)}
 .formule-row button[data-musca-ready=true]{border-color:#b4bd7d;background:#293122;color:#e3e8b3}
 .musca-hud{position:absolute;z-index:24;left:50%;bottom:12px;transform:translateX(-50%);width:min(425px,calc(100% - 24px));background:linear-gradient(180deg,#22271eec,#101510f5);border:1px solid #818461;box-shadow:0 3px 14px #000b;padding:9px 12px;color:#dce1cb;font-size:12px;pointer-events:auto;font-family:Georgia,serif}
 .musca-hud header{display:flex;align-items:center;gap:8px;letter-spacing:1.5px;font-size:11px;color:#c3ca9e}
@@ -1831,3 +1831,20 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 .subterra-director{position:absolute;inset:0;pointer-events:none;z-index:8}
 .subterra-director-hint{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;margin:0;white-space:nowrap;font:italic 12px Georgia,serif;color:#dce1cb;text-shadow:0 1px 3px #000;opacity:0;animation:subterra-director-hint 5s ease-out}
 @keyframes subterra-director-hint{0%{opacity:0}20%,70%{opacity:.85}100%{opacity:0}}
+
+/* Aranea: what the spider feels and sees of itself (the panel is Musca's) */
+.aranea-senses{position:absolute;inset:0;z-index:20;pointer-events:none;overflow:hidden}
+.aranea-tremor{position:absolute;width:74px;height:34px}
+.aranea-tremor i{position:absolute;left:50%;bottom:0;translate:-50% 0;border:2px solid transparent;border-top-color:#b9d3b0;border-radius:50%;animation:aranea-pulse 1.1s ease-out infinite}
+.aranea-tremor i:nth-child(1){width:28px;height:28px}
+.aranea-tremor i:nth-child(2){width:50px;height:50px;bottom:-11px;animation-delay:.18s}
+.aranea-tremor i:nth-child(3){width:72px;height:72px;bottom:-22px;animation-delay:.36s}
+.aranea-senses[data-form=mother] .aranea-tremor i{border-top-color:#e0a050}
+@keyframes aranea-pulse{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.aranea-leg{position:absolute;bottom:0;width:min(17%,130px);fill:none;stroke:#1c1a1d;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;opacity:.82}
+.aranea-leg.left{left:0}.aranea-leg.right{right:0;transform:scaleX(-1)}
+.aranea-senses[data-form=mother] .aranea-leg{width:min(34%,280px);stroke-width:10;opacity:.94}
+.aranea-thread{position:absolute;left:50%;top:0;width:1px;height:38%;background:linear-gradient(#e8ecdf99,#e8ecdf11)}
+@media (prefers-reduced-motion:reduce){.aranea-tremor i{animation:none}}
+/* on a phone the thumbs need the bottom: the panel goes up, clear of the stick */
+@media (max-width:639px){.musca-hud.aranea-hud{top:58px;bottom:auto;left:6px;right:68px;width:auto;transform:none;padding:6px 8px}.aranea-hud .musca-gauges{margin:5px 0}}
