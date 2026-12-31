@@ -164,3 +164,22 @@ Statické světové AABB indexované přes XZ mřížku slouží pouze jako rych
 předvýběr; všechny původní paprsky a přesný průsečík se zachovávají.
 `npm run test:fast` prověřuje prioritní související logiku a `npm run test:geometry`
 prostorové kontroly, zatímco `npm run check` stále zahrnuje kompletní sadu.
+
+## Musca v1.3.1 · plynulý pohyb
+- Velká architektonická tělesa byla sloučená podle materiálu: každý krátký
+  pohybový paprsek tak opakovaně procházel mnoho vzdálených trojúhelníků.
+  `MuscaRayIndex` rozděluje jen velká statická tělesa na prostorové bloky po
+  3 m, každý s původními přesnými trojúhelníky. Nedotýká se renderovacího
+  stromu, vrcholů, materiálů, UV, počtu pohybových paprsků ani vzdálenosti
+  kontaktu. Všechny průsečíky stále počítá Three.js. Dlouhé trojúhelníky
+  mají celé prostorové hranice, při stejné vzdálenosti zůstává původní pořadí
+  objektů a trojúhelníků. Neslučitelné či dynamické typy zůstávají na staré cestě.
+- Index vzniká jednou při seslání Muscy (případně změně geometrie) a zahazuje
+  se při novém načtení scény. Pohyb, otáčení, přichycení, stoupání, klesání
+  i zvuk mají stejné parametry jako v1.3; nepřidáváme záměrný krokovaný efekt.
+  První seslání v novém interiéru může krátce počkat na sestavení indexu.
+- Nový regresní test ověřuje přesné průsečíky včetně dlouhých stěn,
+  dělených indexovaných i neindexovaných těles, normál, translace, UV
+  a stejných vzdáleností. Existující test skutečné klenby Celly nyní používá
+  nový index a porovnává jej s původním.
+- Dynamický Průlom pro tuto verzi stále používá bezpečný původní obal bez SNAP.

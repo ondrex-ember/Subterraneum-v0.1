@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createFlyMotion,flyView,flySurface,flyAcoustic,stepFly,toggleFlySnap,FLY_CLEARANCE,type FlyWorld,type FlyProbe} from './muscaMotion';
 import {StaticRayIndex} from './staticRayIndex';
+import {MuscaRayIndex} from './muscaRayIndex';
 import {createMonasteryFloor} from './monasteryData';
 import {buildMonasteryLevel} from './monasteryGeometry';
 const V=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
@@ -37,10 +38,19 @@ test('Musca reaches the REAL rendered Cella vault above her home tile, not a har
  try{
   const root=group.getObjectByName('monastery-static')!;root.updateWorldMatrix(true,true);const meshes:THREE.Mesh[]=[];
   root.traverseVisible(o=>{if((o as THREE.Mesh).isMesh){const m=o as THREE.Mesh,materials=Array.isArray(m.material)?m.material:[m.material];if(materials.some(v=>!v.transparent&&v.visible))meshes.push(m);}});
-  const index=new StaticRayIndex(meshes),ray=new THREE.Raycaster(),probe:FlyProbe=(p,d,len)=>{
+  const index=new MuscaRayIndex(meshes),reference=new StaticRayIndex(meshes),ray=new THREE.Raycaster(),probe:FlyProbe=(p,d,len)=>{
    ray.set(p,d);ray.near=.001;ray.far=len;const h=index.intersect(ray).find(h=>h.face);if(!h?.face)return;
    const normal=h.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();if(normal.dot(d)>0)normal.negate();return {point:h.point,normal,distance:h.distance};
   };
+  assert.ok(index.partitionCount>0,'Cella must actually use the accelerated triangle index');
+  // Compare actual Cella surfaces with the former index, including its material/triangle tie ordering.
+  for(let k=0;k<36;k++){
+   const p=V(97.5+Math.sin(k*2.1)*1.1,1.04+(k%5)*.51,7.5+Math.cos(k*1.7)*1.1);
+   const d=V(Math.cos(k),Math.sin(k*2),Math.sin(k)).normalize();
+   ray.set(p,d);ray.near=.001;ray.far=k%3===0?8:.82;
+   const hit=(h:THREE.Intersection[])=>h.map(x=>[x.object.id,x.faceIndex,x.distance,x.point.toArray(),x.face?.normal.toArray()]);
+   assert.deepEqual(hit(index.intersect(ray)),hit(reference.intersect(ray)));
+  }
   const w:FlyWorld={geometry:true,probe,ground:()=>0,valid:(_,p)=>map.tiles[Math.floor(p.z/3)]?.[Math.floor(p.x/3)]?.kind==='floor'};
   const f=createFlyMotion(32.5*3,1.04,2.5*3,0),roof=probe(f.position,V(0,1,0),8);assert.ok(roof&&roof.point.y>3.1&&roof.point.y<6);
   move(f,w,{vertical:1},90);assert.ok(f.position.y>3&&f.position.y<roof.point.y);assert.ok(roof.point.y-f.position.y<.25);

@@ -2,8 +2,8 @@
 import {spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 const groups={
- fast:['musca','muscaMotion','cellaFly','audioEvents','enemyRoaming','realtimeCombat','realtimeSave','catPowers','uiMood','bestiary','looseStones','freeLook'],
- geometry:['staticRayIndex','muscaMotion','bernardRound','monasteryWalk','seats','seats.guard','monasterySolids','monasteryFigures','world/caveRelief','world/caveKarst','world/caveDaylight']
+ fast:['musca','muscaMotion','muscaRayIndex','cellaFly','audioEvents','enemyRoaming','realtimeCombat','realtimeSave','catPowers','uiMood','bestiary','looseStones','freeLook'],
+ geometry:['staticRayIndex','muscaRayIndex','muscaMotion','bernardRound','monasteryWalk','seats','seats.guard','monasterySolids','monasteryFigures','world/caveRelief','world/caveKarst','world/caveDaylight']
 };
 const mode=process.argv[2];if(!(mode in groups)){console.error('Expected fast or geometry');process.exit(2);}
 const files=groups[mode].map(name=>'src/game/'+name+'.test.ts');

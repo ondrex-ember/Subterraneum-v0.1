@@ -824,6 +824,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           animRef.current.floatingText={text:'why' in offer?offer.why:'Nejprve se zastav na pevné zemi',tone:'miss',life:1};return;
         }
         if(!rtCallbacksRef.current.onMuscaEnter(offer.id))return;
+        rendererRef.current?.prepareMuscaGeometry(s);
         rt.player.charging=false;rt.player.chargeRatio=0;rt.player.chargeTime=0;rt.player.dodgeTimer=0;
         setShieldBlock(rt,s,false);rt.tacticalPaused=false;glideRef.current=null;heldKeysRef.current.clear();clearTouch();
         rt.possessedEnemyId=offer.id;

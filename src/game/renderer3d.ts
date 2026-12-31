@@ -1,4 +1,4 @@
-import {StaticRayIndex} from './staticRayIndex';
+import {MuscaRayIndex} from './muscaRayIndex';
 import type {FlyHit} from './muscaMotion';
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
@@ -415,18 +415,23 @@ export class Dungeon3DRenderer {
   // Dynamic level scene containers
   private levelGroup: THREE.Group | null = null;
   private flyIndexRoot:THREE.Object3D|null=null;
-  private flyIndex:StaticRayIndex|null=null;
+  private flyIndex:MuscaRayIndex|null=null;
   private flyRay=new THREE.Raycaster();
   /** Only stable indoor mesh geometry. Dynamic cave meshes are streamed; they keep the safe legacy flight envelope. */
   public muscaGeometry(state:GameState):boolean{return !!this.levelGroup&&state.floor!==3&&!getLocationInfo(state).isOutdoors;}
-  public muscaProbe(state:GameState,origin:THREE.Vector3,dir:THREE.Vector3,distance:number):FlyHit|undefined{
+  /** Prepare once on possession, not on the first movement frame. */
+  public prepareMuscaGeometry(state:GameState):void{
     if(!this.muscaGeometry(state))return;
     const root=this.levelGroup!.getObjectByName('monastery-static')??this.levelGroup!;
     if(this.flyIndexRoot!==root){
       root.updateWorldMatrix(true,true);const meshes:THREE.Mesh[]=[];
       root.traverseVisible(o=>{if((o as THREE.Mesh).isMesh){const m=o as THREE.Mesh,materials=Array.isArray(m.material)?m.material:[m.material];if(materials.some(v=>!v.transparent&&v.visible))meshes.push(m);}});
-      this.flyIndex=new StaticRayIndex(meshes);this.flyIndexRoot=root;
+      this.flyIndex=new MuscaRayIndex(meshes);this.flyIndexRoot=root;
     }
+  }
+  public muscaProbe(state:GameState,origin:THREE.Vector3,dir:THREE.Vector3,distance:number):FlyHit|undefined{
+    if(!this.muscaGeometry(state))return;
+    this.prepareMuscaGeometry(state);
     this.flyRay.set(origin,dir);this.flyRay.near=.001;this.flyRay.far=distance;
     const h=this.flyIndex!.intersect(this.flyRay).find(h=>!!h.face);
     if(!h?.face)return;
