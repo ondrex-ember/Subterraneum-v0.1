@@ -11,34 +11,55 @@ html:has(.ap03-shell), body:has(.ap03-shell) { overscroll-behavior: none; }
   padding-top: env(safe-area-inset-top, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  /* The portrait dock already owns its bottom safe-area padding. */
 }
 @media (orientation: landscape) {
   .ap03-shell { padding-bottom: env(safe-area-inset-bottom, 0px); }
 }
-/* The fixed-to-scene visual is not a hit-test layer; the viewport owns touch capture. */
+
+/* The scene, not the physical screen, owns the joystick. Keep it visible at
+   rest in dual mode. Clamping the dock offset keeps the touch controls in view
+   even on a short unfolded/landscape viewport. */
+[data-testid="dungeon-viewport"] { --touch-bottom: 10px; }
+[data-touch-rt-dock="true"] {
+  --touch-bottom: clamp(4px, calc(var(--rt-dock, 112px) + 10px), max(4px, calc(100% - 120px)));
+}
 .subterra-touch-stick {
   position: absolute;
-  z-index: 18;
+  z-index: 23;
   display: none;
-  width: calc(2 * var(--touch-radius, 52px));
-  height: calc(2 * var(--touch-radius, 52px));
-  transform: translate(-50%, -50%);
-  border: 1px solid color-mix(in srgb, var(--ui-accent, #c5a059) 75%, transparent);
+  left: clamp(43px, 17%, 68px);
+  bottom: var(--touch-bottom, 10px);
+  width: min(104px, calc(2 * var(--touch-radius, 48px)), 38%);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border: 2px solid #c5a059;
   border-radius: 50%;
-  background: #0c090650;
+  background: #0c09067a;
   box-shadow: inset 0 0 16px #0007, 0 2px 12px #0007;
   pointer-events: none;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
 }
-.subterra-touch-stick[data-active="true"] { display: block; }
+[data-touch-controls="true"][data-touch-mode="dual"] .subterra-touch-stick:not([data-active="true"]) {
+  display: block;
+  pointer-events: auto;
+}
+[data-touch-controls="true"] .subterra-touch-stick[data-active="true"] {
+  display: block;
+  bottom: auto;
+  width: calc(2 * var(--touch-radius, 52px));
+  transform: translate(-50%, -50%);
+  border-width: 1px;
+  pointer-events: none;
+}
 .subterra-touch-stick::before {
   content: "";
   position: absolute;
   inset: 18%;
   border-radius: 50%;
-  border: 1px dashed #e6cf9e55;
+  border: 1px dashed #e6cf9e80;
 }
 .subterra-touch-knob {
   position: absolute;
@@ -48,33 +69,56 @@ html:has(.ap03-shell), body:has(.ap03-shell) { overscroll-behavior: none; }
   height: 52%;
   margin: -26% 0 0 -26%;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #e0c99988, #362619dd 74%);
+  background: radial-gradient(circle at 34% 30%, #e0c999bb, #362619ee 74%);
   border: 1px solid #d5bd85;
   box-shadow: 0 2px 7px #000a;
   transform: translate3d(var(--knob-x, 0px), var(--knob-y, 0px), 0);
 }
+.subterra-touch-stick-label {
+  position: absolute;
+  bottom: 8%;
+  left: 0;
+  right: 0;
+  color: #f0dfb8;
+  text-shadow: 0 1px 3px #000;
+  text-align: center;
+  font: 600 10px/1 var(--font-body, Georgia, serif);
+  pointer-events: none;
+}
+.subterra-touch-stick[data-active="true"] .subterra-touch-stick-label { display: none; }
+
 .subterra-touch-actions {
   position: absolute;
   right: 8px;
-  bottom: 10px;
-  z-index: 19;
-  display: flex;
+  bottom: var(--touch-bottom, 10px);
+  z-index: 24;
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
   gap: 5px;
-  align-items: flex-end;
+  justify-content: end;
+  align-items: end;
   pointer-events: none;
 }
-.subterra-touch-actions[data-rt-dock="true"] { bottom: calc(var(--rt-dock, 112px) + 12px); }
-.subterra-touch-actions button {
+.subterra-touch-look-hint {
+  grid-column: 1 / -1;
+  text-align: right;
+  font: 600 10px/1.1 var(--font-body, Georgia, serif);
+  color: #e8dcc4;
+  text-shadow: 0 1px 3px #000;
+}
+.subterra-touch-actions button,
+.subterra-touch-enable button,
+.subterra-onehand button {
   pointer-events: auto;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  min-width: 46px;
-  min-height: 46px;
+  min-width: 44px;
+  min-height: 44px;
   border: 1px solid var(--ui-accent, #c5a059);
   border-radius: 7px;
-  background: color-mix(in srgb, var(--ui-panel-bg, #18120d) 88%, transparent);
+  background: #18120de0;
   color: var(--ui-text, #e8dcc4);
   padding: 3px 6px;
   font: 600 10px/1.1 var(--font-body, Georgia, serif);
@@ -84,20 +128,112 @@ html:has(.ap03-shell), body:has(.ap03-shell) { overscroll-behavior: none; }
   gap: 2px;
   box-shadow: 0 2px 8px #0008;
 }
-.subterra-touch-actions button svg { width: 18px; height: 18px; }
-.subterra-touch-actions button:active { background: #755331; }
-.subterra-touch-actions button:focus-visible { outline: 2px solid #f3d9a1; outline-offset: 2px; }
-.subterra-touch-actions button:disabled { opacity: .46; }
+.subterra-touch-actions button svg, .subterra-onehand button svg { width: 18px; height: 18px; }
+.subterra-touch-actions button:active, .subterra-onehand button:active,
+.subterra-touch-actions button[aria-pressed="true"], .subterra-onehand button[aria-pressed="true"] { background: #755331; }
+.subterra-touch-actions button:focus-visible, .subterra-onehand button:focus-visible, .subterra-touch-enable button:focus-visible {
+  outline: 2px solid #f3d9a1; outline-offset: 2px;
+}
+.subterra-touch-actions button:disabled, .subterra-onehand button:disabled { opacity: .46; }
+.subterra-touch-enable { position: absolute; z-index: 24; bottom: 8px; right: 8px; }
 [data-touch-controls="true"] [data-testid="free3d-hint"] { display: none; }
-/* App owns the context bar outside the viewport. Keep it above the touch row. */
+/* Collapse only the mobile RT button panel. Enemy focus, intent and gameplay
+   remain mounted; the Boj button instantly offers all original combat tools. */
+[data-touch-fold-combat="true"] [data-testid="rt-combat-dock"] { display: none !important; }
+
+/* One-thumb mode: a single accessible menu is the escape hatch. The existing
+   main dock and utilities are hidden only while this viewport is ready for
+   input. Opening a modal / switching to grid restores all standard UI. */
+.ap03-shell:has([data-touch-clean="true"]) > .ap03-dock,
+.ap03-shell:has([data-touch-clean="true"]) .subterra-standard-tools,
+.ap03-shell:has([data-touch-clean="true"]) .vdraw-root,
+.ap03-shell:has([data-touch-clean="true"]) .felis-access {
+  display: none !important;
+}
+.ap03-shell:has([data-touch-clean="true"]) {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.subterra-onehand {
+  position: absolute;
+  z-index: 25;
+  bottom: var(--touch-bottom, 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(300px, calc(100% - 20px));
+  max-height: max(44px, calc(100% - 15px));
+  pointer-events: none;
+}
+.subterra-onehand .subterra-onehand-toggle {
+  background: #18120dbb;
+  min-width: 48px;
+  min-height: 46px;
+  border-radius: 24px;
+}
+.subterra-onehand-menu {
+  pointer-events: auto;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: min(245px, 55dvh);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid #a68b60;
+  background: #18120df2;
+  box-shadow: 0 6px 25px #000c;
+  border-radius: 9px;
+}
+.subterra-onehand-menu small { grid-column: 1/-1; color: #d3bb94; font: 11px/1.35 var(--font-body, Georgia, serif); }
+
+/* App owns the contextual action bar outside the viewport. Keep it over the
+   mobile buttons only when needed (doors, seats, end of expedition, etc.). */
 .ap03-stage > div:has([data-touch-controls="true"]) > .ap03-context {
-  bottom: 65px;
+  bottom: clamp(4px, 119px, max(4px, calc(100% - 48px)));
 }
-.ap03-stage > div:has([data-touch-controls="true"] .subterra-touch-actions[data-rt-dock="true"]) > .ap03-context {
-  bottom: calc(var(--rt-dock, 112px) + 65px);
+.ap03-stage > div:has([data-touch-controls="true"][data-touch-rt-dock="true"]) > .ap03-context {
+  bottom: clamp(4px, calc(var(--rt-dock, 112px) + 118px), max(4px, calc(100% - 48px)));
 }
-/* Short landscape: do not cover the middle/hotspot; dock remains untouched. */
+.ap03-stage > div:has([data-touch-controls="true"][data-touch-mode="onehand"]) > .ap03-context {
+  bottom: 66px;
+}
+.ap03-stage > div:has([data-touch-controls="true"][data-touch-mode="onehand"][data-touch-rt-dock="true"]) > .ap03-context {
+  bottom: clamp(4px, calc(var(--rt-dock, 112px) + 66px), max(4px, calc(100% - 48px)));
+}
 @media (orientation: landscape) and (max-height: 480px) {
+  .subterra-touch-stick { width: min(88px, 38%); left: clamp(42px, 15%, 57px); }
+  [data-touch-controls="true"] .subterra-touch-stick[data-active="true"] { width: calc(2 * var(--touch-radius, 52px)); }
   .subterra-touch-actions { gap: 4px; right: 5px; }
-  .subterra-touch-actions button { min-width: 44px; min-height: 44px; }
+  .subterra-onehand-menu { max-height: min(210px, 60dvh); }
 }
+@media (max-width: 340px) {
+  .subterra-touch-actions { grid-template-columns: repeat(2, max-content); }
+  .subterra-touch-look-hint { display: none; }
+}
+
+/* RAZR portrait: old movement arrows would duplicate the joystick and eat
+   precious vertical space. All other tools and mobile tabs remain available.
+   Disabling the touch controls or entering the grid restores the arrows. */
+@media (orientation: portrait) and (max-width: 680px) {
+  .ap03-shell:has([data-touch-controls="true"][data-touch-mode="dual"]) .ap03-dock:not([data-combat="true"]) .ap03-moves { display: none; }
+  .ap03-shell:has([data-touch-controls="true"][data-touch-mode="dual"]) .ap03-dock:not([data-combat="true"]) .ap03-tools {
+    grid-column: 1/-1;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    grid-template-rows: auto;
+  }
+}
+[data-touch-controls="true"][data-touch-mode="dual"] .cat-ask {
+  bottom: clamp(4px, calc(var(--rt-dock,0px) + 116px), max(4px, calc(100% - 48px)));
+  left: 8px;
+}
+.ap03-stage > div:has([data-touch-controls="true"][data-touch-mode="dual"]) > .felis-access {
+  bottom: clamp(4px, calc(var(--rt-dock,0px) + 118px), max(4px, calc(100% - 48px)));
+}
+/* The cat's own return button must not be hidden behind the one-hand menu. */
+[data-touch-controls="true"][data-touch-mode="onehand"] .cat-soul button { bottom: 66px; }
+[data-touch-controls="true"][data-touch-mode="onehand"] .cat-ask { bottom: 66px; left: 8px; }

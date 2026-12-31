@@ -126,7 +126,17 @@ export function ControlSettingsPanel({
             onChange={(e) => onChange({ ...settings, touchControls: e.currentTarget.checked })} />
           Plovoucí joystick a přímé rozhlížení
         </label>
-        <small className="text-[#b6a384]">Levý palec: pohyb · pravý: rozhlížení. Citlivost i obrácení osy platí také pro dotyk.</small>
+        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Rozložení dotykového ovládání">
+          {(['dual', 'onehand'] as const).map(mode => (
+            <button key={mode} type="button" aria-pressed={(settings.touchLayout ?? 'dual') === mode}
+              data-testid={`touch-layout-${mode}`}
+              onClick={() => onChange({ ...settings, touchControls: true, touchLayout: mode })}
+              className={`border px-2 py-2 text-xs ${(settings.touchLayout ?? 'dual') === mode ? 'border-[#c5a059] bg-[#362519] text-[#f7ecd7]' : 'border-[#c5a059]/30 bg-[#18120d] text-[#c7b89c]'}`}>
+              {mode === 'dual' ? 'Dvě ruce · joystick' : 'Jedna ruka · čistý výhled'}
+            </button>
+          ))}
+        </div>
+        <small className="text-[#b6a384]">{settings.touchLayout === 'onehand' ? 'Spodní část: vpřed/vzad a otáčení. Výše: rozhlížení; klepnutí = akce. Tlačítko ··· vrátí nabídku a HUD.' : 'Levý palec: pohyb · pravý: rozhlížení. Citlivost i obrácení osy platí také pro dotyk.'}</small>
         <div className="mt-1 text-[10px] tracking-wider text-[#b6a384]">Myš nahoru a dolů (3D)</div>
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Obrátit svislou osu myši">
           {([[false, 'Běžně', 'Myš vpřed = pohled nahoru'], [true, 'Obráceně', 'Myš vpřed = pohled dolů']] as const).map(([invert, name, hint]) => (

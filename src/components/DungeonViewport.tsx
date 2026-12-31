@@ -20,8 +20,8 @@ import {gardenSolids} from '../game/cloisterData';
 import {monasterySolids} from '../game/monasterySolids';
 import {TILE_METERS} from '../game/world/coords';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Hand, Backpack } from 'lucide-react';
-import { movementAxes, TouchInput, TOUCH_RADIUS } from '../game/touchInput';
+import { ArrowUp, Hand, Backpack, Sword, Ellipsis, Pause, PanelTop } from 'lucide-react';
+import { detectTouchDevice, movementAxes, ONE_HAND_LOWER_ZONE, TouchInput, TOUCH_RADIUS, type TouchLayout } from '../game/touchInput';
 import './TouchControls.css';
 import {
   canThrowStone,
@@ -128,6 +128,9 @@ interface DungeonViewportProps {
   onCanvasInteract: () => void;
   onMobileJump?: () => void;
   onMobileInventory?: () => void;
+  onMobilePause?: () => void;
+  onEnableMobileControls?: () => void;
+  onTouchLayout?: (layout: TouchLayout) => void;
   onTouchStart?: () => void;
   onCatInteract: () => void;
   /** Puts the weapon and the shield away, or takes them out. */
@@ -254,6 +257,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCanvasInteract,
   onMobileJump,
   onMobileInventory,
+  onMobilePause,
+  onEnableMobileControls,
+  onTouchLayout,
   onTouchStart,
   onCatInteract,
   onWeaponsAway,
@@ -433,11 +439,43 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const suppressClickUntilRef = useRef(0);
   const touchRef = useRef(new TouchInput());
   const touchStickRef = useRef<HTMLDivElement | null>(null);
-  const [touchDevice, setTouchDevice] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
+  const [touchDevice, setTouchDevice] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return detectTouchDevice(navigator.maxTouchPoints ?? 0,
+      matchMedia('(any-pointer: coarse)').matches || matchMedia('(pointer: coarse)').matches,
+      matchMedia('(max-width: 1023px), (max-height: 600px)').matches,
+      matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+  });
+  const [touchMenuOpen, setTouchMenuOpen] = useState(false);
+  const [oneHandHudOpen, setOneHandHudOpen] = useState(false);
+  // Mobile combat panel starts folded, but its original controls stay accessible with Boj.
+  const [mobileCombatDockOpen, setMobileCombatDockOpen] = useState(false);
+  useEffect(() => {
+    const seenTouch = (e: PointerEvent) => { if (e.pointerType === 'touch') setTouchDevice(true); };
+    const queries = ['(any-pointer: coarse)', '(pointer: coarse)', '(max-width: 1023px), (max-height: 600px)', '(display-mode: standalone), (display-mode: fullscreen)'].map(q => matchMedia(q));
+    const refresh = () => {
+      if (detectTouchDevice(navigator.maxTouchPoints ?? 0, queries[0].matches || queries[1].matches, queries[2].matches, queries[3].matches)) setTouchDevice(true);
+    };
+    window.addEventListener('pointerdown', seenTouch, { passive: true, capture: true });
+    queries.forEach(q => q.addEventListener('change', refresh));
+    return () => {
+      window.removeEventListener('pointerdown', seenTouch, true);
+      queries.forEach(q => q.removeEventListener('change', refresh));
+    };
+  }, []);
   const drawTouchStick = useCallback(() => {
     const input = touchRef.current, stick = touchStickRef.current, root = containerRef.current;
     if (!stick || !root) return;
-    if (!input.moveFinger) { stick.dataset.active = 'false'; return; }
+    if (!input.moveFinger) {
+      stick.dataset.active = 'false';
+      // Restore CSS idle anchor; do not leave the old finger position on screen.
+      stick.style.removeProperty('left');
+      stick.style.removeProperty('top');
+      stick.style.removeProperty('--touch-radius');
+      stick.style.removeProperty('--knob-x');
+      stick.style.removeProperty('--knob-y');
+      return;
+    }
     const rect = root.getBoundingClientRect();
     stick.style.left = `${input.moveFinger.x - rect.left}px`;
     stick.style.top = `${input.moveFinger.y - rect.top}px`;
@@ -535,10 +573,20 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const isRealtime3D = controlSettings.combatMode === 'realtime3d';
   const isFree3D = controlSettings.cameraMode === 'free3d' || isRealtime3D;
   const touchEnabled = controlSettings.touchControls !== false && isFree3D;
+  const oneHand = controlSettings.touchLayout === 'onehand';
+  useEffect(() => {
+    clearTouch();
+    setTouchMenuOpen(false);
+    setOneHandHudOpen(false);
+    setMobileCombatDockOpen(false);
+  }, [oneHand, touchEnabled, clearTouch]);
   useEffect(() => {
     if (!touchEnabled || modalOpen || stateRef.current.mode !== 'playing' ||
         stateRef.current.activeEnemyId || stateRef.current.activeContainerId || stateRef.current.activeInscription ||
-        artStatus === 'loading' || (artStatus === 'degraded' && !dismissed)) clearTouch();
+        artStatus === 'loading' || (artStatus === 'degraded' && !dismissed)) {
+      clearTouch();
+      setTouchMenuOpen(false);
+    }
   }, [touchEnabled, modalOpen, stateRef.current.mode, stateRef.current.activeEnemyId,
       stateRef.current.activeContainerId, stateRef.current.activeInscription, artStatus, dismissed, clearTouch]);
 
@@ -1512,9 +1560,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const busy = Boolean(rendererRef.current?.inTransit()) || falling || landingBusy(landingRef.current) || Boolean(sittingRef.current);
             const forward = busy ? 0 : axes.forward;
             const strafe = busy ? 0 : axes.strafe;
-            const turnYaw =
+            const keyboardYaw =
               (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0) -
               (keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0);
+            const turnYaw = keyboardYaw || touchRef.current.turnYaw;
             const turnPitch =
               (keys.has('KeyR') || keys.has('PageUp') ? 1 : 0) -
               (keys.has('KeyV') || keys.has('PageDown') ? 1 : 0);
@@ -2042,17 +2091,24 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') setTouchDevice(true);
     if (!canFreeLookNow()) return;
     if (e.pointerType === 'touch' && touchEnabled) {
-      // Only a finger on the WebGL surface may claim a role. Never capture HUD buttons.
-      if (!(e.target instanceof Node) || !mountRef.current?.contains(e.target)) return;
+      // Only fingers on the scene or its visible idle stick may claim a role.
+      // HUD controls keep their own native events.
+      const target = e.target;
+      const onStick = target instanceof Node && Boolean(touchStickRef.current?.contains(target));
+      if (!(target instanceof Node) || (!onStick && target !== e.currentTarget && !mountRef.current?.contains(target))) return;
+      if (touchMenuOpen) { setTouchMenuOpen(false); e.preventDefault(); e.stopPropagation(); suppressClickUntilRef.current = performance.now() + 450; return; }
       e.preventDefault();
       e.stopPropagation();
       suppressClickUntilRef.current = performance.now() + 450;
       if (document.pointerLockElement) document.exitPointerLock?.();
       const rect = e.currentTarget.getBoundingClientRect();
       const radius = Math.max(32, Math.min(TOUCH_RADIUS, rect.width * 0.18, rect.height * 0.21));
-      const role = touchRef.current.begin(e.pointerId, e.clientX, e.clientY, rect.left + rect.width / 2, radius);
+      const role = touchRef.current.begin(e.pointerId, e.clientX, e.clientY,
+        onStick && !oneHand ? Infinity : rect.left + rect.width / 2, radius,
+        { layout: oneHand ? 'onehand' : 'dual', lowerY: rect.top + rect.height * ONE_HAND_LOWER_ZONE, startedAt: performance.now() });
       if (!role) return;
       setTouchDevice(true);
       onTouchStart?.();
@@ -2103,6 +2159,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const result = touchRef.current.update(e.pointerId, e.clientX, e.clientY);
       if (result?.role === 'move') drawTouchStick();
       if (result?.role === 'look') {
+        if (oneHand && touchRef.current.isLookTap(e.pointerId, performance.now())) return;
         const pose = freePoseRef.current, cfg = settingsRef.current;
         const dyaw = result.dx * 0.0046 * cfg.mouseSensitivity;
         const dpitch = result.dy * 0.004 * cfg.mouseSensitivity * (cfg.invertY ? 1 : -1);
@@ -2139,12 +2196,15 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const oneHandTap = oneHand && e.type === 'pointerup' &&
+      touchRef.current.isLookTap(e.pointerId, performance.now(), e.clientX, e.clientY);
     if (touchRef.current.end(e.pointerId)) {
       e.preventDefault();
       e.stopPropagation();
       suppressClickUntilRef.current = performance.now() + 450;
       try { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
       drawTouchStick();
+      if (oneHandTap && canFreeLookNow()) touchInteract();
       return;
     }
     if (e.button === 2 && settingsRef.current.combatMode === 'realtime3d' && rtRef.current.player.blocking) {
@@ -2244,6 +2304,23 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
   const showRealtimeHud = showCrosshair && isRealtime3D;
   const showTouchActions = touchEnabled && touchDevice && canFreeLookNow() && !pointerLocked;
+  const allowTouchEnable = touchDevice && !touchEnabled && s.mode === 'playing' && !modalOpen &&
+    !s.activeEnemyId && !s.activeContainerId && !s.activeInscription && artStatus !== 'loading' &&
+    !(artStatus === 'degraded' && !dismissed) && !pointerLocked;
+  const touchClean = showTouchActions && oneHand && !oneHandHudOpen;
+  const hideTouchCombatDock = showTouchActions && (oneHand ? !oneHandHudOpen : !mobileCombatDockOpen);
+  const touchRtDockVisible = showRealtimeHud && !hideTouchCombatDock && catHud?.soulLeft == null;
+  const touchLayoutChange = (layout: TouchLayout) => {
+    clearTouch();
+    if (isRealtime3D) handleToggleBlock(false);
+    setTouchMenuOpen(false);
+    onTouchLayout?.(layout);
+  };
+  const touchMenuAction = (fn?: () => void) => {
+    clearTouch();
+    setTouchMenuOpen(false);
+    if (canFreeLookNow()) fn?.();
+  };
   const touchInteract = () => {
     if (!canFreeLookNow() || soulRef.current) return;
     if (rendererRef.current?.isPointOnCat(0.5, 0.5, stateRef.current)) {
@@ -2288,6 +2365,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       data-pointer-locked={pointerLocked ? '1' : '0'}
       data-art-status={artStatus}
       data-touch-controls={showTouchActions ? 'true' : 'false'}
+      data-touch-mode={oneHand ? 'onehand' : 'dual'}
+      data-touch-clean={touchClean ? 'true' : 'false'}
+      data-touch-rt-dock={touchRtDockVisible ? 'true' : 'false'}
+      data-touch-fold-combat={hideTouchCombatDock ? 'true' : 'false'}
     >
       {/* Isolated empty mount node for Three.js WebGL canvas */}
       <div
@@ -2295,17 +2376,53 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         aria-label="3D WebGL gotický pohled do podzemí kláštera"
         className={`pixelated absolute inset-0 h-full w-full ${isFree3D ? 'subterra-touch-surface' : ''}`}
       />
-      <div ref={touchStickRef} className="subterra-touch-stick" data-testid="touch-stick" aria-hidden="true">
+      <div ref={touchStickRef} className="subterra-touch-stick" data-testid="touch-stick"
+        aria-hidden="true">
         <div className="subterra-touch-knob" />
+        <span className="subterra-touch-stick-label">Pohyb</span>
       </div>
-      {showTouchActions && catHud?.soulLeft == null && (
-        <div className="subterra-touch-actions" data-rt-dock={showRealtimeHud ? 'true' : 'false'}
+      {allowTouchEnable && onEnableMobileControls && (
+        <div className="subterra-touch-enable" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+          <button type="button" data-testid="enable-touch-3d" onClick={onEnableMobileControls}>3D · dotyk</button>
+        </div>
+      )}
+      {showTouchActions && !oneHand && (
+        <div className="subterra-touch-actions" data-rt-dock={touchRtDockVisible ? 'true' : 'false'}
           role="group" aria-label="Dotykové akce"
-          onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}>
-          <button type="button" data-testid="touch-interact" onClick={touchInteract} aria-label="Interakce"><Hand aria-hidden="true" />Akce</button>
-          <button type="button" disabled={!onMobileJump} data-testid="touch-jump" onClick={() => { if (canFreeLookNow()) onMobileJump?.(); }} aria-label="Skok, úskok nebo potopení"><ArrowUp aria-hidden="true" />Skok</button>
-          <button type="button" disabled={!onMobileInventory} data-testid="touch-inventory" onClick={() => { if (canFreeLookNow()) onMobileInventory?.(); }} aria-label="Inventář"><Backpack aria-hidden="true" />Vak</button>
+          onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+          <span className="subterra-touch-look-hint">Tahem rozhlížení ↔</span>
+          {catHud?.soulLeft == null && <>
+            <button type="button" data-testid="touch-interact" onClick={touchInteract} aria-label="Interakce"><Hand aria-hidden="true" />Akce</button>
+            <button type="button" disabled={!onMobileJump} data-testid="touch-jump" onClick={() => { if (canFreeLookNow()) onMobileJump?.(); }} aria-label="Skok, úskok nebo potopení"><ArrowUp aria-hidden="true" />Skok</button>
+            <button type="button" disabled={!onMobileInventory} data-testid="touch-inventory" onClick={() => { if (canFreeLookNow()) onMobileInventory?.(); }} aria-label="Inventář"><Backpack aria-hidden="true" />Vak</button>
+            {showRealtimeHud && <>
+              <button type="button" data-testid="touch-strike" onClick={() => { if (canFreeLookNow()) handleQuickStrike(); }} aria-label="Rychlý úder"><Sword aria-hidden="true" />Úder</button>
+              <button type="button" data-testid="touch-combat-dock" aria-pressed={mobileCombatDockOpen}
+                onClick={() => { clearTouch(); if (mobileCombatDockOpen) handleToggleBlock(false); setMobileCombatDockOpen(v => !v); }} aria-label="Rozbalit nebo skrýt bojové ovládání"><PanelTop aria-hidden="true" />Boj</button>
+            </>}
+          </>}
+          {onTouchLayout && <button type="button" data-testid="touch-onehand" onClick={() => touchLayoutChange('onehand')} aria-label="Režim pro jednu ruku"><Hand aria-hidden="true" />1 ruka</button>}
+        </div>
+      )}
+      {showTouchActions && oneHand && (
+        <div className="subterra-onehand" data-open={touchMenuOpen ? 'true' : 'false'}
+          data-rt-dock={touchRtDockVisible ? 'true' : 'false'}
+          onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+          {touchMenuOpen && <div className="subterra-onehand-menu" role="group" aria-label="Akce jednou rukou">
+            {catHud?.soulLeft == null && <>
+              <button type="button" onClick={() => touchMenuAction(touchInteract)}><Hand aria-hidden="true" />Akce</button>
+              <button type="button" disabled={!onMobileJump} onClick={() => touchMenuAction(onMobileJump)}><ArrowUp aria-hidden="true" />Skok</button>
+              {isRealtime3D && <button type="button" onClick={() => touchMenuAction(handleQuickStrike)}><Sword aria-hidden="true" />Úder</button>}
+              <button type="button" disabled={!onMobileInventory} onClick={() => touchMenuAction(onMobileInventory)}><Backpack aria-hidden="true" />Vak</button>
+            </>}
+            <button type="button" disabled={!onMobilePause} onClick={() => touchMenuAction(onMobilePause)}><Pause aria-hidden="true" />Pauza</button>
+            <button type="button" aria-pressed={oneHandHudOpen} onClick={() => { clearTouch(); if (oneHandHudOpen && isRealtime3D) handleToggleBlock(false); setTouchMenuOpen(false); setOneHandHudOpen(v => !v); }}><PanelTop aria-hidden="true" />{oneHandHudOpen ? 'Skrýt HUD' : 'Plný HUD'}</button>
+            {onTouchLayout && <button type="button" data-testid="touch-dual" onClick={() => touchLayoutChange('dual')}><Hand aria-hidden="true" />2 ruce</button>}
+            <small>Spodní část: chůze a otáčení. Nad ní: pohled, krátké klepnutí = akce.</small>
+          </div>}
+          <button type="button" className="subterra-onehand-toggle" data-testid="touch-onehand-menu"
+            aria-label="Nabídka ovládání jednou rukou" aria-expanded={touchMenuOpen}
+            onClick={() => { clearTouch(); setTouchMenuOpen(v => !v); }}><Ellipsis aria-hidden="true" /></button>
         </div>
       )}
       {/* Readings of the body, shown only in the movement yard */}

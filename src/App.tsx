@@ -1527,6 +1527,9 @@ function Game() {
             onCanvasInteract={() => handleInteract('default')}
             onMobileJump={handleJump}
             onMobileInventory={() => openBook('bag')}
+            onMobilePause={togglePause}
+            onEnableMobileControls={() => changeControlSettings({ ...controlSettingsRef.current, cameraMode: 'free3d', touchControls: true })}
+            onTouchLayout={(layout) => changeControlSettings({ ...controlSettingsRef.current, touchControls: true, touchLayout: layout })}
             onTouchStart={() => { void audioRef.current?.unlock(); }}
             onCatInteract={()=>{if(canInspectCat)setCatInfo(true);}}
             onFreeStepTile={handleFreeStepTile}
@@ -1604,7 +1607,7 @@ function Game() {
           {questPlace&&!activeEnemy&&<QuestTracker state={game} onOpen={openQuests}/>}
 
           {/* Top-right compact utility SVG icon buttons */}
-          <div className="absolute top-3 right-3 flex items-center gap-1.5">
+          <div className="subterra-standard-tools absolute top-3 right-3 flex items-center gap-1.5">
             {/* With the dock out of sight the torch still has its button */}
             {(controlSettings.hudLayout === 'compact' || controlSettings.hudDockCollapsed) && game.mode === 'playing' && !activeEnemy && (game.torchFuel > 0 ? canExtinguishTorch(game) : canRelight(game)) && (
               <button type="button" tabIndex={-1} data-testid="torch-toggle" title={game.torchFuel > 0 ? 'Zhasnout louč [Z]' : 'Zapálit louč [T]'} aria-label={game.torchFuel > 0 ? 'Zhasnout louč' : 'Zapálit louč'} onClick={(e) => { e.currentTarget.blur(); (game.torchFuel > 0 ? handleExtinguish : handleRelightTorch)(); }}

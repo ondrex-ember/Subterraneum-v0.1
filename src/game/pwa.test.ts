@@ -11,7 +11,8 @@ test('manifest is relative to deployment folder and icon sizes match the real PN
   assert.equal(new URL(manifest.start_url, scope).href, scope);
   assert.equal(new URL(manifest.scope, scope).href, scope);
   assert.equal(manifest.display, 'standalone');
-  assert.equal(manifest.orientation, 'landscape');
+  assert.equal(manifest.orientation, 'any');
+  assert.ok(!manifest.display_override?.includes('fullscreen'));
   for (const icon of manifest.icons) {
     const png = readFileSync(new URL(icon.src, publicDir));
     assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');

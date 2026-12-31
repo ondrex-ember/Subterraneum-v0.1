@@ -118,6 +118,8 @@ export interface ControlSettings {
   invertY: boolean;
   /** Floating stick and direct look on touch screens; enabled by default. */
   touchControls?: boolean;
+  /** Optional experimental one-thumb navigation; dual is the default. */
+  touchLayout?: 'dual' | 'onehand';
 }
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
@@ -132,6 +134,7 @@ export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   mouseSensitivity: 1.0,
   invertY: false,
   touchControls: true,
+  touchLayout: 'dual',
 };
 
 const CONTROL_STORAGE_KEY = 'subterraneum.uw2fork.controls.v1';
@@ -420,7 +423,7 @@ export function readControlSettings(): ControlSettings {
         : DEFAULT_CONTROL_SETTINGS.mouseSensitivity;
     const invertY = Boolean(parsed.invertY);
     const uiSkin: UiSkin = ALL_UI_SKINS.find((v) => v === parsed.uiSkin) ?? 'classic';
-    return { uiSkin, cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, weaponsAway: parsed.weaponsAway === true, mouseSensitivity, invertY, touchControls: parsed.touchControls !== false };
+    return { uiSkin, cameraMode, combatMode, hudLayout, hudDockCollapsed, hudSections, torchView, weaponsAway: parsed.weaponsAway === true, mouseSensitivity, invertY, touchControls: parsed.touchControls !== false, touchLayout: parsed.touchLayout === 'onehand' ? 'onehand' : 'dual' };
   } catch {
     return baseDefaults;
   }
