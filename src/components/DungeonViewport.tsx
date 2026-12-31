@@ -1,5 +1,7 @@
+import {createFlyMotion,flyTurn,flyView,flySurface,stepFly,toggleFlySnap,flyAcoustic,type FlyMotion,type FlyWorld} from '../game/muscaMotion';
+import {terrainHeight} from '../game/ground';
 import {CELLA_FLY_ID,CELLA_FLY_HOME} from '../game/cellaFly';
-import {muscaSight,muscaTarget,MUSCA_SECONDS,MUSCA_MIN_HEIGHT,MUSCA_MAX_HEIGHT} from '../game/musca';
+import {muscaSight,muscaTarget,MUSCA_SECONDS} from '../game/musca';
 import {MuscaHud,type MuscaSnapshot} from './MuscaHud';
 import {wallBetween} from '../game/undercroft';
 import {stoneGiantBlocks} from '../game/stoneGiant';
@@ -116,6 +118,9 @@ interface Soul {
   kind?:'cat'|'fly';
   targetId?:string;
   altitude?:number;
+  flight?:FlyMotion;
+  verticalPulse?:number;
+  padPulse?:{forward:number;strafe:number;left:number};
   originFloor?:number;
   x: number;
   y: number;
@@ -184,6 +189,7 @@ interface DungeonViewportProps {
   onMuscaReturn: (alarm:boolean)=>void;
   onMuscaSees: (x:number,y:number)=>void;
   onMuscaBuzz:(x:number,y:number,near:boolean)=>void;
+  onMuscaMotion:(motion:ReturnType<typeof flyAcoustic>|null)=>void;
   /** The arrows of the panel: true when the free view takes the move over. */
   padRef: React.MutableRefObject<((move: PadMove) => boolean) | null>;
   /** The pace right now, the held Shift included. */
@@ -297,7 +303,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatEvent,
   onCatSees,
   onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,onMuscaMotion,
   padRef,
   gaitNow,
   jumpRef,
@@ -431,7 +437,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,onMuscaMotion,
   });
   rtCallbacksRef.current = {
     onRealtimePlayerSwing,
@@ -447,7 +453,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,onMuscaMotion,
   };
 
   const heldKeysRef = useRef<Set<string>>(new Set());
@@ -542,6 +548,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const climbRestRef = useRef(0);
   const catHoldRef = useRef<number | null>(null);
   const muscaBuzzAt=useRef(0);
+  const muscaSoundAt=useRef(0);
   const [muscaHud,setMuscaHud]=useState<MuscaSnapshot|null>(null);
   const [muscaWhy,setMuscaWhy]=useState<string|null>('Žádná živá moucha do 3 polí');
   const [catHud, setCatHud] = useState<CatHudSnapshot | null>(null);
@@ -608,6 +615,24 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   }, [touchEnabled, modalOpen, stateRef.current.mode, stateRef.current.activeEnemyId,
       stateRef.current.activeContainerId, stateRef.current.activeInscription, artStatus, dismissed, clearTouch]);
 
+  const flyWorld = useCallback(():FlyWorld=>{
+    const st=stateRef.current,r=rendererRef.current;
+    const walk=(x:number,y:number)=>isFreeTileWalkable(st,x,y,chunkReadyRef.current);
+    return {geometry:!!r?.muscaGeometry(st),probe:(o,d,l)=>r?.muscaProbe(st,o,d,l),
+      valid:(a,b)=>walk(Math.floor(b.x/TILE_METERS),Math.floor(b.z/TILE_METERS))&&muscaSight(st.floor,a.x/TILE_METERS,a.z/TILE_METERS,b.x/TILE_METERS,b.z/TILE_METERS,walk),
+      ground:p=>terrainHeight(st,p.x,p.z)};
+  },[stateRef,chunkReadyRef]);
+  const snapMusca=useCallback(()=>{
+    const soul=soulRef.current,pose=freePoseRef.current;
+    if(!soul?.flight)return;
+    flyTurn(soul.flight,pose.yaw);
+    if(toggleFlySnap(soul.flight,flyWorld(),pose.pitch)){
+      pose.x=soul.flight.position.x/TILE_METERS;pose.y=soul.flight.position.z/TILE_METERS;
+      pose.pitch=0;pose.muscaView=flyView(soul.flight,0);soul.verticalPulse=0;
+    }else animRef.current.floatingText={text:'Povrch není na dosah',tone:'miss',life:1};
+  },[flyWorld,animRef]);
+  const snapMuscaRef=useRef(snapMusca);snapMuscaRef.current=snapMusca;
+
   const pushHudNow = useCallback(() => {
     const pose = soulRef.current ?? freePoseRef.current;
     lastHudPushRef.current = performance.now();
@@ -621,7 +646,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         .map(a=>({a,d:Math.hypot(a.wx-live.x,a.wz-live.y)})).filter(({a,d})=>d<=3.5&&muscaSight(st.floor,live.x,live.y,a.wx,a.wz,walk)).sort((a,b)=>a.d-b.d)[0];
       const angle=motion?normalizeAngle(Math.atan2(motion.a.wz-live.y,motion.a.wx-live.x)-live.yaw):undefined;
       const warning=angle===undefined?undefined:Math.abs(angle)<.55?'vpředu':Math.abs(angle)>2.6?'vzadu':angle>0?'vpravo':'vlevo';
-      setMuscaHud({left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(live.yaw)],warning});
+      setMuscaHud({left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(soul.flight?Math.atan2(soul.flight.heading.z,soul.flight.heading.x):live.yaw)],surface:soul.flight?flySurface(soul.flight):'air',warning});
     }else{
       setMuscaHud(null);
       const offer=muscaTarget(st,rt,live,walk);
@@ -643,6 +668,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     soulRef.current = null;
     const rt=rtRef.current;
     if(soul.kind==='fly'){
+      rtCallbacksRef.current.onMuscaMotion(null);
       delete rt.possessedEnemyId;
       // The fly survives at its last legal location. Never relocate across a floor transition or on top of the party.
       const current=freePoseRef.current, st=stateRef.current, tx=Math.floor(current.x),ty=Math.floor(current.y);
@@ -664,6 +690,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     pose.yaw = soul.yaw;
     pose.pitch = soul.pitch;
     pose.eyeOffsetY = getTileEyeOffsetY(stateRef.current, Math.floor(soul.x), Math.floor(soul.y));
+    pose.muscaView=undefined;
     pose.bobAmp = 0;
     if(soul.kind==='fly')rtCallbacksRef.current.onMuscaReturn(touched);else rtCallbacksRef.current.onCatReturn(touched);
     pushHudRef.current();
@@ -800,7 +827,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         rt.player.charging=false;rt.player.chargeRatio=0;rt.player.chargeTime=0;rt.player.dodgeTimer=0;
         setShieldBlock(rt,s,false);rt.tacticalPaused=false;glideRef.current=null;heldKeysRef.current.clear();clearTouch();
         rt.possessedEnemyId=offer.id;
-        soulRef.current={kind:'fly',targetId:offer.id,originFloor:s.floor,altitude:1.04,x:pose.x,y:pose.y,yaw:pose.yaw,pitch:pose.pitch,left:MUSCA_SECONDS,tile:''};
+        const flight=createFlyMotion(offer.x*TILE_METERS,terrainHeight(s,offer.x*TILE_METERS,offer.y*TILE_METERS)+1.04,offer.y*TILE_METERS,pose.yaw);
+        soulRef.current={kind:'fly',targetId:offer.id,originFloor:s.floor,altitude:1.04,x:pose.x,y:pose.y,yaw:pose.yaw,pitch:pose.pitch,left:MUSCA_SECONDS,tile:'',flight};
+        pose.muscaView=flyView(flight,0);rtCallbacksRef.current.onMuscaMotion(flyAcoustic(0,0,false));
         pose.x=offer.x;pose.y=offer.y;pose.pitch=0;pose.eyeOffsetY=1.04-1.46;
         rt.player.scribeCooldowns[action]=SCRIBE_COOLDOWNS[action];pushHudNow();return;
       }
@@ -900,6 +929,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       if (!canControlFree3DNow()) return false;
       // seated, the arrows that walk only get one to his feet
       if (sittingRef.current && move !== 'turn_left' && move !== 'turn_right') { standUpRef.current(); return true; }
+      const flying=soulRef.current;
+      if(flying?.flight){
+        if(move==='turn_left'||move==='turn_right')freePoseRef.current.yaw=normalizeAngle(freePoseRef.current.yaw+(move==='turn_left'?-Math.PI/2:Math.PI/2));
+        else flying.padPulse={forward:move==='forward'?1:move==='backward'?-1:0,strafe:move==='strafe_left'?-1:move==='strafe_right'?1:0,left:.24};
+        return true;
+      }
       const from = glideRef.current ?? freePoseRef.current;
       const glide = padGlide(freePoseRef.current, glideRef.current, move);
       const s = stateRef.current;
@@ -1180,11 +1215,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
       if(soulRef.current?.kind==='fly'){
         if(e.key.toLowerCase()==='y'){e.preventDefault();if(!e.repeat)leaveCatRef.current(false);return;}
-        if(e.code==='Space'||e.key.toLowerCase()==='x'){
-          e.preventDefault();const soul=soulRef.current;
-          soul.altitude=Math.max(MUSCA_MIN_HEIGHT,Math.min(MUSCA_MAX_HEIGHT,(soul.altitude??1)+(e.code==='Space'?.16:-.16)));
-          pushHudRef.current();return;
-        }
+        if(e.code==='KeyG'){e.preventDefault();if(!e.repeat){snapMuscaRef.current();pushHudRef.current();}return;}
+        if(e.code==='Space'||e.code==='KeyX'){e.preventDefault();heldKeysRef.current.add(e.code);return;}
       }
       if (e.code === 'Home') {
         e.preventDefault();
@@ -1671,6 +1703,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             // a crack or the side of a block; `reach` is what a leap under way is going over
             const barred = (fx: number, fy: number, tx: number, ty: number) => cracked(fx, fy, tx, ty)
               || (!soul && stops(bodyRef.current, solids, fx * TILE_METERS, fy * TILE_METERS, tx * TILE_METERS, ty * TILE_METERS));
+            if (soul?.flight)glideRef.current=null;
             if (glideRef.current && !stepPadGlide(pose, glideRef.current, dt, walkHere, pace, barred)) glideRef.current = null;
 
             const rt = rtRef.current;
@@ -1713,7 +1746,18 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               if (shift && !collidesAt(pose.x, aside, FREE_PLAYER_RADIUS, walkHere) && !barred(pose.x, pose.y, pose.x, aside)) pose.y = aside;
             }
 
-            const moved = stepFree3DPosition(
+            const moved = soul?.flight ? (()=>{
+              const f=soul.flight!,w=flyWorld(),p=soul.padPulse;
+              const pulse=soul.verticalPulse??0;
+              const vertical=(keys.has('Space')?1:0)-(keys.has('KeyX')?1:0)||Math.sign(pulse);
+              stepFly(f,w,{forward:busy?0:forward||(p?.forward??0),strafe:busy?0:strafe||(p?.strafe??0),vertical:busy?0:vertical,yaw:pose.yaw},dt);
+              if(p){p.left-=dt;if(p.left<=0)soul.padPulse=undefined;}
+              soul.verticalPulse=Math.sign(pulse)*Math.max(0,Math.abs(pulse)-dt);
+              soul.altitude=f.position.y-w.ground(f.position);
+              const x=f.position.x/TILE_METERS,y=f.position.z/TILE_METERS;
+              pose.muscaView=flyView(f,pose.pitch);
+              return {x,y,movedDistance:Math.hypot(x-pose.x,y-pose.y)};
+            })() : stepFree3DPosition(
               pose.x,
               pose.y,
               pose.yaw,
@@ -1819,13 +1863,14 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             // Audible wing beats, spatial and bounded; the possessed fly is near the listener.
             if(curRt&&now>=muscaBuzzAt.current){
               muscaBuzzAt.current=now+1000;
-              if(soulRef.current?.kind==='fly')rtCallbacksRef.current.onMuscaBuzz(pose.x,pose.y,true);
-              else {
+              if(soulRef.current?.kind!=='fly'){
                 const fly=[...rt.enemies.values()].filter(a=>stateRef.current.enemies.some(e=>e.id===a.id&&e.sprite==='giant_fly'&&!e.defeated))
                   .map(a=>({a,d:Math.hypot(a.wx-pose.x,a.wz-pose.y)})).filter(v=>v.d<=3.5).sort((a,b)=>a.d-b.d)[0];
                 if(fly)rtCallbacksRef.current.onMuscaBuzz(fly.a.wx,fly.a.wz,false);
               }
             }
+            const flyingNow=soulRef.current?.flight;
+            if(flyingNow&&now>=muscaSoundAt.current){muscaSoundAt.current=now+100;rtCallbacksRef.current.onMuscaMotion(flyAcoustic(flyingNow.speed,flyingNow.vertical,!!flyingNow.normal));}
             // Step Ultima Underworld II Real-Time 3D Combat simulation
             if (curRt) {
               if (!soulRef.current) {
@@ -2064,6 +2109,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           pose.swayYaw *= swayDecay;
           pose.swayPitch *= swayDecay;
           pose.active = true;
+          pose.muscaView=soulRef.current?.flight?flyView(soulRef.current.flight,pose.pitch):undefined;
 
           // Smooth 60fps compass heading via CSS variable (unwrapped to avoid 360->0 snap, zero React re-renders)
           const rawDeg = yawToHeadingDeg(pose.yaw);
@@ -2154,6 +2200,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       if (renderer.domElement.parentNode === mount) {
         mount.removeChild(renderer.domElement);
       }
+      rtCallbacksRef.current.onMuscaMotion(null);
       renderer.dispose();
       rendererRef.current = null;
       actorIdsRef.current = new Set();
@@ -2586,9 +2633,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       {showRealtimeHud && catHud && !muscaHud && (
         <CatHud hud={catHud} state={s} onPress={pressCat} onBecome={() => handleCat('become')} />
       )}
-      {muscaHud && <MuscaHud hud={muscaHud} onReturn={()=>leaveCat(false)} onAltitude={d=>{
-        const soul=soulRef.current;if(soul?.kind!=='fly')return;
-        soul.altitude=Math.max(MUSCA_MIN_HEIGHT,Math.min(MUSCA_MAX_HEIGHT,(soul.altitude??1)+d));pushHudNow();
+      {muscaHud && <MuscaHud hud={muscaHud} onReturn={()=>leaveCat(false)} onSnap={()=>{snapMuscaRef.current();pushHudNow();}} onAltitude={d=>{
+        const soul=soulRef.current;if(!soul?.flight||soul.flight.normal)return;
+        soul.verticalPulse=Math.sign(d)*.18;pushHudNow();
       }}/>}
       {showRealtimeHud && catHud?.soulLeft == null && (
         <RealtimeCombatHud

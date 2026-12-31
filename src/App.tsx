@@ -1577,6 +1577,7 @@ function Game() {
             onMuscaEnter={handleMuscaEnter}
             onMuscaReturn={handleMuscaReturn}
             onMuscaSees={handleMuscaSees}
+            onMuscaMotion={motion=>audioRef.current?.setMuscaMotion(motion)}
             onMuscaBuzz={(x,y,near)=>audioRef.current?.emit([{id:'flyBuzz',gain:near?.7:.6,...(near?{near:true}:{position:{x:x-.5,y:y-.5,z:1}})}])}
             padRef={padRef}
             gaitNow={paceNow}

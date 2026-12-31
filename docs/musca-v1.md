@@ -140,3 +140,27 @@ Před odevzdáním každého balíku v aktuální větvi spusť `npm run check` 
 kontrola, **úplná** sada `npm test` ze všech obou adresářů, produkční build).
 Stejný příkaz `npm test` používá GitHub Actions. Cílené testy slouží k rychlé
 iteraci, nenahrazují však kompletní zelený výsledek po poslední změně.
+
+
+## Musca v1.3 · let a přichycení
+- Space/X drž pro stoupání/klesání; na dotykovém HUD použij šipky. G (nebo
+  tlačítko Přichytit) zachytí blízkou plochu do 0,82 m ve směru pohledu,
+  případně nejbližší plochu do 0,52 m. Další G uvolní. WASD nebo joystick se
+  při přichycení pohybují po tečné rovině; kamera plynule míří ve směru
+  normály povrchu jako lokálního „nahoru“. Na stropě je vzhůru nohama.
+- V Celle a ostatních statických vnitřních scénách je kontakt dotaz skutečné
+  vykreslené geometrie, s odstupem 13 cm a krátkými kolizními kroky. Dynamicky
+  streamovaný Průlom pro tuto verzi ponechává bezpečný původní výškový obal
+  bez přichycení. Zatím je ověřena Cella, nikoli všechny interiéry.
+- Vnitřní smyčka `musca-sense-loop.wav` je originální generovaný nehudební
+  zvukový podklad, 13,3 s s překrytím spoje; hlasitost, výška a filtr se
+  mění s pohybem. Vlastní bzukot se při převtělení nespouští. Smyčka respektuje
+  ambientní fader, mute, pause, návrat do těla i reset hry.
+- Čas formule, cena a podmínky výběru cíle se nemění. Žádné ukládání
+  dočasné pozice na stropě ani přesun těla.
+
+## QA v1.0
+Statické světové AABB indexované přes XZ mřížku slouží pouze jako rychlý
+předvýběr; všechny původní paprsky a přesný průsečík se zachovávají.
+`npm run test:fast` prověřuje prioritní související logiku a `npm run test:geometry`
+prostorové kontroly, zatímco `npm run check` stále zahrnuje kompletní sadu.

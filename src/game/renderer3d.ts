@@ -1,3 +1,5 @@
+import {StaticRayIndex} from './staticRayIndex';
+import type {FlyHit} from './muscaMotion';
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
 import {TowerTravel,loftSpot,towerLamp} from './churchTower';
@@ -412,6 +414,25 @@ export class Dungeon3DRenderer {
 
   // Dynamic level scene containers
   private levelGroup: THREE.Group | null = null;
+  private flyIndexRoot:THREE.Object3D|null=null;
+  private flyIndex:StaticRayIndex|null=null;
+  private flyRay=new THREE.Raycaster();
+  /** Only stable indoor mesh geometry. Dynamic cave meshes are streamed; they keep the safe legacy flight envelope. */
+  public muscaGeometry(state:GameState):boolean{return !!this.levelGroup&&state.floor!==3&&!getLocationInfo(state).isOutdoors;}
+  public muscaProbe(state:GameState,origin:THREE.Vector3,dir:THREE.Vector3,distance:number):FlyHit|undefined{
+    if(!this.muscaGeometry(state))return;
+    const root=this.levelGroup!.getObjectByName('monastery-static')??this.levelGroup!;
+    if(this.flyIndexRoot!==root){
+      root.updateWorldMatrix(true,true);const meshes:THREE.Mesh[]=[];
+      root.traverseVisible(o=>{if((o as THREE.Mesh).isMesh){const m=o as THREE.Mesh,materials=Array.isArray(m.material)?m.material:[m.material];if(materials.some(v=>!v.transparent&&v.visible))meshes.push(m);}});
+      this.flyIndex=new StaticRayIndex(meshes);this.flyIndexRoot=root;
+    }
+    this.flyRay.set(origin,dir);this.flyRay.near=.001;this.flyRay.far=distance;
+    const h=this.flyIndex!.intersect(this.flyRay).find(h=>!!h.face);
+    if(!h?.face)return;
+    const normal=h.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
+    if(normal.dot(dir)>0)normal.negate();return {point:h.point.clone(),normal,distance:h.distance};
+  }
   private caveRenderer:CaveChunkRenderer|null=null;
   private readonly warmedApertures=new WeakSet<THREE.Group>();
   private apertureWarmPending=false;
@@ -1174,7 +1195,7 @@ export class Dungeon3DRenderer {
       if(state.floor===3){
       if(!this.caveRenderer){
         this.leaveOutdoors();this.monasteryVisual?.dispose();this.monasteryVisual=null;this.cellaViews=null;this.views=[];this.precinctVisual?.dispose();this.precinctVisual=null;this.undercroftVisual?.dispose();this.undercroftVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
-        if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;}
+        if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;this.flyIndex=null;this.flyIndexRoot=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];this.drips=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
         this.scene.background=new THREE.Color(0x0c131d);this.scene.fog=new THREE.FogExp2(0x0c131d,0.072);
@@ -1233,6 +1254,11 @@ export class Dungeon3DRenderer {
       const walkBobY = Math.sin(bobPhase) * 0.048 * bobAmp;
       const eyeY = 1.46 + this.underfoot(state,worldX,worldZ,dt,timeSec,freePose.climbY??null) + freePose.eyeOffsetY + walkBobY - stepDip * 0.45 + shakeY;
       this.camera.position.set(worldX + shakeX, eyeY, worldZ);
+      if(freePose.muscaView){
+        const v=freePose.muscaView;this.camera.position.copy(v.position);
+        const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v.position,v.position.clone().add(v.forward),v.up));
+        this.camera.quaternion.slerp(q,1-Math.exp(-16*dt));
+      }else{
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(
         // Only while the player is looking level; their own aim always wins.
@@ -1240,6 +1266,7 @@ export class Dungeon3DRenderer {
         -freePose.yaw - Math.PI * 0.5,
         -freePose.swayYaw * 0.14
       );
+      }
     } else if (climbing) {
       this.cam.x = worldX = climbing.x; this.cam.y = worldZ = climbing.z;
       this.cam.x /= CELL_SIZE; this.cam.y /= CELL_SIZE; this.cam.angle = climbing.yaw; this.cam.floorId = state.floor;
@@ -2522,7 +2549,7 @@ export class Dungeon3DRenderer {
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
-      this.levelGroup = null;
+      this.levelGroup = null;this.flyIndex=null;this.flyIndexRoot=null;
     }
 
     this.worldLights = [];

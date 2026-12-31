@@ -1822,3 +1822,6 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 .musca-warning{color:#e6c27a;background:#34291a;padding:3px 6px;margin-top:5px;text-align:center}
 :root[data-ui-embodiment=fly] .ap03-dock{pointer-events:none}
 :root[data-ui-embodiment=fly] :is(.ap03-context,.quest-tracker,.felis-access,.vdraw-root,[data-testid=torch-toggle]){display:none!important}
+
+.musca-actions button:disabled{opacity:.42;cursor:default}
+.musca-actions button[aria-pressed=true]{border-color:#b9c697;background:#333c29;color:#e5efc8}

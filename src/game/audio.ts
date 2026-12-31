@@ -1,3 +1,4 @@
+import type {flyAcoustic} from './muscaMotion';
 import {MusicaTransport,playlistSnapshot,type PlaylistSnapshot} from './audio/musicaSynth';
 import {trackById,wrap,type TrackId,type RepeatMode} from './audio/musicaPlaylist';
 import {getTile} from './world/worldStore';
@@ -71,6 +72,7 @@ export class DungeonAudio {
   private unsupported=false;
   private seen: {id:SoundId;file:string}[]=[];
   private count=0;
+  private musca:ReturnType<typeof flyAcoustic>|null=null;
   private titleWeather:TitleWeatherAudio|null=null;
   private titleWeatherLevels={rain:0,wind:0};
 
@@ -186,6 +188,7 @@ export class DungeonAudio {
     const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive,spring:springHeard(state),font:fontHeard(state)};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
+    if(titleBoundary||changed||state.mode==='gameover'){this.musca=null;}
     if(titleBoundary)this.cancelScene(.08);
     else if(changed){this.generation++;this.mixer?.stopShots(.045);}
     this.writeScene();this.reconcileMusic();
@@ -196,7 +199,7 @@ export class DungeonAudio {
     this.reconcile();
   }
   resetScene(state:GameState):void{
-    this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
+    this.musca=null;this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
   }
   private updateGate():void{
     this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title'||(this.scene.mode==='paused'&&this.musicEnabled)||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
@@ -223,6 +226,7 @@ export class DungeonAudio {
    * Generation token prevents a preloaded late sound escaping a pause, mute or floor transition. */
   emit(cues:readonly SoundCue[],allowEnding=false):void{
     const playing=this.running&&this.scene?.mode==='playing';
+    if(this.musca)cues=cues.filter(c=>c.id!=='flyBuzz');
     if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!playing&&!allowEnding))return;
     const epoch=this.generation, bank=this.bank, mixer=this.mixer, context=this.ctx;
     const ready=this.resumeJob??Promise.resolve(context.state==='running');
@@ -246,6 +250,15 @@ export class DungeonAudio {
    * is configured or fetched in this release. Multiple stems can crossfade by location. */
   setMusicScore(score:MusicScore):void{
     this.score={...score};this.reconcile();
+  }
+  /** One perspective bed, owned by the normal scene lifecycle. No repeated buzz one-shots. */
+  setMuscaMotion(motion:ReturnType<typeof flyAcoustic>|null):void{
+    const was=!!this.musca;this.musca=motion;
+    if(was!==!!motion){
+      if(motion){this.generation++;this.mixer?.stopShots(.06);}
+      this.reconcile();return;
+    }
+    if(motion){const slot=this.slots.get('musca-sense');if(slot){slot.gain=motion.gain;slot.voice?.setGain(motion.gain,.20);slot.voice?.setRate(motion.rate);slot.voice?.setLowpass(motion.lowpass);}else this.reconcile();}
   }
   private reconcile():void{
     if(!this.running||!this.scene||!this.bank||!this.mixer||this.ctx?.state!=='running')return;
@@ -286,8 +299,14 @@ export class DungeonAudio {
        desired.set('built-fire:'+f.x+','+f.y,{signature:file,bus:def.bus,gain:def.gain*(f.stage!=='fire'?.95:.76),position:{x:f.x,y:f.y,z:.35},fade:.45,load:()=>bank.load(file)});
       }
     }
+    if(scene.mode==='playing'&&this.musca){
+      // The ambient world gets quieter, not silent; the projected senses take precedence.
+      for(const req of desired.values())if(req.bus==='ambience')req.gain*=.40;
+      const def=SOUND_CATALOG.muscaSense,file=def.files[0];
+      desired.set('musca-sense',{signature:file,bus:def.bus,gain:this.musca.gain,fade:.35,load:()=>bank.load(file)});
+    }
     // his own heart, while the scribe is under a quarter of his health
-    if(scene.heart&&this.ctx)desired.set('heart',{signature:'heart',bus:'foley',gain:.85,fade:.2,load:()=>Promise.resolve(this.heartLoop())});
+    if(scene.heart&&this.ctx&&!this.musca)desired.set('heart',{signature:'heart',bus:'foley',gain:.85,fade:.2,load:()=>Promise.resolve(this.heartLoop())});
     const stems=scene.mode==='title'?[]:((scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[]);
     for(const stem of stems.slice(0,4)){
       if(!stem?.id||!stem.url)continue;
@@ -316,6 +335,7 @@ export class DungeonAudio {
     const old=this.slots.get(key);
     if(old?.signature===req.signature){
       if(old.gain!==req.gain){old.gain=req.gain;old.voice?.setGain(req.gain,.3);}
+      if(key==='musca-sense'&&this.musca){old.voice?.setRate(this.musca.rate);old.voice?.setLowpass(this.musca.lowpass);}
       return;
     }
     old?.voice?.stop(req.fade);
@@ -324,7 +344,8 @@ export class DungeonAudio {
     const mixer=this.mixer!;
     void req.load().then(buffer=>{
       if(!buffer||this.slots.get(key)?.token!==slot.token||!this.running||this.ctx?.state!=='running')return;
-      slot.voice=mixer.play(buffer,{bus:req.bus,gain:slot.gain,pan:req.pan,position:req.position,loop:true,rate:1,fadeIn:req.fade,loopStart:req.loopStart,loopEnd:req.loopEnd});
+      const sense=key==='musca-sense'?this.musca:null;if(key==='musca-sense'&&!sense)return;
+      slot.voice=mixer.play(buffer,{bus:req.bus,gain:slot.gain,pan:req.pan,position:req.position,loop:true,rate:sense?.rate??1,lowpass:sense?.lowpass,fadeIn:req.fade,loopStart:req.loopStart,loopEnd:req.loopEnd});
     }).catch(()=>{/* optional loop unavailable */});
   }
   diagnostics(){

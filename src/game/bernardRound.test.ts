@@ -1,3 +1,4 @@
+import {StaticRayIndex} from './staticRayIndex';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -70,6 +71,7 @@ test('His way from the chair to the oval crosses only free floor',()=>{
  root.getObjectByName('refectory-figures')!.removeFromParent();
  assert.ok(root.getObjectByName('abbot-chair'));
  const meshes:THREE.Mesh[]=[];root.traverse(o=>{if((o as THREE.Mesh).isMesh)meshes.push(o as THREE.Mesh);});
+ const index=new StaticRayIndex(meshes);
  const ray=new THREE.Raycaster(),from=new THREE.Vector3(),to=new THREE.Vector3();ray.far=.33;
  // The first step, sideways out of his chair, is taken with the chair pushed back
  for(let i=1;i<WAY_OUT.length-1;i++){
@@ -80,7 +82,7 @@ test('His way from the chair to the oval crosses only free floor',()=>{
    assert.notEqual(map.tiles[Math.floor(z/3)][Math.floor(x/3)].kind,'wall',`square under ${x.toFixed(1)}, ${z.toFixed(1)}`);
    for(const y of [.3,.9,1.5])for(let q=0;q<12;q++){
     const turn=q*Math.PI/6;ray.set(from.set(x,floorUnder(x,z)+y,z),to.set(Math.sin(turn),0,Math.cos(turn)));
-    assert.equal(ray.intersectObjects(meshes,false).length,0,`something at ${x.toFixed(2)}, ${y}, ${z.toFixed(2)}`);
+    assert.equal(index.intersect(ray).length,0,`something at ${x.toFixed(2)}, ${y}, ${z.toFixed(2)}`);
    }
   }
  }

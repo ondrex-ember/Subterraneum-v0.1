@@ -146,6 +146,8 @@ export const FREE_WALK_SPEED = 1.68;      // tiles / second
 export const FREE_SPRINT_MULT = 1.42;
 
 export interface FreeCameraPose {
+  /** Absolute 3D insect eye and local surface-up direction, transient and never saved. */
+  muscaView?: ReturnType<typeof import('./muscaMotion').flyView>;
   active: boolean;
   /** Continuous tile-space coordinates (tile center = tx + 0.5, ty + 0.5) */
   x: number;

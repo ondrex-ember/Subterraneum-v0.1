@@ -16,3 +16,9 @@
   save/import a starší nebo umělé scénáře. Neměň přitom chování jiných druhů.
 - Necommituj ani nepushuj bez výslovného souhlasu uživatele. Uveď skutečný výsledek
   finální kontroly a skutečnosti, které se nepodařilo ověřit (např. WebGL).
+
+- Pro rychlou iteraci `npm run test:fast`; geometrické kontroly lze samostatně
+  spustit příkazem `npm run test:geometry`. Obě sady jsou pouze výběry;
+  závazná kompletní kontrola zůstává `npm run check`.
+- Statický `StaticRayIndex` je jen broad phase: nesnižuj hustotu paprsků ani
+  nevynechávej původní přesný Three.js test průsečíku.

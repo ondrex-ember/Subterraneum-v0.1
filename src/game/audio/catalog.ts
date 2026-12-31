@@ -27,6 +27,7 @@ export function saveAudioSettings(settings:AudioSettings):void {
 }
 type SoundSpec={bus:AudioBus; files:readonly string[]; gain:number; rate:readonly [number,number]};
 export const SOUND_CATALOG={
+  muscaSense:{bus:'ambience',files:['musca-sense-loop'],gain:1,rate:[1,1]},
   flyBuzz:{bus:'creatures',files:['fly-buzz-a','fly-buzz-b'],gain:.38,rate:[.90,1.10]},
   flyDive:{bus:'creatures',files:['fly-dive'],gain:.57,rate:[.92,1.08]},
   flyStop:{bus:'creatures',files:['fly-stop'],gain:.43,rate:[.96,1.05]},

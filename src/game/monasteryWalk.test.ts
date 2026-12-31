@@ -1,3 +1,4 @@
+import {StaticRayIndex} from './staticRayIndex';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -25,13 +26,14 @@ test('His way crosses only free floor and keeps clear of columns, tables and wal
  const meshes:THREE.Mesh[]=[];
  const figures=root.getObjectByName('refectory-figures')!;assert.ok(figures);figures.removeFromParent();
  root.traverse(o=>{if((o as THREE.Mesh).isMesh)meshes.push(o as THREE.Mesh);});
+ const index=new StaticRayIndex(meshes);
  const ray=new THREE.Raycaster(),from=new THREE.Vector3(),to=new THREE.Vector3();ray.far=.65;
  for(let s=0;s<WALK_LENGTH;s+=.3){
   const p=walkPoint(s);
   assert.equal(map.tiles[Math.floor(p.z/3)][Math.floor(p.x/3)].kind,'floor',`square under ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
   for(const y of [.3,.9,1.5])for(let n=0;n<12;n++){
    const a=n*Math.PI/6;ray.set(from.set(p.x,y,p.z),to.set(Math.sin(a),0,Math.cos(a)));
-   assert.equal(ray.intersectObjects(meshes,false).length,0,`something at ${p.x.toFixed(1)}, ${y}, ${p.z.toFixed(1)}`);
+   assert.equal(index.intersect(ray).length,0,`something at ${p.x.toFixed(1)}, ${y}, ${p.z.toFixed(1)}`);
   }
  }
 });

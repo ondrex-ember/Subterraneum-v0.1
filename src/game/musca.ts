@@ -9,7 +9,6 @@ import {onLevel} from './world/caveLevels';
 import {swimming} from './swim';
 import type {GameState} from './types';
 export const MUSCA_RANGE=3, MUSCA_SECONDS=30, MUSCA_CONE=Math.PI/5;
-export const MUSCA_MIN_HEIGHT=.20, MUSCA_MAX_HEIGHT=1.65;
 export type MuscaOffer={id:string;x:number;y:number}|{why:string};
 /** Actual continuous positions, not tile centres: no targeting through a wall or from behind. */
 export function muscaTarget(s:GameState,rt:RealtimeCombatRuntime,p:{x:number;y:number;yaw:number;pitch?:number},walk:(x:number,y:number)=>boolean):MuscaOffer{

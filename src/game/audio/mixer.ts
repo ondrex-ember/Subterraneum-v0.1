@@ -10,6 +10,8 @@ export interface VoiceOptions {
 }
 export interface Voice {
   setGain(gain:number,seconds?:number):void;
+  setRate(rate:number):void;
+  setLowpass(hz:number):void;
   stop(fade?:number):void;
   readonly loop:boolean;
   readonly priority:number;
@@ -173,8 +175,9 @@ export class AudioMixer {
       src.loopStart=start;src.loopEnd=end>start+.01?end:buffer.duration;
     }
     const nodes:AudioNode[]=[src,gain]; let route:AudioNode=gain;
+    let voiceFilter:BiquadFilterNode|undefined;
     if(!opt.near&&opt.lowpass&&Number.isFinite(opt.lowpass)){
-      const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=Math.max(350,Math.min(20000,opt.lowpass));filter.Q.value=.5;
+      const filter=voiceFilter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=Math.max(350,Math.min(20000,opt.lowpass));filter.Q.value=.5;
       route.connect(filter);route=filter;nodes.push(filter);
     }
     // World position in tile units; 3 m per tile, positive map Y = positive world Z.
@@ -202,6 +205,8 @@ export class AudioMixer {
         const t=ctx.currentTime;
         gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(floorClamp(value),t,Math.max(.01,seconds/3));
       },
+      setRate:(value)=>{if(!stopped&&!ended)src.playbackRate.setTargetAtTime(Math.max(.5,Math.min(2,finite(value,1))),ctx.currentTime,.12);},
+      setLowpass:(value)=>{if(!stopped&&!ended&&voiceFilter)voiceFilter.frequency.setTargetAtTime(Math.max(350,Math.min(20000,finite(value,2800))),ctx.currentTime,.12);},
       stop:(seconds=.035)=>{
         if(stopped||ended)return;stopped=true;
         const t=ctx.currentTime,fadeTime=Math.max(.004,seconds);

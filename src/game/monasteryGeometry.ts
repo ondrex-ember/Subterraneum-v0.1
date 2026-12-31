@@ -28,7 +28,7 @@ const elevation=(u:number,w:number)=>{
  return H+R*Math.min(1.06,Math.min(a,b)*.55+Math.max(a,b)*.45+.32*Math.max(a,b)*Math.abs(a-b)+Math.max(0,1-Math.hypot(u,w)*.82)*.18);
 };
 export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryArt|null,createFlame:()=>THREE.Sprite|null,snow=false):HomeVisual{
- const stat=new THREE.Group(),dyn=new THREE.Group();root.add(stat,dyn);
+ const stat=new THREE.Group(),dyn=new THREE.Group();stat.name='monastery-static';root.add(stat,dyn);
  const extra:THREE.Material[]=[];const textures:THREE.Texture[]=[];
  const color=(hex:number,metalness=0,emit=0)=>{const m=new THREE.MeshStandardMaterial({color:hex,metalness,roughness:.87,emissive:emit,emissiveIntensity:emit?1:0});extra.push(m);return m;};
  const fallback:Record<Surface,number>={wall:0x50443a,floor:0x5d5148,vault:0x403730,carved:0x9c7951,trim:0x765a39,oak:0x65432b,iron:0x343032,copper:0x9b622f,linen:0xbca47c};

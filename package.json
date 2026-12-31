@@ -10,6 +10,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test src/game/*.test.ts src/game/world/*.test.ts",
+    "test:fast": "node scripts/qa-tests.mjs fast",
+    "test:geometry": "node scripts/qa-tests.mjs geometry",
     "check": "npm run lint && npm test && npm run build"
   },
   "dependencies": {
