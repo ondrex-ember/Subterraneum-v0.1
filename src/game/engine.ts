@@ -1,6 +1,7 @@
 import {infillAt,INFILL_GRATE_XP} from './staticInfill';
 import {installCellaFly} from './cellaFly';
 import {installCellaSpider,isCellaFriend} from './cellaSpider';
+import {containerItems,studied} from './library';
 import {generatedEnemyOrigin} from './world/worldStore';
 import {questActionHere,useQuestAction} from './quests/questProgress';
 import {openOnFoot} from './monasterySolids';
@@ -3190,6 +3191,13 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
         takeBack(next, id);
         message = 'Zpátky do skříně: ' + itemName(id) + '.';
       }
+      break;
+    }
+    case 'study': {
+      const item = fixture === 'bookshelf' ? containerItems('cella').find((i) => i.id === action.item) : undefined;
+      if (!item?.study || studied(state, item)) return state;
+      next.aranea = 2;
+      message = 'Prostudoval jsi ' + item.title + '. Formule Aranea má 2. úroveň.';
       break;
     }
     case 'fuel': {

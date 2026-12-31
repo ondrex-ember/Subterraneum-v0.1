@@ -1850,3 +1850,20 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 @media (max-width:639px){.musca-hud.aranea-hud{top:58px;bottom:auto;left:6px;right:68px;width:auto;transform:none;padding:6px 8px}.aranea-hud .musca-gauges{margin:5px 0}}
 .musca-hud.aranea-hud[data-form=mother]{border-color:#8a6a3a;background:linear-gradient(180deg,#2a2117ee,#140f0af5)}
 .aranea-hud .musca-actions{flex-wrap:wrap}.aranea-hud .musca-actions button{min-width:62px}
+
+/* Library shelf and the page opened from it */
+.lib-list{list-style:none;margin:.5rem 0 0;padding:0;display:grid;gap:.3rem}
+.lib-list .fc08-action{width:100%;text-align:left;padding:.5rem .7rem}
+.lib-list small{display:block;color:#bea16d;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase}
+.lib-reader{position:fixed;inset:max(1rem,env(safe-area-inset-top)) max(.6rem,calc(50% - 26rem)) max(1rem,env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;background:#efe2c6;color:#2a1f15;border:1px solid #c5a059;box-shadow:0 12px 36px #000d;padding:.85rem}
+.lib-reader .fc08-panel-head small{color:#7a5c2e}
+.lib-body{overflow:auto;min-height:0;padding-top:.5rem;font-size:.9rem;line-height:1.55}
+.lib-reader .lib-body p{margin:.5rem 0;color:#2a1f15;line-height:1.55}
+.lib-body h3{margin:.9rem 0 0;font-weight:700;font-family:var(--font-display);font-size:.95rem}
+.lib-blurb{font-style:italic}
+.lib-study{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:1rem}
+.lib-study p{width:100%}
+.lib-body .fc08-action{padding:.5rem .9rem}
+.lib-map-frame{overflow:auto;margin-top:.5rem;border:1px solid #6b4d2e}
+.lib-map{display:block;width:100%;height:auto;font-family:var(--font-display)}
+.lib-map-frame.zoomed .lib-map{width:max(280%,900px)}

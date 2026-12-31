@@ -47,6 +47,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Autopilot mouchy: místa přistání a volná chůze po stěnách a klenbě (`AUTOPILOT.md`) | `flyAutopilot.ts`, vzor míst `cellaTray.ts` |
 | Mušší zrak (fasety a falešné barvy nad hotovým snímkem) | `MuscaVision` v `muscaVision.ts` |
 | Pavoučí zrak, lezení s vláknem a chvění ([ARANEA.md](ARANEA.md)) | `AraneaVision`, `araneaMotion.ts`, `araneaSense.ts` |
+| Schránka na knihy, svitky a mapy ([KNIHOVNA.md](KNIHOVNA.md)) | `library.ts`, `LibraryShelf.tsx` |
+| Mapa kláštera na pergamenu z dat hry | `MonasteryMap.tsx` |
 | Schody | `createStairUp`, `createStairDown` v `stairwell.ts` |
 | Otevřená skříň | `createOpenCabinet` v `cellaCabinets.ts` |
 | Model zbraně z `.vox` | `loadWeaponModel` v `weaponModels.ts` |

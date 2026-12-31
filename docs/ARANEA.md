@@ -22,6 +22,8 @@ Meze: přilnutí funguje ve statických interiérech (ne jeskyně ve 3. patře, 
 | Vytržení | `webEscape` v `dndRules.ts` | k20 + SIL proti 12 jednou za tah; strážci s výhodou; vyproštěný jednou udeří, pokud je matka do 2,2 pole |
 | Ovinutí | `webWrap.ts` | golden pro jakoukoli postavu (výška, šířka) |
 
+V běžné hře dá 2. úroveň studium spisu v knihovničce v Celle (`KNIHOVNA.md`).
+
 Zkouška: `npm run dev` a `?araneaDev=1` (úroveň 2 a cvičná krysa v Celle, neukládá se).
 Meze: síť žije jen v běžícím 3D boji; po přechodu do jiného patra nebo po nahrání hry zmizí.
 
