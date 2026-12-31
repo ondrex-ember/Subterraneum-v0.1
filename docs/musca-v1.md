@@ -113,3 +113,17 @@ Aktuální základ 7b93547 už obsahuje opravu testu galerie; tento balík
 `water.test.ts` nemění. Interaktivní WebGL smoke test zde nebylo možné provést,
 protože lokální binárka Chromium není instalována. Model GLB má platné
 hlavičky, vloženou texturu a oba morph targets; produkční bundler jej zahrnuje.
+
+## Cella · přátelská moucha (v1.2)
+
+Vstup z Foculu do Celly postaví Písaře na (34,2) čelem k západu.
+Přátelská moucha `cella_friendly_fly` se vznáší na (32,2) ve vzdálenosti
+dvou polí přímo před ním. Používá stávající model Muscy a bezpečný,
+samostatný režim chování: neútočí, nepronásleduje, neblokuje pohyb,
+nelze ji zaměřit zbraní a neposkytuje XP ani kořist.
+
+V režimu 3D Real-Time stiskni Y nebo tlačítko Musca; platí obvyklé podmínky
+(čelem k mouše, viditelná do tří polí, mimo boj, dostatek Klidu).
+Po návratu z převtělení se cvičná moucha objeví znovu u své původní pozice.
+Ostatní mouchy v kryptě, Bestiáři a Průlomu si zachovávají původní chování.
+Běžné starší výpravy s existující Cellou dostanou jedince jednou při načtení.

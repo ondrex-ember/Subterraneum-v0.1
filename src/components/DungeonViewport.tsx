@@ -1,3 +1,4 @@
+import {CELLA_FLY_ID,CELLA_FLY_HOME} from '../game/cellaFly';
 import {muscaSight,muscaTarget,MUSCA_SECONDS,MUSCA_MIN_HEIGHT,MUSCA_MAX_HEIGHT} from '../game/musca';
 import {MuscaHud,type MuscaSnapshot} from './MuscaHud';
 import {wallBetween} from '../game/undercroft';
@@ -646,7 +647,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       // The fly survives at its last legal location. Never relocate across a floor transition or on top of the party.
       const current=freePoseRef.current, st=stateRef.current, tx=Math.floor(current.x),ty=Math.floor(current.y);
       const actor=soul.targetId?rt.enemies.get(soul.targetId):undefined;
-      if(actor&&st.floor===soul.originFloor&&st.mode==='playing'&&isFreeTileWalkable(st,tx,ty,chunkReadyRef.current)&&
+      if(actor&&actor.id===CELLA_FLY_ID){
+        actor.wx=CELLA_FLY_HOME.x+.5;actor.wz=CELLA_FLY_HOME.y+.5;actor.vx=actor.vz=0;
+      }else if(actor&&st.floor===soul.originFloor&&st.mode==='playing'&&isFreeTileWalkable(st,tx,ty,chunkReadyRef.current)&&
         !(tx===st.x&&ty===st.y)&&!st.enemies.some(e=>e.id!==actor.id&&!e.defeated&&e.floor===st.floor&&e.x===tx&&e.y===ty)){
         actor.wx=current.x;actor.wz=current.y;actor.vx=actor.vz=0;
         rtCallbacksRef.current.onRealtimeEnemyTileMoved(actor.id,tx,ty);

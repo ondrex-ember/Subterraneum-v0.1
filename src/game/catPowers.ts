@@ -1,3 +1,4 @@
+import {CELLA_FLY_ID,isCellaFly} from './cellaFly';
 import {bondedCat,hasGift,type CatBond,type CatLevel} from './catBond';
 import {computeDamageAgainstEnemy} from './dndRules';
 import {appendLog,checkMoraleAfterPlayerAttack,cloneState,grantEnemyResolutionRewards,pushFx,resolveRollFn,setEnemyCondition,type RollFn} from './engine';
@@ -68,7 +69,7 @@ function foesNear(rt:RealtimeCombatRuntime,s:GameState,px:number,py:number,range
   const dist=Math.hypot(actor.wx-px,actor.wz-py);
   if(dist>range)continue;
   const enemy=s.enemies.find(e=>e.id===actor.id&&!e.defeated&&e.floor===s.floor);
-  if(enemy&&!isCaged(s,enemy)&&hasTileLineOfSight(px,py,actor.wx,actor.wz,walk))out.push({actor,enemy,dist});
+  if(enemy&&!isCellaFly(enemy)&&!isCaged(s,enemy)&&hasTileLineOfSight(px,py,actor.wx,actor.wz,walk))out.push({actor,enemy,dist});
  }
  return out.sort((a,b)=>a.dist-b.dist);
 }
@@ -109,7 +110,7 @@ export function offerCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,px:
 export function giantSpot(rt:RealtimeCombatRuntime,s:GameState,px:number,py:number,yaw:number,walk:Walk):{x:number;y:number;pushed:RealtimeEnemyActor[];dx:number;dy:number}|null{
  const along=Math.abs(Math.cos(yaw))>=Math.abs(Math.sin(yaw)),dx=along?Math.sign(Math.cos(yaw)):0,dy=along?0:Math.sign(Math.sin(yaw)),x=Math.floor(px)+dx,y=Math.floor(py)+dy;
  if(!walk(x,y)||tileAt(s,s.floor,x,y)?.kind==='water')return null;
- const pushed=[...rt.enemies.values()].filter(a=>Math.abs(a.wx-x-.5)<.5+a.radius&&Math.abs(a.wz-y-.5)<.5+a.radius);
+ const pushed=[...rt.enemies.values()].filter(a=>a.id!==CELLA_FLY_ID&&Math.abs(a.wx-x-.5)<.5+a.radius&&Math.abs(a.wz-y-.5)<.5+a.radius);
  return pushed.length&&!walk(x+dx,y+dy)?null:{x:x+.5,y:y+.5,pushed,dx,dy};
 }
 const heldBy=(b:CatBond,rt:RealtimeCombatRuntime,s:GameState,x:number,y:number,walk:Walk)=>foesNear(rt,s,x,y,2.8,walk).filter(hunts).slice(0,hasGift(b,'giant2')?2:1).map(f=>f.actor.id);
@@ -247,7 +248,7 @@ const blow=(next:GameState,enemy:DungeonEnemy,raw:number,type:'steel'|'sacred',r
  if(left<=0)grantEnemyResolutionRewards(next,enemy,'killed');else checkMoraleAfterPlayerAttack(next,enemy,dealt,roll);
  return dealt;
 };
-const foe=(s:GameState,id:string)=>s.enemies.find(e=>e.id===id&&!e.defeated&&e.floor===s.floor);
+const foe=(s:GameState,id:string)=>s.enemies.find(e=>e.id===id&&!isCellaFly(e)&&!e.defeated&&e.floor===s.floor);
 export function resolveCatSwipe(s:GameState,enemyId:string,custom?:RollFn):GameState{
  if(!bondedCat(s)||s.mode!=='playing'||!foe(s,enemyId))return s;
  const next=cloneState(s),roll=resolveRollFn(next,custom),enemy=foe(next,enemyId)!,name=next.catBond!.name;

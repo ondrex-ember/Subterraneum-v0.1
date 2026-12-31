@@ -1,3 +1,4 @@
+import {isCellaFly} from './cellaFly';
 import {appendLog,cloneState} from './engine';
 import {SPELLS} from './spells';
 import {awarenessOf} from './enemyRoaming';
@@ -34,7 +35,7 @@ export function enterMusca(s:GameState,id:string):GameState{
  const e=s.enemies.find(e=>e.id===id&&e.sprite==='giant_fly'&&e.floor===s.floor&&!e.defeated&&e.hp>0);
  if(!e||isCaged(s,e)||awarenessOf(e,s).level!=='unaware')return s;
  const next=cloneState(s);next.calm-=SPELLS.musca.cost;
- appendLog(next,'narrative','„Musca.“ Díváš se očima jeskynní mouchy. Tvé tělo zůstává na místě (−12 Klidu).');
+ appendLog(next,'narrative',isCellaFly(e)?'„Musca.“ Přátelská moucha z Celly ti propůjčila svůj zrak (−12 Klidu).':'„Musca.“ Díváš se očima jeskynní mouchy. Tvé tělo zůstává na místě (−12 Klidu).');
  return next;
 }
 export function endMusca(s:GameState,alarm:boolean):GameState{
