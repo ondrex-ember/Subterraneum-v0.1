@@ -1,4 +1,5 @@
 import type {DndAbilityScores,Direction,GameState,LocationId,TileKind} from './types';
+import {isCellaFly} from './cellaFly';
 import {tileAt} from './world/worldStore';
 
 /** Local Subterra entity. Never a party slot, enemy, item or linked Scriptorium pet. */
@@ -21,7 +22,7 @@ const distance=(a:{x:number;y:number},b:{x:number;y:number})=>Math.abs(a.x-b.x)+
 const dry=new Set<TileKind>(['floor','door_open','secret_open','alcove','inscription','shrine','breach','breach_return']);
 export function catSafeTile(s:GameState,x:number,y:number):boolean {
   const tile=tileAt(s,s.floor,x,y);
-  return !!tile&&dry.has(tile.kind)&&!s.enemies.some(e=>!e.defeated&&e.floor===s.floor&&e.x===x&&e.y===y)
+  return !!tile&&dry.has(tile.kind)&&!s.enemies.some(e=>!isCellaFly(e)&&!e.defeated&&e.floor===s.floor&&e.x===x&&e.y===y)
     &&!s.containers.some(c=>!c.looted&&c.floor===s.floor&&c.x===x&&c.y===y)
     &&!s.crates?.some(c=>!c.opened&&c.floor===s.floor&&c.x===x&&c.y===y);
 }

@@ -2,6 +2,7 @@
  * springs: it changes no tile, enemy or roll, so every world and every save gets them. Natural ones are decided by
  * the place alone; a saved game keeps only which of them were picked up and where thrown ones came to rest.
  * Pure queries, and two small writes into a copy of the state the caller owns. */
+import {isCellaFly} from './cellaFly';
 import type {DungeonTile,GameState} from './types';
 import {PLAN,PRECINCT,enclosed,woodland} from './precinctData';
 import {CHUNK,TILE_METERS,caveChunk,chunkOf,hash32} from './world/coords';
@@ -98,7 +99,7 @@ export function stonesNear(state:GameState,reach:number):LyingStone[]{
 /** Directly ahead first so the button matches what the player faces, then underfoot. */
 export function stoneInReach(state:GameState,front:{x:number;y:number}):LyingStone|undefined{
  if(onLevel(state))return;
- const occupied=state.enemies.some(e=>e.floor===state.floor&&!e.defeated&&e.x===front.x&&e.y===front.y);
+ const occupied=state.enemies.some(e=>!isCellaFly(e)&&e.floor===state.floor&&!e.defeated&&e.x===front.x&&e.y===front.y);
  return (occupied?undefined:stonesOn(state,front.x,front.y)[0])??stonesOn(state,state.x,state.y)[0];
 }
 

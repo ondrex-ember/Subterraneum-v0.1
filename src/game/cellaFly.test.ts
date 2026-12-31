@@ -8,6 +8,11 @@ import {readExpedition,serializeExpedition,loadExpeditionState,STORAGE_KEY} from
 import {isFreeTileWalkable} from './freeLook';
 import {foeBodies} from './throwWorld';
 import {stoneTarget} from './slingSystem';
+import {seatsInReach} from './seats';
+import {catSafeTile} from './friendlyCat';
+import {FriendlyCatModel} from './friendlyCatModel';
+import {computeCatSensoryReadout} from './uiMood';
+import {stoneInReach} from './looseStones';
 import {advanceEnemyExploration,campThreats} from './enemyRoaming';
 import type {GameState} from './types';
 
@@ -64,4 +69,31 @@ test('Cella: old save and imported expedition get one fly without resetting the 
  finally{if(descriptor)Object.defineProperty(globalThis,'window',descriptor);else Reflect.deleteProperty(globalThis,'window');}
  const own=structuredClone(s);own.floors[-1].tiles[2][32]={kind:'wall'};assert.equal(installCellaFly(own),false);
  const scenario=structuredClone(s);scenario.enemies=[];assert.equal(installCellaFly(scenario),false);
+});
+
+
+test('Cella: a harmless fly never prevents sitting, cat movement, stone pickup or counts as a sensory threat; a hostile fly still does',()=>{
+ const s=inCella();s.x=30;s.y=2;s.dir=0;
+ const harmless=fly(s),hostile={...harmless,id:'hostile_test_fly',training:undefined};
+ const clean={...s,enemies:[]},danger={...s,enemies:[hostile]};
+ const seats=seatsInReach(clean,[]);assert.ok(seats.length,'the actual seat at 30,1 from 30,2');
+ assert.deepEqual(seatsInReach(s,[]),seats,'the CI regression: sitting beside the practice fly');
+ assert.deepEqual(seatsInReach(danger,[]),[],'a real enemy still prevents sitting');
+ assert.equal(catSafeTile(s,harmless.x,harmless.y),true);
+ assert.equal(catSafeTile(danger,hostile.x,hostile.y),false);
+ assert.equal(computeCatSensoryReadout(s).threatsNearby,0);
+ assert.equal(computeCatSensoryReadout(danger).threatsNearby,1);
+ s.stones=[{floor:-1,x:harmless.x+.5,y:harmless.y+.5}];
+ const front={x:harmless.x,y:harmless.y};
+ assert.ok(stoneInReach(s,front));assert.equal(stoneInReach({...s,enemies:[hostile]},front),undefined);
+});
+
+test('Cella: the local cat settles in exactly the same way with or without the harmless fly',()=>{
+ const s=inCella(),clean={...s,enemies:s.enemies.filter(e=>!isCellaFly(e))};
+ const a=new FriendlyCatModel(),b=new FriendlyCatModel();
+ try{
+  for(let i=0;i<180;i++){a.update(s,i/60,1/60);b.update(clean,i/60,1/60);}
+  assert.ok(a.root.visible&&b.root.visible);
+  assert.ok(a.root.position.distanceTo(b.root.position)<1e-8,'the pet does not hold the cat in danger mode');
+ }finally{a.dispose();b.dispose();}
 });

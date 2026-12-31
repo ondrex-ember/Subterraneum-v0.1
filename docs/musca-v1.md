@@ -127,3 +127,16 @@ V režimu 3D Real-Time stiskni Y nebo tlačítko Musca; platí obvyklé podmínk
 Po návratu z převtělení se cvičná moucha objeví znovu u své původní pozice.
 Ostatní mouchy v kryptě, Bestiáři a Průlomu si zachovávají původní chování.
 Běžné starší výpravy s existující Cellou dostanou jedince jednou při načtení.
+
+
+### v1.2.1 – pravidlo před předáním opravy
+
+`isCellaFly` rozlišuje cvičnou mouchu od skutečných nepřátel. Při dalších
+úpravách nesmí pouhá přítomnost mouchy v `state.enemies` blokovat civilní
+činnosti (sezení, sbírání, pohyb kočky) ani vyvolat indikaci nebezpečí. Testy
+porovnávají chování bez mouchy, s ní a s nepřátelským jedincem stejného druhu.
+
+Před odevzdáním každého balíku v aktuální větvi spusť `npm run check` (typová
+kontrola, **úplná** sada `npm test` ze všech obou adresářů, produkční build).
+Stejný příkaz `npm test` používá GitHub Actions. Cílené testy slouží k rychlé
+iteraci, nenahrazují však kompletní zelený výsledek po poslední změně.

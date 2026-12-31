@@ -4,6 +4,7 @@
  * and playable entity embodiments can plug into one shared state contract.
  */
 
+import {isCellaFly} from './cellaFly';
 import { getCalmModifiers } from './dndRules';
 import { torchRemaining } from './torchSystem';
 import { Direction, GameState } from './types';
@@ -198,6 +199,7 @@ export function computeUiMood(state: GameState, hint: UiMoodRuntimeHint = {}): U
 
   const hasAlertEnemy = state.enemies.some(
     (e) =>
+      !isCellaFly(e) &&
       !e.defeated &&
       e.floor === state.floor &&
       (e.roam?.awareness?.level === 'alerted' || e.roam?.awareness?.level === 'suspicious')
@@ -322,7 +324,7 @@ export function computeCatSensoryReadout(state: GameState): CatSensoryReadout {
   let threatsNearby = 0;
   let nearestThreatDist: number | null = null;
   for (const e of state.enemies) {
-    if (e.defeated || e.floor !== state.floor) continue;
+    if (isCellaFly(e) || e.defeated || e.floor !== state.floor) continue;
     const dist = Math.hypot(e.x - state.x, e.y - state.y);
     if (dist <= 6.5) {
       threatsNearby++;
