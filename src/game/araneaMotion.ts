@@ -9,6 +9,11 @@ export const SPIDER={
  /** Metres a second: crawling, hauling itself up, being let down. */
  pace:2,climb:.8,drop:1.3,
 } as const;
+/** What differs between the two: height of the eyes, crawling pace, and the room the mother takes. */
+export const SPIDER_BODY={
+ young:{clearance:SPIDER.clearance,pace:SPIDER.pace,room:0},
+ mother:{clearance:.55,pace:1.7,room:1.3},
+} as const;
 const UP=new Vector3(0,1,0);
 
 export interface SpiderMotion extends FlyMotion{
@@ -24,7 +29,7 @@ export function spiderSurface(f:SpiderMotion):'floor'|'wall'|'ceiling'|'thread'{
  return f.thread?'thread':!f.normal||f.normal.y>.65?'floor':f.normal.y<-.65?'ceiling':'wall';
 }
 function land(f:SpiderMotion,w:FlyWorld){
- f.position.y=w.ground(f.position)+SPIDER.clearance;f.normal=UP.clone();f.thread=null;f.heading.set(Math.cos(f.yaw),0,Math.sin(f.yaw));
+ f.position.y=w.ground(f.position)+f.clearance!;f.normal=UP.clone();f.thread=null;f.heading.set(Math.cos(f.yaw),0,Math.sin(f.yaw));
 }
 /** G: on the floor, take hold of the faced surface; on a wall or the vault, let go on a thread;
  * on the thread, drop the rest of the way. */
@@ -41,7 +46,7 @@ export function toggleSpider(f:SpiderMotion,w:FlyWorld,pitch:number):boolean{
  // the floor is what it stands on already: only a wall or the vault counts
  const aim=flyView(f,pitch).forward,flat=(a:number)=>new Vector3(Math.cos(a),0,Math.sin(a));
  const hits=[aim,UP,flat(f.yaw+Math.PI/2),flat(f.yaw-Math.PI/2),flat(f.yaw+Math.PI)]
-  .map((d,i)=>w.probe(f.position,d,i?.52:.82)).filter(h=>!!h&&h.normal.y<.65);
+  .map((d,i)=>w.probe(f.position,d,f.clearance!+(i?.42:.72))).filter(h=>!!h&&h.normal.y<.65);
  return hits.some(h=>cling(f,h!,w,aim));
 }
 export function stepSpider(f:SpiderMotion,w:FlyWorld,input:{forward:number;strafe:number;vertical:number;yaw:number},dt:number){
@@ -53,7 +58,7 @@ export function stepSpider(f:SpiderMotion,w:FlyWorld,input:{forward:number;straf
  const before=f.position.y,v=Math.max(-1,Math.min(1,input.vertical));
  f.position.y=Math.min(f.thread.anchor.y,before+v*(v>0?SPIDER.climb:SPIDER.drop)*t);
  f.speed=Math.abs(f.position.y-before)/Math.max(t,.001);f.vertical=(f.position.y-before)/Math.max(t,.001);
- if(f.position.y<=w.ground(f.position)+SPIDER.clearance)land(f,w);
+ if(f.position.y<=w.ground(f.position)+f.clearance!)land(f,w);
  else if(v>0&&f.position.y>=f.thread.anchor.y-1e-4){
   // back where it let go: take hold again
   f.normal=f.thread.normal.clone();f.thread=null;

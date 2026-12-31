@@ -1848,3 +1848,5 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 @media (prefers-reduced-motion:reduce){.aranea-tremor i{animation:none}}
 /* on a phone the thumbs need the bottom: the panel goes up, clear of the stick */
 @media (max-width:639px){.musca-hud.aranea-hud{top:58px;bottom:auto;left:6px;right:68px;width:auto;transform:none;padding:6px 8px}.aranea-hud .musca-gauges{margin:5px 0}}
+.musca-hud.aranea-hud[data-form=mother]{border-color:#8a6a3a;background:linear-gradient(180deg,#2a2117ee,#140f0af5)}
+.aranea-hud .musca-actions{flex-wrap:wrap}.aranea-hud .musca-actions button{min-width:62px}

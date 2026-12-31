@@ -2,6 +2,7 @@ import {MuscaRayIndex} from './muscaRayIndex';
 import {HOUSE_LIGHT,houseLight,lampGain} from './houseLight';
 import {MuscaVision,muscaVerticalFov} from './muscaVision';
 import {AraneaVision} from './araneaVision';
+import {createWebWrap} from './webWrap';
 import type {FlyHit} from './muscaMotion';
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
@@ -175,6 +176,7 @@ interface EnemyBillboardNode {
   wolfModel?: WolfModel;
   wraithModel?: WraithModel;
   spiderModel?: SpiderModel;
+  web?:ReturnType<typeof createWebWrap>;
   caveModel?: CaveCreatureModel; giantModel?:StoneGiantModel; flyModel?:FlyModel;
   lastIntentIndex: number;
   attackStartedAt: number;
@@ -1524,7 +1526,7 @@ export class Dungeon3DRenderer {
     // one who has become her, and the director's watcher, whose sight goes over as gradually as the camera.
     const spiderEyes=!shot&&soul?.kind==='fly'&&soul.spider;
     const flyEyes=shot?shot.k:soul?.kind==='fly'&&!soul.spider?1:0;
-    const fov=64+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes+(spiderEyes?18:0),near=shot||spiderEyes?.02:.12;
+    const fov=64+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes+(spiderEyes?soul?.form==='mother'?24:18:0),near=shot||spiderEyes?.02:.12;
     if(this.camera.fov!==fov||this.camera.near!==near){this.camera.fov=fov;this.camera.near=near;this.camera.updateProjectionMatrix();}
     const body=this.emptyBody.root;body.visible=!!soul;
     if(soul||(state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
@@ -1562,7 +1564,7 @@ export class Dungeon3DRenderer {
     }
     if(spiderEyes){
       this.araneaVision??=new AraneaVision();
-      this.araneaVision.paint(this.renderer,this.camera.aspect,'young');
+      this.araneaVision.paint(this.renderer,this.camera.aspect,soul?.form??'young');
     }
     this.catStage.leave();
     this.prewarmCaveApertures();
@@ -1997,7 +1999,7 @@ export class Dungeon3DRenderer {
     this.enemyGroup.remove(node.group);
     if(node.death)disposeDeath(node.death);
     node.fire?.dispose();
-    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();node.caveModel?.dispose();node.giantModel?.dispose();node.flyModel?.dispose();
+    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();node.caveModel?.dispose();node.giantModel?.dispose();node.flyModel?.dispose();node.web?.dispose();
     node.bodyMesh.geometry.dispose();
     node.bodyMat.dispose();
     node.shadowMesh.geometry.dispose();
@@ -2078,6 +2080,9 @@ export class Dungeon3DRenderer {
         this.enemyNodes.set(enemy.id, node);
         matteTree(node.group);this.enemyGroup.add(node.group);
       }
+      const bound=!!anim.webbed?.has(enemy.id);
+      if(bound&&!node.web){node.web=createWebWrap(Math.max(.7,node.baseH),Math.max(.8,node.baseW));node.group.add(node.web.mesh);}
+      else if(!bound&&node.web){node.web.dispose();node.web=undefined;}
       node.group.visible=anim.realtimeView?.soul?.targetId!==enemy.id&&!(anim.director?.enemyId===enemy.id&&anim.director.k>.5);
       if(!node.group.visible)continue;
       const pet=node.flyModel&&anim.flyPets?.get(enemy.id);

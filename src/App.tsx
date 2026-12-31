@@ -3,6 +3,7 @@ import { reliefAction } from './game/world/caveLevels';
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
 import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
+import {installAraneaDummy} from './game/cellaSpider';
 import {enterHost,endMusca,type HostSpell} from './game/musca';
 import {catSees,catTouches,scoutRings} from './game/catWays';
 import type {PadMove} from './game/freeLook';
@@ -49,6 +50,9 @@ import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
+import { PUBLIC_EDITION, floorOpen } from './game/edition';
+import { holdBack, intoOpen } from './game/editionGate';
+import { MONASTERY_FLOOR } from './game/monasteryData';
 import type { BookTab } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { hurtLevel, markHurtLogs, partyHurts, wearCause } from './game/hurt';
@@ -163,7 +167,7 @@ interface PlaytestParams {
 }
 
 function readPlaytestParams(): PlaytestParams | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || PUBLIC_EDITION) return null;
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('playtest');
   if (!raw) return null;
@@ -183,8 +187,8 @@ function readPlaytestParams(): PlaytestParams | null {
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   if (typeof window === 'undefined') return 'title';
   const params = new URLSearchParams(window.location.search);
-  if(import.meta.env.DEV&&(params.get('caveDev')==='1'||params.get('muscaDev')==='1'))return 'cave-dev';
-  if (params.get('monastery') === '1') return 'monastery';
+  if(import.meta.env.DEV&&(params.get('caveDev')==='1'||params.get('muscaDev')==='1'||params.get('araneaDev')==='1'))return 'cave-dev';
+  if (params.get('monastery') === '1' && floorOpen(MONASTERY_FLOOR)) return 'monastery';
   if (params.get('autostart') === '1') return 'autostart';
   return 'title';
 }
@@ -241,6 +245,11 @@ function Game() {
     }
     const startMode = readStartMode();
     if(startMode==='cave-dev'){
+      if(new URLSearchParams(window.location.search).get('araneaDev')==='1'){
+        // A separate QA run, never saved: the second degree of Aranea and a target for the web.
+        const s=createInitialGameState(1465,true);s.floor=-1;s.x=30;s.y=4;s.dir=1;s.calm=100;s.aranea=2;installAraneaDummy(s);
+        s.expeditionStarted=true;reveal(s,-1,30,4);return s;
+      }
       if(new URLSearchParams(window.location.search).get('muscaDev')==='1'){
         const s=createInitialGameState(1465,true);s.floor=2;s.x=3;s.y=1;s.dir=1;s.calm=100;
         // A separate QA run, never written into the player's saved expedition.
@@ -394,6 +403,7 @@ function Game() {
   const lastHeard=useRef(0);
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
+    next=holdBack(before,next);
     // whatever called `speak` has its words hung in the picture; read before the state is copied below
     const words=speechOf(next);
     if(words)setHeard({...words,id:++lastHeard.current,at:performance.now()});
@@ -538,7 +548,7 @@ function Game() {
   },[commit]);
 
   const resume = useCallback((loaded: GameState) => {
-    const saved = moveIn(loaded);
+    const saved = moveIn(intoOpen(loaded));
     countSpoils(saved);
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
@@ -927,6 +937,10 @@ function Game() {
   },[commit]);
   const handleMuscaReturn=useCallback((alarm:boolean,spell:HostSpell)=>{
     const prev=stateRef.current;commit(prev,endMusca(prev,alarm,spell));
+  },[commit]);
+  const handleAraneaLog=useCallback((text:string,tone:'narrative'|'warning'|'combo')=>{
+    const prev=stateRef.current;if(prev.mode!=='playing')return;
+    const next=cloneState(prev);appendLog(next,tone,text);commit(prev,next);
   },[commit]);
   const handleMuscaSees=useCallback((x:number,y:number)=>{
     const prev=stateRef.current;commit(prev,catSees(prev,[{x,y}]));
@@ -1577,6 +1591,7 @@ function Game() {
             onMuscaEnter={handleMuscaEnter}
             onMuscaReturn={handleMuscaReturn}
             onMuscaSees={handleMuscaSees}
+            onAraneaLog={handleAraneaLog}
             onMuscaMotion={motion=>audioRef.current?.setMuscaMotion(motion)}
             onFlyField={field=>audioRef.current?.setFlyField(field)}
             padRef={padRef}

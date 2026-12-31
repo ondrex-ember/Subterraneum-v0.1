@@ -2,7 +2,7 @@
 // with the card, after the author has decided the rule.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abilityMod, attackHits, computeDamageAgainstEnemy, getCalmModifiers } from './dndRules';
+import { abilityMod, attackHits, computeDamageAgainstEnemy, getCalmModifiers, webEscape } from './dndRules';
 import {
   createInitialGameState, fireSling, grantXp, moveParty, performCombatAction,
   resolveRealtimeEnemyStrike, resolveRealtimeMeleeStrike, useBandageOutOfCombat,
@@ -289,4 +289,12 @@ test('the coiled snake surprises by passive perception 10 + VUL below 13', () =>
   };
   assert.equal(walkUp(2), true, 'the Scribe as he starts');
   assert.equal(walkUp(3), false, 'with the scapular');
+});
+
+test('a web: k20 + SIL against 12, the great ones with advantage', () => {
+  const foe = spiderEnemy('spiderling', 'x', 1, 0, 0); // SIL 6, -2
+  assert.equal(webEscape(foe, 12, false, seq(14)).ok, true);
+  assert.equal(webEscape(foe, 12, false, seq(13)).ok, false);
+  assert.equal(webEscape(foe, 12, true, seq(2, 14)).ok, true);
+  assert.equal(SPELLS.aranea.cost, 12);
 });

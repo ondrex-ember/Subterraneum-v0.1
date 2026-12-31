@@ -25,3 +25,9 @@ export function installCellaSpider(s:Pick<GameState,'floors'|'enemies'>):boolean
  s.enemies.push({...preset,id:CELLA_SPIDER_ID,name:'Přátelský pavouček',subtitle:'Aranea · cvičení převtělení',xpReward:0,loot:[],training:true});
  return true;
 }
+
+/** A practice target for the web, only in the development run `?araneaDev=1`: a rat that stands still. */
+export const ARANEA_DUMMY_ID='aranea_dev_target';
+export function installAraneaDummy(s:Pick<GameState,'enemies'>):void{
+ s.enemies.push({...createEnemyPreset('giant_rat',MONASTERY_FLOOR,34,4,'cella'),id:ARANEA_DUMMY_ID,name:'Cvičná krysa',xpReward:0,loot:[],training:true});
+}

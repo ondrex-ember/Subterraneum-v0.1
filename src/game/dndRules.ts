@@ -552,3 +552,10 @@ export function getTacticalActionMeta(enemy: DungeonEnemy, state: GameState): Ta
         : 'Latinský žalm (VUL/DUV vs MOU přízraku) · láme odolnost vůči oceli, zraňuje svatým žárem a vrací Klid.',
   };
 }
+
+/** Tearing out of a web: k20 + SIL against the difficulty; the great ones roll two and keep the better. */
+export function webEscape(enemy:DungeonEnemy,dc:number,advantage:boolean,roll:RollFn):{ok:boolean;badge:string}{
+ const r=rollD20Mode(roll,resolveRollMode(advantage,false)),mod=abilityMod(enemy.dnd.abilities.sil);
+ const total=r.value+mod;
+ return {ok:total>=dc,badge:`Síla k20 ${r.value}${mod>=0?'+':''}${mod} = ${total} proti ${dc}${advantage?' · výhoda':''}`};
+}

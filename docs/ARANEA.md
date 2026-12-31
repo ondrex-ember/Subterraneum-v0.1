@@ -14,8 +14,16 @@ Převtělení do pavouka. Stavěno na mechanice Muscy; platí pro každého dal�
 
 Meze: přilnutí funguje ve statických interiérech (ne jeskyně ve 3. patře, ne venku). Vnitřní rohy přejde sám, na vnější hraně zastaví.
 
-## Etapa 2: pavoučí matka a síť
-Schváleno: úroveň 2 po studiu spisu; síť sváže na 20 s / 3 tahy; záchrana Síly k20+opravka proti 12 jednou za tah; bossové s výhodou; síť nezraňuje; jedna na převtělení; nepřítel se jen brání.
+## Etapa 2 (hotová): pavoučí matka a síť
+| Co | Kde | Pravidlo |
+|---|---|---|
+| Proměna (F) | `araneaForm.ts` | úroveň 2 (`GameState.aranea`), na zemi a kde má 1,3 m kolem sebe; život z bestiáře, zranění se přenáší |
+| Síť (R) | `araneaWeb.ts` | jen matka, jedna na převtělení, 3 pole před sebou; 20 s / 3 tahy, nezraňuje |
+| Vytržení | `webEscape` v `dndRules.ts` | k20 + SIL proti 12 jednou za tah; strážci s výhodou; vyproštěný jednou udeří, pokud je matka do 2,2 pole |
+| Ovinutí | `webWrap.ts` | golden pro jakoukoli postavu (výška, šířka) |
+
+Zkouška: `npm run dev` a `?araneaDev=1` (úroveň 2 a cvičná krysa v Celle, neukládá se).
+Meze: síť žije jen v běžícím 3D boji; po přechodu do jiného patra nebo po nahrání hry zmizí.
 
 ## Etapa 3: kontejner v knihovně Celly
 Spis *Tractatus de Araneis* a mapa kláštera.

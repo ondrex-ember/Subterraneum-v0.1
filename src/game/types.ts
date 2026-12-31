@@ -394,6 +394,8 @@ export interface SurvivalState {hunger:number;fatigue:number;starvationTicks:num
 export interface Waterskin {raw:number;boiled:number;holy:number}
 
 export interface GameState {
+  /** Degree of the Aranea formula; absent is the first. The second opens the broodmother (docs/ARANEA.md). */
+  aranea?: 2;
   /** How the party is walking; absent in older saves, which means walking. */
   gait?: import('./gait').Gait;
   stateVersion: number;

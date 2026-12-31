@@ -1,5 +1,5 @@
 import {CELLA_FLY_ID,CELLA_FLY_HOME} from './cellaFly';
-import {CELLA_SPIDER_ID,isCellaFriend} from './cellaSpider';
+import {ARANEA_DUMMY_ID,CELLA_SPIDER_ID,isCellaFriend} from './cellaSpider';
 import {isStoneGiant,isDormantStoneGiant,GIANT_WAKE_SECONDS,GIANT_RADIUS_TILES} from './stoneGiant';
 /**
  * Ultima Underworld II-Inspired Real-Time 3D D&D 5e Combat Simulation
@@ -98,6 +98,8 @@ export interface RealtimeCombatRuntime {
   player: RealtimePlayerCombat;
   enemies: Map<string, RealtimeEnemyActor>;
   possessedEnemyId?: string;
+  /** Bound in a broodmother's web: stands, does nothing (araneaWeb.ts). */
+  webbed?: Map<string, import('./araneaWeb').Web>;
   focusedEnemyId: string | null;
   combatActive: boolean;
   tacticalPaused: boolean;
@@ -297,6 +299,7 @@ export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState
     rt.seed = state.seed;
     rt.enemies.clear();
     delete rt.possessedEnemyId;
+    delete rt.webbed;
     rt.focusedEnemyId = null;
     rt.combatActive = false;
     rt.guard = null;
@@ -666,7 +669,7 @@ export function lureByNoise(rt: RealtimeCombatRuntime, state: GameState, spot: {
   const drawn: string[] = [];
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id);
-    if (actor.id===rt.possessedEnemyId || !enemy || actor.aiState !== 'idle' || !followsNoise(state, enemy)) continue;
+    if (actor.id===rt.possessedEnemyId || !enemy || rt.webbed?.has(actor.id) || actor.aiState !== 'idle' || !followsNoise(state, enemy)) continue;
     const from = { x: Math.floor(actor.wx), y: Math.floor(actor.wz) };
     if (heardDistance(state, from, spot, ENEMY_ROAM.stoneNoise) > ENEMY_ROAM.stoneNoise) continue;
     actor.lure = { x: spot.x, y: spot.y, left: LURE_SECONDS };
@@ -803,7 +806,7 @@ export function stepRealtimeCombat(
       pet.facingYaw=t+Math.PI/2;
     }
   }
-  const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId&&a.id!==CELLA_FLY_ID&&a.id!==CELLA_SPIDER_ID);
+  const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId&&a.id!==CELLA_FLY_ID&&a.id!==CELLA_SPIDER_ID&&a.id!==ARANEA_DUMMY_ID&&!rt.webbed?.has(a.id));
   const guard = rt.guard;
   const isWalkableForFoe = guard
     ? (tx: number, ty: number) => isWalkable(tx, ty) && !(tx === Math.floor(guard.x) && ty === Math.floor(guard.y))

@@ -4,9 +4,11 @@ import {terrainHeight} from '../game/ground';
 import {CELLA_FLY_ID} from '../game/cellaFly';
 import {isCellaSpider} from '../game/cellaSpider';
 import {muscaSight,muscaTarget,MUSCA_SECONDS,type HostSpell} from '../game/musca';
-import {createSpiderMotion,spiderSurface,stepSpider,toggleSpider,type SpiderMotion} from '../game/araneaMotion';
+import {createSpiderMotion,onFloor,spiderSurface,stepSpider,toggleSpider,type SpiderMotion} from '../game/araneaMotion';
 import {AraneaHud,type AraneaSnapshot} from './AraneaHud';
 import {tremorsAround} from '../game/araneaSense';
+import {formHp,morphBlocker,setForm} from '../game/araneaForm';
+import {WEB,bind,stepWebs,webReply,webTarget} from '../game/araneaWeb';
 import {MuscaHud,type MuscaSnapshot} from './MuscaHud';
 import {createDirector,stepDirector,takeOnOffer} from '../game/director';
 import {FLY_PET,createFlyPet,flyHome,flyPetEyes,inFlyRoom,isFriendlyFly,roomBox,stepFlyPet,type FlyPet} from '../game/flyPet';
@@ -126,6 +128,10 @@ interface Soul {
   kind?:'cat'|'fly';
   /** A spider goes by the motion of `fly` but does not fly. */
   spider?:boolean;
+  /** The spider's form, what it has been hurt, and whether its one web is spun. */
+  form?:'young'|'mother';
+  hurt?:number;
+  webbed?:boolean;
   targetId?:string;
   altitude?:number;
   flight?:FlyMotion;
@@ -198,6 +204,7 @@ interface DungeonViewportProps {
   onMuscaEnter: (id:string,spell:HostSpell)=>boolean;
   onMuscaReturn: (alarm:boolean,spell:HostSpell)=>void;
   onMuscaSees: (x:number,y:number)=>void;
+  onAraneaLog: (text:string,tone:'narrative'|'warning'|'combo')=>void;
   onFlyField:(field:FlyField|null)=>void;
   onMuscaMotion:(motion:ReturnType<typeof flyAcoustic>|null)=>void;
   /** The arrows of the panel: true when the free view takes the move over. */
@@ -316,7 +323,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatEvent,
   onCatSees,
   onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onFlyField,onMuscaMotion,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onAraneaLog,onFlyField,onMuscaMotion,
   padRef,
   gaitNow,
   jumpRef,
@@ -487,7 +494,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onFlyField,onMuscaMotion,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onAraneaLog,onFlyField,onMuscaMotion,
   });
   rtCallbacksRef.current = {
     onRealtimePlayerSwing,
@@ -503,7 +510,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onFlyField,onMuscaMotion,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onAraneaLog,onFlyField,onMuscaMotion,
   };
 
   const heldKeysRef = useRef<Set<string>>(new Set());
@@ -684,6 +691,40 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     }else animRef.current.floatingText={text:'Povrch není na dosah',tone:'miss',life:1};
   },[flyWorld,animRef]);
   const snapMuscaRef=useRef(snapMusca);snapMuscaRef.current=snapMusca;
+  const araneaNo=(text:string)=>{animRef.current.floatingText={text,tone:'miss',life:1};};
+  /** F: the young one and the broodmother, the second degree only. */
+  const morphSpider=useCallback(()=>{
+    const soul=soulRef.current,st=stateRef.current;
+    if(!soul?.spider||!soul.flight)return;
+    const f=soul.flight as SpiderMotion,w=flyWorld(),to=soul.form==='mother'?'young':'mother';
+    if(to==='mother'){
+      if(st.aranea!==2)return araneaNo('Matka až po studiu spisu');
+      const why=morphBlocker(f,w);if(why)return araneaNo(why);
+    }else if(!onFloor(f))return araneaNo('Proměna jen na pevné zemi');
+    soul.form=to;setForm(f,to,w.ground(f.position));
+    freePoseRef.current.muscaView=flyView(f,freePoseRef.current.pitch);
+  },[flyWorld,stateRef]);
+  const morphRef=useRef(morphSpider);morphRef.current=morphSpider;
+  /** R: the mother's one thread. It goes where she looks. */
+  const spinWeb=useCallback(()=>{
+    const soul=soulRef.current,st=stateRef.current,rt=rtRef.current;
+    if(!soul?.spider||soul.form!=='mother')return araneaNo('Síť spřádá jen matka');
+    if(soul.webbed)return araneaNo('Síť je už spotřebovaná');
+    const foe=webTarget(st,rt,freePoseRef.current,(x,y)=>isFreeTileWalkable(st,x,y,chunkReadyRef.current),soul.targetId);
+    if(!foe)return araneaNo('Před tebou není nikdo na dosah');
+    soul.webbed=true;bind(rt,foe.id);
+    rtCallbacksRef.current.onAraneaLog(`Síť sevřela: ${foe.name}. Nehne se a nesáhne, dokud se nevytrhne (${WEB.seconds} s).`,'combo');
+  },[stateRef,chunkReadyRef]);
+  const webRef=useRef(spinWeb);webRef.current=spinWeb;
+  // captured, so that the plain F never also reaches the page's own "interact" key
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{
+      if(!soulRef.current?.spider||stateRef.current.mode!=='playing'||(e.code!=='KeyF'&&e.code!=='KeyR')||e.ctrlKey||e.metaKey||e.altKey)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!e.repeat){(e.code==='KeyF'?morphRef:webRef).current();pushHudRef.current();}
+    };
+    window.addEventListener('keydown',key,true);return()=>window.removeEventListener('keydown',key,true);
+  },[stateRef]);
 
   const pushHudNow = useCallback(() => {
     const pose = soulRef.current ?? freePoseRef.current;
@@ -695,8 +736,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     if(soul?.kind==='fly'&&soul.spider){
       const e=st.enemies.find(e=>e.id===soul.targetId),f=soul.flight as SpiderMotion;
       setMuscaHud(null);
-      setAraneaHud({form:'young',left:soul.left,hp:e?.hp??0,maxHp:e?.maxHp??9,heading:['S','V','J','Z'][yawToCardinal(Math.atan2(f.heading.z,f.heading.x))],
-        surface:spiderSurface(f),tremors:tremorsAround(st,rt,flyPetsRef.current,soul.targetId,live,'young')});
+      const form=soul.form??'young',max=formHp(form);
+      setAraneaHud({form,left:soul.left,hp:Math.max(0,max-(soul.hurt??0)),maxHp:max,level:st.aranea===2?2:1,web:!!soul.webbed,heading:['S','V','J','Z'][yawToCardinal(Math.atan2(f.heading.z,f.heading.x))],
+        surface:spiderSurface(f),tremors:tremorsAround(st,rt,flyPetsRef.current,soul.targetId,live,form)});
     }else if(soul?.kind==='fly'){
       setAraneaHud(null);
       const e=st.enemies.find(e=>e.id===soul.targetId);
@@ -1956,7 +1998,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                 (a) => a.id!==soul.targetId && !['idle', 'fleeing', 'surrendering'].includes(a.aiState) && Math.hypot(a.wx - soul.x, a.wz - soul.y) < BODY_ALARM
               );
               const lost=soul.kind==='fly'&&!stateRef.current.enemies.some(e=>e.id===soul.targetId&&!e.defeated&&e.hp>0&&e.floor===stateRef.current.floor);
-              if (alarm || lost || soul.left <= 0) leaveCatRef.current(alarm);
+              const spent=!!soul.spider&&(soul.hurt??0)>=formHp(soul.form??'young');
+              if (alarm || lost || spent || soul.left <= 0) leaveCatRef.current(alarm);
               else {
                 const at = Math.floor(pose.x) + ',' + Math.floor(pose.y);
                 if (at !== soul.tile) {
@@ -1974,6 +2017,21 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                 stepCat(catRef.current, rt, stateRef.current, pose.x, pose.y, pose.yaw, dt, isWalkable, (e) =>
                   rtCallbacksRef.current.onCatEvent(e)
                 );
+              }
+              // webs hold or give way while the fight's clock runs
+              if(rt.webbed?.size&&!rt.tacticalPaused){
+                const dice=(n:number)=>1+Math.floor(Math.random()*n);
+                for(const w of stepWebs(rt,stateRef.current,dt,dice)){
+                  const say=rtCallbacksRef.current.onAraneaLog,name=w.enemy.name;
+                  if(w.kind==='expired'){say(`Síť povolila: ${name} je zase volný.`,'narrative');continue;}
+                  say(w.kind==='held'?`${name} se v síti zmítá marně (${w.roll}).`:`${name} síť roztrhl (${w.roll}).`,w.kind==='held'?'narrative':'warning');
+                  // freed by his own strength, he strikes back at her, if she is near
+                  const soul=soulRef.current,actor=rt.enemies.get(w.enemy.id);
+                  if(w.kind==='freed'&&soul?.spider&&soul.form==='mother'&&actor&&Math.hypot(actor.wx-pose.x,actor.wz-pose.y)<=WEB.reply){
+                    const hit=webReply(w.enemy,dice);soul.hurt=(soul.hurt??0)+hit.damage;
+                    say(hit.damage?`${name} se brání a zasáhl pavoučí matku za ${hit.damage} (${hit.badge}).`:`${name} se brání a míjí (${hit.badge}).`,'warning');
+                  }
+                }
               }
               const stepOut = stepRealtimeCombat(rt, stateRef.current, party.x, party.y, party.yaw, dt, isWalkable, {
                 onGiantWindup:(x,y)=>rtCallbacksRef.current.onGiantWindup(x,y),
@@ -2174,7 +2232,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               swayPitch: pose.swayPitch,
               enemies: visMap,
               cat: catPose(catRef.current, pose.x, pose.y),
-              soul: soulRef.current && { x: soulRef.current.x, y: soulRef.current.y, yaw: soulRef.current.yaw,kind:soulRef.current.kind,targetId:soulRef.current.targetId,spider:soulRef.current.spider },
+              soul: soulRef.current && { x: soulRef.current.x, y: soulRef.current.y, yaw: soulRef.current.yaw,kind:soulRef.current.kind,targetId:soulRef.current.targetId,spider:soulRef.current.spider,form:soulRef.current.form },
             };
 
             if (now - lastHudPushRef.current >= 50) {
@@ -2286,6 +2344,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             }
           }
           anim.flyPets=pets;
+          anim.webbed=rtRef.current.webbed;
         }
         // The ear follows the actual drawn camera (including smooth turns), not only the last committed tile.
         if(now>=flyFieldAt.current){
@@ -2776,7 +2835,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         const soul=soulRef.current;if(!soul?.flight||soul.flight.normal)return;
         soul.verticalPulse=Math.sign(d)*.18;pushHudNow();
       }}/>}
-      {araneaHud && <AraneaHud hud={araneaHud} onReturn={()=>leaveCat(false)} onSnap={()=>{snapMuscaRef.current();pushHudNow();}} onThread={d=>{
+      {araneaHud && <AraneaHud hud={araneaHud} onReturn={()=>leaveCat(false)} onSnap={()=>{snapMuscaRef.current();pushHudNow();}} onMorph={()=>{morphRef.current();pushHudNow();}} onWeb={()=>{webRef.current();pushHudNow();}} onThread={d=>{
         const soul=soulRef.current;if(!soul?.flight)return;
         soul.verticalPulse=d*.35;pushHudNow();
       }}/>}

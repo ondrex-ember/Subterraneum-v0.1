@@ -70,6 +70,7 @@ Výhoda a nevýhoda se vzájemně ruší.
 | Zámek | OBR+1 (paklíč) nebo SIL, + únava | 13 | −4 % louče, −2 klidu; paklíč se spotřebuje i při úspěchu |
 | Skrytá zeď | DUV | 12 | −4 % louče |
 | Přepadení tábora | čisté k20 | 5 + 2 × hrozby (+3 vedle), nejvýš 15 | přepadení |
+| Vytržení z pavoučí sítě (`webEscape`) | SIL, bez dalších bonusů; strážci s výhodou | 12, jednou za tah (20 s = 3 tahy) | drží dál; po třetím tahu síť povolí sama |
 | Zahnat ohněm [6] | vyšší z CHA/VŮL + 1 + klid | 10 + MOU (+2 nad 65 % HP) | |
 | Vyjednávat [6] | CHA + 1 | 10 / 12 + MOU / 15 + MOU | |
 | Vymítat [6] | vyšší z VŮL/DUV + 1 + klid | 10 + MOU | jen 2 zranění, +4 klidu |
@@ -77,7 +78,7 @@ Výhoda a nevýhoda se vzájemně ruší.
 **Klid** (0–100): 80 a víc +1 k záchranám; 36–79 nic; 1–35 −1 k útoku i záchranám a nevýhoda; 0 −2, AC −2, nevýhoda.
 **Únava** (počítá se jen na 3. patře): od 55 −1, od 85 −2.
 **Morálka:** záchrana MOU nepřítele proti jeho `moraleDc` (+2 pod čtvrtinou HP, +2 vystrašený, +3 oheň u tvora, který se ho bojí). INT 0 nikdy neustoupí.
-**Formule:** stojí klid (Lux 8, Aqua 6, Glacies 6), účinkují bez hodu.
+**Formule:** stojí klid (Lux 8, Aqua 6, Glacies 6, Musca 12, Aranea 12), účinkují bez hodu. Síť pavoučí matky se ve 3D míří, nehází se na ni, a nezraňuje.
 **Smrt:** Písař na 0 HP = konec výpravy. Havel hází záchrany proti smrti (10+ úspěch, 1 = dva neúspěchy, 20 = vstane s 1 HP, tři neúspěchy = Infirmarium na 1–2 dny, neumírá).
 **Léčení:** obvaz 8 + DUV. Táboření = plné HP a +35 klidu; ohniště jen únava; Boží muka půl HP a +30 klidu za louč a chléb; Foculus vše naplno.
 

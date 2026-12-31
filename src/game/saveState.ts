@@ -1,3 +1,4 @@
+import {SLOT} from './edition';
 import {installCellaFly} from './cellaFly';
 import {installCellaSpider} from './cellaSpider';
 import {foldPrecinct,installPrecinct,unfoldPrecinct,untouched} from './precinctData';
@@ -31,14 +32,14 @@ import {validJournal} from './journalStore';
 import {KEPT_WORLDS,type KeptWorld} from './worlds';
 import {HERO} from './hero';
 export const GAME_STATE_VERSION=6;
-export const STORAGE_KEY='subterraneum_expedition_v6';
-export const PREVIOUS_KEY='subterraneum_expedition_v5';
-export const BACKUP_KEY='subterraneum_expedition_v5_backup';
-export const PRE_WORLD_BACKUP_KEY='subterraneum_expedition_v6_pre_world_backup';
-export const LEGACY_RESULT_KEY='subterraneum_result_v1';
-export const RESULTS_KEY='subterraneum_expedition_results_v1';
+export const STORAGE_KEY='subterraneum_expedition_v6'+SLOT;
+export const PREVIOUS_KEY='subterraneum_expedition_v5'+SLOT;
+export const BACKUP_KEY='subterraneum_expedition_v5_backup'+SLOT;
+export const PRE_WORLD_BACKUP_KEY='subterraneum_expedition_v6_pre_world_backup'+SLOT;
+export const LEGACY_RESULT_KEY='subterraneum_result_v1'+SLOT;
+export const RESULTS_KEY='subterraneum_expedition_results_v1'+SLOT;
 /** A save the game cannot read is moved here, never deleted, once the player starts another expedition. */
-export const SET_ASIDE_KEY='subterraneum_expedition_odlozena';
+export const SET_ASIDE_KEY='subterraneum_expedition_odlozena'+SLOT;
 let issue:string|null=null;
 /** Which part of a save did not pass, for the message to the player. */
 let fault='';
