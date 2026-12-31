@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState,interactDungeon,moveParty,toggleChalkMark} from './engine';
+import {withoutMuscaAnnex} from './dungeonData';
 import {installGallery,GALLERY,GALLERY_BLUEPRINT} from './galleryData';
 import {buildFloorFromBlueprint} from './mapBlueprints';
 import {INFILL_BLOCKS,INFILL_PLACEMENTS,infillAt,installStaticInfill,withoutInfill,protectInfillBlueprint,isInfillProjection} from './staticInfill';
@@ -102,7 +103,7 @@ test('Infill: a late gallery derives the current owner lock, chalk and explored 
 
 test('Infill: old game is extended exactly once without relocating the party, replacing objects or clearing old state',()=>{
  const old=party(1,3,7,0);
- for(const i of [1,2,4])old.floors[i]=withoutInfill(old.floors[i]);
+ for(const i of [1,2,4])old.floors[i]=withoutInfill(withoutMuscaAnnex(old.floors[i]));
  at(old,1,4,3).kind='door_open';at(old,1,4,3).doorUnlocked=true;
  at(old,1,3,7).chalkMark=true;old.floors[1].explored[7][3]=true;
  old.bag.bread=2;
@@ -120,7 +121,7 @@ test('Infill: old game is extended exactly once without relocating the party, re
 
 test('Infill: own layout or occupied new rock remains untouched, a lazy gallery stays lazy',()=>{
  const s=party(1,3,7,0,false);
- s.floors[1]=withoutInfill(s.floors[1]);s.floors[2]=withoutInfill(s.floors[2]);
+ s.floors[1]=withoutInfill(withoutMuscaAnnex(s.floors[1]));s.floors[2]=withoutInfill(s.floors[2]);
  at(s,1,0,0).kind='floor';at(s,2,4,8).chalkMark=true;
  const before=JSON.stringify(s.floors);
  assert.equal(installStaticInfill(s),false);assert.equal(JSON.stringify(s.floors),before);

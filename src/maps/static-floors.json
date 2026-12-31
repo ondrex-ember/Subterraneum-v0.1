@@ -92,6 +92,10 @@
         "##.#.L...L.#.#",
         "#...##LIL##..#",
         "#...L..#.#...#",
+        "########.#####",
+        "########.#####",
+        "#####..L.L..##",
+        "#####..#.#..##",
         "##############"
       ],
       "legend": {
@@ -217,13 +221,17 @@
           "lockKey": "bestiary_key"
         },
         "8,18": {
-          "lockKey": "bestiary_key"
+          "lockKey": "bestiary_key",
+          "note": {
+            "title": "Jižní křídlo Bestiáře",
+            "body": "Za touto mříží je dvojice výcvikových klecí. Vlevo sídlí Olda, vpravo jeskynní moucha."
+          }
         },
         "7,18": {
           "note": {
             "title": "Liber bestiarum",
             "latin": "QUOD INCLUSUM EST, COGNOSCE",
-            "body": "Kniha o všem, co žije v klecích.",
+            "body": "Kniha o všem, co žije v klecích. Za pravou mříží u knihy je jižní křídlo s jeskynní mouchou a Oldou.",
             "book": "bestiary"
           }
         },
@@ -336,6 +344,18 @@
         },
         "4,19": {
           "lockDc": 13
+        },
+        "7,22": {
+          "lockKey": "bestiary_key"
+        },
+        "9,22": {
+          "lockKey": "bestiary_key"
+        },
+        "6,22": {
+          "lamp": true
+        },
+        "10,22": {
+          "lamp": true
         }
       },
       "entryFromAbove": {
@@ -357,6 +377,15 @@
           "y0": 8,
           "x1": 10,
           "y1": 19
+        },
+        {
+          "id": "bestiarium_alatum",
+          "name": "Bestiář · Jižní křídlo",
+          "color": "#7d6a8c",
+          "x0": 5,
+          "y0": 20,
+          "x1": 11,
+          "y1": 23
         }
       ]
     },
@@ -408,7 +437,12 @@
         "B": "breachable_wall"
       },
       "tileProps": {
-        "6,11": {"note": {"title": "Stěna s puklinou", "body": "Puklinou prosvítá namodralé světlo a táhne odtud kouř. Holýma rukama zeď nepovolí, chtělo by to krumpáč."}},
+        "6,11": {
+          "note": {
+            "title": "Stěna s puklinou",
+            "body": "Puklinou prosvítá namodralé světlo a táhne odtud kouř. Holýma rukama zeď nepovolí, chtělo by to krumpáč."
+          }
+        },
         "1,1": {
           "note": {
             "title": "Schody zpět do starých sklepů",
@@ -1486,8 +1520,8 @@
       "sprite": "fire_guardian",
       "look": "fire_guardian_olda",
       "floor": 1,
-      "x": 8,
-      "y": 19,
+      "x": 6,
+      "y": 22,
       "name": "Ohnivý strážce",
       "subtitle": "Prokleté brnění opuštěné kovárny",
       "hp": 27,
@@ -1541,6 +1575,185 @@
       "moraleState": "steady",
       "training": true,
       "caged": true
+    },
+    {
+      "id": "bestiary_giant_fly",
+      "sprite": "giant_fly",
+      "floor": 1,
+      "x": 10,
+      "y": 22,
+      "name": "Jeskynní moucha",
+      "subtitle": "Musca cavernalis · rychlý létající hmyz",
+      "hp": 10,
+      "ac": 14,
+      "atkBonus": 3,
+      "xpReward": 0,
+      "loot": [],
+      "dnd": {
+        "archetype": "beast",
+        "abilities": {
+          "sil": 5,
+          "obr": 19,
+          "odo": 7,
+          "int": 1,
+          "mou": 13,
+          "cha": 3
+        },
+        "moraleDc": 9,
+        "fleeHpRatio": 0.2,
+        "resistances": [],
+        "vulnerabilities": [
+          "fire"
+        ],
+        "traitLabel": "Rychlý let · Slabina: oheň · Musca"
+      },
+      "intents": [
+        {
+          "kind": "quick",
+          "label": "Bodnutí sosákem",
+          "damageRange": [
+            2,
+            4
+          ],
+          "detail": "Krátký rychlý výpad"
+        },
+        {
+          "kind": "heavy",
+          "label": "Střemhlavý nálet",
+          "damageRange": [
+            3,
+            5
+          ],
+          "detail": "Ustup nebo kryj družinu",
+          "disruptable": true
+        }
+      ],
+      "maxHp": 10,
+      "conditions": [],
+      "conditionDurations": {},
+      "intentIndex": 0,
+      "defeated": false,
+      "moraleState": "steady",
+      "caged": true,
+      "training": true
+    },
+    {
+      "id": "giant_fly_2_6_1_musca_test",
+      "sprite": "giant_fly",
+      "floor": 2,
+      "x": 6,
+      "y": 1,
+      "name": "Jeskynní moucha",
+      "subtitle": "Musca cavernalis · rychlý létající hmyz",
+      "hp": 10,
+      "ac": 14,
+      "atkBonus": 3,
+      "xpReward": 8,
+      "loot": [],
+      "dnd": {
+        "archetype": "beast",
+        "abilities": {
+          "sil": 5,
+          "obr": 19,
+          "odo": 7,
+          "int": 1,
+          "mou": 13,
+          "cha": 3
+        },
+        "moraleDc": 9,
+        "fleeHpRatio": 0.2,
+        "resistances": [],
+        "vulnerabilities": [
+          "fire"
+        ],
+        "traitLabel": "Rychlý let · Slabina: oheň · Musca"
+      },
+      "intents": [
+        {
+          "kind": "quick",
+          "label": "Bodnutí sosákem",
+          "damageRange": [
+            2,
+            4
+          ],
+          "detail": "Krátký rychlý výpad"
+        },
+        {
+          "kind": "heavy",
+          "label": "Střemhlavý nálet",
+          "damageRange": [
+            3,
+            5
+          ],
+          "detail": "Ustup nebo kryj družinu",
+          "disruptable": true
+        }
+      ],
+      "maxHp": 10,
+      "conditions": [],
+      "conditionDurations": {},
+      "intentIndex": 0,
+      "defeated": false,
+      "moraleState": "steady"
+    },
+    {
+      "id": "giant_fly_2_1_5_musca_test",
+      "sprite": "giant_fly",
+      "floor": 2,
+      "x": 1,
+      "y": 5,
+      "name": "Jeskynní moucha",
+      "subtitle": "Musca cavernalis · rychlý létající hmyz",
+      "hp": 10,
+      "ac": 14,
+      "atkBonus": 3,
+      "xpReward": 8,
+      "loot": [],
+      "dnd": {
+        "archetype": "beast",
+        "abilities": {
+          "sil": 5,
+          "obr": 19,
+          "odo": 7,
+          "int": 1,
+          "mou": 13,
+          "cha": 3
+        },
+        "moraleDc": 9,
+        "fleeHpRatio": 0.2,
+        "resistances": [],
+        "vulnerabilities": [
+          "fire"
+        ],
+        "traitLabel": "Rychlý let · Slabina: oheň · Musca"
+      },
+      "intents": [
+        {
+          "kind": "quick",
+          "label": "Bodnutí sosákem",
+          "damageRange": [
+            2,
+            4
+          ],
+          "detail": "Krátký rychlý výpad"
+        },
+        {
+          "kind": "heavy",
+          "label": "Střemhlavý nálet",
+          "damageRange": [
+            3,
+            5
+          ],
+          "detail": "Ustup nebo kryj družinu",
+          "disruptable": true
+        }
+      ],
+      "maxHp": 10,
+      "conditions": [],
+      "conditionDurations": {},
+      "intentIndex": 0,
+      "defeated": false,
+      "moraleState": "steady"
     }
   ],
   "containers": [

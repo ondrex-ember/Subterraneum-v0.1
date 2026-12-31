@@ -1,3 +1,6 @@
+import {muscaSight,muscaTarget,MUSCA_SECONDS,MUSCA_MIN_HEIGHT,MUSCA_MAX_HEIGHT} from '../game/musca';
+import {MuscaHud,type MuscaSnapshot} from './MuscaHud';
+import {wallBetween} from '../game/undercroft';
 import {stoneGiantBlocks} from '../game/stoneGiant';
 import type { TitleAtmosphere } from '../game/titleAtmosphere';
 import { onLevel, clampToLevel, reliefAction, type ReliefLevel } from '../game/world/caveLevels';
@@ -109,6 +112,10 @@ const flightKey = (s: GameState) => `${s.seed}:${s.expeditionId ?? ''}:${s.floor
 
 /** The scribe in the cat: her pose is the camera, here is what he has left behind. */
 interface Soul {
+  kind?:'cat'|'fly';
+  targetId?:string;
+  altitude?:number;
+  originFloor?:number;
   x: number;
   y: number;
   yaw: number;
@@ -172,6 +179,10 @@ interface DungeonViewportProps {
   onCatSees: (x: number, y: number) => void;
   /** The scribe is back in his body. */
   onCatReturn: (touched: boolean) => void;
+  onMuscaEnter: (id:string)=>boolean;
+  onMuscaReturn: (alarm:boolean)=>void;
+  onMuscaSees: (x:number,y:number)=>void;
+  onMuscaBuzz:(x:number,y:number,near:boolean)=>void;
   /** The arrows of the panel: true when the free view takes the move over. */
   padRef: React.MutableRefObject<((move: PadMove) => boolean) | null>;
   /** The pace right now, the held Shift included. */
@@ -285,6 +296,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatEvent,
   onCatSees,
   onCatReturn,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,
   padRef,
   gaitNow,
   jumpRef,
@@ -418,6 +430,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,
   });
   rtCallbacksRef.current = {
     onRealtimePlayerSwing,
@@ -433,6 +446,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,
   };
 
   const heldKeysRef = useRef<Set<string>>(new Set());
@@ -526,6 +540,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const climbRef = useRef<{ c: Climb; saved: number } | null>(null);
   const climbRestRef = useRef(0);
   const catHoldRef = useRef<number | null>(null);
+  const muscaBuzzAt=useRef(0);
+  const [muscaHud,setMuscaHud]=useState<MuscaSnapshot|null>(null);
+  const [muscaWhy,setMuscaWhy]=useState<string|null>('Žádná živá moucha do 3 polí');
   const [catHud, setCatHud] = useState<CatHudSnapshot | null>(null);
   const lastHeadingDegRef = useRef<number | null>(null);
   const rtVisualEnemiesRef = useRef<Map<string, RealtimeEnemyRenderSnapshot>>(new Map());
@@ -536,12 +553,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
   useEffect(() => {
     const root = document.documentElement;
-    if (catHud?.soulLeft != null) root.dataset.uiEmbodiment = 'cat';
+    if (catHud?.soulLeft != null) root.dataset.uiEmbodiment = muscaHud?'fly':'cat';
     else delete root.dataset.uiEmbodiment;
     return () => {
       delete root.dataset.uiEmbodiment;
     };
-  }, [catHud?.soulLeft]);
+  }, [catHud?.soulLeft != null,!!muscaHud]);
 
   const lastSyncRef = useRef<{ floor: number; x: number; y: number; mode: ControlSettings['cameraMode']; level?: ReliefLevel; dive?: boolean }>({
     floor: stateRef.current.floor,
@@ -596,6 +613,19 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     setRtHud(buildRealtimeHudSnapshot(rtRef.current, stateRef.current, pose.x, pose.y));
     const walk = (tx: number, ty: number) => isFreeTileWalkable(stateRef.current, tx, ty, chunkReadyRef.current);
     const offers = offerCat(catRef.current, rtRef.current, stateRef.current, pose.x, pose.y, walk);
+    const soul=soulRef.current, live=freePoseRef.current, st=stateRef.current, rt=rtRef.current;
+    if(soul?.kind==='fly'){
+      const e=st.enemies.find(e=>e.id===soul.targetId);
+      const motion=[...rt.enemies.values()].filter(a=>a.id!==soul.targetId&&['chase','orbit','strike','fleeing'].includes(a.aiState))
+        .map(a=>({a,d:Math.hypot(a.wx-live.x,a.wz-live.y)})).filter(({a,d})=>d<=3.5&&muscaSight(st.floor,live.x,live.y,a.wx,a.wz,walk)).sort((a,b)=>a.d-b.d)[0];
+      const angle=motion?normalizeAngle(Math.atan2(motion.a.wz-live.y,motion.a.wx-live.x)-live.yaw):undefined;
+      const warning=angle===undefined?undefined:Math.abs(angle)<.55?'vpředu':Math.abs(angle)>2.6?'vzadu':angle>0?'vpravo':'vlevo';
+      setMuscaHud({left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(live.yaw)],warning});
+    }else{
+      setMuscaHud(null);
+      const offer=muscaTarget(st,rt,live,walk);
+      setMuscaWhy('why' in offer?offer.why:null);
+    }
     setCatHud({
       ...offers,
       warn: catRef.current.warn?.angle ?? null,
@@ -610,6 +640,18 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     const soul = soulRef.current;
     if (!soul) return;
     soulRef.current = null;
+    const rt=rtRef.current;
+    if(soul.kind==='fly'){
+      delete rt.possessedEnemyId;
+      // The fly survives at its last legal location. Never relocate across a floor transition or on top of the party.
+      const current=freePoseRef.current, st=stateRef.current, tx=Math.floor(current.x),ty=Math.floor(current.y);
+      const actor=soul.targetId?rt.enemies.get(soul.targetId):undefined;
+      if(actor&&st.floor===soul.originFloor&&st.mode==='playing'&&isFreeTileWalkable(st,tx,ty,chunkReadyRef.current)&&
+        !(tx===st.x&&ty===st.y)&&!st.enemies.some(e=>e.id!==actor.id&&!e.defeated&&e.floor===st.floor&&e.x===tx&&e.y===ty)){
+        actor.wx=current.x;actor.wz=current.y;actor.vx=actor.vz=0;
+        rtCallbacksRef.current.onRealtimeEnemyTileMoved(actor.id,tx,ty);
+      }
+    }
     glideRef.current = null;
     heldKeysRef.current.clear();
     clearTouch();
@@ -620,7 +662,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     pose.pitch = soul.pitch;
     pose.eyeOffsetY = getTileEyeOffsetY(stateRef.current, Math.floor(soul.x), Math.floor(soul.y));
     pose.bobAmp = 0;
-    rtCallbacksRef.current.onCatReturn(touched);
+    if(soul.kind==='fly')rtCallbacksRef.current.onMuscaReturn(touched);else rtCallbacksRef.current.onCatReturn(touched);
+    pushHudRef.current();
   }, [stateRef, clearTouch]);
   const leaveCatRef = useRef(leaveCat);
   leaveCatRef.current = leaveCat;
@@ -743,6 +786,21 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       }
       const rt = rtRef.current;
       if (rt.player.scribeCooldowns[action] > 0.05) return;
+      if(action==='spell_musca'){
+        const pose=freePoseRef.current;
+        const walk=(x:number,y:number)=>isFreeTileWalkable(s,x,y,chunkReadyRef.current);
+        const offer=muscaTarget(s,rt,pose,walk);
+        if('why' in offer||pitFallRef.current||leapRef.current||sittingRef.current||climbRef.current||rt.player.swingPhase!=='idle'){
+          animRef.current.floatingText={text:'why' in offer?offer.why:'Nejprve se zastav na pevné zemi',tone:'miss',life:1};return;
+        }
+        if(!rtCallbacksRef.current.onMuscaEnter(offer.id))return;
+        rt.player.charging=false;rt.player.chargeRatio=0;rt.player.chargeTime=0;rt.player.dodgeTimer=0;
+        setShieldBlock(rt,s,false);rt.tacticalPaused=false;glideRef.current=null;heldKeysRef.current.clear();clearTouch();
+        rt.possessedEnemyId=offer.id;
+        soulRef.current={kind:'fly',targetId:offer.id,originFloor:s.floor,altitude:1.04,x:pose.x,y:pose.y,yaw:pose.yaw,pitch:pose.pitch,left:MUSCA_SECONDS,tile:''};
+        pose.x=offer.x;pose.y=offer.y;pose.pitch=0;pose.eyeOffsetY=1.04-1.46;
+        rt.player.scribeCooldowns[action]=SCRIBE_COOLDOWNS[action];pushHudNow();return;
+      }
       const targetId = rt.focusedEnemyId;
       const res = rtCallbacksRef.current.onRealtimeScribeAction(action, targetId);
       if (res.ok) {
@@ -792,7 +850,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         rt.player.charging = false;
         setShieldBlock(rt, s, false);
         glideRef.current = null;
-        soulRef.current = { x: pose.x, y: pose.y, yaw: pose.yaw, pitch: pose.pitch, left: CAT_POWERS.become.seconds, tile: '' };
+        soulRef.current = { kind:'cat', x: pose.x, y: pose.y, yaw: pose.yaw, pitch: pose.pitch, left: CAT_POWERS.become.seconds, tile: '' };
         // she takes over a step away from him, by the rules of her own walk
         const fx = Math.floor(pose.x), fy = Math.floor(pose.y);
         const step = (tx: number, ty: number) => catCanStep(stateRef.current, fx, fy, tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty));
@@ -861,7 +919,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         ? towerArrow(s.floor, s.relief, fromSquare, toSquare) ?? stairArrow(s.floor, fromSquare, toSquare) : null;
       if (spot) { glide.x = spot.x / TILE_METERS; glide.y = spot.z / TILE_METERS; }
       const open = soulRef.current
-        ? catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
+        ? soulRef.current.kind==='fly'?isFreeTileWalkable(s,Math.floor(glide.x),Math.floor(glide.y),chunkReadyRef.current)&&!wallBetween(s.floor,Math.floor(from.x),Math.floor(from.y),Math.floor(glide.x),Math.floor(glide.y)):catCanStep(s, Math.floor(from.x), Math.floor(from.y), Math.floor(glide.x), Math.floor(glide.y))
         : isPartyTileWalkable(s, Math.floor(glide.x), Math.floor(glide.y), chunkReadyRef.current)
           || (gaitNowRef.current() !== 'sneak' && pitSquare(s, Math.floor(glide.x), Math.floor(glide.y)));
       if (pitFallRef.current || landingBusy(landingRef.current)) return true;
@@ -1117,6 +1175,14 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const rt = rtRef.current;
       const s = stateRef.current;
 
+      if(soulRef.current?.kind==='fly'){
+        if(e.key.toLowerCase()==='y'){e.preventDefault();if(!e.repeat)leaveCatRef.current(false);return;}
+        if(e.code==='Space'||e.key.toLowerCase()==='x'){
+          e.preventDefault();const soul=soulRef.current;
+          soul.altitude=Math.max(MUSCA_MIN_HEIGHT,Math.min(MUSCA_MAX_HEIGHT,(soul.altitude??1)+(e.code==='Space'?.16:-.16)));
+          pushHudRef.current();return;
+        }
+      }
       if (e.code === 'Home') {
         e.preventDefault();
         freePoseRef.current.pitch = 0;
@@ -1345,7 +1411,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
           if (air.live && !held) {
             const there = stateRef.current;
             const at = soulRef.current ?? freePoseRef.current;
-            strike = strikeBetween(air.flight, was, air.t, foeBodies(there, rtRef.current.enemies, { x: at.x * TILE_METERS, z: at.y * TILE_METERS }));
+            strike = strikeBetween(air.flight, was, air.t, foeBodies(there, rtRef.current.enemies, { x: at.x * TILE_METERS, z: at.y * TILE_METERS }).filter(b=>b.id!==rtRef.current.possessedEnemyId));
             if (strike) {
               const from = air.flight.rest && { x: air.flight.rest.x, z: air.flight.rest.z };
               const foe = there.enemies.find((e) => e.id === strike!.id);
@@ -1585,7 +1651,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             }
 
             const soul = soulRef.current;
-            const walkHere = soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty))
+            const walkHere = soul?.kind==='fly' ? (tx:number,ty:number)=>isFreeTileWalkable(stateRef.current,tx,ty,chunkReadyRef.current) : soul ? (tx: number, ty: number) => catCanStep(stateRef.current, Math.floor(pose.x), Math.floor(pose.y), tx, ty) && (stateRef.current.floor !== 3 || chunkReadyRef.current(tx, ty))
               : (tx: number, ty: number) => isBodyWalkable(stateRef.current, tx, ty, chunkReadyRef.current)
                 || (pitSquare(stateRef.current, tx, ty) && chunkReadyRef.current(tx, ty));
             if (forward || strafe || turnYaw) glideRef.current = null;
@@ -1593,7 +1659,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const floorNow = stateRef.current.floor;
             // the cat steps over what stops a man
             const cracked = (fx: number, fy: number, tx: number, ty: number) =>
-              !soul && (intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS)||stoneGiantBlocks(stateRef.current.enemies,floorNow,fx,fy,tx,ty,FREE_PLAYER_RADIUS));
+              soul?.kind==='fly'?wallBetween(floorNow,Math.floor(fx),Math.floor(fy),Math.floor(tx),Math.floor(ty)):!soul && (intoCrack(floorNow, fx, fy, tx, ty, FREE_PLAYER_RADIUS)||stoneGiantBlocks(stateRef.current.enemies,floorNow,fx,fy,tx,ty,FREE_PLAYER_RADIUS));
             const pace = swim ? swimPace : gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
             const yard = yardSolids(stateRef.current);
             // the yard of the test desk, the trunks of the garth and the furniture of the refectory
@@ -1653,9 +1719,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                 strafe: leap || onStair ? 0 : strafe * movementScale,
                 sprint: sprint && (!curRt || (!rt.player.blocking && !rt.player.charging)),
               },
-              soul ? dt * 1.3 : dt,
+              soul?.kind==='fly'?dt*1.65:soul ? dt * 1.3 : dt,
               walkHere,
-              FREE_PLAYER_RADIUS,
+              soul?.kind==='fly'?.10:FREE_PLAYER_RADIUS,
               barred
             );
             pose.x = moved.x;
@@ -1727,25 +1793,36 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             }
             // Standing still makes no running noise, whatever pace is picked
             const stirring = moved.movedDistance > 1e-5 || Math.hypot(pose.x - glideFrom.x, pose.y - glideFrom.y) > 1e-5;
-            rt.gait = gait === 'run' && !stirring ? 'walk' : gait;
-            if (soul) threadHole(stateRef.current, pose, forward, dt);
+            rt.gait = soul?.kind==='fly'?'sneak':gait === 'run' && !stirring ? 'walk' : gait;
+            if (soul&&soul.kind!=='fly') threadHole(stateRef.current, pose, forward, dt);
             // What the enemies and the party's own blows know about is the body, wherever the eyes are
             const party = soul ?? pose;
             if (soul) {
               soul.left -= dt;
               const alarm = [...rt.enemies.values()].some(
-                (a) => !['idle', 'fleeing', 'surrendering'].includes(a.aiState) && Math.hypot(a.wx - soul.x, a.wz - soul.y) < BODY_ALARM
+                (a) => a.id!==soul.targetId && !['idle', 'fleeing', 'surrendering'].includes(a.aiState) && Math.hypot(a.wx - soul.x, a.wz - soul.y) < BODY_ALARM
               );
-              if (alarm || soul.left <= 0) leaveCatRef.current(alarm);
+              const lost=soul.kind==='fly'&&!stateRef.current.enemies.some(e=>e.id===soul.targetId&&!e.defeated&&e.hp>0&&e.floor===stateRef.current.floor);
+              if (alarm || lost || soul.left <= 0) leaveCatRef.current(alarm);
               else {
                 const at = Math.floor(pose.x) + ',' + Math.floor(pose.y);
                 if (at !== soul.tile) {
                   soul.tile = at;
-                  rtCallbacksRef.current.onCatSees(Math.floor(pose.x), Math.floor(pose.y));
+                  if(soul.kind==='fly')rtCallbacksRef.current.onMuscaSees(Math.floor(pose.x),Math.floor(pose.y));else rtCallbacksRef.current.onCatSees(Math.floor(pose.x), Math.floor(pose.y));
                 }
               }
             }
 
+            // Audible wing beats, spatial and bounded; the possessed fly is near the listener.
+            if(curRt&&now>=muscaBuzzAt.current){
+              muscaBuzzAt.current=now+1000;
+              if(soulRef.current?.kind==='fly')rtCallbacksRef.current.onMuscaBuzz(pose.x,pose.y,true);
+              else {
+                const fly=[...rt.enemies.values()].filter(a=>stateRef.current.enemies.some(e=>e.id===a.id&&e.sprite==='giant_fly'&&!e.defeated))
+                  .map(a=>({a,d:Math.hypot(a.wx-pose.x,a.wz-pose.y)})).filter(v=>v.d<=3.5).sort((a,b)=>a.d-b.d)[0];
+                if(fly)rtCallbacksRef.current.onMuscaBuzz(fly.a.wx,fly.a.wz,false);
+              }
+            }
             // Step Ultima Underworld II Real-Time 3D Combat simulation
             if (curRt) {
               if (!soulRef.current) {
@@ -1952,7 +2029,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               swayPitch: pose.swayPitch,
               enemies: visMap,
               cat: catPose(catRef.current, pose.x, pose.y),
-              soul: soulRef.current && { x: soulRef.current.x, y: soulRef.current.y, yaw: soulRef.current.yaw },
+              soul: soulRef.current && { x: soulRef.current.x, y: soulRef.current.y, yaw: soulRef.current.yaw,kind:soulRef.current.kind,targetId:soulRef.current.targetId },
             };
 
             if (now - lastHudPushRef.current >= 50) {
@@ -1965,7 +2042,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
           const latestState = stateRef.current;
           // in the water the renderer alone says how high the eyes are
-          const targetEyeOffset = soulRef.current ? CAT_EYE_OFFSET : swimming(latestState) ? 0 : getTileEyeOffsetY(latestState, Math.floor(pose.x), Math.floor(pose.y))
+          const targetEyeOffset = soulRef.current?.kind==='fly'?(soulRef.current.altitude??1)-1.46:soulRef.current ? CAT_EYE_OFFSET : swimming(latestState) ? 0 : getTileEyeOffsetY(latestState, Math.floor(pose.x), Math.floor(pose.y))
             + (gaitNowRef.current() === 'sneak' ? CROUCH_EYE : 0);
           // the height of the feet over the ground rides on top of what the floor and the crouch give
           const eye = pose.eyeOffsetY - leapLiftRef.current;
@@ -2373,6 +2450,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       {/* Isolated empty mount node for Three.js WebGL canvas */}
       <div
         ref={mountRef}
+        data-musca={muscaHud?'true':undefined}
         aria-label="3D WebGL gotický pohled do podzemí kláštera"
         className={`pixelated absolute inset-0 h-full w-full ${isFree3D ? 'subterra-touch-surface' : ''}`}
       />
@@ -2396,6 +2474,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             <button type="button" disabled={!onMobileJump} data-testid="touch-jump" onClick={() => { if (canFreeLookNow()) onMobileJump?.(); }} aria-label="Skok, úskok nebo potopení"><ArrowUp aria-hidden="true" />Skok</button>
             <button type="button" disabled={!onMobileInventory} data-testid="touch-inventory" onClick={() => { if (canFreeLookNow()) onMobileInventory?.(); }} aria-label="Inventář"><Backpack aria-hidden="true" />Vak</button>
             {showRealtimeHud && <>
+              <button type="button" onClick={()=>handleScribeSkill('spell_musca')} title={muscaWhy??'Převtělení'}>Musca</button>
               <button type="button" data-testid="touch-strike" onClick={() => { if (canFreeLookNow()) handleQuickStrike(); }} aria-label="Rychlý úder"><Sword aria-hidden="true" />Úder</button>
               <button type="button" data-testid="touch-combat-dock" aria-pressed={mobileCombatDockOpen}
                 onClick={() => { clearTouch(); if (mobileCombatDockOpen) handleToggleBlock(false); setMobileCombatDockOpen(v => !v); }} aria-label="Rozbalit nebo skrýt bojové ovládání"><PanelTop aria-hidden="true" />Boj</button>
@@ -2412,6 +2491,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             {catHud?.soulLeft == null && <>
               <button type="button" onClick={() => touchMenuAction(touchInteract)}><Hand aria-hidden="true" />Akce</button>
               <button type="button" disabled={!onMobileJump} onClick={() => touchMenuAction(onMobileJump)}><ArrowUp aria-hidden="true" />Skok</button>
+              {isRealtime3D && <button type="button" onClick={()=>touchMenuAction(()=>handleScribeSkill('spell_musca'))}>Musca</button>}
               {isRealtime3D && <button type="button" onClick={() => touchMenuAction(handleQuickStrike)}><Sword aria-hidden="true" />Úder</button>}
               <button type="button" disabled={!onMobileInventory} onClick={() => touchMenuAction(onMobileInventory)}><Backpack aria-hidden="true" />Vak</button>
             </>}
@@ -2500,12 +2580,17 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       )}
 
       {/* Ultima Underworld II Real-Time 3D Combat HUD */}
-      {showRealtimeHud && catHud && (
+      {showRealtimeHud && catHud && !muscaHud && (
         <CatHud hud={catHud} state={s} onPress={pressCat} onBecome={() => handleCat('become')} />
       )}
+      {muscaHud && <MuscaHud hud={muscaHud} onReturn={()=>leaveCat(false)} onAltitude={d=>{
+        const soul=soulRef.current;if(soul?.kind!=='fly')return;
+        soul.altitude=Math.max(MUSCA_MIN_HEIGHT,Math.min(MUSCA_MAX_HEIGHT,(soul.altitude??1)+d));pushHudNow();
+      }}/>}
       {showRealtimeHud && catHud?.soulLeft == null && (
         <RealtimeCombatHud
           state={s}
+          muscaWhy={muscaWhy}
           hud={rtHud}
           pointerLocked={pointerLocked}
           onSelectStyle={handleSelectStyle}

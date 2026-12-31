@@ -93,6 +93,7 @@ export interface RealtimeCombatRuntime {
   seed: number;
   player: RealtimePlayerCombat;
   enemies: Map<string, RealtimeEnemyActor>;
+  possessedEnemyId?: string;
   focusedEnemyId: string | null;
   combatActive: boolean;
   tacticalPaused: boolean;
@@ -169,6 +170,7 @@ export const SCRIBE_COOLDOWNS: Record<RealtimeScribeActionId, number> = {
   player_tonic: 7.0,
   player_torch: 3.0,
   spell_lux: 4.0,
+  spell_musca: 5.0,
   spell_aqua: 6.0,
   spell_glacies: 7.0,
   player_tactic: 6.0,
@@ -190,6 +192,7 @@ export interface EnemyArchetypeSpeed {
 
 export function getEnemyMobility(enemy: DungeonEnemy): EnemyArchetypeSpeed {
   switch (enemy.sprite) {
+    case 'giant_fly':return {moveSpeed:2.05,meleeRange:.85,strikeReach:1.28,radius:.16,detectRange:1.8};
     case 'stone_giant':return {moveSpeed:0,meleeRange:1.75,strikeReach:2.05,radius:GIANT_RADIUS_TILES,detectRange:6.5};
     case 'wolf':
       return { moveSpeed: 1.55, meleeRange: 1.05, strikeReach: 1.55, radius: 0.31, detectRange: 6.8 };
@@ -216,6 +219,7 @@ export function getEnemyMobility(enemy: DungeonEnemy): EnemyArchetypeSpeed {
 export function getEnemyWindupDuration(enemy: DungeonEnemy): number {
   const intent = getEnemyCurrentIntent(enemy);
   if(isStoneGiant(enemy))return 1.48;
+  if(enemy.sprite==='giant_fly')return intent.kind==='heavy'?.82:.48;
   let base = 0.84;
   if (intent.kind === 'quick') base = 0.62;
   else if (intent.kind === 'heavy') base = 1.08;
@@ -260,6 +264,7 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
         player_tonic: 0,
         player_torch: 0,
         spell_lux: 0,
+        spell_musca: 0,
         spell_aqua: 0,
         spell_glacies: 0,
         player_tactic: 0,
@@ -285,6 +290,7 @@ export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState
     rt.floor = state.floor;
     rt.seed = state.seed;
     rt.enemies.clear();
+    delete rt.possessedEnemyId;
     rt.focusedEnemyId = null;
     rt.combatActive = false;
     rt.guard = null;
@@ -488,7 +494,7 @@ export function findMeleeTargets(
 
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
-    if (!enemy || isCaged(state, enemy)) continue;
+    if (actor.id===rt.possessedEnemyId || !enemy || isCaged(state, enemy)) continue;
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
@@ -530,7 +536,7 @@ export function selectFocusedEnemy(
 
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
-    if (!enemy || isCaged(state, enemy)) continue;
+    if (actor.id===rt.possessedEnemyId || !enemy || isCaged(state, enemy)) continue;
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
@@ -654,7 +660,7 @@ export function lureByNoise(rt: RealtimeCombatRuntime, state: GameState, spot: {
   const drawn: string[] = [];
   for (const actor of rt.enemies.values()) {
     const enemy = state.enemies.find((e) => e.id === actor.id);
-    if (!enemy || actor.aiState !== 'idle' || !followsNoise(state, enemy)) continue;
+    if (actor.id===rt.possessedEnemyId || !enemy || actor.aiState !== 'idle' || !followsNoise(state, enemy)) continue;
     const from = { x: Math.floor(actor.wx), y: Math.floor(actor.wz) };
     if (heardDistance(state, from, spot, ENEMY_ROAM.stoneNoise) > ENEMY_ROAM.stoneNoise) continue;
     actor.lure = { x: spot.x, y: spot.y, left: LURE_SECONDS };
@@ -778,7 +784,7 @@ export function stepRealtimeCombat(
   // 6. Enemy 3D spatial AI, collision separation, telegraphs & combat strikes
   let anyActiveAggro = false;
   const torchLit = state.torchFuel > 0;
-  const actors = [...rt.enemies.values()];
+  const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId);
   const guard = rt.guard;
   const isWalkableForFoe = guard
     ? (tx: number, ty: number) => isWalkable(tx, ty) && !(tx === Math.floor(guard.x) && ty === Math.floor(guard.y))
@@ -895,7 +901,7 @@ export function stepRealtimeCombat(
     if (actor.aiState === 'idle') {
       const seen = canSee && (rt.gait !== 'sneak' || lured || dist <= sight * SNEAK_SIGHT);
       // close by, a sound goes through anything; farther off it has to come round through the passages
-      const heard = dist <= heardAt && (heardAt <= HEAR.walk ||
+      const heard = dist <= (enemy.sprite==='giant_fly'?Math.min(heardAt,rt.gait==='run'?3.2:1.45):heardAt) && (heardAt <= HEAR.walk ||
         heardDistance(state, { x: Math.floor(actor.wx), y: Math.floor(actor.wz) }, { x: Math.floor(playerX), y: Math.floor(playerY) }, Math.ceil(heardAt)) <= Math.ceil(heardAt));
       if (seen || heard) {
         actor.aiState = 'chase';

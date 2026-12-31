@@ -2,7 +2,7 @@ import {foldPrecinct,installPrecinct,unfoldPrecinct,untouched} from './precinctD
 import {readPonds} from './ponds';
 import {readStones,readStonesTaken} from './looseStones';
 import {validSilva} from './silvaData';
-import {installBestiary,installCatWays} from './dungeonData';
+import {installBestiary,installCatWays,installMuscaBestiary,installMuscaSpawns} from './dungeonData';
 import {validCrate} from './enemyCrates';
 import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
@@ -90,11 +90,11 @@ function validWorld(w:unknown):w is WorldState{
  if(w.roaming!==undefined){
   if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{
    const origin=generatedEnemyOrigin(id);
-   return !!origin&&record(m)&&int(m.x)&&int(m.y)&&Math.abs(m.x-origin.x)+Math.abs(m.y-origin.y)<=6&&validMemory(m,origin)&&
-    (m.hp===undefined||(m.retreatWound===true||m.rangedWound===true||m.giantProvoked===true||id.startsWith('s:'))&&int(m.hp)&&m.hp>0&&m.hp<=10000);
+   return !!origin&&record(m)&&int(m.x)&&int(m.y)&&Math.abs(m.x-origin.x)+Math.abs(m.y-origin.y)<=(id.startsWith('m:')?48:6)&&validMemory(m,origin)&&
+    (m.hp===undefined||(m.retreatWound===true||m.rangedWound===true||m.giantProvoked===true||(id.startsWith('s:')||id.startsWith('m:')))&&int(m.hp)&&m.hp>0&&m.hp<=10000);
   }))return false;
  }
- if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wafsg]:-?\d+,-?\d+:\d+$/.test(id)))return false;
+ if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wafsgm]:-?\d+,-?\d+:\d+$/.test(id)))return false;
  return Object.entries(w.changes).every(([k,v])=>coordKey.test(k)&&record(v)&&Object.entries(v).every(([i,p])=>/^\d+$/.test(i)&&+i<256&&validTile(p,true)));
 }
 const WEATHERS=new Set(['clear','cloudy','fog','rain','snow','storm']),SEASONS=new Set(['spring','summer','autumn','winter']);
@@ -160,14 +160,14 @@ export function settleRoaming<T>(input:T):T{
  const s=input as Record<string,any>;
  if(!record(s)||!Array.isArray(s.enemies))return input;
  const wounds=(m:Record<string,any>)=>Object.fromEntries(['calledForAid','retreatWound','rangedWound','spiderAngry','giantProvoked'].filter(k=>m[k]===true).map(k=>[k,true]));
- const far=(a:{x:number;y:number},x:number,y:number)=>Math.abs(a.x-x)+Math.abs(a.y-y)>6;
+ const far=(a:{x:number;y:number},x:number,y:number,limit=6)=>Math.abs(a.x-x)+Math.abs(a.y-y)>limit;
  let moved=false;
  const taken=new Set<string>([s.floor+':'+s.x+','+s.y]);
  for(const e of s.enemies)if(record(e)&&!e.defeated)taken.add(e.floor+':'+e.x+','+e.y);
  const enemies=s.enemies.map((e:any)=>{
   const m=record(e)?e.roam:undefined;
   if(!record(m)||!int(m.homeX)||!int(m.homeY)||!int(e.x)||!int(e.y))return e;
-  const away=far(e as any,m.homeX,m.homeY);
+  const away=far(e as any,m.homeX,m.homeY,e.sprite==='giant_fly'?48:6);
   if(!away&&validRoam(m))return e;
   moved=true;
   let x=e.x,y=e.y;
@@ -184,8 +184,8 @@ export function settleRoaming<T>(input:T):T{
   const roaming:Record<string,any>={};let changed=false;
   for(const [id,m] of Object.entries(world.roaming)){
    const origin=generatedEnemyOrigin(id);
-   if(!origin||!record(m)||!int(m.x)||!int(m.y)||!far(m as any,origin.x,origin.y)&&validMemory(m,origin)){roaming[id]=m;continue;}
-   changed=true;const at=far(m as any,origin.x,origin.y)?origin:{x:m.x,y:m.y};
+   if(!origin||!record(m)||!int(m.x)||!int(m.y)||!far(m as any,origin.x,origin.y,id.startsWith('m:')?48:6)&&validMemory(m,origin)){roaming[id]=m;continue;}
+   changed=true;const at=far(m as any,origin.x,origin.y,id.startsWith('m:')?48:6)?origin:{x:m.x,y:m.y};
    roaming[id]={x:at.x,y:at.y,...wounds(m),...(m.hp!==undefined&&{hp:m.hp})};
   }
   if(changed){moved=true;world={...world,roaming};}
@@ -231,7 +231,7 @@ export function readExpedition(raw:string):GameState{
  return restoreInfill(nameHero(saved.preWorld?upgradeWorld(saved.state,6):saved.state));
 }
 function restoreInfill(s:GameState):GameState{
- if(s.mode!=='gameover'&&installStaticInfill(s))syncConnectors(s.floors);
+ if(s.mode!=='gameover'){const infill=installStaticInfill(s),annex=installMuscaBestiary(s);if(infill||annex)syncConnectors(s.floors);}
  return s;
 }
 /** null for a save that cannot be read at all. */
@@ -314,7 +314,7 @@ export function loadExpeditionState():GameState|null{
   nameHero(s);
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);syncConnectors(s.floors);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);installMuscaBestiary(s);installMuscaSpawns(s);syncConnectors(s.floors);}
   // A level that does not fit where the party stands is forgotten before the ground is checked
   if(s.relief&&!onLevel(s))delete s.relief;
   if(s.relief!=='turris'||!Number.isFinite(s.climb))delete s.climb;

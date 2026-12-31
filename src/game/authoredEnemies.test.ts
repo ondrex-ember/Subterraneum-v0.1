@@ -15,7 +15,8 @@ test('enemy counterattack has a wind-up, lunge and recovery, then returns to idl
 import {AUTHORED_ENEMY_IDS,enemyArtId,enemyWalkMotion} from './authoredEnemies';
 import {existsSync} from 'node:fs';
 test('the six new authored sprite pairs exist and generated visual variants do not change static bosses',()=>{
- assert.equal(AUTHORED_ENEMY_IDS.length,11);
+ assert.equal(AUTHORED_ENEMY_IDS.length,12);
+ assert.ok(existsSync(new URL('../assets/subterraneum/characters/giant-fly-idle.png',import.meta.url)));
  assert.equal(enemyArtId({floor:1,sprite:'smuggler'}),'smuggler');
  assert.equal(enemyArtId({floor:2,sprite:'wraith'}),'wraith');
  assert.equal(enemyArtId({floor:0,sprite:'wolf'}),'wolf');

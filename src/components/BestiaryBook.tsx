@@ -66,6 +66,7 @@ export function BestiaryBook({ state, onClose }: { state: GameState; onClose: ()
             </ul>
             <p className="bst-traits">Slabina: <b>{names(s.dnd.vulnerabilities)}</b><br />Odolnost: <b>{names(s.dnd.resistances)}</b></p>
             {cage && <p className="pb09-muted">{cage}</p>}
+            {id==='giant_fly' && <p className="pb09-muted">{inCage?'Klec v jižním křídle, za pravou mříží u knihy. Další mouchy žijí ve 2. patře.':'Žije v Zatopené kryptě (2. patro).'} Formule Musca funguje mimo boj.</p>}
           </article>
         </div>
       </div>

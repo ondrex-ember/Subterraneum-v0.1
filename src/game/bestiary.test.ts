@@ -2,10 +2,11 @@ import {withoutInfill} from './staticInfill';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialGameState,getContextualInteractLabel,interactDungeon,moveParty,performCombatAction,throwExplorationSmoke} from './engine';
-import {createInitialEnemies,installBestiary} from './dungeonData';
+import {createInitialEnemies,installBestiary,installMuscaBestiary,withoutMuscaAnnex} from './dungeonData';
 import {createEnemyPreset,ENEMY_SPECIES,speciesOf,speciesOfEnemy,speciesStrength} from './enemyCatalog';
 import {burstCrate,cagedBehind,isCaged,validCrate,type EnemyCrate} from './enemyCrates';
 import {advanceEnemyExploration} from './enemyRoaming';
+import {muscaTarget} from './musca';
 import {enemyArtId} from './authoredEnemies';
 import {isFreeTileWalkable} from './freeLook';
 import {createRealtimeCombatRuntime,stepRealtimeCombat,findMeleeTargets,type RealtimeCombatStepCallbacks} from './realtimeCombat';
@@ -154,6 +155,50 @@ test('Save: crates survive, an expedition from before gets the hall and keeps ev
  const own=fresh();own.floors[1]={...f,tiles:f.tiles.map(r=>r.map(t=>({...t})))};own.floors[1].tiles[6][6]={kind:'floor'};
  assert.equal(installBestiary(own),false,'a cellar somebody rebuilt stays as it is');
 }));
+
+test('Bestiary: the southern annex is reachable without opening Olda or any other cage',()=>{
+ let s=at(calm(),8,17,2);s.calm=100;s.bag.bestiary_key=1;
+ const fly=()=>s.enemies.find(e=>e.id==='bestiary_giant_fly')!;
+ const olda=()=>s.enemies.find(e=>e.id==='bestiary_fire_guardian_olda')!;
+ assert.equal(s.floors[1].height,25);assert.ok(isCaged(s,fly())&&isCaged(s,olda()));
+ s=interactDungeon(s,'default',()=>20,undefined,true).state;
+ for(let i=0;i<5;i++){
+  const r=moveParty(s,'forward',()=>20,undefined,true);assert.ok(r.moved);s=r.state;
+ }
+ assert.deepEqual([s.x,s.y],[8,22]);s.dir=1;
+ assert.match(getContextualInteractLabel(s)!,/Otevřít klec: Jeskynní moucha/);
+ const p={x:8.5,y:22.5,yaw:0};
+ assert.ok('why' in muscaTarget(s,createRealtimeCombatRuntime(s),p,(x,y)=>isFreeTileWalkable(s,x,y)));
+ s=interactDungeon(s,'default',()=>20,undefined,true).state;
+ assert.equal(isCaged(s,fly()),false);assert.ok(isCaged(s,olda()));
+ const target=muscaTarget(s,createRealtimeCombatRuntime(s),p,(x,y)=>isFreeTileWalkable(s,x,y));
+ assert.ok('id' in target&&target.id===fly().id,JSON.stringify(target));
+});
+test('Bestiary: an old save gets exactly one wing and fly, and keeps released or defeated Olda',()=>withStore(data=>{
+ const legacy=()=>{
+  const s=at(fresh(),7,17,0);s.floors[1]=withoutMuscaAnnex(s.floors[1]);
+  s.enemies=s.enemies.filter(e=>e.id!=='bestiary_giant_fly');
+  const olda=s.enemies.find(e=>e.id==='bestiary_fire_guardian_olda')!;olda.x=8;olda.y=19;olda.hp=11;
+  s.floors[1].tiles[18][8]={kind:'door_locked',lockKey:'bestiary_key'};
+  s.floors[1].tiles[17][7].chalkMark=true;s.floors[1].explored[17][7]=true;
+  return {s,olda};
+ };
+ for(const released of [false,true]){
+  const {s,olda}=legacy();
+  if(released){olda.x=8;olda.y=17;olda.defeated=true;s.floors[1].tiles[18][8].kind='door_open';}
+  data.set(STORAGE_KEY,JSON.stringify(s));const got=loadExpeditionState()!;
+  assert.ok(got);const floor=got.floors[1],e=got.enemies.find(e=>e.id===olda.id)!;
+  assert.equal(floor.height,25);assert.ok(floor.tiles[17][7].chalkMark&&floor.explored[17][7]);
+  assert.deepEqual([got.x,got.y],[7,17]);assert.deepEqual([e.x,e.y,e.hp,e.defeated],released?[8,17,11,true]:[6,22,11,false]);
+  assert.equal(floor.tiles[18][8].kind,released?'door_open':'door_locked');
+  assert.equal(got.enemies.filter(e=>e.id==='bestiary_giant_fly').length,1);
+  const fly=got.enemies.find(e=>e.id==='bestiary_giant_fly')!;fly.defeated=true;
+  assert.equal(installMuscaBestiary(got),false);assert.ok(fly.defeated);
+ }
+ const {s}=legacy();s.floors[1].tiles[20][8]={kind:'floor'};
+ const snapshot=JSON.stringify(s);assert.equal(installMuscaBestiary(s),false);assert.equal(JSON.stringify(s),snapshot);
+}));
+
 test('Scriptorium never hears of the key',()=>{
  const s=fresh();s.launch={ticketId:'t',companionId:'hanus',metallurgiaRara:false};s.bag.bestiary_key=1;s.mode='gameover';s.outcome='returned';
  const r=buildExpeditionResult(s)!;assert.equal(r.items!.bestiary_key,undefined);assert.equal(r.carried.bag.bestiary_key,undefined);

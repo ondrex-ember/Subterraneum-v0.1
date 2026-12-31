@@ -24,7 +24,7 @@ import {
   buildNativeSmugglerSprite,
   buildNativeWolfSprite,
   buildNativeWraithSprite,buildNativeFireGuardianSprite,
-  buildNativeSpiderSprite,buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
+  buildNativeGiantFlySprite,buildNativeSpiderSprite,buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
 } from './nativePixelSprites';
 import {
   buildPixelAtlas,
@@ -196,6 +196,7 @@ export class Dungeon25DRenderer {
       wolf: buildNativeWolfSprite(),
       spider_mother:buildNativeSpiderSprite(true),spiderling:buildNativeSpiderSprite(false),
       giant_rat: buildNativeGiantRatSprite(),
+      giant_fly: buildNativeGiantFlySprite(),
       giant_snake: buildNativeGiantSnakeSprite(),
       giant_toad: buildNativeGiantToadSprite(),
     };

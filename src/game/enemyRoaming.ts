@@ -284,7 +284,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
    }
   }else if(archetype==='beast'){
    const nose=state.gait==='sneak'?ENEMY_ROAM.beastSense-1:ENEMY_ROAM.beastSense;
-   const range=e.sprite==='giant_snake'?2:e.sprite==='wolf'||e.sprite==='giant_rat'?Math.max(nose,partyNoiseRadius(state)):nose;
+   const range=e.sprite==='giant_fly'?1:e.sprite==='giant_snake'?2:e.sprite==='wolf'||e.sprite==='giant_rat'?Math.max(nose,partyNoiseRadius(state)):nose;
    const detected=sensed(party,range)<=range;
    const canWalk=e.sprite!=='giant_toad'||tileAt(state,e.floor,e.x,e.y)?.kind==='water'||state.steps%2===0;
    if(detected){
@@ -300,7 +300,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
     if((move&&dist(move,target)===0)||(!move&&dist(e,target)<=1)||target.remaining<=0)delete roam.investigation;
    }else{
     if(e.sprite!=='giant_snake'||a.level!=='alerted')a.level='unaware';a.lost=0;delete a.last;
-    if(canWalk&&e.sprite!=='giant_snake'&&(e.sprite==='giant_toad'&&tileAt(state,e.floor,e.x,e.y)?.kind==='water'||state.steps%2===0)){
+    if(canWalk&&e.sprite!=='giant_snake'&&e.sprite!=='giant_fly'&&(e.sprite==='giant_toad'&&tileAt(state,e.floor,e.x,e.y)?.kind==='water'||state.steps%2===0)){
      const feature=dist(e,home)>radiusOf(e)?home:e.sprite==='giant_toad'?nearestFeature(state,e,home,'water'):nearestFeature(state,e,home,'prey');
      if(feature){
       if(e.sprite==='giant_toad'&&dist(e,feature)>0)move=bestStep(e,feature,4,choices,walk);

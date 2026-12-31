@@ -3,6 +3,7 @@ import { reliefAction } from './game/world/caveLevels';
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
 import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
+import {enterMusca,endMusca} from './game/musca';
 import {catSees,catTouches,scoutRings} from './game/catWays';
 import type {PadMove} from './game/freeLook';
 import {computeUiMood,dirToHeadingDeg,unwrapHeadingDeg} from './game/uiMood';
@@ -182,7 +183,7 @@ function readPlaytestParams(): PlaytestParams | null {
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   if (typeof window === 'undefined') return 'title';
   const params = new URLSearchParams(window.location.search);
-  if(import.meta.env.DEV&&params.get('caveDev')==='1')return 'cave-dev';
+  if(import.meta.env.DEV&&(params.get('caveDev')==='1'||params.get('muscaDev')==='1'))return 'cave-dev';
   if (params.get('monastery') === '1') return 'monastery';
   if (params.get('autostart') === '1') return 'autostart';
   return 'title';
@@ -240,6 +241,11 @@ function Game() {
     }
     const startMode = readStartMode();
     if(startMode==='cave-dev'){
+      if(new URLSearchParams(window.location.search).get('muscaDev')==='1'){
+        const s=createInitialGameState(1465,true);s.floor=2;s.x=3;s.y=1;s.dir=1;s.calm=100;
+        // A separate QA run, never written into the player's saved expedition.
+        reveal(s,2,3,1);return s;
+      }
       const s=createInitialGameState(1465,true);s.floor=2;s.x=6;s.y=7;s.dir=2;s.bag.iron_pickaxe=1;s.enemies.filter(e=>e.guardsObjective).forEach(e=>e.defeated=true);
       return s;
     }
@@ -247,7 +253,7 @@ function Game() {
     return {...awaitWorld(createInitialGameState(1465,startMode==='autostart')),...(startMode==='autostart'?{expeditionId:newExpeditionId()}: {})};
   })()));
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(readAudioSettings);
-  const [controlSettings, setControlSettings] = useState<ControlSettings>(readControlSettings);
+  const [controlSettings, setControlSettings] = useState<ControlSettings>(()=>readStartMode()==='cave-dev'&&new URLSearchParams(window.location.search).get('muscaDev')==='1'?{...readControlSettings(),cameraMode:'free3d',combatMode:'realtime3d'}:readControlSettings());
   const [audioActive, setAudioActive] = useState(false);
   const muted = audioSettings.muted;
   const settingsRef=useRef(audioSettings);
@@ -913,6 +919,18 @@ function Game() {
     const prev=stateRef.current,{state:next,did}=catTouches(prev,x,y);
     commit(prev,next,did==='lever'||did==='thing'?{kind:'cat',sound:did,at:{x,y}}:undefined);
   },[commit]);
+  const handleMuscaEnter=useCallback((id:string)=>{
+    void audioRef.current?.unlock();
+    const prev=stateRef.current,next=enterMusca(prev,id);
+    if(next===prev)return false;
+    commit(prev,next);return true;
+  },[commit]);
+  const handleMuscaReturn=useCallback((alarm:boolean)=>{
+    const prev=stateRef.current;commit(prev,endMusca(prev,alarm));
+  },[commit]);
+  const handleMuscaSees=useCallback((x:number,y:number)=>{
+    const prev=stateRef.current;commit(prev,catSees(prev,[{x,y}]));
+  },[commit]);
   const handleCatReturn=useCallback((touched:boolean)=>{
     const prev=stateRef.current;if(prev.mode!=='playing')return;
     const next=cloneState(prev);
@@ -982,7 +1000,7 @@ function Game() {
   const handleInteract = useCallback((mode: 'default' | 'force' = 'default') => {
     void audioRef.current?.unlock();
     // no rope is caught in mid-fall
-    if(animRef.current.falling)return;
+    if(animRef.current.falling||animRef.current.realtimeView?.soul?.kind==='fly')return;
     if(seatedRef.current){standUp();return;}
     const prev=stateRef.current;
     // with nothing else at hand, the key takes a seat
@@ -1180,6 +1198,7 @@ function Game() {
   }, [commit]);
 
   const openBook = useCallback((tab: BookTab, member: MemberId = 'havel') => {
+    if(animRef.current.realtimeView?.soul?.kind==='fly')return;
     (document.activeElement as HTMLElement | null)?.blur();
     setBook({ tab, member });
   }, []);
@@ -1555,6 +1574,10 @@ function Game() {
             onCatEvent={handleCatEvent}
             onCatSees={handleCatSees}
             onCatReturn={handleCatReturn}
+            onMuscaEnter={handleMuscaEnter}
+            onMuscaReturn={handleMuscaReturn}
+            onMuscaSees={handleMuscaSees}
+            onMuscaBuzz={(x,y,near)=>audioRef.current?.emit([{id:'flyBuzz',gain:near?.7:.6,...(near?{near:true}:{position:{x:x-.5,y:y-.5,z:1}})}])}
             padRef={padRef}
             gaitNow={paceNow}
             jumpRef={jumpRef}

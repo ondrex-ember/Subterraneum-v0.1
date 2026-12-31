@@ -7,14 +7,15 @@ import {onIce,swimming} from './swim';
 import {sips,skinOf} from './water';
 import {getTile} from './world/worldStore';
 
-/** Rudimenta, the first degree: three formulae from the breviary, known from the start and paid for with Calm. */
+/** Rudimenta, the first degree: formulae from the breviary, known from the start and paid for with Calm. */
 export const SPELL_DEGREE='Rudimenta';
-export type SpellId='lux'|'aqua'|'glacies';
-export const SPELL_IDS:readonly SpellId[]=['lux','aqua','glacies'];
-export interface Spell {latin:string;key:'u'|'k'|'n';cost:number;hint:string;fight:string}
+export type SpellId='lux'|'aqua'|'glacies'|'musca';
+export const SPELL_IDS:readonly SpellId[]=['lux','aqua','glacies','musca'];
+export interface Spell {latin:string;key:'u'|'k'|'n'|'y';cost:number;hint:string;fight:string}
 export const SPELLS:Readonly<Record<SpellId,Spell>>={
  lux:{latin:'Lux',key:'u',cost:8,hint:'Světlo bez louče na 40 kroků',fight:'Rozsvítí i uprostřed boje'},
  aqua:{latin:'Aqua benedicta',key:'k',cost:6,hint:'Posvětí jeden doušek z měchu',fight:'Skropí nemrtvého svěcenou vodou'},
+ musca:{latin:'Musca',key:'y',cost:12,hint:'Převtělení do nevšímavé mouchy v dosahu 3 polí',fight:'Pouze mimo boj a tváří k mouše'},
  glacies:{latin:'Glacies',key:'n',cost:6,hint:'Zmrazí vodu před tebou na 30 kroků',fight:'Led pod nohama vezme soku rovnováhu'},
 };
 export const spellByKey=(key:string):SpellId|undefined=>SPELL_IDS.find(id=>SPELLS[id].key===key.toLowerCase());
@@ -22,7 +23,7 @@ export const LUX_STEPS=40;
 export const ICE_STEPS=30;
 export const ICE_CELLS=6;
 /** How far a formula carries when the fight runs in real time, in squares. */
-export const SPELL_RANGE:Readonly<Record<SpellId,number>>={lux:0,aqua:3,glacies:4};
+export const SPELL_RANGE:Readonly<Record<SpellId,number>>={lux:0,aqua:3,glacies:4,musca:3};
 
 export const isIced=(s:Pick<GameState,'ice'>,floor:number,x:number,y:number):boolean=>s.ice?.floor===floor&&s.ice.cells.includes(x+','+y);
 
@@ -50,6 +51,7 @@ export function waterAhead(s:GameState):string[]{
 /** Why the formula cannot be spoken now. With a foe it is a cast in a fight, without one a cast in peace. */
 export function spellBlocker(s:GameState,id:SpellId,foe?:DungeonEnemy|null):string|null{
  if(s.mode!=='playing'||s.activeContainerId||s.activeInscription)return 'Teď nelze';
+ if(id==='musca')return 'Pouze z 3D pohledu v reálném čase (Y)';
  const free=id==='aqua'&&!!foe&&skinOf(s).holy>0;
  if(id==='lux'){
   // The formula may be spoken anywhere: under the sky it is as dark at night as in the cellar.
@@ -110,6 +112,7 @@ export function speak(state:GameState,id:SpellId):GameState{
 /** A formula spoken against a foe. Changes the caller's own copy of the state; the caller has checked the blocker.
  * Returns whether it breaks the foe's swing. */
 export function spellAtFoe(s:GameState,id:SpellId,foe:DungeonEnemy,roll:RollFn):{interrupted:boolean}{
+ if(id==='musca')return {interrupted:false};
  if(id==='lux'){light(s);return {interrupted:false};}
  if(id==='aqua'){
   const w=skinOf(s),from=w.holy?'holy':w.raw?'raw':'boiled';

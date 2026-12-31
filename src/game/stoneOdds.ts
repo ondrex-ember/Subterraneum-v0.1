@@ -15,7 +15,7 @@ export const STONE_RANGE=3;
 export type StoneAim='body'|'head';
 
 export const buildOf=(e:Pick<DungeonEnemy,'sprite'|'dnd'>):Build=>
- e.sprite==='stone_giant'?'giant':e.sprite==='spiderling'?'small':e.sprite==='wolf'?'hound'
+ e.sprite==='stone_giant'?'giant':(e.sprite==='spiderling'||e.sprite==='giant_fly')?'small':e.sprite==='wolf'?'hound'
  :e.dnd.archetype==='beast'||e.sprite==='spider_mother'?'beast':'man';
 
 type Row=readonly [number,number,number];

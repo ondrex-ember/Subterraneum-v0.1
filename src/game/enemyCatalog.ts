@@ -6,7 +6,7 @@ import type {DungeonEnemy,EnemyIntent,EnemyLook,EnemySpriteId,FloorId,LootEntry}
  * and its book all read it from here. Named foes of the static floors (Vít, the wolf of the Morava, the censer
  * wraith) are people of their own and keep their numbers in static-floors.json.
  * `depth` is the distance from the authored cave; it matters only to species that live down there. */
-export type SpeciesId='giant_rat'|'giant_snake'|'giant_toad'|'spiderling'|'spider_mother'|'wolf'|'cave_dog'|'smuggler'|'miner'|'wraith'|'miner_wraith'|'fire_guardian'|'fire_guardian_olda'|'stone_giant';
+export type SpeciesId='giant_rat'|'giant_snake'|'giant_toad'|'spiderling'|'spider_mother'|'wolf'|'cave_dog'|'smuggler'|'miner'|'wraith'|'miner_wraith'|'fire_guardian'|'fire_guardian_olda'|'stone_giant'|'giant_fly';
 type Strength=Pick<DungeonEnemy,'name'|'subtitle'|'hp'|'ac'|'atkBonus'|'xpReward'|'loot'|'dnd'|'intents'>;
 export interface Species{
  id:SpeciesId;
@@ -88,6 +88,12 @@ const LIST:Species[]=[
   strength:fixed({name:'Kamenný obr',subtitle:'Prastarý strážce skal',hp:80,ac:15,atkBonus:6,xpReward:85,loot:[],
    dnd:{archetype:'undead',abilities:{sil:22,obr:6,odo:20,int:8,mou:13,cha:6},moraleDc:20,fleeHpRatio:0,resistances:[],vulnerabilities:[],traitLabel:'Neutrální · brání se až po útoku'},
    intents:[heavy('Kamenná pěst',[8,13],'Pomalý mohutný nápřah'),heavy('Úder oběma pažemi',[10,16],'Ustup z dosahu')]})},
+ {id:'giant_fly',label:'Jeskynní moucha',sprite:'giant_fly',badge:'F',color:'#9c9573',
+  lore:'Musca cavernalis. Obří moucha s rychlými výpady, slabým zrakem do dálky a citlivostí na pohyb. Lze ji ovládnout formulí Musca, dokud o družině neví.',
+  strength:fixed({name:'Jeskynní moucha',subtitle:'Musca cavernalis · rychlý létající hmyz',hp:10,ac:14,atkBonus:3,xpReward:8,loot:[],
+   dnd:{archetype:'beast',abilities:{sil:5,obr:19,odo:7,int:1,mou:13,cha:3},moraleDc:9,fleeHpRatio:.2,resistances:[],vulnerabilities:['fire'],traitLabel:'Rychlý let · Slabina: oheň · Musca'},
+   intents:[{kind:'quick',label:'Bodnutí sosákem',damageRange:[2,4],detail:'Krátký rychlý výpad'},heavy('Střemhlavý nálet',[3,5],'Ustup nebo kryj družinu')]})},
+
 ];
 export const ENEMY_SPECIES:readonly SpeciesId[]=LIST.map(s=>s.id);
 const BY_ID=Object.fromEntries(LIST.map(s=>[s.id,s])) as Record<SpeciesId,Species>;

@@ -19,7 +19,7 @@ export function populateChunk(seed:number,version:number,cx:number,cy:number,til
  }
 }
 export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tiles:readonly DungeonTile[]):DungeonEnemy[]{
- if(caveChunk(cx,cy))return [];
+ if(caveChunk(cx,cy))return version>=2?chunkMusca(seed,cx,cy,tiles,[],version):[];
  if(version>=2){
   const {life}=recipeOf(seed,version);
   const existing=chunkEnemiesV2(seed,cx,cy,tiles,version,life);
@@ -35,6 +35,7 @@ export function chunkEnemies(seed:number,version:number,cx:number,cy:number,tile
   }
   if(first||!isRoom(layout)&&nestSeed%(life==='spiders'?2:7)===0)all.push(...nestEnemies(nestSeed,cx,cy,tiles,all));
   all.push(...chunkStoneGiant(seed,cx,cy,tiles,all,version));
+  all.push(...chunkMusca(seed,cx,cy,tiles,all,version));
   return all;
  }
  const rng=rng32(hash32(seed,version,cx,cy,0x656e656d));
@@ -172,4 +173,25 @@ export function chunkStoneGiant(seed:number,cx:number,cy:number,tiles:readonly D
  candidates.sort((a,b)=>Math.hypot(a%CHUNK-7.5,(a/CHUNK|0)-7.5)-Math.hypot(b%CHUNK-7.5,(b/CHUNK|0)-7.5)||a-b);
  const i=candidates[0],p=speciesStrength('stone_giant');
  return [{id:'g:'+cx+','+cy+':'+i,floor:3,x:ox+i%CHUNK,y:oy+(i/CHUNK|0),sprite:'stone_giant',...p,maxHp:p.hp,moraleState:'steady',conditions:[],intentIndex:0,defeated:false}];
+}
+
+/** Independent fly habitat stream. One accessible specimen in the first authored cave;
+ * rare wild flies elsewhere in cisterns and ossuaries. Never replace previous spawn identities. */
+export function chunkMusca(seed:number,cx:number,cy:number,tiles:readonly DungeonTile[],existing:readonly DungeonEnemy[],version=2):DungeonEnemy[]{
+ if(version<2)return [];
+ const authored=caveChunk(cx,cy);
+ if(authored&&(cx!==0||cy!==1))return [];
+ if(!authored&&(!['cistern','ossuary'].includes(worldLayout(seed,cx,cy,version))||hash32(seed,version,cx,cy,0x6d757363)%4!==0))return [];
+ const candidates=tiles.flatMap((t,i)=>{
+  const lx=i%CHUNK,ly=i/CHUNK|0,x=cx*CHUNK+lx,y=cy*CHUNK+ly;
+  if(t.kind!=='floor'||t.loot||t.note||t.facility||lx<3||lx>12||ly<3||ly>12)return [];
+  if(!VECTORS.every(([dx,dy])=>tiles[tileIndex(lx+dx,ly+dy)]?.kind==='floor'))return [];
+  if(existing.some(e=>Math.hypot(e.x-x,e.y-y)<3))return [];
+  return [i];
+ });
+ if(!candidates.length)return [];
+ // In the entrance hall aim for 9,23, not at the return threshold.
+ const i=authored?candidates.sort((a,b)=>Math.hypot(a%CHUNK-9,(a/CHUNK|0)-7)-Math.hypot(b%CHUNK-9,(b/CHUNK|0)-7))[0]:candidates[hash32(seed,cx,cy,0x666c79)%candidates.length];
+ const p=speciesStrength('giant_fly');
+ return [{id:'m:'+cx+','+cy+':'+i,floor:3,x:cx*CHUNK+i%CHUNK,y:cy*CHUNK+(i/CHUNK|0),sprite:'giant_fly',...p,maxHp:p.hp,conditions:[],conditionDurations:{},intentIndex:0,defeated:false,moraleState:'steady'}];
 }

@@ -1,3 +1,4 @@
+import {generatedEnemyOrigin} from './world/worldStore';
 import {questActionHere,useQuestAction} from './quests/questProgress';
 import {openOnFoot} from './monasterySolids';
 import {leaveRemains} from './remains';
@@ -2010,8 +2011,9 @@ export type CombatActionId =
   | 'player_tonic' // Strength tonic: a deep heal for one who still stands
   | 'player_torch' // Relight the torch
   | 'player_tactic' // Contextual D&D tactic: Intimidate with Fire / Parley / Exorcism
-  | 'spell_lux' // Rudimenta: the three first formulae
+  | 'spell_lux' // Rudimenta: the first formulae
   | 'spell_aqua'
+  | 'spell_musca'
   | 'spell_glacies'
   | 'retreat';
 
@@ -2243,6 +2245,7 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   }
   if (action === 'player_tactic') return getTacticalActionMeta(enemy, state).disabledReason ?? null;
   if(action==='player_torch')return torchBlocker(state,undefined,true);
+  if(action==='spell_musca')return 'Musca se sesílá pouze z 3D pohledu mimo boj';
   if(action==='spell_lux'||action==='spell_aqua'||action==='spell_glacies')return spellBlocker(state,action.slice(6) as SpellId,enemy);
   const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : action === 'player_tonic' ? TONIC : 'bandage';
   if (!state.quick.includes(item)) return 'Není na opasku';
@@ -3671,6 +3674,7 @@ export type RealtimeScribeActionId =
   | 'player_tactic'
   | 'spell_lux'
   | 'spell_aqua'
+  | 'spell_musca'
   | 'spell_glacies';
 
 /**
@@ -3683,7 +3687,7 @@ export function resolveRealtimeScribeAction(
   targetEnemyId: string | null,
   customRoll?: RollFn
 ): { state: GameState; ok: boolean; interrupted: boolean; sound: 'hit' | 'combo' | 'heal' | 'miss' } {
-  if (state.mode !== 'playing') return { state, ok: false, interrupted: false, sound: 'miss' };
+  if (state.mode !== 'playing' || action === 'spell_musca') return { state, ok: false, interrupted: false, sound: 'miss' };
   const next = cloneState(state);
   const roll = resolveRollFn(next, customRoll);
   const enemy = targetEnemyId
@@ -3936,6 +3940,9 @@ export function syncRealtimeEnemyTile(state: GameState, enemyId: string, tx: num
   const enemy = next.enemies.find((e) => e.id === enemyId)!;
   enemy.x = tx;
   enemy.y = ty;
+  if(enemy.sprite==='giant_fly'&&enemy.floor===3){
+    const home=generatedEnemyOrigin(enemy.id);if(home&&Math.abs(tx-home.x)+Math.abs(ty-home.y)<=48)rememberEnemyRoam(next,enemy,home);
+  }
   return next;
 }
 

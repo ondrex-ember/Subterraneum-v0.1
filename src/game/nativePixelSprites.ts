@@ -883,3 +883,16 @@ export function buildNativeSpiderSprite(mother:boolean):PixelSprite{
   return g.outline(P(0));
  });return {w:W,h:H,pixels:frames[0],frames,footBottomY:detectFootRow(frames[0],W,H)};
 }
+
+/** Emergency silhouette only until the authored Musca sprite/mesh has loaded. */
+export function buildNativeGiantFlySprite(): PixelSprite {
+ const w=48,h=40,pixels=new Uint32Array(w*h);
+ const oval=(cx:number,cy:number,rx:number,ry:number,c:number)=>{
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)pixels[y*w+x]=P(c);
+ };
+ oval(12,13,10,5,13);oval(36,13,10,5,13);
+ oval(24,18,8,11,5);oval(24,26,7,6,9);
+ oval(19,25,4,4,17);oval(29,25,4,4,17);
+ for(let i=0;i<3;i++){for(let j=0;j<9;j++){let y=27+i*3+Math.floor(j/3);if(y<h){pixels[y*w+18-j]=P(4);pixels[y*w+29+j]=P(4);}}}
+ return {w,h,pixels,footBottomY:detectFootRow(pixels,w,h)};
+}

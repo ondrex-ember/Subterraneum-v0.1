@@ -1,7 +1,7 @@
 import type {DungeonEnemy,EnemyIntentKind} from '../types';
 import type {SoundId} from './catalog';
 type EnemyIdentity=Pick<DungeonEnemy,'sprite'|'floor'>&Partial<Pick<DungeonEnemy,'id'|'look'>>;
-export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith'|'fireguardian'|'spider'|'spidermother'|'stonegiant';
+export type EnemySoundProfileId='vit'|'miner'|'wolf'|'dog'|'rat'|'snake'|'toad'|'wraith'|'minerwraith'|'fireguardian'|'spider'|'spidermother'|'stonegiant'|'fly';
 interface EnemySoundProfile {
   alert:SoundId;attack:SoundId;pain:SoundId;death:SoundId;fall:SoundId;
   defense:SoundId;impact:SoundId;step:SoundId;lunge:SoundId;
@@ -11,6 +11,7 @@ interface EnemySoundProfile {
  * Several generated humans (guards, journeymen, miners) share the miner voice.
  */
 export const ENEMY_SOUNDS:Record<EnemySoundProfileId,EnemySoundProfile>={
+  fly:{alert:'flyBuzz',attack:'flyDive',pain:'flyStop',death:'flyStop',fall:'spiderFall',defense:'cloth',impact:'biteClose',step:'flyBuzz',lunge:'flyDive'},
   stonegiant:{alert:"giantWake",attack:"giantSweep",pain:"giantHit",death:"giantDeath",fall:"giantFall",defense:"giantHit",impact:"giantImpact",step:"giantStomp",lunge:"giantStomp"},
   spider:{alert:'spiderHiss',attack:'spiderStrike',pain:'spiderPain',death:'spiderPain',fall:'spiderFall',defense:'spiderTarsus',impact:'biteClose',step:'spiderTarsus',lunge:'spiderTarsus'},
   spidermother:{alert:'spiderMotherHiss',attack:'spiderMotherStrike',pain:'spiderPain',death:'spiderMotherHiss',fall:'spiderFall',defense:'spiderTarsus',impact:'biteClose',step:'spiderTarsus',lunge:'spiderTarsus'},
@@ -32,6 +33,7 @@ export function enemySoundId(e:EnemyIdentity):EnemySoundProfileId{
   switch(e.sprite){
     case 'stone_giant':return 'stonegiant';
     case 'spider_mother':return 'spidermother';
+    case 'giant_fly':return 'fly';
     case 'spiderling':return 'spider';
     case 'fire_guardian':return 'fireguardian';
     case 'smuggler':return e.floor===3||e.look==='miner'?'miner':'vit';
@@ -58,5 +60,5 @@ export function enemyWeaponImpact(e:EnemyIdentity,intent:EnemyIntentKind):SoundI
 }
 
 /** Morale break is not a death scream. Each species keeps its own voice. */
-const RETREAT:Record<EnemySoundProfileId,SoundId>={stonegiant:'giantHit',wolf:'wolfWhimper',dog:'dogWhimper',rat:'ratDistress',snake:'snakeDistress',toad:'toadDistress',vit:'humanDistress',miner:'minerDistress',wraith:'ghostDistress',minerwraith:'minerGhostDistress',spider:'spiderDistress',spidermother:'motherDistress',fireguardian:'guardianDistress'};
+const RETREAT:Record<EnemySoundProfileId,SoundId>={fly:'flyBuzz',stonegiant:'giantHit',wolf:'wolfWhimper',dog:'dogWhimper',rat:'ratDistress',snake:'snakeDistress',toad:'toadDistress',vit:'humanDistress',miner:'minerDistress',wraith:'ghostDistress',minerwraith:'minerGhostDistress',spider:'spiderDistress',spidermother:'motherDistress',fireguardian:'guardianDistress'};
 export const enemyRetreatSound=(e:EnemyIdentity):SoundId=>RETREAT[enemySoundId(e)];

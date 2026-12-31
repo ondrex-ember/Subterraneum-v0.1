@@ -1,3 +1,4 @@
+import {createEnemyPreset} from './enemyCatalog';
 import { installPrecinct, outOfScrub } from './precinctData';
 import { BREACH, CAVE_PICKAXE, SANCTUM } from './world/caveData';
 import { roomSquares } from './sanctum';
@@ -176,6 +177,15 @@ export function createInitialContainers(packOverride?: StaticFloorsPack | null):
 }
 
 const CLOSED: Partial<Record<TileKind, TileKind>> = { door_open: 'door_locked', secret_open: 'secret_wall' };
+/** Fixed footprint of the cellar before the southern wing. Keep old migrations independent. */
+export function withoutMuscaAnnex(f:FloorMap):FloorMap{
+ if(f.id!==1||f.width!==14||f.height!==25)return f;
+ const tiles=f.tiles.slice(0,21).map(row=>[...row]);
+ tiles[20][8]={kind:'wall'};
+ return {...f,height:21,tiles,explored:f.explored.slice(0,21),rooms:f.rooms?.filter(r=>r.id!=='bestiarium_alatum')};
+}
+const OLDA_ID='bestiary_fire_guardian_olda',FLY_CAGE_ID='bestiary_giant_fly';
+
 /** Squares of the ways for the cat alone, by floor. In older saves they are plain rock. */
 const CAT_WAYS: Partial<Record<FloorId, readonly string[]>> = {
   1: ['10,5', '11,5', '11,6', '12,5', '2,9', '2,10', '2,8'],
@@ -187,7 +197,7 @@ export function installCatWays(state: Pick<GameState, 'floors' | 'seed'>): boole
   const start = createInitialFloors(state.seed);
   for (const id of [1, 2] as FloorId[]) {
     const old = state.floors[id];
-    const fresh = withoutInfill(start[id]);
+    const fresh = withoutInfill(id===1&&old?.height!==25?withoutMuscaAnnex(start[id]):start[id]);
     if (!old || old.width > fresh.width || old.height > fresh.height) continue;
     const mine = new Set(CAT_WAYS[id]);
     const at = (x: number, y: number): DungeonTile | undefined => old.tiles[y]?.[x];
@@ -218,7 +228,7 @@ export function installCatWays(state: Pick<GameState, 'floors' | 'seed'>): boole
  * south and east, so nothing the party has done or marked moves. A cellar of another shape is left alone. */
 export function installBestiary(state: Pick<GameState, 'floors' | 'enemies' | 'containers'>): boolean {
   const old = state.floors[1];
-  const fresh = withoutInfill(buildFloorFromBlueprint(STATIC_PACK.floors.find((f) => f.id === 1)!));
+  const fresh = withoutInfill(withoutMuscaAnnex(buildFloorFromBlueprint(STATIC_PACK.floors.find((f) => f.id === 1)!)));
   if (old?.width !== 11 || old.height !== 10) return false;
   const joined = (x: number, y: number) => (y === 8 && x === 7) || CAT_WAYS[1]!.includes(x + ',' + y);
   const same = old.tiles.every((row, y) =>
@@ -236,9 +246,57 @@ export function installBestiary(state: Pick<GameState, 'floors' | 'enemies' | 'c
     rooms: [...(old.rooms ?? []), ...(fresh.rooms ?? [])],
   };
   Object.assign(state.floors[1].tiles[5][0], { looseBrick, loot });
-  state.enemies.push(...createInitialEnemies().filter((e) => e.caged && !state.enemies.some((o) => o.id === e.id)));
+  state.enemies.push(...createInitialEnemies().filter((e) => e.caged && e.id!==FLY_CAGE_ID && !state.enemies.some((o) => o.id === e.id)).map(e=>e.id===OLDA_ID?{...e,x:8,y:19}:e));
   const body = state.containers.find((c) => c.id === 'body_pilgrim');
   const now = createInitialContainers().find((c) => c.id === 'body_pilgrim');
   if (body && now) body.subtitle = now.subtitle;
   return true;
+}
+
+/** Southern wing through the old right-hand grate; preserve all existing map coordinates,
+ * player marks and opened gates. Olda moves only if still securely in his original cage. */
+export function installMuscaBestiary(s:Pick<GameState,'floors'|'enemies'|'containers'|'crates'|'floor'|'x'|'y'|'activeEnemyId'>):boolean{
+ const old=s.floors[1];
+ if(old?.width!==14||old.height!==21)return false;
+ const fresh=buildFloorFromBlueprint(STATIC_PACK.floors.find(f=>f.id===1)!);
+ const before=withoutMuscaAnnex(fresh);
+ if(old.name!==before.name||old.tiles[18]?.[8]?.lockKey!=='bestiary_key'||old.tiles[18]?.[7]?.note?.book!=='bestiary')return false;
+ const shape=(k:TileKind)=>CLOSED[k]??k;
+ if(!before.tiles.every((row,y)=>row.every((t,x)=>{
+  const a=old.tiles[y]?.[x];if(!a)return false;
+  return shape(a.kind)===t.kind||((infillAt(1,x,y)||CAT_WAYS[1]!.includes(x+','+y))&&a.kind==='wall');
+ })))return false;
+ const rock=old.tiles[20][8];
+ if(rock.kind!=='wall'||Object.keys(rock).some(k=>k!=='kind'&&k!=='chalkMark'))return false;
+ if([s,...s.enemies,...s.containers,...(s.crates??[])].some(o=>o.floor===1&&(o.y>=21||o.y===20&&o.x===8)))return false;
+ const tiles=old.tiles.map(row=>[...row]);
+ tiles[20][8]={...fresh.tiles[20][8],...(rock.chalkMark?{chalkMark:true}:{})};
+ tiles.push(...fresh.tiles.slice(21));
+ const outer=tiles[18][8];
+ if(!outer.note)tiles[18][8]={...outer,note:fresh.tiles[18][8].note};
+ const book=tiles[18][7];
+ if(book.note?.body==='Kniha o všem, co žije v klecích.')tiles[18][7]={...book,note:fresh.tiles[18][7].note};
+ const olda=s.enemies.find(e=>e.id===OLDA_ID);
+ if(olda&&!olda.defeated&&olda.caged&&olda.floor===1&&olda.x===8&&olda.y===19&&outer.kind==='door_locked'&&s.activeEnemyId!==olda.id){
+  olda.x=6;olda.y=22;
+  if(olda.roam&&olda.roam.homeX===8&&olda.roam.homeY===19){olda.roam.homeX=6;olda.roam.homeY=22;}
+  if(outer.doorUnlocked)tiles[22][7]={...tiles[22][7],doorUnlocked:true};
+ }
+ const annex=fresh.rooms?.find(r=>r.id==='bestiarium_alatum');
+ s.floors[1]={...old,height:fresh.height,tiles,explored:[...old.explored,...fresh.explored.slice(21)],rooms:[...(old.rooms??[]),...(annex?[annex]:[])]};
+ if(!s.enemies.some(e=>e.id===FLY_CAGE_ID))s.enemies.push(createInitialEnemies().find(e=>e.id===FLY_CAGE_ID)!);
+ return true;
+}
+
+/** Fixed encounters: two specimens, so the first can be fought and the second controlled. */
+export const MUSCA_TEST_SPAWNS=[[6,1],[1,5]] as const;
+/** Install on an old expedition once per stable id; slain flies stay slain. */
+export function installMuscaSpawns(s:Pick<GameState,'floors'|'enemies'>&Partial<Pick<GameState,'floor'|'x'|'y'>>):void{
+ // A custom scenario may intentionally contain none of the original crypt's inhabitants.
+ if(!s.enemies.some(e=>e.id==='wraith_censer'))return;
+ for(const [x,y] of MUSCA_TEST_SPAWNS){
+  const e=createEnemyPreset('giant_fly',2,x,y,'musca_test');
+  const tile=s.floors[2]?.tiles[y]?.[x];
+  if(!(s.floor===2&&s.x===x&&s.y===y)&&tile?.kind==='floor'&&!tile.loot&&!tile.facility&&!s.enemies.some(a=>a.id===e.id||(!a.defeated&&a.floor===2&&a.x===x&&a.y===y)))s.enemies.push(e);
+ }
 }

@@ -48,7 +48,7 @@ export function foeBodies(state:GameState,moved?:ReadonlyMap<string,MovedFoe>,ey
  const from=eye??{x:(state.x+.5)*S,z:(state.y+.5)*S};
  return state.enemies.filter(e=>e.floor===state.floor&&!e.defeated&&Math.abs(e.x-state.x)+Math.abs(e.y-state.y)<=8).map(e=>{
   const at=moved?.get(e.id),x=(at?at.wx:e.x+.5)*S,z=(at?at.wz:e.y+.5)*S;
-  return {id:e.id,x,z,base:terrainHeight(state,x,z),build:buildOf(e),front:front(state,e,x,z,from,at?.aiState??'idle')};
+  return {id:e.id,x,z,base:terrainHeight(state,x,z)+(e.sprite==='giant_fly'?.83:0),build:buildOf(e),front:front(state,e,x,z,from,at?.aiState??'idle')};
  });
 }
 

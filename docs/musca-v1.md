@@ -1,0 +1,115 @@
+# Subterraneum — Musca cavernalis v1.1
+
+Základ: veřejný repozitář ondrex-ember/Subterraneum-v0.1, commit
+`7b93547f398a6065dd6ef5900b934fb8bb6ac99c`. Balík je určen k rozbalení do
+kořene tohoto repozitáře; nejprve zkontrolujte `git status` a vlastní změny.
+Do vzdáleného repozitáře nebyl proveden commit ani push.
+Je-li již nasazen balík Musca v1.0, stačí malý aktualizační ZIP v1.0 → v1.1.
+Pokud mezitím vznikly vlastní změny ve stejných souborech, před přepsáním je slučte.
+
+## Rychlý test
+
+1. Spusťte `npm run dev` (výchozí port 3000).
+2. Otevřete `http://localhost:3000/?muscaDev=1`. Režim je pouze ve vývojovém
+   serveru, samostatná výprava bez ukládání běžného saveu; automaticky používá
+   3D Real-Time. Písař stojí v kryptě na (3,1) čelem k východu; živá moucha
+   je na (6,1), přesně tři pole od něj. Nechoďte k ní těsně před sesláním.
+3. Stiskněte **Y** (nebo zelenou formuli **Musca** na liště). Očekávejte
+   změnu pohledu, -12 Klidu a samostatný HUD.
+4. **WASD** / joystick letí po průchodných polích, myš / dotyk rozhlíží,
+   **Space** zvyšuje výšku, **X** snižuje výšku; tlačítka v HUD fungují i na
+   dotyku. **Y** / Návrat vrátí vědomí okamžitě; nejpozději za 30 s
+   nebo při nebezpečí těsně u lidského těla.
+5. Pro test boje stránku obnovte. Obejděte zatopené pole jižní chodbou
+   (z (3,1) přes (3,3) na východ k (6,3), poté na sever); přiblížení k mouše
+   ji upozorní a spustí její běžnou bojovou AI. Havel používá stávající
+   útok/parry/úskok. Během pronásledování nesmí Musca fungovat.
+6. Znovu obnovte scénář, otočte se od mouchy, ustupte mimo tři pole nebo
+   postavte mezi sebe a mouchu zeď. Formule musí být zamítnuta bez ztráty Klidu.
+
+## Výskyt v normální hře
+
+- 2. patro, Zatopená krypta a Husitská skrýš: (6,1) u vody a (1,5) u folia.
+  Souřadnice jsou indexy od nuly, identifikátory mají stabilní suffix musca_test.
+  Jsou skutečně v `src/maps/static-floors.json` a editor je vidí.
+  Uložené standardní krypty bez těchto ID získají jedince na volném suchém
+  poli; zabitý jedinec se při načtení neobnoví.
+- Průlom: jeden jedinec v první vstupní síni, nejbližší bezpečné pole k (9,23).
+- Dále vzácně v generovaných mokrých komorách (cisterna či kostnice,
+  vlastním deterministickým populačním proudem; staré ID nepřátel beze změny).
+  Generátor v1 se nemění.
+- Bestiář a editor sdílejí druh `giant_fly`. Knižní bestiář zobrazuje
+  Meshy předlohu a skutečný stav klece.
+- **1. patro, fyzický Bestiář:** od knihy Liber bestiarum pokračuj pravou
+  mříží na jih. Nové křídlo měří čtyři přidané řady mapy (14 × 25 místo
+  14 × 21), chodba vede přes původní Oldovu klec. Olda má v novém křídle
+  levou klec (6,22) a moucha pravou (10,22), každou o 2 × 2 polích,
+  samostatně uzamčenou klíčem Bestiáře, s lampou.
+- Pro boj klec otevři, pro Muscu zůstaň stát na (8,22) čelem k východu,
+  otevři pravou mříž a stiskni Y, dokud moucha není upozorněná.
+  Klec drží mouchu uvnitř; v zavřené kleci se do ní převtělit nelze.
+  Výcvikový jedinec nedává XP ani kořist.
+- Při načtení standardního staršího sklepení se připojí křídlo bez posunu
+  hráče či starých místností. Olda se přesouvá jen pokud ještě žije v původní
+  zavřené kleci a není v aktivním boji; uvolněný nebo poražený zůstane
+  na svém místě. Přestavěné vlastní mapy se automaticky nemění.
+- Journal → Formule obsahuje Muscu (Y, −12 Klidu); sesílá se v 3D pohledu
+  v reálném čase, nikoli přímo ze stránky deníku, kvůli kontrole výhledu.
+
+## Charakteristiky
+
+| Vlastnost | Hodnota |
+|---|---|
+| Druh | Musca cavernalis, beast |
+| Život / AC / bonus útoku | 10 / 14 / +3 |
+| Síla / Obratnost / Odolnost | 5 / 19 / 7 |
+| Rychlý útok | bodnutí sosákem 2–4 |
+| Těžký útok | střemhlavý nálet 3–5 |
+| Rychlost | 2,05 pole/s |
+| Detekce v RT | přímý zrak max. 1,8 pole při světle; rušivý běh 3,2 |
+| Dosah / výpad | 0,85 / 1,28 pole |
+| Odměna | 8 XP, bez peněz či masa |
+| Slabina | oheň |
+
+Směr pohledu testuje skutečnou spojitou pozici mouchy, kužel ±36°,
+vzdálenost <= 3 pole, viditelnost přes mřížku a tenké zdi a stav
+idle/unaware bez vyšetřování zvuku. Nesmí probíhat boj, hráč musí být živý,
+v RT 3D na pevné zemi, nesmí být v jiné podobě ani uprostřed výpadu.
+Běžný tahový boj Muscu nenabízí jako použitelnou formuli.
+
+## Grafika a zvuk
+
+- Meshy model z původní `Subterraneum_Musca_Cavernalis_v1.0.blend`, nezměněná
+  textura; GLB je v metrovém měřítku, +Z vpřed. Přidány opatrné lokální
+  křídelní morph targets WingLift a WingDown. Nejde o plnohodnotný skelet
+  jednotlivých nohou/křídel; `tools/export-musca.py` reprodukuje konverzi.
+- V letu vznášení, rychlé kmity křídel, nálet, pád při smrti.
+  Pixelový nouzový sprite a originální náhled předlohy zachovají hru při
+  nenačteném GLB. Čtyři vlastní syntetické zvukové efekty bzučení / náletu /
+  umlknutí jsou registrovány do prostorového creature audio systému.
+- V převtělení: širší FOV (87° vertikálně místo 64°), oslabené barvy,
+  jemná ztráta ostrosti, hexagonální švy, měkké periferie; HUD ukazuje život,
+  čas, výšku, směr a upozornění na pohyb viditelného nepřítele. Není to
+  fyzikálně přesný model oka ani skutečných 360°. Hra nezpomaluje objektivní
+  čas; rychlejší let a detekce pohybu poskytují pocit hmyzího vnímání.
+- Let V1 je ve stejném průchodném patře s výškou 0,20–1,65 m nad povrchem;
+  bezpečné kolize mřížky, bez přechodu mezi patry, průletu do reliefových
+  úrovní, trhlin a přistávání na stěnách či stropě. Je možné jen pozorovat,
+  nikoli v mouše používat předměty či zbraň. Na konci se moucha ponechá na
+  poslední volné průchodné dlaždici, jinak na předchozí pozici.
+- Tělo družiny zůstává na místě; save neukládá aktivní převtělení.
+  Obnovení hry vrátí hráče do těla, již zaplacený Klid zůstává zaplacený.
+
+## Kontrola
+
+`npm run lint`, `npm run build` a cílené TypeScript testy.
+Sadu testů lze zopakovat příkazem:
+
+```sh
+node --import tsx --test src/game/musca.test.ts src/game/mapBlueprints.test.ts src/game/bestiary.test.ts src/game/bestiaryModels.test.ts src/game/authoredEnemies.test.ts src/game/realtimeCombat.test.ts src/game/realtimeSave.test.ts src/game/enemyRoaming.test.ts src/game/world/worldV2.test.ts src/game/world/worldIntegration.test.ts
+```
+
+Aktuální základ 7b93547 už obsahuje opravu testu galerie; tento balík
+`water.test.ts` nemění. Interaktivní WebGL smoke test zde nebylo možné provést,
+protože lokální binárka Chromium není instalována. Model GLB má platné
+hlavičky, vloženou texturu a oba morph targets; produkční bundler jej zahrnuje.

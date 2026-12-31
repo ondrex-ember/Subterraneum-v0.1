@@ -27,6 +27,9 @@ export function saveAudioSettings(settings:AudioSettings):void {
 }
 type SoundSpec={bus:AudioBus; files:readonly string[]; gain:number; rate:readonly [number,number]};
 export const SOUND_CATALOG={
+  flyBuzz:{bus:'creatures',files:['fly-buzz-a','fly-buzz-b'],gain:.38,rate:[.90,1.10]},
+  flyDive:{bus:'creatures',files:['fly-dive'],gain:.57,rate:[.92,1.08]},
+  flyStop:{bus:'creatures',files:['fly-stop'],gain:.43,rate:[.96,1.05]},
   giantWake:{bus:'creatures',files:['giant-wake'],gain:.90,rate:[.97,1.03]},
   giantStomp:{bus:'creatures',files:['giant-stomp'],gain:.82,rate:[.95,1.04]},
   giantSweep:{bus:'creatures',files:['giant-sweep'],gain:.79,rate:[.98,1.02]},

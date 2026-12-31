@@ -21,7 +21,7 @@ export function deathKind(enemy:Dying):DeathKind{
   case 'miner':return 'miner';
   case 'wolf':return 'wolf';
   case 'cave_dog':return 'dog';
-  case 'giant_rat':return 'rat';
+  case 'giant_fly':case 'giant_rat':return 'rat';
   case 'giant_toad':return 'toad';
   case 'giant_snake':return 'snake';
   case 'wraith':case 'miner_wraith':return 'wraith';

@@ -66,6 +66,7 @@ import {createDeath,disposeDeath,updateDeath,SETTLED,type Death} from './remains
 import { FireGuardianFlames } from './fireGuardianVisual';
 import { enemySight, awarenessOf } from './enemyRoaming';
 import { SmugglerVitModel } from './smugglerVitModel';
+import {FlyModel} from './flyModel';
 import {StoneGiantModel} from './stoneGiantModel';
 import {WolfModel} from './wolfModel';
 import {WraithModel} from './wraithModel';
@@ -105,7 +106,7 @@ import {
   buildNativeSmugglerSprite,
   buildNativeWolfSprite,
   buildNativeWraithSprite,buildNativeFireGuardianSprite,
-  buildNativeSpiderSprite,buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
+  buildNativeGiantFlySprite,buildNativeSpiderSprite,buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
 } from './nativePixelSprites';
 import { PALETTE_U32 } from './pixelPalette';
 import { ART_MATERIAL_SIZE, loadAuthoredMaterials, markSecretStone, mirrorMaterial, jointedRibMaterial } from './authoredMaterials';
@@ -167,7 +168,7 @@ interface EnemyBillboardNode {
   wolfModel?: WolfModel;
   wraithModel?: WraithModel;
   spiderModel?: SpiderModel;
-  caveModel?: CaveCreatureModel; giantModel?:StoneGiantModel;
+  caveModel?: CaveCreatureModel; giantModel?:StoneGiantModel; flyModel?:FlyModel;
   lastIntentIndex: number;
   attackStartedAt: number;
   vitAttackKind?:EnemyIntentKind;
@@ -694,6 +695,7 @@ export class Dungeon3DRenderer {
       fire_guardian: this.buildSpriteFrameSet(buildNativeFireGuardianSprite(),true),
       spider_mother:this.buildSpriteFrameSet(buildNativeSpiderSprite(true),true),
       spiderling:this.buildSpriteFrameSet(buildNativeSpiderSprite(false),true),
+      giant_fly: this.buildSpriteFrameSet(buildNativeGiantFlySprite(),false),
       giant_rat: this.buildSpriteFrameSet(buildNativeGiantRatSprite(),true),
       giant_snake: this.buildSpriteFrameSet(buildNativeGiantSnakeSprite(),true),
       giant_toad: this.buildSpriteFrameSet(buildNativeGiantToadSprite(),true),
@@ -1465,9 +1467,11 @@ export class Dungeon3DRenderer {
     // She waits above while he is down the rope or up on the rock
     if(onLevel(state))this.catModel.root.visible=false;
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
-    this.catStage.enter(rtView?.cat??null,!!soul);
+    this.catStage.enter(rtView?.cat??null,!!soul&&soul.kind!=='fly');
+    const fov=soul?.kind==='fly'?87:64;
+    if(this.camera.fov!==fov){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
     const body=this.emptyBody.root;body.visible=!!soul;
-    if((state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
+    if(soul||(state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
     if(soul){body.position.set(soul.x*CELL_SIZE,terrainHeight(state,soul.x*CELL_SIZE,soul.y*CELL_SIZE),soul.y*CELL_SIZE);body.rotation.y=Math.PI/2-soul.yaw;this.emptyBody.update(timeSec,state.torchFuel>0);}
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
 
@@ -1918,7 +1922,7 @@ export class Dungeon3DRenderer {
     this.enemyGroup.remove(node.group);
     if(node.death)disposeDeath(node.death);
     node.fire?.dispose();
-    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();node.caveModel?.dispose();node.giantModel?.dispose();
+    node.vitModel?.dispose();node.wolfModel?.dispose();node.wraithModel?.dispose();node.spiderModel?.dispose();node.caveModel?.dispose();node.giantModel?.dispose();node.flyModel?.dispose();
     node.bodyMesh.geometry.dispose();
     node.bodyMat.dispose();
     node.shadowMesh.geometry.dispose();
@@ -1999,6 +2003,8 @@ export class Dungeon3DRenderer {
         this.enemyNodes.set(enemy.id, node);
         matteTree(node.group);this.enemyGroup.add(node.group);
       }
+      node.group.visible=anim.realtimeView?.soul?.targetId!==enemy.id;
+      if(!node.group.visible)continue;
       const set = this.spriteSets[node.artId];
       const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel;
       const rtSnap = anim.realtimeView?.active ? anim.realtimeView.enemies.get(enemy.id) : undefined;
@@ -2076,7 +2082,7 @@ export class Dungeon3DRenderer {
       }
       const ex = ground?.x ?? (rtSnap ? targetX : node.walkFromX+(node.walkToX-node.walkFromX)*walking.travel);
       const ez = ground?.z ?? (rtSnap ? targetZ : node.walkFromZ+(node.walkToZ-node.walkFromZ)*walking.travel);
-      const hoverY = enemy.sprite === 'wraith' ? 0.14 + Math.sin(timeSec * 2.5) * 0.07 : 0;
+      const hoverY = enemy.sprite==='giant_fly'?.83+Math.sin(timeSec*7+enemy.x)*.11-(rtSnap?.lungeAmount??0)*.32 : enemy.sprite === 'wraith' ? 0.14 + Math.sin(timeSec * 2.5) * 0.07 : 0;
       const dx = ex-camPos.x;
       const dz = ez-camPos.z;
       const dist = Math.max(0.01,Math.hypot(dx,dz));
@@ -2095,6 +2101,12 @@ export class Dungeon3DRenderer {
       node.bodyMesh.position.y=model?0:hoverY+walkLift+(isActive&&enemy.sprite==='giant_toad'?motion.lunge*.34:0);
       node.bodyMesh.rotation.x=0;
       node.bodyMesh.rotation.y=model?0:billboardYaw;
+      if(node.flyModel){
+        node.bodyMat.visible=!node.flyModel.ready;
+        node.flyModel.pose(timeSec+enemy.x*.03);
+        node.flyModel.root.rotation.y=yaw-billboardYaw;
+        node.flyModel.root.rotation.x=(rtSnap?.lungeAmount??0)*.32;
+      }
       node.bodyMesh.rotation.z=set.authored && measuredHit>0.01 ? Math.sin(measuredHit*Math.PI)*0.065 : 0;
       node.bodyMesh.scale.set(1,1,1);
       const breathing=Math.sin(timeSec*(enemy.sprite==='wolf'?3.0:2.6)+enemy.x+enemy.y);
@@ -2232,6 +2244,14 @@ export class Dungeon3DRenderer {
         node.giantModel.death(timeSec-node.deathStartedAt,r.yaw);node.windupRing.visible=false;
         this.bodyIds.add(r.id);continue;
       }
+      if(node.flyModel){
+        if(node.deathStartedAt===null)node.deathStartedAt=fresh?timeSec-2:timeSec;
+        const t=Math.max(0,Math.min(1,(timeSec-node.deathStartedAt)/.55));
+        node.group.visible=true;node.group.position.set((r.x+.5)*CELL_SIZE,0,(r.y+.5)*CELL_SIZE);
+        node.bodyMesh.position.set(0,.83*(1-t*t),0);node.bodyMesh.rotation.set(0,r.yaw,t*Math.PI*.85);
+        node.bodyMesh.scale.set(1,1,1);node.flyModel.root.rotation.set(0,0,0);node.flyModel.pose(timeSec,false);
+        node.bodyMat.visible=!node.flyModel.ready;node.windupRing.visible=false;this.bodyIds.add(r.id);continue;
+      }
       // A painted stand-in (art still loading) cannot lie down.
       if(!model){node.group.visible=false;continue;}
       if(!node.death){
@@ -2250,7 +2270,7 @@ export class Dungeon3DRenderer {
   private createEnemyNode(enemy: DungeonEnemy): EnemyBillboardNode {
     const artId=enemyArtId(enemy),set=this.spriteSets[artId];
     // Physically realistic heights relative to 2.65m Gothic wall height!
-    const baseH = enemy.sprite==='stone_giant'?6.6:(enemy.sprite==='spider_mother'?1.1:enemy.sprite==='spiderling'?.52:enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
+    const baseH = enemy.sprite==='giant_fly'?.55:enemy.sprite==='stone_giant'?6.6:(enemy.sprite==='spider_mother'?1.1:enemy.sprite==='spiderling'?.52:enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
     const baseW = enemy.sprite==="stone_giant"?4.86:baseH * set.aspect;
 
     // Shift geometry up so local y = 0 sits EXACTLY at footBottomY (zero floating!)
@@ -2273,6 +2293,8 @@ export class Dungeon3DRenderer {
     const bodyMesh = new THREE.Mesh(geo, bodyMat);
     bodyMesh.castShadow = !this.isSoftwareGl;
     let vitModel:SmugglerVitModel|undefined,wolfModel:WolfModel|undefined,wraithModel:WraithModel|undefined,spiderModel:SpiderModel|undefined,caveModel:CaveCreatureModel|undefined;
+    const flyModel=enemy.sprite==='giant_fly'?new FlyModel():undefined;
+    if(flyModel)bodyMesh.add(flyModel.root);
     const giantModel=enemy.sprite==='stone_giant'?new StoneGiantModel():undefined;
     if(giantModel){bodyMat.visible=false;bodyMesh.castShadow=false;bodyMesh.add(giantModel.root);}
     const kind=namedModel(enemy,!!set.authored);
@@ -2336,7 +2358,7 @@ export class Dungeon3DRenderer {
 
     const x=(enemy.x+.5)*CELL_SIZE,z=(enemy.y+.5)*CELL_SIZE;
     return { id: enemy.id, spriteId: enemy.sprite, artId, walkFromX:x,walkFromZ:z,walkToX:x,walkToZ:z,walkStartedAt:-Infinity,
-      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel,spiderModel,caveModel,giantModel, smoke,traces,tell,windupRing,windupRingMat,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
+      group, bodyMesh, bodyMat, shadowMesh, baseH, baseW, fire, vitModel, wolfModel,wraithModel,spiderModel,caveModel,giantModel,flyModel, smoke,traces,tell,windupRing,windupRingMat,lastFxId:-1,blocked:false,lastIntentIndex:enemy.intentIndex, attackStartedAt:-Infinity, deathStartedAt:null };
   }
 
   /** Builds 4-frame crisp pixel-art DataTextures + emissive eye-glint DataTextures */

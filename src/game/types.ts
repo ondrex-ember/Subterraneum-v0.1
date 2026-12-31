@@ -73,7 +73,7 @@ export type SpiderSpriteId = 'spider_mother'|'spiderling';
 export interface SpiderBrood { id:string; homeX:number; homeY:number; x0:number; y0:number; }
 /** Looks that share the rules of another species. In the cave they come by themselves. */
 export type EnemyLook = 'miner'|'cave_dog'|'miner_wraith'|'fire_guardian_olda';
-export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | 'stone_giant' | AnimalEnemySpriteId;
+export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | 'stone_giant' | 'giant_fly' | AnimalEnemySpriteId;
 export const isAnimalEnemy = (sprite: EnemySpriteId): sprite is AnimalEnemySpriteId => sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad';
 
 export type EnemyCondition =

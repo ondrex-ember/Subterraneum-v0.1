@@ -19,6 +19,11 @@ export function enemyArtId(enemy:Pick<DungeonEnemy,'floor'|'sprite'>&Partial<Pic
  return enemy.sprite==='smuggler'?'miner':enemy.sprite==='wolf'?'cave_dog':enemy.sprite==='wraith'?'miner_wraith':enemy.sprite;
 }
 const sprites = {
+  giant_fly: {
+    idle:new URL('../assets/subterraneum/characters/giant-fly-idle.png',import.meta.url).href,
+    attack:new URL('../assets/subterraneum/characters/giant-fly-idle.png',import.meta.url).href,
+    width:512,height:512,idleBodyHeight:308,footMargin:60,
+  },
   fire_guardian: {
     idle:new URL('../assets/subterraneum/characters/fire-guardian-idle.png',import.meta.url).href,
     attack:new URL('../assets/subterraneum/characters/fire-guardian-attack.png',import.meta.url).href,
@@ -89,7 +94,7 @@ export interface EnemyFrameSet {
 export const enemyPortrait=(id:EnemyArtId):string|undefined=>id==='stone_giant'?new URL('../assets/subterraneum/characters/stone-giant-portrait.png',import.meta.url).href:Object.hasOwn(sprites,id)?sprites[id as keyof typeof sprites].idle:undefined;
 export const AUTHORED_ENEMY_IDS = Object.keys(sprites) as EnemyArtId[];
 export const AUTHORED_ENEMY_LABELS:Record<EnemyArtId,string>={
- stone_giant:'Kamenný obr',smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
+ giant_fly:'Jeskynní moucha',stone_giant:'Kamenný obr',smuggler:'Vít',wolf:'vlk',wraith:'strážce kadidelnice',giant_rat:'velká krysa',giant_snake:'velký had',giant_toad:'velká ropucha',
  spider_mother:'pavoučí matka',spiderling:'mladý pavouk',
  fire_guardian:'Ohnivý strážce',fire_guardian_olda:'Ohnivý strážce (Olda)',
  miner:'kopáč',cave_dog:'podzemní pes',miner_wraith:'přízrak horníka',

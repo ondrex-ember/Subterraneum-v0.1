@@ -7,7 +7,7 @@ import type {CaveRemains,DungeonEnemy,GameState,LocationId} from './types';
 
 export const REMAINS_LIMIT=60;
 export type Remains=CaveRemains&{floor:LocationId;yaw:number};
-const SPRITES:readonly string[]=['smuggler','wolf','wraith','fire_guardian','giant_rat','giant_snake','giant_toad','stone_giant'];
+const SPRITES:readonly string[]=['smuggler','wolf','wraith','fire_guardian','giant_rat','giant_snake','giant_toad','stone_giant','giant_fly'];
 
 /** Called when `enemy` is killed. It falls facing the party. */
 export function leaveRemains(state:GameState,enemy:DungeonEnemy){
