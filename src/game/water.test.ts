@@ -10,6 +10,7 @@ import {BASINS,RAW_CALM,SIP_THIRST,SKIN_SIPS,WELL_EXIT,drink,drinkBlocker,fillSk
 import {castSpell,speak,spellBlocker,waterAhead,isIced,LUX_STEPS,ICE_STEPS,SPELLS} from './spells';
 import {GALLERY,GALLERY_BLUEPRINT,GALLERY_PLAN,installGallery} from './galleryData';
 import {buildFloorFromBlueprint} from './mapBlueprints';
+import {INFILL_PLACEMENTS} from './staticInfill';
 import {PRECINCT,onMap} from './precinctData';
 import {loadExpeditionState,saveExpeditionState,getSaveIssue} from './saveState';
 import {applySaveFile,readSaveFile} from './saveFile';
@@ -154,10 +155,36 @@ test('a formula spoken in a real-time fight reaches its foe',()=>{
 
 test('the galleries lie under the grounds and every square of them can be reached',()=>{
  const f=buildFloorFromBlueprint(GALLERY_BLUEPRINT);
- const open:string[]=[];for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++)if(isPassable(f.tiles[y][x])||f.tiles[y][x].kind==='secret_wall'||f.tiles[y][x].barFrom!==undefined)open.push(x+','+y);
- const seen=new Set(['8,1']),queue=[[8,1]];
- while(queue.length){const [x,y]=queue.shift()!;for(const [dx,dy] of VEC){const k=(x+dx)+','+(y+dy);if(open.includes(k)&&!seen.has(k)){seen.add(k);queue.push([x+dx,y+dy]);}}}
- assert.equal(seen.size,open.length);
+ const added=INFILL_PLACEMENTS.filter(p=>p.floor===GALLERY);
+ const addedKeys=new Set(added.map(p=>p.x+','+p.y));
+ const open=new Set<string>();
+ for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++){
+  const t=f.tiles[y][x];
+  // Retain the old assumption: secret passages and the original bar are operable.
+  if(isPassable(t)||t.kind==='secret_wall'||t.barFrom!==undefined)open.add(x+','+y);
+ }
+ const reach=(allowed:Set<string>)=>{
+  const seen=new Set(['8,1']),queue=[[8,1]];
+  while(queue.length){const [x,y]=queue.shift()!;for(const [dx,dy] of VEC){const k=(x+dx)+','+(y+dy);if(allowed.has(k)&&!seen.has(k)){seen.add(k);queue.push([x+dx,y+dy]);}}}
+  return seen;
+ };
+ // Before opening the new grilles, the original gallery is still connected
+ // and none of the new chambers is reachable.
+ assert.deepEqual(reach(open),new Set([...open].filter(k=>!addedKeys.has(k))));
+ // Check the physical blueprint (including its projected rooms) after the
+ // ordinary new locks have been opened. Do not treat walls or key/bar locks
+ // as passable. The runtime lock and crossing behavior is tested separately.
+ const unlocked=new Set(open);
+ for(const p of added){
+  const t=f.tiles[p.y][p.x],k=p.x+','+p.y;
+  assert.equal(t.kind,p.kind,k);
+  if(p.kind==='door_locked'){
+   assert.equal(isPassable(t),false,k);
+   assert.ok(!t.barred&&!t.lockKey,k+' must be an ordinary openable lock');
+   unlocked.add(k);
+  }else assert.ok(open.has(k),k);
+ }
+ assert.deepEqual(reach(unlocked),unlocked);
  // Ladder under the garden well, the basin's wall under the lavabo
  assert.deepEqual([8+GALLERY_PLAN.dx,1+GALLERY_PLAN.dy],[0,12]);
 });
