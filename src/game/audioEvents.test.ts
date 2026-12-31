@@ -7,11 +7,12 @@ import { BASINS } from './water';
 import { createInitialGameState, moveParty, turnParty, interactDungeon, performCombatAction, relightTorch, toggleChalkMark } from './engine';
 const fresh=()=>createInitialGameState(1465,true);
 const ids=(c:ReturnType<typeof deriveAudioCues>)=>c.map(x=>x.id);
-test('sound bank contains 169 valid, nonempty wav assets and only physical sound names',()=>{
+test('sound bank contains 170 valid, nonempty wav assets and only physical sound names',()=>{
   const base=new URL('../assets/subterraneum/audio/',import.meta.url);
-  assert.equal(CLIP_NAMES.length,169);
+  assert.equal(CLIP_NAMES.length,170);
   assert.deepEqual(SOUND_CATALOG.muscaSense.files,['musca-sense-loop']);
   assert.deepEqual(SOUND_CATALOG.flyBuzz.files,['fly-buzz-a','fly-buzz-b']);
+  assert.deepEqual(SOUND_CATALOG.flyWingLoop.files,['fly-wing-loop']);
   assert.deepEqual(SOUND_CATALOG.flyDive.files,['fly-dive']);
   assert.deepEqual(SOUND_CATALOG.flyStop.files,['fly-stop']);
   assert.deepEqual(readdirSync(base).filter(x=>x.endsWith('.wav')).sort(),CLIP_NAMES.map(x=>x+'.wav').sort());

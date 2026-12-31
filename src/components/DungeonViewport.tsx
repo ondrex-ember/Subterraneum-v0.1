@@ -1,3 +1,4 @@
+import {flyField,type FlyField} from '../game/audio/flyField';
 import {createFlyMotion,flyTurn,flyView,flySurface,stepFly,toggleFlySnap,flyAcoustic,type FlyMotion,type FlyWorld} from '../game/muscaMotion';
 import {terrainHeight} from '../game/ground';
 import {CELLA_FLY_ID,CELLA_FLY_HOME} from '../game/cellaFly';
@@ -188,7 +189,7 @@ interface DungeonViewportProps {
   onMuscaEnter: (id:string)=>boolean;
   onMuscaReturn: (alarm:boolean)=>void;
   onMuscaSees: (x:number,y:number)=>void;
-  onMuscaBuzz:(x:number,y:number,near:boolean)=>void;
+  onFlyField:(field:FlyField|null)=>void;
   onMuscaMotion:(motion:ReturnType<typeof flyAcoustic>|null)=>void;
   /** The arrows of the panel: true when the free view takes the move over. */
   padRef: React.MutableRefObject<((move: PadMove) => boolean) | null>;
@@ -303,7 +304,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatEvent,
   onCatSees,
   onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,onMuscaMotion,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onFlyField,onMuscaMotion,
   padRef,
   gaitNow,
   jumpRef,
@@ -437,7 +438,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,onMuscaMotion,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onFlyField,onMuscaMotion,
   });
   rtCallbacksRef.current = {
     onRealtimePlayerSwing,
@@ -453,7 +454,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     onCatEvent,
     onCatSees,
     onCatReturn,
-  onMuscaEnter,onMuscaReturn,onMuscaSees,onMuscaBuzz,onMuscaMotion,
+  onMuscaEnter,onMuscaReturn,onMuscaSees,onFlyField,onMuscaMotion,
   };
 
   const heldKeysRef = useRef<Set<string>>(new Set());
@@ -547,7 +548,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const climbRef = useRef<{ c: Climb; saved: number } | null>(null);
   const climbRestRef = useRef(0);
   const catHoldRef = useRef<number | null>(null);
-  const muscaBuzzAt=useRef(0);
+  const flyFieldAt=useRef(0);
   const muscaSoundAt=useRef(0);
   const [muscaHud,setMuscaHud]=useState<MuscaSnapshot|null>(null);
   const [muscaWhy,setMuscaWhy]=useState<string|null>('Žádná živá moucha do 3 polí');
@@ -1861,15 +1862,6 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               }
             }
 
-            // Audible wing beats, spatial and bounded; the possessed fly is near the listener.
-            if(curRt&&now>=muscaBuzzAt.current){
-              muscaBuzzAt.current=now+1000;
-              if(soulRef.current?.kind!=='fly'){
-                const fly=[...rt.enemies.values()].filter(a=>stateRef.current.enemies.some(e=>e.id===a.id&&e.sprite==='giant_fly'&&!e.defeated))
-                  .map(a=>({a,d:Math.hypot(a.wx-pose.x,a.wz-pose.y)})).filter(v=>v.d<=3.5).sort((a,b)=>a.d-b.d)[0];
-                if(fly)rtCallbacksRef.current.onMuscaBuzz(fly.a.wx,fly.a.wz,false);
-              }
-            }
             const flyingNow=soulRef.current?.flight;
             if(flyingNow&&now>=muscaSoundAt.current){muscaSoundAt.current=now+100;rtCallbacksRef.current.onMuscaMotion(flyAcoustic(flyingNow.speed,flyingNow.vertical,!!flyingNow.normal));}
             // Step Ultima Underworld II Real-Time 3D Combat simulation
@@ -2164,6 +2156,13 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 164 / Math.max(1, container.clientHeight)) : 0;
         anim.panelBelow = curRt ? Math.min(0.4, 148 / Math.max(1, container.clientHeight)) : 0;
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose, atmosphereRef.current);
+        // The ear follows the actual drawn camera (including smooth turns), not only the last committed tile.
+        if(now>=flyFieldAt.current){
+          flyFieldAt.current=now+100;
+          const state=stateRef.current,rt=rtRef.current;
+          const actors=curRt&&rt.floor===state.floor&&rt.seed===state.seed?rt.enemies:undefined;
+          rtCallbacksRef.current.onFlyField(flyField(state,renderer.eye(),visualTime,actors,soulRef.current?.kind==='fly'));
+        }
         const talk = spokenRef.current;
         if (talk) {
           const age = visualTime - (talk.born ??= visualTime) - SPEECH_DELAY;
@@ -2202,6 +2201,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         mount.removeChild(renderer.domElement);
       }
       rtCallbacksRef.current.onMuscaMotion(null);
+      rtCallbacksRef.current.onFlyField(null);
       renderer.dispose();
       rendererRef.current = null;
       actorIdsRef.current = new Set();

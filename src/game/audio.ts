@@ -1,3 +1,4 @@
+import {aliveFly,gridFlyField,type FlyField} from './audio/flyField';
 import type {flyAcoustic} from './muscaMotion';
 import {MusicaTransport,playlistSnapshot,type PlaylistSnapshot} from './audio/musicaSynth';
 import {trackById,wrap,type TrackId,type RepeatMode} from './audio/musicaPlaylist';
@@ -23,8 +24,8 @@ import {heartbeatSamples,hurtLevel} from './hurt';
 import {TitleWeatherAudio} from './audio/titleWeatherAudio';
 
 type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean;spring?:number;font?:{x:number;y:number;gain:number}};
-type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number};
-type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number};
+type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number;rate?:number;lowpass?:number;phase?:number};
+type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number;pan?:number;rate?:number;lowpass?:number};
 /** The spring's landing in squares, and how loud it comes through from where the party stands. */
 const SPRING_AT={x:CAVE_SPRING.landing[0]/3-.5,y:CAVE_SPRING.landing[2]/3-.5};
 const springHeard=(s:GameState):number=>{
@@ -73,6 +74,7 @@ export class DungeonAudio {
   private seen: {id:SoundId;file:string}[]=[];
   private count=0;
   private musca:ReturnType<typeof flyAcoustic>|null=null;
+  private flyField:FlyField|null=null;
   private titleWeather:TitleWeatherAudio|null=null;
   private titleWeatherLevels={rain:0,wind:0};
 
@@ -188,9 +190,9 @@ export class DungeonAudio {
     const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive,spring:springHeard(state),font:fontHeard(state)};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
-    if(titleBoundary||changed||state.mode==='gameover'){this.musca=null;}
+    if(titleBoundary||changed||state.mode==='gameover'){this.musca=null;this.flyField=null;}
     if(titleBoundary)this.cancelScene(.08);
-    else if(changed){this.generation++;this.mixer?.stopShots(.045);}
+    else if(changed){this.generation++;this.mixer?.stopShots(.045);for(const [key,slot] of [...this.slots])if(key.startsWith('fly:')){slot.voice?.stop(.12);this.slots.delete(key);}}
     this.writeScene();this.reconcileMusic();
     if(!this.running){
       if(previous?.mode==='playing'||previous?.mode==='title'||changed)this.cancelScene(state.mode==='gameover'?.13:.04);
@@ -199,7 +201,7 @@ export class DungeonAudio {
     this.reconcile();
   }
   resetScene(state:GameState):void{
-    this.musca=null;this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
+    this.musca=null;this.flyField=null;this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
   }
   private updateGate():void{
     this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title'||(this.scene.mode==='paused'&&this.musicEnabled)||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
@@ -226,7 +228,8 @@ export class DungeonAudio {
    * Generation token prevents a preloaded late sound escaping a pause, mute or floor transition. */
   emit(cues:readonly SoundCue[],allowEnding=false):void{
     const playing=this.running&&this.scene?.mode==='playing';
-    if(this.musca)cues=cues.filter(c=>c.id!=='flyBuzz');
+    // Wing beats are a continuous positional field, no legacy alert/step buzz shots.
+    cues=cues.filter(c=>c.id!=='flyBuzz');
     if(!cues.length||!this.bank||!this.ctx||!this.mixer||this.settings.muted||this.hidden||(!playing&&!allowEnding))return;
     const epoch=this.generation, bank=this.bank, mixer=this.mixer, context=this.ctx;
     const ready=this.resumeJob??Promise.resolve(context.state==='running');
@@ -259,6 +262,29 @@ export class DungeonAudio {
       this.reconcile();return;
     }
     if(motion){const slot=this.slots.get('musca-sense');if(slot){slot.gain=motion.gain;slot.voice?.setGain(motion.gain,.20);slot.voice?.setRate(motion.rate);slot.voice?.setLowpass(motion.lowpass);}else this.reconcile();}
+  }
+  /** Audio-only updates, ~10 Hz, independent of committed turns or movement simulation.
+   * Keep the same buffer voice per fly; smooth volume, stereo position, pitch & occlusion. */
+  setFlyField(field:FlyField|null):void{
+    if(field&&(!this.scene||this.scene.floor!==field.floor||this.scene.seed!==field.seed))return;
+    this.flyField=field;
+    if(!this.running||!this.bank||!this.mixer||this.ctx?.state!=='running')return;
+    const desired=new Map<string,LoopRequest>();
+    this.addFlyLoops(desired,this.bank);
+    for(const [key,slot] of [...this.slots])if(key.startsWith('fly:')&&!desired.has(key)){
+      slot.voice?.stop(this.musca?.12:.35);this.slots.delete(key);
+    }
+    for(const [key,req] of desired)this.reconcileLoop(key,req);
+  }
+  private addFlyLoops(desired:Map<string,LoopRequest>,bank:SampleBank):void{
+    const scene=this.scene,state=this.lastState;if(!scene||scene.mode!=='playing'||this.musca||!state)return;
+    const field=this.flyField?.floor===scene.floor&&this.flyField.seed===scene.seed
+      ?this.flyField:gridFlyField(state,this.ctx?.currentTime??0);
+    const def=SOUND_CATALOG.flyWingLoop,file=def.files[0];
+    for(const v of field.sources){
+      if(!state.enemies.some(e=>e.id===v.id&&aliveFly(e,state.floor)))continue;
+      desired.set('fly:'+v.id,{signature:file,bus:def.bus,gain:def.gain*v.gain,pan:v.pan,rate:v.rate,lowpass:v.lowpass,phase:v.phase,fade:.34,load:()=>bank.load(file)});
+    }
   }
   private reconcile():void{
     if(!this.running||!this.scene||!this.bank||!this.mixer||this.ctx?.state!=='running')return;
@@ -305,6 +331,7 @@ export class DungeonAudio {
       const def=SOUND_CATALOG.muscaSense,file=def.files[0];
       desired.set('musca-sense',{signature:file,bus:def.bus,gain:this.musca.gain,fade:.35,load:()=>bank.load(file)});
     }
+    this.addFlyLoops(desired,bank);
     // his own heart, while the scribe is under a quarter of his health
     if(scene.heart&&this.ctx&&!this.musca)desired.set('heart',{signature:'heart',bus:'foley',gain:.85,fade:.2,load:()=>Promise.resolve(this.heartLoop())});
     const stems=scene.mode==='title'?[]:((scene.activeEnemyId&&this.score.combat?.length?this.score.combat:this.score[scoreScenes[scene.floor]])??[]);
@@ -313,7 +340,7 @@ export class DungeonAudio {
       this.addMusic(desired,stem,bank);
     }
     for(const [key,slot] of [...this.slots])if(!desired.has(key)){
-      slot.voice?.stop(key.startsWith('score:')?1.2:.32);this.slots.delete(key);
+      slot.voice?.stop(key.startsWith('score:')?1.2:key.startsWith('fly:')&&this.musca?.12:.32);this.slots.delete(key);
     }
     for(const [key,req] of desired)this.reconcileLoop(key,req);
   }
@@ -335,17 +362,20 @@ export class DungeonAudio {
     const old=this.slots.get(key);
     if(old?.signature===req.signature){
       if(old.gain!==req.gain){old.gain=req.gain;old.voice?.setGain(req.gain,.3);}
+      if(req.pan!==undefined&&req.pan!==old.pan){old.pan=req.pan;old.voice?.setPan(req.pan);}
+      if(req.rate!==undefined&&req.rate!==old.rate){old.rate=req.rate;old.voice?.setRate(req.rate);}
+      if(req.lowpass!==undefined&&req.lowpass!==old.lowpass){old.lowpass=req.lowpass;old.voice?.setLowpass(req.lowpass);}
       if(key==='musca-sense'&&this.musca){old.voice?.setRate(this.musca.rate);old.voice?.setLowpass(this.musca.lowpass);}
       return;
     }
     old?.voice?.stop(req.fade);
-    const slot:LoopSlot={signature:req.signature,gain:req.gain,voice:null,token:++this.nextToken};
+    const slot:LoopSlot={signature:req.signature,gain:req.gain,voice:null,token:++this.nextToken,pan:req.pan,rate:req.rate,lowpass:req.lowpass};
     this.slots.set(key,slot);
     const mixer=this.mixer!;
     void req.load().then(buffer=>{
       if(!buffer||this.slots.get(key)?.token!==slot.token||!this.running||this.ctx?.state!=='running')return;
       const sense=key==='musca-sense'?this.musca:null;if(key==='musca-sense'&&!sense)return;
-      slot.voice=mixer.play(buffer,{bus:req.bus,gain:slot.gain,pan:req.pan,position:req.position,loop:true,rate:sense?.rate??1,lowpass:sense?.lowpass,fadeIn:req.fade,loopStart:req.loopStart,loopEnd:req.loopEnd});
+      slot.voice=mixer.play(buffer,{bus:req.bus,gain:slot.gain,pan:slot.pan,position:req.position,loop:true,rate:sense?.rate??slot.rate??1,lowpass:sense?.lowpass??slot.lowpass,fadeIn:req.fade,loopStart:req.loopStart,loopEnd:req.loopEnd,loopPhase:req.phase});
     }).catch(()=>{/* optional loop unavailable */});
   }
   diagnostics(){

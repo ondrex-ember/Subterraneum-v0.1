@@ -6,11 +6,12 @@ import type {AcousticRoom} from './acoustics';
 export interface VoiceOptions {
   bus:AudioBus; gain:number; delay?:number; rate?:number; pan?:number;
   position?:SoundPosition; loop?:boolean; loopStart?:number; loopEnd?:number;
-  fadeIn?:number;near?:boolean;priority?:number;lowpass?:number;
+  fadeIn?:number;near?:boolean;priority?:number;lowpass?:number;loopPhase?:number;
 }
 export interface Voice {
   setGain(gain:number,seconds?:number):void;
   setRate(rate:number):void;
+  setPan(pan:number):void;
   setLowpass(hz:number):void;
   stop(fade?:number):void;
   readonly loop:boolean;
@@ -175,7 +176,7 @@ export class AudioMixer {
       src.loopStart=start;src.loopEnd=end>start+.01?end:buffer.duration;
     }
     const nodes:AudioNode[]=[src,gain]; let route:AudioNode=gain;
-    let voiceFilter:BiquadFilterNode|undefined;
+    let voiceFilter:BiquadFilterNode|undefined;let stereo:StereoPannerNode|undefined;
     if(!opt.near&&opt.lowpass&&Number.isFinite(opt.lowpass)){
       const filter=voiceFilter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=Math.max(350,Math.min(20000,opt.lowpass));filter.Q.value=.5;
       route.connect(filter);route=filter;nodes.push(filter);
@@ -189,7 +190,7 @@ export class AudioMixer {
       else p.setPosition((x+.5)*3,z??1.05,(y+.5)*3);
       route.connect(p);route=p;nodes.push(p);
     }else if(typeof ctx.createStereoPanner==='function'&&opt.pan!==undefined){
-      const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,opt.pan));route.connect(p);route=p;nodes.push(p);
+      const p=stereo=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,opt.pan));route.connect(p);route=p;nodes.push(p);
     }
     src.connect(gain);
     route.connect(opt.near&&(opt.bus==='foley'||opt.bus==='creatures')?this.nearBuses[opt.bus]:this.buses[opt.bus]);
@@ -205,6 +206,7 @@ export class AudioMixer {
         const t=ctx.currentTime;
         gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(floorClamp(value),t,Math.max(.01,seconds/3));
       },
+      setPan:(value)=>{if(!stopped&&!ended&&stereo)stereo.pan.setTargetAtTime(Math.max(-1,Math.min(1,finite(value,0))),ctx.currentTime,.075);},
       setRate:(value)=>{if(!stopped&&!ended)src.playbackRate.setTargetAtTime(Math.max(.5,Math.min(2,finite(value,1))),ctx.currentTime,.12);},
       setLowpass:(value)=>{if(!stopped&&!ended&&voiceFilter)voiceFilter.frequency.setTargetAtTime(Math.max(350,Math.min(20000,finite(value,2800))),ctx.currentTime,.12);},
       stop:(seconds=.035)=>{
@@ -217,7 +219,7 @@ export class AudioMixer {
       }
     };
     this.voices.add(voice);src.onended=cleanup;
-    try{src.start(when,src.loop?src.loopStart:0);}catch{cleanup();return null;}
+    try{src.start(when,src.loop?src.loopStart+(src.loopEnd-src.loopStart)*Math.max(0,Math.min(.999,finite(opt.loopPhase,0))):0);}catch{cleanup();return null;}
     return voice;
   }
   get ambienceInput(): AudioNode { return this.buses.ambience; }

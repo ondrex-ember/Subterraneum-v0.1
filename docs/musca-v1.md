@@ -183,3 +183,17 @@ prostorové kontroly, zatímco `npm run check` stále zahrnuje kompletní sadu.
   a stejných vzdáleností. Existující test skutečné klenby Celly nyní používá
   nový index a porovnává jej s původním.
 - Dynamický Průlom pro tuto verzi stále používá bezpečný původní obal bez SNAP.
+
+## Musca v1.3.2 · Sonus alarum
+- Původní krátké `flyBuzz` cue (krok, upozornění a ústup) se již nepřehrávají.
+  Za každou živou blízkou mouchu hraje jedna souvislá originální smyčka
+  `fly-wing-loop.wav` (32,95 s, mono PCM16/32 kHz, s překrytým spojem).
+- Dosah 10,5 m, plynulý pokles hlasitosti i vysokých kmitočtů, útlum přes
+  stěny a zavřené dveře. Stereo poloha sleduje skutečný směr pohledu,
+  ne pouze čtverec hráče; záznamy se po 100 ms pouze jemně upravují,
+  nikdy znovu nespouštějí. Rozdílná fáze a drobné změny výšky/hlasitosti
+  pro každý hmyz, nejvýše čtyři nejbližší zdroje.
+- Návrat, smrt, změna scény, pauza, mute a vlastnost Creatures respektují
+  životní cyklus audio enginu. Po převtělení se vnější bzukot vypne;
+  původní odlišné vnitřní vnímání Muscy zůstává beze změny. Útok a
+  umírání mají vlastní krátké efekty. Pohyb a kolize v1.3.1 se nemění.
