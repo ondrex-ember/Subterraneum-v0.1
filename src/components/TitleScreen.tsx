@@ -14,6 +14,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { floorOpen } from '../game/edition';
+import { MONASTERY_FLOOR } from '../game/monasteryData';
 import scriptoriumLogo from '../assets/subterraneum/interface/scriptorium-logo.png';
 import {
   ATMOSPHERE_PRESET_NAMES,
@@ -294,7 +296,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </button>
               )}
 
-              <button
+              {floorOpen(MONASTERY_FLOOR)&&<button
                 type="button"
                 className="ap05-title-btn-monastery fc08-title-monastery"
                 data-monastery="true"
@@ -311,7 +313,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       ? 'Foculus a kuchyně'
                       : 'Navštívit Foculus a kuchyni'}
                 </span>
-              </button>
+              </button>}
             </div>
 
             {worlds}

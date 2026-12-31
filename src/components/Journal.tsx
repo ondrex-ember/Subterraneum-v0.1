@@ -1,6 +1,6 @@
 /** The Journal of the expedition: one book for everything the party carries, knows and has to do. */
 import {useEffect,useState} from 'react';
-import {Map as MapIcon,X} from 'lucide-react';
+import {Map as MapIcon,NotebookPen,X} from 'lucide-react';
 import './Journal.css';
 import {Bag,FILTERS,Gear,Sheet,portraits,type BookTab,type PartyBookActions} from './PartyBook';
 import {ItemIcon} from './ItemIcon';
@@ -10,6 +10,7 @@ import {CaveFirePanel} from './CaveFirePanel';
 import {ChroniclePage} from './journal/ChroniclePage';
 import {LorePage,type LoreTab} from './journal/LorePage';
 import {MapPage} from './journal/MapPage';
+import {NotesPage} from './journal/NotesPage';
 import {QuestsPage,type JournalQuestActions} from './journal/QuestsPage';
 import {SpellsPage} from './journal/SpellsPage';
 import {localFriendlyCat} from '../game/friendlyCat';
@@ -17,11 +18,11 @@ import type {SpellId} from '../game/spells';
 import type {MemberId} from '../game/itemCatalog';
 import type {GameState} from '../game/types';
 
-export type JournalSection='quests'|'party'|'bag'|'map'|'chronicle'|'lore';
-const SECTION:Record<BookTab,JournalSection>={quests:'quests',condition:'party',sheet:'party',gear:'party',spells:'party',cat:'party',bag:'bag',fire:'bag',map:'map',chronicle:'chronicle',lore:'lore'};
-const FIRST:Record<JournalSection,BookTab>={quests:'quests',party:'condition',bag:'bag',map:'map',chronicle:'chronicle',lore:'lore'};
+export type JournalSection='quests'|'party'|'bag'|'map'|'chronicle'|'lore'|'notes';
+const SECTION:Record<BookTab,JournalSection>={quests:'quests',condition:'party',sheet:'party',gear:'party',spells:'party',cat:'party',bag:'bag',fire:'bag',map:'map',chronicle:'chronicle',lore:'lore',notes:'notes'};
+const FIRST:Record<JournalSection,BookTab>={quests:'quests',party:'condition',bag:'bag',map:'map',chronicle:'chronicle',lore:'lore',notes:'notes'};
 const SECTIONS:{id:JournalSection;label:string}[]=[
-  {id:'quests',label:'Zakázky'},{id:'party',label:'Družina'},{id:'bag',label:'Batoh'},{id:'map',label:'Mapa'},{id:'chronicle',label:'Kronika'},{id:'lore',label:'Popisy'},
+  {id:'quests',label:'Zakázky'},{id:'party',label:'Družina'},{id:'bag',label:'Batoh'},{id:'map',label:'Mapa'},{id:'chronicle',label:'Kronika'},{id:'lore',label:'Popisy'},{id:'notes',label:'Poznámky'},
 ];
 const PARTY:{id:BookTab;label:string}[]=[{id:'condition',label:'Stav'},{id:'sheet',label:'List'},{id:'gear',label:'Výbava'},{id:'spells',label:'Formule'},{id:'cat',label:'Kočka'}];
 
@@ -29,6 +30,7 @@ function SectionIcon({id}:{id:JournalSection}){
   if(id==='quests')return <span className="jr-flag" aria-hidden="true">⚑</span>;
   if(id==='party')return <img src={portraits.player} alt="" draggable={false}/>;
   if(id==='map')return <MapIcon size={22} strokeWidth={1.6}/>;
+  if(id==='notes')return <NotebookPen size={22} strokeWidth={1.6}/>;
   return <ItemIcon name={id==='bag'?'bag':id==='chronicle'?'chronicle':'folio'}/>;
 }
 
@@ -88,6 +90,7 @@ export function Journal({state,member,tab,onMember,onTab,onClose,quests,onSpell,
           {tab==='map'&&<MapPage state={state} focus={focus} onFocus={setFocus} onPlaces={()=>{setLore('places');onTab('lore');}}/>}
           {tab==='chronicle'&&<ChroniclePage state={state}/>}
           {tab==='lore'&&<LorePage state={state} tab={lore} onTab={setLore}/>}
+          {tab==='notes'&&<NotesPage state={state}/>}
         </div>
         <nav className="jr-nav" role="tablist" aria-label="Oddíly deníku">
           {SECTIONS.map(s=><button key={s.id} type="button" role="tab" data-testid={'journal-section-'+s.id} aria-selected={section===s.id} onClick={()=>onTab(FIRST[s.id])}>

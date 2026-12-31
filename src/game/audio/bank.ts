@@ -1,5 +1,5 @@
 import { CLIP_NAMES, SOUND_CATALOG, SoundId } from './catalog';
-/** Vite embeds every WAV in the standalone build, so audio works offline without missing files. */
+/** WAVs ship as separate files next to the page, not inside the main script: the game starts without them. */
 const urls=import.meta.glob('../../assets/subterraneum/audio/*.wav',{eager:true,query:'?url',import:'default'}) as Record<string,string>;
 const audioUrl=(name:string)=>urls['../../assets/subterraneum/audio/'+name+'.wav'];
 

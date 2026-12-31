@@ -18,7 +18,7 @@ import {WaterSkin} from './WaterSkin';
 import {THROW_PRACTICE,throwLevel} from '../game/stoneOdds';
 import type {WaterKind} from '../game/water';
 
-export type BookTab = 'quests' | 'condition' | 'sheet' | 'gear' | 'spells' | 'cat' | 'bag' | 'fire' | 'map' | 'chronicle' | 'lore';
+export type BookTab = 'quests' | 'condition' | 'sheet' | 'gear' | 'spells' | 'cat' | 'bag' | 'fire' | 'map' | 'chronicle' | 'lore' | 'notes';
 
 export interface PartyBookActions {
   onEquip: (member: MemberId, id: ItemId) => void;

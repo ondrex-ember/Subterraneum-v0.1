@@ -23,7 +23,7 @@ export function SaveFilePanel({place,state,canLoad,onLoaded}:{place:'title'|'pau
  const load=()=>{if(!ready)return;try{applySaveFile(ready);setReady(null);onLoaded();}catch(e){fail(e);}};
  return <div ref={box} className="save-file" data-place={place} data-testid="save-file">
   {ready?<>
-   <p className="save-file-note" role="status"><b>{ready.place}</b> · kroků: {ready.state.steps}{ready.savedAt&&<> · {ready.savedAt.toLocaleString('cs-CZ',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})}</>}. {canSave?'Nahradí rozehranou výpravu':'Načte výpravu'}{ready.home?(canSave?', pouto s kočkou i truhlu.':' i s poutem s kočkou a truhlou.'):'.'}</p>
+   <p className="save-file-note" role="status"><b>{ready.place}</b> · kroků: {ready.state.steps}{ready.savedAt&&<> · {ready.savedAt.toLocaleString('cs-CZ',{day:'numeric',month:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})}</>}. {canSave?'Nahradí rozehranou výpravu':'Načte výpravu'}{ready.home?(canSave?', pouto s kočkou i truhlu.':' i s poutem s kočkou a truhlou.'):'.'}{ready.notes.length>0&&' Poznámky ze souboru se přidají k tvým.'}</p>
    <div className="save-file-row"><button type="button" data-go="true" onClick={load}>Načíst a hrát</button><button type="button" onClick={()=>setReady(null)}>Zrušit</button></div>
   </>:<>
    <div className="save-file-row" data-one={!(canSave&&canLoad)||undefined}>

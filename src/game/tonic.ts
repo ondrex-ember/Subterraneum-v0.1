@@ -1,4 +1,5 @@
 /** Tonikum síly: Scriptorium's `stamina_tonic`, down here. What it does and where it turns up. */
+import {SLOT} from './edition';
 import {cloneState,appendLog} from './engine';
 import {bagCount,changeBag} from './inventory';
 import {placesUsed} from './stores';
@@ -44,7 +45,7 @@ export function installTonicBrick(s:Pick<GameState,'floors'>):void{
 }
 
 /** When the last daily vial was put into the chest; kept by this browser across expeditions. */
-export const TONIC_DAY_KEY='subterraneum_tonic_day';
+export const TONIC_DAY_KEY='subterraneum_tonic_day'+SLOT;
 type DayStore=Pick<Storage,'getItem'|'setItem'>;
 const browserStore=():DayStore|undefined=>{try{return window.localStorage;}catch{return undefined;}};
 

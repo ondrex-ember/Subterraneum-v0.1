@@ -49,6 +49,9 @@ import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
+import { PUBLIC_EDITION, floorOpen } from './game/edition';
+import { holdBack, intoOpen } from './game/editionGate';
+import { MONASTERY_FLOOR } from './game/monasteryData';
 import type { BookTab } from './components/PartyBook';
 import { derivePresentationEvent, PresentationEvent } from './game/presentationEvents';
 import { hurtLevel, markHurtLogs, partyHurts, wearCause } from './game/hurt';
@@ -163,7 +166,7 @@ interface PlaytestParams {
 }
 
 function readPlaytestParams(): PlaytestParams | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || PUBLIC_EDITION) return null;
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('playtest');
   if (!raw) return null;
@@ -184,7 +187,7 @@ function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   if (typeof window === 'undefined') return 'title';
   const params = new URLSearchParams(window.location.search);
   if(import.meta.env.DEV&&(params.get('caveDev')==='1'||params.get('muscaDev')==='1'))return 'cave-dev';
-  if (params.get('monastery') === '1') return 'monastery';
+  if (params.get('monastery') === '1' && floorOpen(MONASTERY_FLOOR)) return 'monastery';
   if (params.get('autostart') === '1') return 'autostart';
   return 'title';
 }
@@ -394,6 +397,7 @@ function Game() {
   const lastHeard=useRef(0);
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
+    next=holdBack(before,next);
     // whatever called `speak` has its words hung in the picture; read before the state is copied below
     const words=speechOf(next);
     if(words)setHeard({...words,id:++lastHeard.current,at:performance.now()});
@@ -538,7 +542,7 @@ function Game() {
   },[commit]);
 
   const resume = useCallback((loaded: GameState) => {
-    const saved = moveIn(loaded);
+    const saved = moveIn(intoOpen(loaded));
     countSpoils(saved);
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();

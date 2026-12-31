@@ -1,10 +1,11 @@
+import {PUBLIC_EDITION,SLOT} from './edition';
 import {BOND_MAX,catBondNow,joinCat,NAMELESS,SCROLL_IDS,strayCat,type CatLevel,validCatMemory,validStock,type CatMemory,type CatMood} from './catBond';
 import {openChest,staysHome,type Stock} from './stores';
 import type {ItemId} from './itemCatalog';
 import type {GameState} from './types';
 
 /** Memory of a standalone game: the bond with the cat and the chest in the Foculus. A linked expedition leaves both to Scriptorium. */
-export const HOME_KEY='subterraneum_home_v1';
+export const HOME_KEY='subterraneum_home_v1'+SLOT;
 /** The chest of a standalone game is the small one. */
 export const LOCAL_CHEST=24;
 export interface HomeKeep {cat:CatMemory;chest:Stock}
@@ -23,7 +24,7 @@ export function chestKept(s:GameState):Stock{
 /** `?felis=1` to `?felis=5` puts her on that level with all four scrolls in hand, in a new standalone game as well as in one
  * that is being continued, to try the powers and the ritual. Such an expedition is not remembered at home. */
 function trialLevel():CatLevel|null{
- const n=typeof window==='undefined'?NaN:Number(new URLSearchParams(window.location?.search).get('felis'));
+ const n=typeof window==='undefined'||PUBLIC_EDITION?NaN:Number(new URLSearchParams(window.location?.search).get('felis'));
  return [1,2,3,4,5].includes(n)?n as CatLevel:null;
 }
 function tryLevel(s:GameState,level:CatLevel):void{

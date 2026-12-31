@@ -10,7 +10,7 @@
 .jr-book .pb09-body h4:first-child{margin-top:0;}
 .jr-book h4 [data-full]{color:#8c2d25;}
 
-.jr-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));flex:none;border-top:1px solid #6e523280;background:#dcc89c99;}
+.jr-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));flex:none;border-top:1px solid #6e523280;background:#dcc89c99;}
 .jr-nav button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-height:54px;padding:6px 0 7px;font:600 10.5px/1.1 var(--font-body);color:#5d4732;border-right:1px solid #6e523233;cursor:pointer;}
 .jr-nav button[aria-selected=true]{background:#f3e5c4;color:#6e241b;box-shadow:inset 0 3px 0 #6e241b;}
 .jr-nav :is(img,svg,.ap05-icon,.jr-flag){width:24px;height:24px;object-fit:cover;}
@@ -105,3 +105,8 @@ button.jr-head:not(.jr-card){width:100%;text-align:left;cursor:pointer;color:inh
 :root[data-ui-skin] .jr-nav{background:var(--sk-tile) 0 0/128px;border-top-color:var(--sk-line);image-rendering:pixelated;}
 :root[data-ui-skin] .jr-nav button{color:var(--sk-button-text);text-shadow:var(--sk-shadow);border-right-color:var(--sk-line);}
 :root[data-ui-skin] .jr-nav button[aria-selected=true]{background:#f3e5c4;color:#6e241b;text-shadow:none;}
+/* Own notes. 16px in the field keeps iOS from zooming into it. */
+.jr-note-field{display:block;width:100%;box-sizing:border-box;min-height:76px;padding:8px 10px;resize:vertical;font:16px/1.4 var(--font-body);color:#2a1f15;border:1px solid #6e52328c;background:#fff8e6cc;user-select:text;}
+.jr-note-text{white-space:pre-wrap;overflow-wrap:anywhere;}
+.jr-foot button:disabled{opacity:.5;cursor:default;}
+@media (max-width:420px){.jr-nav button{font-size:9.5px;}}

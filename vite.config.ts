@@ -23,19 +23,21 @@ function appVersion(): string {
   }
 }
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
   const version = appVersion();
   return {
     define:{__APP_VERSION__: JSON.stringify(version)},
     base:'./',
     build:{
-      // Keep every authored Subterraneum PNG/JPG/WAV directly inside the shipped JS/CSS.
-      // No distinct HTTP request for any sprite, model material UI icon or audio clip.
-      assetsInlineLimit: (filePath) => /[\\/]subterraneum[\\/].*\.(png|jpe?g|webp|wav|vox)$/i.test(filePath) ? true : undefined,
+      // Keep every authored Subterraneum PNG/JPG/WebP directly inside the shipped JS/CSS,
+      // with no distinct HTTP request for a sprite, model material or UI icon.
+      // WAV clips are left out: as separate files they no longer hold up the first screen.
+      assetsInlineLimit: (filePath) => /[\\/]subterraneum[\\/].*\.(png|jpe?g|webp|vox)$/i.test(filePath) ? true : undefined,
       rollupOptions: {
         input: {
           main: path.resolve(__dirname, 'index.html'),
-          editor: path.resolve(__dirname, 'editor.html'),
+          // the public edition ships without the map editor
+          ...(mode === 'public' ? {} : {editor: path.resolve(__dirname, 'editor.html')}),
         },
       },
     },
