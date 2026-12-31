@@ -1,11 +1,11 @@
 import {flyField,type FlyField} from '../game/audio/flyField';
 import {createFlyMotion,flyTurn,flyView,flySurface,stepFly,toggleFlySnap,flyAcoustic,type FlyMotion,type FlyWorld} from '../game/muscaMotion';
 import {terrainHeight} from '../game/ground';
-import {CELLA_FLY_ID,CELLA_FLY_HOME} from '../game/cellaFly';
+import {CELLA_FLY_ID} from '../game/cellaFly';
 import {muscaSight,muscaTarget,MUSCA_SECONDS} from '../game/musca';
 import {MuscaHud,type MuscaSnapshot} from './MuscaHud';
-import {createDirector,openTake,stepDirector,takeOnOffer} from '../game/director';
-import {stepAutopilot,type Autopilot} from '../game/flyAutopilot';
+import {createDirector,stepDirector,takeOnOffer} from '../game/director';
+import {FLY_PET,createFlyPet,flyHome,flyPetEyes,inFlyRoom,isFriendlyFly,stepFlyPet,type FlyPet} from '../game/flyPet';
 import {MONASTERY_FLOOR} from '../game/monasteryData';
 import {wallBetween} from '../game/undercroft';
 import {stoneGiantBlocks} from '../game/stoneGiant';
@@ -338,7 +338,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const sittingRef = useRef<Sitting | null>(null);
   // the director (docs/REZISER.md): his state, the take that is running, and the word to give the eyes back
   const directorRef = useRef(createDirector());
-  const takeRef = useRef<Autopilot | null>(null);
+  const flyPetsRef = useRef(new Map<string, FlyPet>());
+  const flyPetsAtRef = useRef('');
   const takeSoundRef = useRef(0);
   const returnRef = useRef(false);
   const heldLookRef = useRef({ yaw: 0, pitch: 0 });
@@ -716,8 +717,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       // The fly survives at its last legal location. Never relocate across a floor transition or on top of the party.
       const current=freePoseRef.current, st=stateRef.current, tx=Math.floor(current.x),ty=Math.floor(current.y);
       const actor=soul.targetId?rt.enemies.get(soul.targetId):undefined;
-      if(actor&&actor.id===CELLA_FLY_ID){
-        actor.wx=CELLA_FLY_HOME.x+.5;actor.wz=CELLA_FLY_HOME.y+.5;actor.vx=actor.vz=0;
+      const friend=actor&&st.enemies.find(e=>e.id===actor.id&&isFriendlyFly(e));
+      if(actor&&friend){
+        // A friend goes on from where one left her; taken out of her room, she is back at her own place.
+        const at=soul.flight?.position,stays=!!at&&inFlyRoom(flyHome(st,friend),at.x,at.z);
+        actor.wx=stays?at!.x/TILE_METERS:friend.x+.5;actor.wz=stays?at!.z/TILE_METERS:friend.y+.5;actor.wy=stays?at!.y:undefined;
+        actor.vx=actor.vz=0;flyPetsRef.current.delete(actor.id);
       }else if(actor&&st.floor===soul.originFloor&&st.mode==='playing'&&isFreeTileWalkable(st,tx,ty,chunkReadyRef.current)&&
         !(tx===st.x&&ty===st.y)&&!st.enemies.some(e=>e.id!==actor.id&&!e.defeated&&e.floor===st.floor&&e.x===tx&&e.y===ty)){
         actor.wx=current.x;actor.wz=current.y;actor.vx=actor.vz=0;
@@ -871,10 +876,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         rt.player.charging=false;rt.player.chargeRatio=0;rt.player.chargeTime=0;rt.player.dodgeTimer=0;
         setShieldBlock(rt,s,false);rt.tacticalPaused=false;glideRef.current=null;heldKeysRef.current.clear();clearTouch();
         rt.possessedEnemyId=offer.id;
-        const flight=createFlyMotion(offer.x*TILE_METERS,terrainHeight(s,offer.x*TILE_METERS,offer.y*TILE_METERS)+1.04,offer.y*TILE_METERS,pose.yaw);
-        soulRef.current={kind:'fly',targetId:offer.id,originFloor:s.floor,altitude:1.04,x:pose.x,y:pose.y,yaw:pose.yaw,pitch:pose.pitch,left:MUSCA_SECONDS,tile:'',flight};
+        const pet=flyPetsRef.current.get(offer.id);
+        const from=pet?flyPetEyes(pet):{x:offer.x*TILE_METERS,y:terrainHeight(s,offer.x*TILE_METERS,offer.y*TILE_METERS)+1.04,z:offer.y*TILE_METERS};
+        const flight=createFlyMotion(from.x,from.y,from.z,pose.yaw),altitude=from.y-terrainHeight(s,from.x,from.z);
+        soulRef.current={kind:'fly',targetId:offer.id,originFloor:s.floor,altitude,x:pose.x,y:pose.y,yaw:pose.yaw,pitch:pose.pitch,left:MUSCA_SECONDS,tile:'',flight};
         pose.muscaView=flyView(flight,0);rtCallbacksRef.current.onMuscaMotion(flyAcoustic(0,0,false));
-        pose.x=offer.x;pose.y=offer.y;pose.pitch=0;pose.eyeOffsetY=1.04-1.46;
+        pose.x=offer.x;pose.y=offer.y;pose.pitch=0;pose.eyeOffsetY=altitude-1.46;
         rt.player.scribeCooldowns[action]=SCRIBE_COOLDOWNS[action];pushHudNow();return;
       }
       const targetId = rt.focusedEnemyId;
@@ -1632,24 +1639,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         if (director.on) { pose.yaw = look.yaw; pose.pitch = look.pitch; }
         else { look.yaw = pose.yaw; look.pitch = pose.pitch; }
         if (director.on !== was) setDirecting(director.on);
-        if (director.on && !was) {
-          const actor = rtRef.current.enemies.get(CELLA_FLY_ID), fly = curState.enemies.find(e => e.id === CELLA_FLY_ID)!;
-          const from = { x: (actor?.wx ?? fly.x + .5) * TILE_METERS, z: (actor?.wz ?? fly.y + .5) * TILE_METERS };
-          rendererRef.current?.prepareMuscaGeometry(curState);
-          takeRef.current = openTake(from, terrainHeight(curState, from.x, from.z), (Math.random() * 0x100000000) >>> 0,
-            (o, d, l) => rendererRef.current?.muscaProbe(stateRef.current, o, d, l));
-          takeSoundRef.current = 0;
-        }
-        const take = takeRef.current;
-        if (take && director.k > 0) {
-          const view = stepAutopilot(take, dt);
+        if (director.on && !was) takeSoundRef.current = 0;
+        // the take is the friendly fly's own eyes, wherever she has got to
+        const view = flyPetsRef.current.get(CELLA_FLY_ID)?.view;
+        if (view && director.k > 0) {
           anim.director = { position: view.position, quaternion: view.quaternion, k: sitEase(director.k), enemyId: CELLA_FLY_ID };
           if (now - takeSoundRef.current >= 100) {
             takeSoundRef.current = now;
             rtCallbacksRef.current.onMuscaMotion(director.on ? flyAcoustic(view.speed, view.vertical, view.attached) : null);
           }
-        } else if (take) {
-          takeRef.current = null;
+        } else if (anim.director) {
           anim.director = null;
           rtCallbacksRef.current.onMuscaMotion(null);
         }
@@ -2236,6 +2235,33 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 164 / Math.max(1, container.clientHeight)) : 0;
         anim.panelBelow = curRt ? Math.min(0.4, 148 / Math.max(1, container.clientHeight)) : 0;
         renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose, atmosphereRef.current);
+        // Friendly flies left alone go about their rooms (flyPet.ts). After the drawing, so the house they feel is this one.
+        {
+          const state=stateRef.current,pets=flyPetsRef.current,at=state.seed+':'+state.floor;
+          if(flyPetsAtRef.current!==at){pets.clear();flyPetsAtRef.current=at;}
+          if(state.mode==='playing'&&renderer.muscaGeometry(state)){
+            const eye=renderer.eye();
+            for(const e of state.enemies){
+              if(e.floor!==state.floor||e.defeated||e.hp<=0||!isFriendlyFly(e))continue;
+              if(soulRef.current?.targetId===e.id){pets.delete(e.id);continue;}
+              const actor=rtRef.current.enemies.get(e.id);
+              let pet=pets.get(e.id);
+              const home=pet?.home??flyHome(state,e,terrainHeight(state,(e.x+.5)*TILE_METERS,(e.y+.5)*TILE_METERS));
+              // nobody near to see it: it waits, and no rays are spent
+              if(!inFlyRoom(home,eye.x,eye.z,FLY_PET.sight*TILE_METERS))continue;
+              if(pet)stepFlyPet(pet,dt);
+              else{
+                renderer.prepareMuscaGeometry(state);
+                const x=(actor?.wx??e.x+.5)*TILE_METERS,z=(actor?.wz??e.y+.5)*TILE_METERS;
+                pet=createFlyPet({x,y:actor?.wy??terrainHeight(state,x,z)+1.3,z},(Math.random()*0x100000000)>>>0,home,
+                  (o,d,l)=>rendererRef.current?.muscaProbe(stateRef.current,o,d,l));
+                pets.set(e.id,pet);
+              }
+              if(actor){actor.roams=true;actor.wx=pet.position.x/TILE_METERS;actor.wz=pet.position.z/TILE_METERS;actor.wy=pet.auto.position.y;}
+            }
+          }
+          anim.flyPets=pets;
+        }
         // The ear follows the actual drawn camera (including smooth turns), not only the last committed tile.
         if(now>=flyFieldAt.current){
           flyFieldAt.current=now+100;

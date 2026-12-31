@@ -36,7 +36,7 @@ export const WANDER={
  /** Metres a second on foot; seconds between two minds; radians a second it may bend; how often it stops. */
  pace:[.08,.5],mind:[.2,1.6],bend:3,halt:.18,
  /** Lengths of the way ahead she feels in one frame before lifting off, and tries before she walks on a while. */
- feel:10,tries:6,
+ feel:6,tries:6,
  /** Metres a second the eyes may hurry after the feet round a corner. */
  catchUp:.9,
  /** Below this it does not care to walk. */
@@ -79,6 +79,8 @@ export interface Autopilot {
 }
 export interface AutopilotView {position:Vector3;quaternion:Quaternion;speed:number;vertical:number;attached:boolean;perch:string|null}
 
+/** In a room with no places of its own she begins where she is, in the air, and looks about from there. */
+const AIR='vzduch';
 /** Two directions lying in the surface. */
 function basis(n:Vector3):[Vector3,Vector3]{
  const t1=(Math.abs(n.y)>.9?new Vector3(1,0,0):UP).clone();
@@ -168,7 +170,7 @@ function depart(a:Autopilot){
  }
  if(!a.plan){
   let goal:Perch|null=null,index=-1;
-  if(a.random()<(a.spot.food?WANDER.fromFood:WANDER.elsewhere))goal=findSpot(room,a.random);
+  if(!a.perches.length||a.random()<(a.spot.food?WANDER.fromFood:WANDER.elsewhere))goal=findSpot(room,a.random);
   else{index=choosePerch(a.perches,a.target,a.random);goal=a.perches[index];}
   if(!goal)return;
   const f=flightTo(a,goal);
@@ -246,6 +248,11 @@ function roam(a:Autopilot,dt:number){
 export function createAutopilot(perches:readonly Perch[],from:Vector3,looking:Quaternion,seed:number,room?:FlyRoom):Autopilot{
  const a:Autopilot={perches,position:from.clone(),quaternion:looking.clone(),target:-1,spot:perches[0],flight:null,stay:null,walk:null,
   plan:null,tries:0,room,random:rng32(seed)};
+ if(!perches.length){
+  a.spot={id:AIR,name:'ve vzduchu',at:[from.x,from.y-PERCH_EYE,from.z],n:[0,1,0],r:0,food:false,weight:0,tilt:0};
+  a.stay={u:0,v:0,heading:0,toU:0,toV:0,pause:0,left:0};
+  return a;
+ }
  const first=choosePerch(perches,-1,a.random);
  takeOff(a,perches[first],first,flightTo(a,perches[first]));
  return a;
@@ -301,6 +308,19 @@ function fly(a:Autopilot,dt:number){
  along(f,f.t,a.position);
 }
 
+/** How the body hangs, for whoever draws it from outside: `up` from its feet, `ahead` the way it faces, `stand` the
+ * metres its eyes are off what it stands on (0 in the air). */
+export function autopilotStance(a:Autopilot):{up:Vector3;ahead:Vector3;stand:number}{
+ if(a.walk)return {up:a.walk.fly.normal!.clone(),ahead:a.walk.fly.heading.clone(),stand:FLY_CLEARANCE};
+ if(a.stay&&a.spot.id!==AIR){
+  const up=vec(a.spot.n).normalize(),[t1,t2]=basis(up),h=a.stay.heading;
+  return {up,ahead:t1.multiplyScalar(Math.cos(h)).addScaledVector(t2,Math.sin(h)),stand:a.spot.stand??PERCH_EYE};
+ }
+ const ahead=new Vector3(0,0,-1).applyQuaternion(a.quaternion).setY(0);
+ if(ahead.lengthSq()<1e-6)ahead.set(0,0,-1);
+ return {up:UP.clone(),ahead:ahead.normalize(),stand:0};
+}
+
 export function stepAutopilot(a:Autopilot,dt:number):AutopilotView{
  const step=clamp(dt,0,.05),before=a.position.clone();
  let forward:Vector3,up:Vector3;
@@ -329,6 +349,6 @@ export function stepAutopilot(a:Autopilot,dt:number):AutopilotView{
  }
  a.quaternion.slerp(lookAlong(forward,up),1-Math.exp(-6*step));
  const moved=a.position.clone().sub(before),rate=1/Math.max(step,.001);
- const n=a.walk?.fly.normal,perch=n?(n.y<-.5?'strop':n.y>.65?'podlaha':'stena'):a.stay?a.spot.id:null;
+ const n=a.walk?.fly.normal,perch=n?(n.y<-.5?'strop':n.y>.65?'podlaha':'stena'):a.stay&&a.spot.id!==AIR?a.spot.id:null;
  return {position:a.position,quaternion:a.quaternion,speed:moved.length()*rate,vertical:moved.y*rate,attached:!!perch,perch};
 }

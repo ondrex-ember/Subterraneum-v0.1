@@ -71,6 +71,7 @@ import { FireGuardianFlames } from './fireGuardianVisual';
 import { enemySight, awarenessOf } from './enemyRoaming';
 import { SmugglerVitModel } from './smugglerVitModel';
 import {FlyModel} from './flyModel';
+import {FLY_PET,isFriendlyFly} from './flyPet';
 import {StoneGiantModel} from './stoneGiantModel';
 import {WolfModel} from './wolfModel';
 import {WraithModel} from './wraithModel';
@@ -2071,6 +2072,16 @@ export class Dungeon3DRenderer {
       }
       node.group.visible=anim.realtimeView?.soul?.targetId!==enemy.id&&!(anim.director?.enemyId===enemy.id&&anim.director.k>.5);
       if(!node.group.visible)continue;
+      const pet=node.flyModel&&anim.flyPets?.get(enemy.id);
+      if(pet){
+        // a friend about her room: the model hangs as told, with none of the shadow and signs of a foe on a square
+        const ready=node.flyModel!.ready;
+        node.group.position.copy(pet.position);node.shadowMesh.visible=node.windupRing.visible=false;
+        node.bodyMesh.position.set(0,0,0);node.bodyMesh.rotation.set(0,ready?0:Math.atan2(camPos.x-pet.position.x,camPos.z-pet.position.z),0);
+        node.bodyMesh.scale.setScalar(ready?1:FLY_PET.scale);node.bodyMat.visible=!ready;
+        node.flyModel!.root.quaternion.copy(pet.quaternion);node.flyModel!.pose(timeSec,pet.airborne);
+        continue;
+      }
       const set = this.spriteSets[node.artId];
       const model=node.vitModel??node.wolfModel??node.wraithModel??node.spiderModel??node.caveModel;
       const rtSnap = anim.realtimeView?.active ? anim.realtimeView.enemies.get(enemy.id) : undefined;
@@ -2360,7 +2371,7 @@ export class Dungeon3DRenderer {
     bodyMesh.castShadow = !this.isSoftwareGl;
     let vitModel:SmugglerVitModel|undefined,wolfModel:WolfModel|undefined,wraithModel:WraithModel|undefined,spiderModel:SpiderModel|undefined,caveModel:CaveCreatureModel|undefined;
     const flyModel=enemy.sprite==='giant_fly'?new FlyModel():undefined;
-    if(flyModel)bodyMesh.add(flyModel.root);
+    if(flyModel){flyModel.root.scale.setScalar(isFriendlyFly(enemy)?FLY_PET.scale:1);bodyMesh.add(flyModel.root);}
     const giantModel=enemy.sprite==='stone_giant'?new StoneGiantModel():undefined;
     if(giantModel){bodyMat.visible=false;bodyMesh.castShadow=false;bodyMesh.add(giantModel.root);}
     const kind=namedModel(enemy,!!set.authored);

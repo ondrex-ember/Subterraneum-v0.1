@@ -1,10 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createDirector,stepDirector,takeOnOffer,openTake,DIRECTOR,type DirectorCue} from './director';
+import {createDirector,stepDirector,takeOnOffer,DIRECTOR,type DirectorCue} from './director';
 import {createMonasteryVisit} from './engine';
 import {CELLA_FLY_ID} from './cellaFly';
-import {CELLA_TRAY} from './cellaTray';
-import {stepAutopilot} from './flyAutopilot';
 import {HOUSE_SEATS} from './seats';
 
 const quiet:DirectorCue={seated:true,allowed:true,stirred:false,returned:false};
@@ -47,12 +45,4 @@ test('Director: on offer on every seat of the Cella, nowhere else, and only whil
  assert.equal(takeOnOffer({...state,floor:0},seat.x,seat.z),false);
  assert.equal(takeOnOffer({...state,enemies:state.enemies.filter(e=>e.id!==CELLA_FLY_ID)},seat.x,seat.z),false);
  assert.equal(takeOnOffer(state,3.76,13.25),false,'the bench by the Foculus');
-});
-
-test('Director: the take opens at the fly and ends up at the tray',()=>{
- const take=openTake({x:97.5,z:7.5},0,3);
- assert.ok(Math.abs(take.position.x-97.5)<1e-9&&Math.abs(take.position.y-1.3)<1e-9);
- let near=Infinity;
- for(let t=0;t<12;t+=1/30){const v=stepAutopilot(take,1/30);near=Math.min(near,Math.hypot(v.position.x-CELLA_TRAY.x,v.position.z-(CELLA_TRAY.z-CELLA_TRAY.out)));}
- assert.ok(near<.6,`${near.toFixed(2)} m from the tray`);
 });

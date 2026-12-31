@@ -37,6 +37,8 @@ export type EnemyAiState =
 
 export interface RealtimeEnemyActor {
   anchored?:boolean; giantAwake?:boolean; giantWakeLeft?:number;
+  /** A friend the picture takes about her room (flyPet.ts): the fight leaves her where she is. `wy` is her height, m. */
+  roams?:boolean; wy?:number;
   id: string;
   floor: number;
   /** Continuous tile-space coordinates (tile center = x + 0.5, y + 0.5) */
@@ -789,11 +791,14 @@ export function stepRealtimeCombat(
   const pet=rt.enemies.get(CELLA_FLY_ID);
   if(pet&&rt.possessedEnemyId!==pet.id){
     pet.aiState='idle';pet.windupProgress=pet.lungeAmount=0;pet.vx=pet.vz=0;
-    pet.stateTimer=(pet.stateTimer+dt)%(Math.PI*2/1.6);
-    const t=pet.stateTimer*1.6;
-    pet.wx=CELLA_FLY_HOME.x+.5+Math.cos(t)*.12;
-    pet.wz=CELLA_FLY_HOME.y+.5+Math.sin(t)*.12;
-    pet.facingYaw=t+Math.PI/2;
+    // where nobody takes her about the room, she hangs round her place
+    if(!pet.roams){
+      pet.stateTimer=(pet.stateTimer+dt)%(Math.PI*2/1.6);
+      const t=pet.stateTimer*1.6;
+      pet.wx=CELLA_FLY_HOME.x+.5+Math.cos(t)*.12;
+      pet.wz=CELLA_FLY_HOME.y+.5+Math.sin(t)*.12;
+      pet.facingYaw=t+Math.PI/2;
+    }
   }
   const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId&&a.id!==CELLA_FLY_ID);
   const guard = rt.guard;

@@ -61,6 +61,8 @@ export interface ViewportAnimState {
   /** The director's shot: where the borrowed eyes are, how far (0-1) the view has gone over to them, and whose they
    * are, so that he is not drawn before his own eyes. */
   director?: { position: import('three').Vector3; quaternion: import('three').Quaternion; k: number; enemyId: string } | null;
+  /** Friendly flies out and about (flyPet.ts): where each model goes instead of its square, and whether it is on the wing. */
+  flyPets?: ReadonlyMap<string, { position: import('three').Vector3; quaternion: import('three').Quaternion; airborne: boolean }>;
   /** The weapon and the shield are put away and the hand is free. */
   weaponsAway?: boolean;
   /** Share of the view covered from below by a full-width panel; the torch at the edge stays above it. */

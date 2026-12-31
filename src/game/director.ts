@@ -1,13 +1,9 @@
 /** The director: one who sits still in the Cella is, after a while, shown the room by something else. The first take
  * is the friendly fly (docs/REZISER.md). Only a way of looking: nothing is spent, nothing happens to anybody and
  * nothing of it is saved. */
-import {Matrix4,Quaternion,Vector3} from 'three';
 import {CELLA,MONASTERY_FLOOR,inCella} from './monasteryData';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {CELLA_FLY_ID} from './cellaFly';
-import {createAutopilot,type Autopilot} from './flyAutopilot';
-import {CELLA_BOX,CELLA_PERCHES,CELLA_TRAY} from './cellaTray';
-import type {FlyProbe} from './muscaMotion';
 import type {GameState} from './types';
 
 export const DIRECTOR={
@@ -46,13 +42,6 @@ export function stepDirector(d:Director,cue:DirectorCue,dt:number):void{
   if(d.still>=DIRECTOR.after){d.on=true;d.still=0;}
  }
  d.k=Math.max(0,Math.min(1,d.k+(d.on?dt/DIRECTOR.take:-dt/DIRECTOR.leave)));
-}
-
-/** The fly takes off from where it hangs (`from`, metres over `ground`), its eyes already towards the tray. With a
- * `probe` to feel the house by, she goes on from the food to the walls and the vault. */
-export function openTake(from:{x:number;z:number},ground:number,seed:number,probe?:FlyProbe):Autopilot{
- const at=new Vector3(from.x,ground+1.3,from.z),tray=new Vector3(CELLA_TRAY.x,1,CELLA_TRAY.z-CELLA_TRAY.out);
- return createAutopilot(CELLA_PERCHES,at,new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(at,tray,new Vector3(0,1,0))),seed,probe&&{probe,...CELLA_BOX});
 }
 
 /** Is this seat one in the Cella, with the friendly fly at home in it? `x`,`z` in metres. */

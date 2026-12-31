@@ -5,7 +5,7 @@ import {TILE_METERS} from '../world/coords';
 import {acousticObstruction,occlusionProfile,audioVariation} from './acoustics';
 
 export type FlyEar={x:number;y:number;z:number;yaw:number};
-export type FlyActor={wx:number;wz:number;lungeAmount?:number;aiState?:string};
+export type FlyActor={wx:number;wz:number;wy?:number;lungeAmount?:number;aiState?:string};
 export type FlyMix={id:string;gain:number;pan:number;rate:number;lowpass:number;phase:number};
 export type FlyField={floor:LocationId;seed:number;sources:FlyMix[]};
 export const FLY_HEARING_METRES=10.5;
@@ -26,7 +26,7 @@ export function flyField(state:GameState,ear:FlyEar,seconds:number,actors?:Reado
   const dx=x-ear.x,dz=z-ear.z,horizontal=Math.hypot(dx,dz);
   if(horizontal>=FLY_HEARING_METRES)continue;
   const phase=audioVariation(state.seed,0,0,e.id),t=seconds+phase*37;
-  const y=terrainHeight(state,x,z)+1.04+Math.sin(t*7)*.11-(a?.lungeAmount??0)*.32;
+  const y=a?.wy??terrainHeight(state,x,z)+1.04+Math.sin(t*7)*.11-(a?.lungeAmount??0)*.32;
   const distance=Math.hypot(dx,y-ear.y,dz);
   if(distance>=FLY_HEARING_METRES)continue;
   // Continuous distance falloff plus a smooth final two metres, not a hard trigger.

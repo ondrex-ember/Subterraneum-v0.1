@@ -25,8 +25,25 @@ Autopilot do hry nesahá, jen říká, kde jsou oči. Stejné semínko dá stejn
 a oči jdou po skutečně prošlé cestě. Před vzletem chvíli stojí: dráhu osahává po kouskách (`WANDER.feel` za snímek).
 Všechny rozmary (jak často, jak dlouho, jak rychle) jsou v objektu `WANDER`.
 
-Modul není závislý na režisérovi. Přátelská moucha v neovládnutém stavu ho zatím nepoužívá (čeká na odsouhlasení
-pohybu autorem); nepřátelské mouchy v dungeonu se netýká.
+Modul není závislý na režisérovi. Místnost nemusí mít žádná vlastní místa: moucha pak začne tam, kde je, a hledá si
+jen stěny a klenbu.
+
+## Přátelská moucha (zvenku)
+
+`src/game/flyPet.ts`, hlídač `flyPet.test.ts`. Přátelská moucha (`isFriendlyFly`, dnes jen ta v Celle) se v
+neovládnutém stavu toulá po místnosti, kde se objevila. Je to tentýž autopilot, kterým se dívá režisér: co je vidět
+zvenku, to režisér vidí jejíma očima.
+
+- Poloviční velikost (`FLY_PET.scale`), křídly bije jen ve vzduchu, na stěně a na klenbě stojí nohama na povrchu.
+- Domov: Cella má změřené stěny a místa na tácu (`cellaTray.ts`); jiné přátelské mouše spočítá `roomBox` kvádr z
+  políček za stěnami a dveřmi, nejvýš 3 políčka od místa objevení.
+- Hýbe se, jen když je kdo blízko (`FLY_PET.sight` políček od místnosti); jinak čeká a nestojí žádné paprsky.
+- Musca se chytá tam, kde moucha zrovna je (pravidla dosahu a směru beze změny). Po návratu pokračuje odtud, kde
+  jsi ji nechal; když byla mimo svou místnost, je zpátky doma.
+- Potřebuje geometrii k osahání (`muscaGeometry`): v jeskyních (patro 3) ji hra zatím nemá, tam by jen visela na místě.
+- Nic se neukládá; po načtení začíná doma.
+
+Divokých mouch se to netýká: nelétají po místnosti, mají svůj pohyb (`enemyRoaming.ts`) a plnou velikost.
 
 ## Zásady
 

@@ -21,6 +21,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Hlavní postava | `PISAR-ONDREJ.md` | `hero.ts`, `heroModel.ts`, `catStage.ts` | `hero.test.ts` | **golden**; pro režiséra chybí klid a sed |
 | Sedání | `SEDANI.md` | `seats.ts` | `seats.guard.test.ts`, `seats.test.ts` | **golden** |
 | Režisér | `REZISER.md` | `director.ts`, `DungeonViewport.tsx` | `director.test.ts` | **golden**; první klapka (moucha) |
+| Přátelská moucha v místnosti | `AUTOPILOT.md` | `flyPet.ts` | `flyPet.test.ts` | **golden**; poloviční, toulá se sama |
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |
 | D&D a boj | `PRAVIDLA-DND.md` | `dndRules.ts`, `engine.ts` | `rulesGolden.test.ts`, `dndRules.test.ts`, `combatParity.test.ts` | **golden**, otevřený strop bonusu (R4) |
