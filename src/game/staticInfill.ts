@@ -10,6 +10,8 @@ type Block={id:string;floor:number;cells:readonly Cell[];mirror?:{floor:number;d
 type Historical={floor:number;name:string;size:readonly [number,number];legend:Record<string,TileKind>;rows:readonly string[]};
 const data=raw as unknown as {version:number;blocks:readonly Block[];historical:readonly Historical[]};
 export const INFILL_BLOCKS=data.blocks;
+/** Nothing is behind the new grates yet, so opening one teaches nothing. */
+export const INFILL_GRATE_XP=0;
 
 type Placement={floor:number;x:number;y:number;kind:'floor'|'door_locked';owner:boolean};
 export const INFILL_PLACEMENTS:readonly Placement[]=INFILL_BLOCKS.flatMap(b=>b.cells.flatMap(([x,y,ch])=>{
@@ -40,11 +42,28 @@ function historicalKindMatches(floor:number,x:number,y:number,actual:TileKind,wa
  return false;
 }
 type SavedWorld=Pick<GameState,'floors'|'enemies'|'containers'|'crates'|'floor'|'x'|'y'>;
+/** The first dug version of the S3 passage ran through (2,17), right under the shaft of the garden well. Saves that
+ * have it get the square moved one west, with whoever and whatever stands there. Safe to run again. */
+function moveFromUnderWell(s:SavedWorld):boolean{
+ const h=data.historical.find(h=>h.floor===1)!,f=s.floors[1];
+ if(!f||f.name!==h.name||f.width!==h.size[0])return false;
+ const kind=(x:number,y:number)=>f.tiles[y]?.[x]?.kind;
+ const west=f.tiles[17]?.[1];
+ if(kind(2,17)!=='floor'||!west||west.kind!=='wall'||Object.keys(west).some(k=>k!=='kind'&&k!=='chalkMark'))return false;
+ // only the shipped passage: open north and south of both squares
+ if(![[1,16],[2,16],[1,18],[2,18]].every(([x,y])=>kind(x,y)==='floor')||kind(3,17)!=='wall')return false;
+ const tiles=f.tiles.map(row=>[...row]),explored=f.explored.map(row=>[...row]);
+ tiles[17][1]=tiles[17][2];tiles[17][2]={kind:'wall'};
+ explored[17][1]=explored[17][1]||explored[17][2];
+ s.floors={...s.floors,[1]:{...f,tiles,explored}};
+ for(const o of [s,...s.enemies,...s.containers,...(s.crates??[])])if(o.floor===1&&o.x===2&&o.y===17)o.x=1;
+ return true;
+}
 /** Applies only to a complete known pre-v0.3 floor, all target cells still plain rock.
  * New maps, partially edited rooms, unrelated shapes and occupied targets stay untouched.
  * Missing lazy floors are not made here. Existing explored flags and objects are preserved. */
 export function installStaticInfill(s:SavedWorld):boolean{
- let changed=false;
+ let changed=moveFromUnderWell(s);
  for(const h of data.historical){
   const f=s.floors[h.floor],m=placementsByFloor.get(h.floor);
   if(!f||!m||f.name!==h.name||f.width!==h.size[0]||f.height!==h.size[1])continue;

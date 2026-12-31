@@ -1,3 +1,4 @@
+import {infillAt,INFILL_GRATE_XP} from './staticInfill';
 import {installCellaFly,isCellaFly} from './cellaFly';
 import {generatedEnemyOrigin} from './world/worldStore';
 import {questActionHere,useQuestAction} from './quests/questProgress';
@@ -1773,7 +1774,7 @@ function interactDungeonCore(
     }
     if (bagCount(next, 'cellar_key') > 0) {
       patchTile(next,frontPos.x,frontPos.y,{kind:'door_open',doorUnlocked:true});
-      grantXp(next, 20);
+      grantXp(next, infillAt(next.floor,frontPos.x,frontPos.y)?INFILL_GRATE_XP:20);
       appendLog(next, 'loot', 'Zrezivělý klíč zapadl do zámku — kovaná mříž se se skřípěním otevřela.');
       advanceMap(next,'door_noise',roll,undefined,realtimeMode);ageExplorationSmoke(next);
       return { state: next, sound: 'door' };
@@ -1787,7 +1788,7 @@ function interactDungeonCore(
 
     if (total >= dc) {
       patchTile(next,frontPos.x,frontPos.y,{kind:'door_open',doorUnlocked:true});
-      grantXp(next, 30);
+      grantXp(next, infillAt(next.floor,frontPos.x,frontPos.y)?INFILL_GRATE_XP:30);
       appendLog(
         next,
         'roll',

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # to find the last commit that was deployed
 
 concurrency:
   group: pages
@@ -26,8 +27,18 @@ jobs:
       - run: npm ci
       - name: Type check
         run: npm run lint
+      # Compared with the last deployed commit, not the previous push: what failed once is tested again.
+      # A manual run, or no such commit, tests everything.
       - name: Tests
-        run: npm test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          BASE=""
+          if [ "$EVENT" = push ]; then
+            BASE=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pages.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""' || true)
+          fi
+          node scripts/qa-changed.mjs --base "$BASE"
       - name: Build
         run: npm run build
       - uses: actions/upload-pages-artifact@v5

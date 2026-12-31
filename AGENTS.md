@@ -2,11 +2,13 @@
 
 - Vždy ověř aktuální výchozí commit repozitáře; nepřepisuj nesouvisející práci.
 - Před předáním balíku (ZIP, patch) nebo doporučením commitu spusť v přesně té
-  verzi zdrojů, kterou předáváš, `npm run check`. Tento příkaz provede typovou
-  kontrolu, celou sadu `npm test` (včetně `src/game/world`) a produkční build.
-  Použij Node.js 22 podle GitHub Actions. Cílené testy nestačí jako finální
-  kontrola; počet neúspěšných testů musí být **0**. Při opravě opakuj celou
+  verzi zdrojů, kterou předáváš, `npm run check`: typová kontrola, testy dotčené
+  změnou (`scripts/qa-changed.mjs`) a produkční build. Použij Node.js 22 podle
+  GitHub Actions; počet neúspěšných testů musí být **0**. Při opravě opakuj
   kontrolu po poslední změně kódu. Neskrývej ani nevynechávej existující testy.
+- `npm run check:full` pustí všechny testy. Použij ho před větším zásahem do
+  `engine.ts`, uložených her nebo generátoru světa. CI ho dělá každou noc
+  a při ručním spuštění.
 - Při selhání CI najdi konkrétní `not ok` a jeho assertion v logu GitHub Actions,
   nehádej příčinu ze závěrečného součtu. Reprodukuj selhání a přidej regresní
   test, pokud stávající nepokrývá opravený případ.
@@ -17,8 +19,10 @@
 - Necommituj ani nepushuj bez výslovného souhlasu uživatele. Uveď skutečný výsledek
   finální kontroly a skutečnosti, které se nepodařilo ověřit (např. WebGL).
 
-- Pro rychlou iteraci `npm run test:fast`; geometrické kontroly lze samostatně
-  spustit příkazem `npm run test:geometry`. Obě sady jsou pouze výběry;
-  závazná kompletní kontrola zůstává `npm run check`.
+- `npm run test:changed -- --list` ukáže, co by běželo. Pro rychlou iteraci je
+  dál `npm run test:fast`, geometrie zvlášť `npm run test:geometry`.
+- Pomalé testy (`monasteryWalk`, `bernardRound`, `quests/*`) běží jen při změně
+  ve své oblasti, viz `SLOW` v `scripts/qa-changed.mjs`. Test, který čte soubor,
+  ať ho čte přes `new URL('…', import.meta.url)`, jinak o té závislosti výběr neví.
 - Statický `StaticRayIndex` je jen broad phase: nesnižuj hustotu paprsků ani
   nevynechávej původní přesný Three.js test průsečíku.

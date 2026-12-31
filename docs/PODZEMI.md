@@ -42,6 +42,8 @@ P1: S1/S2/S3 (48 polí), P2: K1/K2/K3 (52 polí), P4: K4 (15 polí).
 Celkem 115 fyzických polí, 11 mříží (DC 13), 45 zrcadlených polí. Souřadnice a historický půdorys pro migraci jsou v `src/maps/static-infill-v03.json`. Všechna nová pole byla skála; hranice pater, stávající vchody, Sanctum, průlom a procedurální křídlo jsou zachované. S3 je za původní klecí Bestiáře, jejíž klíč zůstává podmínkou vstupu.
 Zrcadla nemají nové přechody: K2/K3 se hrají v P2, K4 v P4; prahy 22 a 4 původní spojky se nemění. Vlastníka určuje konkrétní maska, nikoli dvojice čísel pater. Sdílené mříže mají jeden stav i po přivření a po lazy instalaci P4. Bez nových entit, kořisti nebo questů.
 
+Za otevření těchto mříží není XP (`INFILL_GRATE_XP`), dokud za nimi nic není. Chodbička S3 na řádku 17 uhýbá na západ: polem 2,17 prochází šachta zahradní studny. Hry uložené s prvním tvarem si pole přesunou samy.
+
 Pro další autorskou práci: P1/P2 mají hotové buňky v `static-floors.json`, P4 má stávající lazy blueprint v `galleryData.ts`, který nová pole odvozuje ze stejné masky. Později rozmisťovat obsah pouze na vlastnických polích. Maska K2–K4 je pevná: změnu společné geometrie je nutno promítnout do obou reprezentací a registru; editor nesmí nezávisle přepsat projekci. P4 zatím není samostatně editovatelným patrem v editoru P0–P2. Historická maska migrace se nepřepisuje.
 
 

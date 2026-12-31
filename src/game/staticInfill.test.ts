@@ -141,3 +141,39 @@ test('Infill: editor cannot paint over shared geometry or put content in the K4 
  assert.equal(isInfillProjection(got,7,24),true);assert.equal(isInfillProjection(got,3,20),false);
  assert.equal(got.rows[9][2],'#');
 });
+
+test('Infill: the new grates give no XP, with the key or a pick',()=>{
+ for(const key of [1,0])for(const p of INFILL_PLACEMENTS.filter(p=>p.owner&&p.kind==='door_locked')){
+  const s=party();
+  const side=([[0,-1,2],[1,0,3],[0,1,0],[-1,0,1]] as const).find(([dx,dy])=>{const n=s.floors[p.floor].tiles[p.y+dy]?.[p.x+dx];return n&&n.kind!=='wall'&&!infillAt(p.floor,p.x+dx,p.y+dy);})!;
+  assert.ok(side,JSON.stringify(p));
+  Object.assign(s,{floor:p.floor,x:p.x+side[0],y:p.y+side[1],dir:side[2]});s.bag.cellar_key=key;
+  // a store lies where one stands before one of the cellar grates; it is picked up by the same button
+  const here=at(s,p.floor,s.x,s.y);if(here.loot)here.loot.collected=true;
+  const xp=s.party.player.xp,r=interactDungeon(s,'force',roll).state;
+  assert.equal(at(r,p.floor,p.x,p.y).kind,'door_open',JSON.stringify(p));
+  assert.equal(r.party.player.xp,xp,JSON.stringify(p));
+ }
+});
+
+test('Infill: nothing is dug under the garden well',()=>{
+ const s=party();
+ assert.equal(at(s,1,2,17).kind,'wall');assert.equal(at(s,1,1,17).kind,'floor');
+});
+
+test('Infill: an expedition saved with the first passage past the garden well gets it moved, once',()=>{
+ const s=party(1,2,17,0),f=s.floors[1];
+ // as it was saved before: the square under the well dug, its neighbour to the west still rock
+ f.tiles[17][2]={kind:'floor',chalkMark:true};f.tiles[17][1]={kind:'wall'};f.explored[17][2]=true;
+ const got=load(s),g=got.floors[1];
+ assert.equal(g.tiles[17][2].kind,'wall');assert.equal(g.tiles[17][1].kind,'floor');
+ assert.ok(g.tiles[17][1].chalkMark&&g.explored[17][1]);
+ assert.deepEqual([got.floor,got.x,got.y],[1,1,17]);
+ assert.equal(installStaticInfill(got),false);
+ // without the flying beasts' wing yet: it still comes
+ const old=party(1,7,7,1);old.floors[1]=withoutMuscaAnnex(old.floors[1]);
+ old.enemies=createInitialGameState(1465,true).enemies.filter(e=>!(e.floor===1&&e.y>=21)&&e.id!=='bestiary_giant_fly');
+ old.floors[1].tiles[17][2]={kind:'floor'};old.floors[1].tiles[17][1]={kind:'wall'};
+ const moved=load(old).floors[1];
+ assert.equal(moved.height,25);assert.equal(moved.tiles[17][2].kind,'wall');assert.equal(moved.tiles[17][1].kind,'floor');
+});
