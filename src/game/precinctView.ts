@@ -32,7 +32,7 @@ export interface PrecinctArt {
  flame:()=>THREE.Sprite|null;
 }
 export interface PrecinctLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'sconce'|'shrine'}
-export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState,sunk?:readonly string[],frost?:boolean)=>void;
+export interface PrecinctVisual {lights:PrecinctLight[];update:(time:number,x:number,z:number,wet:boolean,inside:boolean,map:FloorMap,ponds?:PondState,sunk?:readonly string[],frost?:boolean,eye?:number)=>void;
  /** How bright the day is behind the windows. */
  daylight:(day:number)=>void;
  /** The church: how far under its roof the eye is, whether what is under it is in sight, and the ground it keeps dry. */
@@ -499,8 +499,8 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  }
  const {part,woods}=kept!;root.add(part);
  let shown=false;
- return {lights,update:(time,x,z,wet,inside,now,state,sunk,frost)=>{
-  ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);church?.update(x,z);shelters.update(x,z);
+ return {lights,update:(time,x,z,wet,inside,now,state,sunk,frost,eye)=>{
+  ponds.update(time,state,sunk,frost);ambit?.update(x,z);churchyard?.update(x,z);church?.update(x,z,eye);shelters.update(x,z);
   crypt?.update(stairDistance(x,z)<CRYPT_NEAR,stairUnder(PRECINCT,x,z)/FLIGHT.drop);
   woods?.update(time,x-part.position.x,z-part.position.z,wet&&!snow,inside);
   water.offset.set((time*.035)%1,Math.sin(time*.4)*.01);

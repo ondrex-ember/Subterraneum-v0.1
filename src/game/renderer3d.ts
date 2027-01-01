@@ -15,7 +15,7 @@ import {createWebWrap} from './webWrap';
 import type {FlyHit} from './muscaMotion';
 import {initialOlomoucAtmosphere,type TitleAtmosphere} from './titleAtmosphere';
 import {ReliefTravel,poolEye} from './reliefView';
-import {TowerTravel,loftSpot,towerLamp} from './churchTower';
+import {TowerTravel,floorOf,floorSpot,towerLamp,type FloorId} from './churchTower';
 import {onLevel} from './world/caveLevels';
 import {CAVE_POOL} from './world/caveRelief';
 import {computeSky,skyDate,lightning,type Sky} from './sky';
@@ -37,6 +37,7 @@ import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP
 import {BASINS} from './water';
 import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
+import {ABOVE_ROOFS} from './churchView';
 import {PLAN,PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {PONDS,groundAt,pondAt,slope} from './ponds';
 import {terrainHeight} from './ground';
@@ -250,6 +251,8 @@ const _vLook = new THREE.Vector3();
 const LOW_FOES: ReadonlySet<string> = new Set(['giant_rat','giant_toad','giant_snake','spiderling','spider_mother','wolf']);
 const _sconceTint=new THREE.Color(0xffc17b);
 const _sky=new THREE.Color();
+/** How far the camera reaches from the head of the church's tower. */
+const HIGH_FAR=170;
 const _vPos = new THREE.Vector3();
 const _vLightSort: { anchor: WorldLightAnchor; distSq: number }[] = [];
 
@@ -1250,11 +1253,13 @@ export class Dungeon3DRenderer {
     }
 
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,false,!!getTile(state,state.x,state.y)?.silva);
-    this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,false,!!getTile(state,state.x,state.y)?.silva,floorMap as FloorMap,state.ponds,state.sunk,state.frost);
+    this.precinctVisual?.update(timeSec,this.camera.position.x,this.camera.position.z,false,!!getTile(state,state.x,state.y)?.silva,floorMap as FloorMap,state.ponds,state.sunk,state.frost,this.camera.position.y);
     if(this.skyline){this.skyline.position.set(this.camera.position.x,0,this.camera.position.z);}
     // The church is longer than one sees out of doors: with its inside in sight the camera has to reach further
     const roofed=state.floor===PRECINCT?this.precinctVisual?.church():undefined;
-    if(state.floor!==3){const far=roofed?.seen?125:85;if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix();}}
+    // from the bells and from the lookout the whole abbey lies below: the camera reaches further and the air is clearer
+    const high=state.floor===PRECINCT?THREE.MathUtils.clamp((this.camera.position.y-12)/24,0,1):0;
+    if(state.floor!==3){const far=high>.7?HIGH_FAR:roofed?.seen?125:85;if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix();}}
     if(inPalus(state)){const water=this.levelGroup?.userData.palusWater as THREE.Texture|undefined;water?.offset.set(timeSec*.032,Math.sin(timeSec*.23)*.008);}
     if(inLacus(state)){const water=this.levelGroup?.userData.lacusWater as THREE.Texture|undefined;water?.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);}
     if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
@@ -1320,7 +1325,7 @@ export class Dungeon3DRenderer {
     } else {
       // On the stair under the church the eye keeps to the middle of the flight, and through its turn it glides
       // on to the other floor: the same stone, other numbers
-      const spot = state.floor === PRECINCT && state.relief === 'loft' ? loftSpot(state.x, state.y) : stairSpot(state.floor, state.x, state.y);
+      const spot = state.floor === PRECINCT && floorOf(state.relief) ? floorSpot(state.relief as FloorId, state.x, state.y) : stairSpot(state.floor, state.x, state.y);
       const toX = spot ? spot.x / CELL_SIZE - 0.5 : state.x, toY = spot ? spot.z / CELL_SIZE - 0.5 : state.y;
       const over = stairShift(this.cam.floorId, state.floor);
       if (over && Math.hypot(this.cam.x + over.x - toX - 0.5, this.cam.y + over.y - toY - 0.5) < 1.6) {
@@ -1433,7 +1438,7 @@ export class Dungeon3DRenderer {
       if(this.scene.fog instanceof THREE.FogExp2){
         const under=roofed?.under??0;
         this.scene.fog.color.setHex(sky.horizon).lerp(_sky.setHex(0x17110c),under);
-        const thick=fogDensity(sky)+(state.floor===PRECINCT?0:inPalus(state)?.032:wooded?.022:.012);
+        const thick=(fogDensity(sky)+(state.floor===PRECINCT?0:inPalus(state)?.032:wooded?.022:.012))*(1-.6*high);
         this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,THREE.MathUtils.lerp(thick,.006,under),Math.min(1,dt*(under?3:1.1)));
         if(deep>0){this.scene.fog.color.lerp(_sky.setHex(0x09141c),deep);this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,.112,deep);}
       }
@@ -1445,8 +1450,9 @@ export class Dungeon3DRenderer {
         this.moonDirLight.intensity*=1-deep;
       }
       if(this.outdoor){
-        this.outdoor.falling.keepDry(roofed?.dry??[]);
-        this.outdoor.falling.update(sky,timeSec,this.camera.position.x,this.camera.position.z);
+        // over the roofs nothing is kept dry, and the rain falls round the eye however high it stands
+        this.outdoor.falling.keepDry(state.floor===PRECINCT&&this.camera.position.y>ABOVE_ROOFS?[]:roofed?.dry??[]);
+        this.outdoor.falling.update(sky,timeSec,this.camera.position.x,this.camera.position.z,this.camera.position.y);
         this.outdoor.dress.apply(sky,timeSec);
         this.precinctVisual?.daylight(sky.daylight);
         // The moon stands where she does over Olomouc; the skyline group already travels with the viewer.

@@ -50,6 +50,8 @@ export const SOUND_CATALOG={
   stepStone:{bus:'foley',files:['step-stone-1','step-stone-2','step-stone-3'],gain:.72,rate:[.94,1.05]},
   stepSoil:{bus:'foley',files:['step-soil-1','step-soil-2','step-soil-3'],gain:.68,rate:[.94,1.05]},
   stepWater:{bus:'foley',files:['step-water-1','step-water-2','step-water-3'],gain:.72,rate:[.96,1.04]},
+  // Boots on an oak stair, written in code instead of recorded (audio/synth.ts).
+  stepOak:{bus:'foley',files:['step-oak-1','step-oak-2','step-oak-3','step-oak-4'],gain:.56,rate:[.95,1.05]},
   pivot:{bus:'foley',files:['pivot-stone'],gain:.43,rate:[.95,1.06]},
   gate:{bus:'foley',files:['gate-open'],gain:.88,rate:[.97,1.03]},
   stoneSlide:{bus:'foley',files:['stone-slide'],gain:.92,rate:[.97,1.03]},

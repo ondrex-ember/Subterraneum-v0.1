@@ -8,6 +8,7 @@ import {onIce,swimming} from '../swim';
 import type { HomeAction } from '../monasteryData';
 import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
+import { stairOf } from '../churchTower';
 import type { CatPowerId } from '../catPowers';
 import {itemDef} from '../itemCatalog';
 import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
@@ -51,8 +52,12 @@ const front=(s:GameState)=>{
   const d=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}][s.dir];
   return {x:s.x+d.x,y:s.y+d.y};
 };
+const onOak=(s:GameState):boolean=>stairOf(s.relief)?.wood==='oak';
 export function footstep(s:GameState):SoundId {
+  if(onOak(s))return 'stepOak';
   const tile=cell(s);
+  // the floors and stairs of the church's tower are stone and oak, whatever grows below them
+  if(s.relief&&getLocationInfo(s).isOutdoors)return 'stepStone';
   return swimming(s)||((tile?.kind==='water'||pondDepth(s,s.x,s.y)>.15)&&!isIced(s,s.floor,s.x,s.y)&&!onIce(s,s.x,s.y))?'stepWater':tile?.silva?.ground==='slate'?'stepStone':getLocationInfo(s).isOutdoors?'stepSoil':'stepStone';
 }
 type AddCue=(id:SoundId,opts?:Omit<SoundCue,'id'>)=>void;
@@ -144,13 +149,16 @@ export function deriveAudioCues(before:GameState,after:GameState,action:AudioAct
       add('bump',{pan:0,gain:.75});
     }
   }else if(action.kind==='turn'){
-    if(before.dir!==after.dir)add(cell(after)?.kind==='water'&&!isIced(after,after.floor,after.x,after.y)?'stepWater':getLocationInfo(after).isOutdoors?'stepSoil':'pivot',{gain:.42,pan:.08});
+    if(before.dir!==after.dir)add(cell(after)?.kind==='water'&&!isIced(after,after.floor,after.x,after.y)?'stepWater':onOak(after)?'stepOak':getLocationInfo(after).isOutdoors&&!after.relief?'stepSoil':'pivot',{gain:.42,pan:.08});
   }else if(action.kind==='interact'){
     // The rope, the cut steps and the leap off the overhang: hands and feet on the way, then the water.
     if(before.floor===3&&after.floor===3&&before.relief!==after.relief){
       if(before.relief==='top'&&swimming(after))add('diveSplash',{delay:.86,priority:5});
       else for(let i=0;i<4;i++)add('stepStone',{delay:.12+i*.42,gain:.62,pan:i%2?.2:-.2});
     }
+    // and the key that takes one up or down the church's tower
+    if((before.relief!==after.relief||before.climb!==after.climb)&&before.floor===after.floor&&(before.relief||after.relief)&&getLocationInfo(after).isOutdoors)
+      for(let i=0;i<4;i++)add(onOak(before)||onOak(after)?'stepOak':'stepStone',{delay:.12+i*.36,gain:.62,pan:i%2?.2:-.2});
     const target=front(before),ft=getTile(before,target.x,target.y);
     switch(action.result){
       case 'door': add('gate',{position:target}); break;

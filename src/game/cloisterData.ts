@@ -32,4 +32,4 @@ const churchyard=siteById('hrbitov')!;
 const IN_THE_WAY:readonly Solid[]=[...TRUNKS,...PIERS,...cemeteryPosts((churchyard.x-PLAN.x0)*S,(churchyard.y-PLAN.y0)*S,S),...CHURCH_SOLIDS];
 /** What a body cannot walk through here although the square itself is open. */
 // up the church's tower (churchTower.ts) nothing of the ground floor is in the way
-export const gardenSolids=(state:{floor:number;relief?:string;floors?:GameState['floors']}):readonly Solid[]=>state.floor===PRECINCT?state.relief==='loft'||state.relief==='turris'?[]:IN_THE_WAY:undercroftSolids(state);
+export const gardenSolids=(state:{floor:number;relief?:string;floors?:GameState['floors']}):readonly Solid[]=>state.floor===PRECINCT?state.relief?[]:IN_THE_WAY:undercroftSolids(state);

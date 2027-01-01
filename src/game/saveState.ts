@@ -24,6 +24,7 @@ import {canPrepareSling,rangedOpponent} from './slingSystem';
 import {STARVATION_INTERVAL,THIRST_STAGES} from './survival';
 import {FIRE_LIMIT,FIRE_RULES,fireKey,installCaveCamp} from './caveFire';
 import {onLevel} from './world/caveLevels';
+import {stairOf} from './churchTower';
 import type { GameState,WorldState } from './types';
 import {createWorld,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin,reconcileCaveRelief} from './world/worldStore';
 import {isTorch} from './torchSystem';
@@ -327,7 +328,7 @@ export function loadExpeditionState():GameState|null{
   if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);installMuscaBestiary(s);installMuscaSpawns(s);installCellaFly(s);installLacus(s);restorePalusAccess(s);syncConnectors(s.floors);}
   // A level that does not fit where the party stands is forgotten before the ground is checked
   if(s.relief&&!onLevel(s))delete s.relief;
-  if(s.relief!=='turris'||!Number.isFinite(s.climb))delete s.climb;
+  if(!stairOf(s.relief)||!Number.isFinite(s.climb))delete s.climb;
   reconcileCaveRelief(s);
   if(s.floor===3){if(!getTile(s,s.x,s.y)||getTile(s,s.x,s.y)?.kind==='wall')throw new Error('Neplatná pozice v podzemí.');syncWorldEnemies(s);}
   s.mode=s.mode==='paused'?'playing':s.mode;s.activeContainerId=null;delete s.catBond?.shining;if(!canPrepareSling(s))delete s.slingReady;if(!rangedOpponent(s))delete s.rangedEnemyId;issue=null;return reconcileFriendlyCat(s);

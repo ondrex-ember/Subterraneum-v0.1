@@ -13,6 +13,8 @@ export interface SpiralSpec{
  from:number;to:number;
  /** The level ways: from the floor below to the foot of the arc, and from its head to the floor above. */
  head:readonly Point[];tail:readonly Point[];
+ /** Height of the floor below, where the stair does not start on the ground. */
+ base?:number;
 }
 /** A place on the path. `yaw` is the way up from it, as the free view counts it: east 0, south a quarter turn. */
 export interface SpiralPoint{x:number;z:number;y:number;yaw:number}
@@ -59,7 +61,7 @@ export function buildSpiral(spec:SpiralSpec):Spiral{
  const length=s[s.length-1];
  const headEnd=s[pts.reduce((last,p,i)=>p.part===0?i:last,0)],tailStart=s[pts.findIndex(p=>p.part===2)];
  const ys=pts.map((p,i)=>p.part===1?height(p.deg!)
-  :p.part===0?lerp(0,height(spec.from),headEnd?s[i]/headEnd:1)
+  :p.part===0?lerp(spec.base??0,height(spec.from),headEnd?s[i]/headEnd:1)
   :lerp(height(spec.to),top,(s[i]-tailStart)/Math.max(1e-6,length-tailStart)));
  const yaws=pts.map((_,i)=>{
   const a=pts[Math.max(0,i-2)],b=pts[Math.min(pts.length-1,i+2)];

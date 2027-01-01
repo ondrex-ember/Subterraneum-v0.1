@@ -119,10 +119,11 @@ export function createFallingWeather(){
  }
  return {root,
   keepDry(rects:ReadonlyArray<readonly [number,number,number,number]>){roofs.value.forEach((v,i)=>{const r=rects[i];if(r)v.set(r[0],r[1],r[2],r[3]);else v.set(0,0,0,0);});},
-  update(sky:Sky,time:number,x:number,z:number){
+  update(sky:Sky,time:number,x:number,z:number,eye=0){
    const flash=lightning(sky,time),light=.22+sky.daylight*.72+flash;
    rain.visible=sky.rain>0;snow.visible=sky.snowfall>0;
-   root.position.set(x,0,z);
+   // the fall reaches some way over the ground: for one high up it is lifted to him
+   root.position.set(x,Math.max(0,eye-6),z);
    if(rain.visible){
     rainMat.color.setHex(0xb8c8dc).multiplyScalar(light);rainMat.opacity=.26+sky.rain*.22;
     rain.position.y=-((time*(7+sky.wind*4))%TALL);rain.rotation.z=-sky.wind*.1;

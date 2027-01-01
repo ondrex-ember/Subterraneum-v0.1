@@ -29,7 +29,7 @@ import {applySurvivalEffort,fatiguePenalty,feedSurvival,recoverSurvival,survival
 import {slingBlocker,slingTarget,rangedOpponent,stoneTarget} from './slingSystem';
 import {effectiveLight,fireInReach,FIRE_INTERACT_LABEL,fireKey,campRestBlocker,shortCaveRestBlocker,campMeal,CAMP_REST_FUEL,CAMP_REST_CALM,installCaveCamp} from './caveFire';
 import {onLevel,levelCell,reliefAction,reliefTarget,RELIEF_LABEL} from './world/caveLevels';
-import {towerStep,type TowerPlace} from './churchTower';
+import {floorOf,stairAction,stairOf,towerStep,type TowerPlace} from './churchTower';
 import {CAVE_PIT} from './world/caveRelief';
 import {fallDice} from './pitFall';
 import { createInitialContainers, createInitialCrates, createInitialEnemies, createInitialFloors, scatterAntimony } from './dungeonData';
@@ -514,9 +514,10 @@ function movePartyCore(
   // On the bottom of the pit and on top of the overhang one walks the ledge and nothing else
   const level=onLevel(state);
   if(level){
+    const floor=floorOf(level);
     if(!levelCell(level,tx,ty)){
-      const reason=level==='loft'?'Zábradlí a varhany. Dál to z kruchty nejde.'
-        :level==='turris'?'Po točitých schodech se jde jen nahoru, nebo dolů.'
+      const reason=floor?floor.wall
+        :stairOf(level)?'Po točitých schodech se jde jen nahoru, nebo dolů.'
         :level==='pit'?'Hladká skalní stěna. Nahoru jen po laně [F].'
         :state.x===10&&moveDir===3?'Hrana převisu. Dolů do vody se dá skočit [F].':'Dál už převis nevede.';
       if (next.logs[0]?.text !== reason) appendLog(next, 'narrative', reason);
@@ -1099,9 +1100,17 @@ const RELIEF_TOLD={
 } as const;
 /** Down the rope or up it, up the cut steps or down them, or off the overhang into the pool. */
 export function takeRelief(state:GameState):GameState{
- const action=reliefAction(state);
- if(!action||state.mode!=='playing'||state.activeEnemyId||state.activeContainerId||state.activeInscription)return state;
- const next=cloneState(state),to=reliefTarget(action,state.y);
+ const action=reliefAction(state),stair=stairAction(state);
+ if(!action&&!stair||state.mode!=='playing'||state.activeEnemyId||state.activeContainerId||state.activeInscription)return state;
+ const next=cloneState(state);
+ // in the tower the key takes one onto a stair, or from it straight to its end
+ if(stair){
+  spendReliefStep(next);takeTowerPlace(next,stair.to);
+  if(stair.told)appendLog(next,'narrative',stair.told);
+  return reconcileFriendlyCat(next,state);
+ }
+ if(!action)return state;
+ const to=reliefTarget(action,state.y);
  delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;
  spendReliefStep(next);
  next.x=to.x;next.y=to.y;next.dir=to.dir;
@@ -1172,7 +1181,7 @@ function sunkenInReach(s:GameState){
 export function getContextualInteractLabel(state: GameState,realtimeMode=false): string | null {
   if (state.activeEnemyId || state.activeContainerId) return null;
   const off = reliefAction(state);
-  if (onLevel(state)) return off ? RELIEF_LABEL[off] : null;
+  if (onLevel(state)) return off ? RELIEF_LABEL[off] : stairAction(state)?.label ?? null;
   const here = getTileAt(state, state.floor, state.x, state.y);
   const frontPos = getFrontCoords(state);
   const front = getTileAt(state, state.floor, frontPos.x, frontPos.y);

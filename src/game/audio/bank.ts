@@ -1,4 +1,5 @@
 import { CLIP_NAMES, SOUND_CATALOG, SoundId } from './catalog';
+import { SYNTH_CLIPS } from './synth';
 /** WAVs ship as separate files next to the page, not inside the main script: the game starts without them. */
 const urls=import.meta.glob('../../assets/subterraneum/audio/*.wav',{eager:true,query:'?url',import:'default'}) as Record<string,string>;
 const audioUrl=(name:string)=>urls['../../assets/subterraneum/audio/'+name+'.wav'];
@@ -10,9 +11,17 @@ export class SampleBank {
   private readonly variantIndex=new Map<SoundId,number>();
   constructor(private readonly ctx:AudioContext){}
   async load(name:string):Promise<AudioBuffer|null>{
+    if(SYNTH_CLIPS[name])return this.synthesize(name);
     const url=audioUrl(name);
     if(!url){this.failures.add(name);return null;}
     return this.loadURL(name,url);
+  }
+  private synthesize(name:string):AudioBuffer|null{
+    if(this.decoded.has(name))return this.decoded.get(name)!;
+    try{
+      const data=SYNTH_CLIPS[name](this.ctx.sampleRate),buffer=this.ctx.createBuffer(1,data.length,this.ctx.sampleRate);
+      buffer.getChannelData(0).set(data);this.decoded.set(name,buffer);return buffer;
+    }catch{this.failures.add(name);return null;}
   }
   async loadURL(key:string,url:string):Promise<AudioBuffer|null>{
     if(this.decoded.has(key))return this.decoded.get(key)!;

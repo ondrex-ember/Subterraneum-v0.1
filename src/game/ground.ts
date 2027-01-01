@@ -6,7 +6,7 @@ import {LACUS,inLacus,lacusGround} from './lacusData';
 import {undercroftGround} from './undercroft';
 import {PLAN,PRECINCT} from './precinctData';
 import {churchGround} from './churchSolids';
-import {TOWER,overLoft} from './churchTower';
+import {towerGround} from './churchTower';
 import {PONDS,groundAt,pondAt} from './ponds';
 import {isIced} from './spells';
 import {frozenPond,openHole} from './swim';
@@ -22,8 +22,9 @@ export function terrainHeight(state:GroundState,x:number,z:number):number{
  // The bottom of the pit and the top of the overhang are ground of their own
  const level=onLevel(state);
  if(level==='pit'||level==='top')return LEVELS[level].height;
- // the loft and the tower stair are over a few squares only: the rest of the grounds keeps its own height
- if(level&&overLoft(x,z))return level==='turris'?TOWER.at(state.climb??0).y:LEVELS.loft.height;
+ // the floors and stairs of the tower are over a few squares only: the rest of the grounds keeps its own height
+ const high=level?towerGround(level,state.climb,x,z):undefined;
+ if(high!==undefined)return high;
  if(inPalus(state))return palusGround(x,z,state.floors?.[PALUS]);
  if(inPalusTunnel(state))return tunnelGround(z);
  if(inLacus(state))return lacusGround(x,z,state.floors?.[LACUS]);

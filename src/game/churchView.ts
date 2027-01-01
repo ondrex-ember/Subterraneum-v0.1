@@ -9,7 +9,8 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {makeMatte,retainMatteHook} from './matteMaterial';
 import {nosingGeometry} from './spiralView';
-import {TOWER_NOSINGS} from './churchTower';
+import {cutModel,endPost} from './modelPassage';
+import {LOOKOUT_PASSAGES,LOOKOUT_POSTS,SPECULA_HEIGHT,STAIR_NOSINGS} from './churchTower';
 
 export type ChurchPart='kostel_lod'|'kostel_outer'|'kostel_inner';
 /** Metres from the plot: the full model is fetched, then shown, then given up again (no flicker on the line). */
@@ -20,7 +21,9 @@ export const DOOR_NEAR=14,DOOR_AWAY=17;
 export const DOORS:ReadonlyArray<readonly [number,number]>=[[.9,16.5],[22.3,32.1],[50,.9],[77,3.9]];
 /** What the roof covers, as x0,x1,z0,z1: no rain and no snow falls there. */
 export const ROOFED:ReadonlyArray<readonly [number,number,number,number]>=[[1,72,1,32],[72,89,4,29]];
-export const underRoof=(x:number,z:number):boolean=>ROOFED.some(([x0,x1,z0,z1])=>x>x0&&x<x1&&z>z0&&z<z1);
+/** An eye higher than this is out over the roofs: on the lookout of the tower, or coming up to it. */
+export const ABOVE_ROOFS=39.6;
+export const underRoof=(x:number,z:number,y=0):boolean=>y<ABOVE_ROOFS&&ROOFED.some(([x0,x1,z0,z1])=>x>x0&&x<x1&&z>z0&&z<z1);
 export const showsInside=(x:number,z:number,was:boolean):boolean=>
  underRoof(x,z)||DOORS.some(([a,b])=>Math.hypot(x-a,z-b)<(was?DOOR_AWAY:DOOR_NEAR));
 /** One light for each pair of candles of the model: x,y,z. */
@@ -49,6 +52,8 @@ function load(part:ChurchPart):Promise<GLTF|null>{
  if(!p){
   // A failed fetch is forgotten, so the next visit of the grounds tries again
   p=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url)
+   // once for all visits: the copies made for each of them share what is cut here
+   .then(g=>{if(part==='kostel_outer')openPassages(g.scene);return g;})
    .catch(e=>{console.warn('['+part+'] church failed to load',e);loaded.delete(part);return null;});
   loaded.set(part,p);
  }
@@ -108,9 +113,21 @@ function buildGloom():{group:THREE.Group;materials:THREE.Material[];geometries:T
  return {group,materials,geometries};
 }
 
+/** Opens the ways through the balustrade of the lookout in the shell's meshes and stands a post at each cut end, of
+ * the same stone as the rail. */
+export function openPassages(shellRoot:THREE.Object3D):void{
+ let stone:THREE.Material|undefined;
+ shellRoot.traverse(o=>{const m=(o as THREE.Mesh).material as THREE.Material|undefined;if(m?.name.includes('carved limestone'))stone=m;});
+ if(!cutModel(shellRoot,LOOKOUT_PASSAGES).length||!stone)return;
+ for(const [x,z] of LOOKOUT_POSTS)for(const g of endPost(1.24,.18,.28)){
+  const post=new THREE.Mesh(g,stone);post.name='passagePost';post.position.set(x,SPECULA_HEIGHT,z);
+  shellRoot.add(post);
+ }
+}
+
 export interface ChurchVisual {
- /** Where the viewer stands, in the world. */
- update:(x:number,z:number)=>void;
+ /** Where the viewer stands, in the world, and how high his eye is. */
+ update:(x:number,z:number,y?:number)=>void;
  /** The windows are as bright as the day behind them. */
  daylight:(day:number)=>void;
  /** How far the eye has got used to being under the roof, 0 to 1. */
@@ -167,11 +184,13 @@ export function buildChurch(root:THREE.Group,x:number,z:number,plot:readonly Plo
   });
   return copy;
  };
- /** The model's tower stair is one stone all over: the treads get their edges here. */
+ /** The stairs of the model are one stuff all over: their treads get their edges here. */
  const nosings=()=>{
-  const m=makeMatte(new THREE.MeshStandardMaterial({color:0x5c5044,roughness:1})),g=nosingGeometry(TOWER_NOSINGS);
-  clearWithin(m,corner,byDoor);own.add(m);geometries.add(g);
-  const mesh=new THREE.Mesh(g,m);mesh.name='towerNosings';return mesh;
+  const m=makeMatte(new THREE.MeshStandardMaterial({color:0x5c5044,roughness:1}));
+  clearWithin(m,corner,byDoor);own.add(m);
+  const group=new THREE.Group();group.name='towerNosings';
+  for(const flight of STAIR_NOSINGS){const g=nosingGeometry(flight);geometries.add(g);group.add(new THREE.Mesh(g,m));}
+  return group;
  };
  const add=(part:ChurchPart)=>{void load(part).then(g=>{
   if(gone||!g)return;
@@ -182,7 +201,7 @@ export function buildChurch(root:THREE.Group,x:number,z:number,plot:readonly Plo
  add('kostel_lod');
  return {
   lights,
-  update(vx,vz){
+  update(vx,vz,vy=0){
    const distance=distanceToPlot(plot,vx-x,vz-z);
    if(!fetched&&distance<CHURCH_FETCH){fetched=true;add('kostel_outer');add('kostel_inner');}
    const nowFull=showsFull(distance,full),nowInside=showsInside(vx-x,vz-z,inside);
@@ -190,7 +209,7 @@ export function buildChurch(root:THREE.Group,x:number,z:number,plot:readonly Plo
     full=nowFull;inside=nowInside;byDoor.value=inside?1:0;show();
     for(const l of lights)l.baseIntensity=inside?7:0;
    }
-   const want=underRoof(vx-x,vz-z)?1:0;
+   const want=underRoof(vx-x,vz-z,vy)?1:0;
    if(eye!==want){eye=Math.abs(want-eye)<.02?want:eye+(want-eye)*.09;adapt();}
   },
   daylight(next){if(Math.abs(next-day)<.005)return;day=next;dim();},

@@ -11,7 +11,7 @@ import { Direction, GameState } from './types';
 import { barredByIce, deepAt } from './swim';
 import { openOnFoot } from './monasterySolids';
 import { stairSpot } from './undercroft';
-import { loftSpot, stairBend, stairNod, towerPoint } from './churchTower';
+import { floorOf, floorSpot, stairBend, stairNod, stairOf, towerPoint, type FloorId, type StairId } from './churchTower';
 import { TILE_METERS } from './world/coords';
 
 export type CameraControlMode = 'grid' | 'free3d';
@@ -225,17 +225,18 @@ export function deltaToMoveKind(
 
 export function createFreeCameraFromState(state: GameState): FreeCameraPose {
   // on the stair under the church the eye stands on the flight, not in the middle of the square
-  // on the tower stair it stands on the path, on the loft clear of the rail and the organ
+  // on a stair of the tower it stands on the path, on a floor of it clear of the rails and of what stands there
   const level = onLevel(state);
-  const tower = level === 'turris' ? towerPoint(state.climb ?? 0) : null;
-  const spot = tower ?? (level === 'loft' ? loftSpot(state.x, state.y) : stairSpot(state.floor, state.x, state.y));
+  const stair = stairOf(level);
+  const tower = stair ? towerPoint(state.climb ?? 0, stair.id) : null;
+  const spot = tower ?? (floorOf(level) ? floorSpot(level as FloorId, state.x, state.y) : stairSpot(state.floor, state.x, state.y));
   return {
     active: true,
     x: spot ? spot.x / TILE_METERS : state.x + 0.5,
     y: spot ? spot.z / TILE_METERS : state.y + 0.5,
     yaw: DIR_TO_RAD[state.dir],
     pitch: 0,
-    ...(tower ? inShaft(state.climb ?? 0, DIR_TO_RAD[state.dir], tower) : {}),
+    ...(tower ? inShaft(state.climb ?? 0, DIR_TO_RAD[state.dir], tower, stair!.id) : {}),
     eyeOffsetY: getTileEyeOffsetY(state, state.x, state.y),
     bobPhase: 0,
     bobAmp: 0,
@@ -244,10 +245,10 @@ export function createFreeCameraFromState(state: GameState): FreeCameraPose {
   };
 }
 
-/** A pose loaded or switched to on the tower stair: the height, and the look as the climb would have left it. */
-function inShaft(s: number, facing: number, at: { y: number; yaw: number }) {
+/** A pose loaded or switched to on a tower stair: the height, and the look as the climb would have left it. */
+function inShaft(s: number, facing: number, at: { y: number; yaw: number }, stair: StairId) {
   const along = Math.cos(facing - at.yaw);
-  return { climbY: at.y, climbTilt: stairNod(s, along) * 1.4, yaw: facing + stairBend(s, along) };
+  return { climbY: at.y, climbTilt: stairNod(s, along, stair) * 1.4, yaw: facing + stairBend(s, along, stair) };
 }
 
 /** Returns subtle vertical eye offset (meters) for sunken water/gas basins & stairs */
@@ -283,10 +284,11 @@ export function isPartyTileWalkable(state: GameState, tx: number, ty: number, ch
   return deepAt(state, tx, ty) && !crateAt(state, state.floor, tx, ty);
 }
 
-/** What of the squares stops the body of the free view. On the loft nothing does: its rail is drawn in metres
- * (clampToLoft), and its bridge is narrower than the body is wide in squares, so walls of whole squares held it fast. */
+/** What of the squares stops the body of the free view. On the floors of the tower nothing does: their rails are drawn
+ * in metres (clampToFloor), and their ways are narrower than the body is wide in squares, so walls of whole squares held
+ * it fast. */
 export function isBodyWalkable(state: GameState, tx: number, ty: number, chunkReady?: (tx: number, ty: number) => boolean): boolean {
-  return onLevel(state) === 'loft' || isPartyTileWalkable(state, tx, ty, chunkReady);
+  return !!floorOf(onLevel(state)) || isPartyTileWalkable(state, tx, ty, chunkReady);
 }
 
 /** Checks circle-vs-grid collision against any non-walkable neighboring tile */

@@ -79,7 +79,7 @@ import {
 import { passageShift } from '../game/wellPassage';
 import { stairArrow, stairLead, stairPassage, undercroftShift } from '../game/undercroft';
 import { stairSolids } from '../game/churchSolids';
-import { CLIMB_PACE, TOWER_DOOR, TOWER_LANDING, TOWER_NEWEL, STATIONS, TOWER, climbStep, stairDir, stationAt, towerArrow, towerDoor, towerFunnel, towerPoint, type Climb, type TowerPlace } from '../game/churchTower';
+import { CLIMB_PACE, FLIGHTS, climbStep, stairDir, stairExit, stairOf, stationAt, towerArrow, towerDoor, towerFunnel, towerPoint, type Climb, type TowerPlace } from '../game/churchTower';
 import { sitEase, stepSitting, type Seat, type Sitting } from '../game/seats';
 import {
   buildRealtimeHudSnapshot,
@@ -1076,16 +1076,17 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const from = glideRef.current ?? freePoseRef.current;
       const glide = padGlide(freePoseRef.current, glideRef.current, move);
       const s = stateRef.current;
-      // on the tower stair an arrow walks a quarter turn on; before its door the grid's own step takes it in
+      // on a tower stair an arrow walks on to the next station; before its door the grid's own step takes it in
       const walking = move !== 'turn_left' && move !== 'turn_right';
-      if (!soulRef.current && walking && s.relief === 'turris' && climbRef.current) {
+      const flight = stairOf(s.relief);
+      if (!soulRef.current && walking && flight && climbRef.current) {
         const stairway = climbRef.current.c, pose = freePoseRef.current;
-        const along = Math.cos(pose.yaw - towerPoint(stairway.s).yaw) >= 0 ? 1 : -1;
+        const along = Math.cos(pose.yaw - towerPoint(stairway.s, flight.id).yaw) >= 0 ? 1 : -1;
         const sense = move === 'backward' ? -along : along;
-        const next = stationAt(stairway.s) + sense;
+        const next = stationAt(stairway.s, flight.id) + sense;
         // the way he faces, so that the look goes into the right side of the bend
         stairway.sense = along;
-        stairway.target = next >= 8 ? TOWER.length + 0.01 : next <= 0 ? -0.01 : STATIONS[next];
+        stairway.target = next >= flight.stations.length - 1 ? flight.path.length + 0.01 : next <= 0 ? -0.01 : flight.stations[next];
         return true;
       }
       // on the stair under the church the arrows lead along the middle of the flight, not of the squares
@@ -1908,26 +1909,29 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             // The tower stair: at its door one steps onto a path and is led along it
             climbRestRef.current = Math.max(0, climbRestRef.current - dt);
             const up = stateRef.current;
-            if (!soul && !leap && !busy && forward && !climbRef.current && climbRestRef.current <= 0 && up.relief !== 'turris') {
+            if (!soul && !leap && !busy && forward && !climbRef.current && climbRestRef.current <= 0 && !stairOf(up.relief)) {
               const way = forward > 0 ? 1 : -1;
               const door = towerDoor(up.floor, up.relief, pose.x * TILE_METERS, pose.y * TILE_METERS,
                 Math.cos(pose.yaw) * way, Math.sin(pose.yaw) * way, pose.yaw);
               if (door) {
-                const k = door.sense > 0 ? 1 : 7;
-                freeTowerRef.current({ ...TOWER_NEWEL, relief: 'turris', climb: door.s, dir: stairDir(k, door.sense) });
-                if (stateRef.current.relief === 'turris') {
+                const taken = FLIGHTS[door.flight!];
+                const k = door.sense > 0 ? 1 : taken.stations.length - 2;
+                freeTowerRef.current({ ...taken.stand, relief: taken.id, climb: door.s, dir: stairDir(k, door.sense, taken.id) });
+                if (stateRef.current.relief === taken.id) {
                   door.sense = (door.sense * way) as 1 | -1;
                   climbRef.current = { c: door, saved: door.s };
                   glideRef.current = null;
                 }
               }
             }
-            const onStair = !soul && stateRef.current.relief === 'turris' && stateRef.current.floor === up.floor;
-            // a save, or the grid, may have put him elsewhere on the stair
-            if (!onStair || (climbRef.current && Math.abs((stateRef.current.climb ?? 0) - climbRef.current.saved) > 1e-6)) climbRef.current = null;
-            if (onStair && !climbRef.current) {
+            const shaft = !soul && stateRef.current.floor === up.floor ? stairOf(stateRef.current.relief) : undefined;
+            const onStair = !!shaft;
+            // a save, the grid or the key F may have put him elsewhere on a stair, or on another one
+            if (!shaft || (climbRef.current && ((climbRef.current.c.flight ?? 'turris') !== shaft.id
+              || Math.abs((stateRef.current.climb ?? 0) - climbRef.current.saved) > 1e-6))) climbRef.current = null;
+            if (shaft && !climbRef.current) {
               const at = stateRef.current.climb ?? 0;
-              climbRef.current = { c: { s: at, sense: 1, held: false, slip: { x: 0, z: 0 }, skew: 0, target: null }, saved: at };
+              climbRef.current = { c: { flight: shaft.id, s: at, sense: 1, held: false, slip: { x: 0, z: 0 }, skew: 0, target: null }, saved: at };
             }
             // from the nave the pier beside the door is in the way: who walks into the niche is eased past it
             if (!soul && !leap && !onStair && forward) {
@@ -1975,19 +1979,19 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               pose.yaw = normalizeAngle(pose.yaw + to.turn);
               pose.climbY = to.y;
               pose.climbTilt = to.tilt;
-              const k = stationAt(stairway.c.s), face = stateRef.current.dir;
+              const on = FLIGHTS[stairway.c.flight ?? 'turris'];
+              const k = stationAt(stairway.c.s, on.id), face = stateRef.current.dir;
               if (to.done) {
-                // out of the door: onto the floor of the church, or onto the loft
-                const loft = to.done === 'loft';
-                freeTowerRef.current({ ...(loft ? TOWER_LANDING : TOWER_DOOR), relief: loft ? 'loft' : undefined, dir: face });
-                if (stateRef.current.relief !== 'turris') {
+                // out of the door: onto the floor the stair has led to
+                freeTowerRef.current(stairExit(on.id, to.done, face));
+                if (stateRef.current.relief !== on.id) {
                   climbRef.current = null;
                   pose.climbY = pose.climbTilt = undefined;
                   climbRestRef.current = 0.35;
                 }
-              } else if (k !== stationAt(stairway.saved)) {
+              } else if (k !== stationAt(stairway.saved, on.id)) {
                 stairway.saved = stairway.c.s;
-                freeTowerRef.current({ ...TOWER_NEWEL, relief: 'turris', climb: stairway.saved, dir: face });
+                freeTowerRef.current({ ...on.stand, relief: on.id, climb: stairway.saved, dir: face });
               }
             } else pose.climbY = pose.climbTilt = undefined;
             // the ledge of the pit and of the rock is smaller than the squares it lies on

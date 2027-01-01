@@ -4,21 +4,27 @@
 import type {Direction,GameState} from '../types';
 import {CAVE_PIT,CAVE_BUTTRESS} from './caveRelief';
 import {TILE_METERS as S} from './coords';
-import {LOFT_HEIGHT,clampToLoft,loftCell,towerCell} from '../churchTower';
+import {CAMPANILE_HEIGHT,LOFT_HEIGHT,SPECULA_HEIGHT,clampToFloor,floorCell,floorOf,stairOf,towerCell,type TowerRelief} from '../churchTower';
 
-/** The two of the cave, and the two of the church's tower (churchTower.ts): its stair and the organ loft. */
-export type ReliefLevel='pit'|'top'|'loft'|'turris';
+/** The two of the cave, and those of the church's tower (churchTower.ts): its stairs and floors. */
+export type ReliefLevel='pit'|'top'|TowerRelief;
 /** The squares one can stand on, the height of the ground there, and the ledge itself in metres for the free view. */
 export const LEVELS={
  pit:{x0:9,y0:20,x1:11,y1:22,height:-CAVE_PIT.depth,disc:{x:CAVE_PIT.cx,z:CAVE_PIT.cz,r:1.75}},
  top:{x0:10,y0:7,x1:13,y1:9,height:CAVE_BUTTRESS.upperY,rect:{x0:30.7,x1:38,z0:22.35,z1:25.65}},
  loft:{height:LOFT_HEIGHT},
- // on the stair the height goes by the metres walked (GameState.climb)
+ campanile:{height:CAMPANILE_HEIGHT},
+ specula:{height:SPECULA_HEIGHT},
+ // on the stairs the height goes by the metres walked (GameState.climb)
  turris:{height:0},
+ turris_alta:{height:0},
+ scala:{height:0},
 } as const;
 export const levelCell=(level:ReliefLevel,x:number,y:number):boolean=>{
- if(level==='loft')return loftCell(x,y);
- if(level==='turris')return towerCell(x,y);
+ if(level!=='pit'&&level!=='top'){
+  const stair=stairOf(level);
+  return stair?towerCell(x,y,stair.id):!!floorOf(level)&&floorCell(level as 'loft',x,y);
+ }
  const a=LEVELS[level];return x>=a.x0&&x<a.x1&&y>=a.y0&&y<a.y1;
 };
 /** The precinct of the abbey, written out: its data stands in a ring of imports with this file. */
@@ -30,8 +36,8 @@ export function onLevel(s:Pick<GameState,'floor'|'x'|'y'|'relief'>):ReliefLevel|
 }
 /** A point of the free view (in squares) held on the ledge of its level. */
 export function clampToLevel(level:ReliefLevel,x:number,y:number):{x:number;y:number}{
- if(level==='loft')return clampToLoft(x,y);
- if(level==='turris')return {x,y};
+ if(level==='loft'||level==='campanile'||level==='specula')return clampToFloor(level,x,y);
+ if(stairOf(level))return {x,y};
  if(level==='top'){
   const r=LEVELS.top.rect;
   return {x:Math.min(r.x1/S,Math.max(r.x0/S,x)),y:Math.min(r.z1/S,Math.max(r.z0/S,y))};

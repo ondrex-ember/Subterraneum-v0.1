@@ -40,7 +40,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Jeskyně a světy | `JESKYNE-GENERATOR.md` (P) | `src/game/world/` | `world/*.test.ts` | v main, světy 1. etapa |
 | Nepřátelé a modely | `GRAFICKY-STANDARD.md` (P), `PREHLED.md` | `creatureSkin.ts`, `assets/subterraneum/models/` | `creatureModels.test.ts` | standard čeká na schválení |
 | Stavby a díly | `stavby-koncept.md` (P) | `assets/subterraneum/cloister/`, `cemetery/`, `tools/export_*.py` | **chybí** | návrh |
-| Zvuky | `PREHLED.md` (soupis) | `audio/catalog.ts`, `assets/subterraneum/audio/` | `audioEvents.test.ts` | v main |
+| Zvuky | `PREHLED.md` (soupis) | `audio/catalog.ts`, `audio/synth.ts` (psané kódem), `assets/subterraneum/audio/` | `audioEvents.test.ts` | v main |
 | Světlo v domě | `SVETLO.md` | `houseLight.ts` | `houseLight.test.ts` | **golden**; čeká na další ladění |
 | Nebe a počasí | `navrh-pocasi-cas-rocni-doby.md` (P) | `sky.ts`, `outdoorSky.ts`, `astro.ts` | `sky`, `outdoorSky`, `astro` testy | v main, kroky 1–3 |
 | Pohyb | `schody-a-vyskovy-pohyb-navrh.md` (P) | `ground.ts`, `body.ts`, `leap.ts` | `ground`, `body`, `movement` testy | v main, etapa 1 |
@@ -66,7 +66,11 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Přímé pochozí rameno 18 stupňů (hloubka 3,2 m, délka 6,12 m) | `flight.ts` (rozměry), `flightView.ts` (hrany stupňů). Použito v chodbě z krypty a ve schodech kostela |
 | Pochozí schody otvorem v podlaze s přechodem patra | vzor `churchStair.ts`, hlídá `churchStair.test.ts`; souřadnice kostela jsou zatím napevno |
 | Točité schody s vedeným stoupáním (cesta po metrech) | `spiral.ts` (obecné), vzor použití `churchTower.ts`, hlídá `churchTower.test.ts`; ve volném pohledu vede `DungeonViewport.tsx` |
+| Rameno mezi patry: zastávky mřížky, ohlédnutí v zatáčce, vedení ve volném pohledu, obdélníky pochozí plochy | `stairFlight.ts` (bez míst a kreslení), vzor `FLIGHTS` v `churchTower.ts`, hlídá `churchTowerTop.test.ts` |
+| Patra nad stejnými poli (kruchta, zvonice, vyhlídka): výška, místa na stání, plochy volného pohledu | `FLOORS` v `churchTower.ts`, úrovně v `world/caveLevels.ts`, hlídá `churchTowerTop.test.ts` |
 | Hrany stupňů točitých schodů | `nosingGeometry` v `spiralView.ts` |
+| Průchod vyříznutý do hotového modelu, konec řezu zakončený sloupkem | `cutModel`, `endPost` v `modelPassage.ts`; vzor balustráda vyhlídky v `churchView.ts` (`openPassages`), hlídá `modelPassage.test.ts` |
+| Krok na dubových schodech, psaný pro Web Audio (čtyři prkna, jedno vrže) | `stepOak` v `audio/catalog.ts`, `audio/synth.ts`; ramenu se zapne `wood:'oak'` v `churchTower.ts` |
 | Hlášková páska | `speak()` v `engine.ts` |
 | Kachlová kamna s ohněm za dvířky a proutěný koš s poleny ([TOPENI.md](TOPENI.md)) | `createCellaStove`, `createStoveFire`, `createCellaFirewoodBasket` v `cellaStove.ts` |
 | Topení a sekání dřeva (pravidla, zvuky) | `stove.ts`, `woodcutting.ts`, `axeChop` a `flintStrike` v `audio/catalog.ts` |

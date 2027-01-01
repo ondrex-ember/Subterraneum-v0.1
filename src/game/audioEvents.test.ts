@@ -3,20 +3,23 @@ import assert from 'node:assert/strict';
 import { readFileSync,readdirSync } from 'node:fs';
 import { CLIP_NAMES, SOUND_CATALOG, DEFAULT_AUDIO_SETTINGS, normalizeSettings } from './audio/catalog';
 import { deriveAudioCues, dripCues, footstep } from './audio/events';
+import { SYNTH_CLIPS } from './audio/synth';
 import { BASINS } from './water';
 import { createInitialGameState, moveParty, turnParty, interactDungeon, performCombatAction, relightTorch, toggleChalkMark } from './engine';
 const fresh=()=>createInitialGameState(1465,true);
 const ids=(c:ReturnType<typeof deriveAudioCues>)=>c.map(x=>x.id);
-test('sound bank contains 172 valid, nonempty wav assets and only physical sound names',()=>{
+test('sound bank contains 172 valid, nonempty wav assets and 4 sounds written in code, only physical sound names',()=>{
   const base=new URL('../assets/subterraneum/audio/',import.meta.url);
-  assert.equal(CLIP_NAMES.length,172);
+  const recorded=CLIP_NAMES.filter(name=>!SYNTH_CLIPS[name]);
+  assert.equal(recorded.length,172);
+  assert.deepEqual(CLIP_NAMES.filter(name=>SYNTH_CLIPS[name]),Object.keys(SYNTH_CLIPS));
   assert.deepEqual(SOUND_CATALOG.muscaSense.files,['musca-sense-loop']);
   assert.deepEqual(SOUND_CATALOG.flyBuzz.files,['fly-buzz-a','fly-buzz-b']);
   assert.deepEqual(SOUND_CATALOG.flyWingLoop.files,['fly-wing-loop']);
   assert.deepEqual(SOUND_CATALOG.flyDive.files,['fly-dive']);
   assert.deepEqual(SOUND_CATALOG.flyStop.files,['fly-stop']);
-  assert.deepEqual(readdirSync(base).filter(x=>x.endsWith('.wav')).sort(),CLIP_NAMES.map(x=>x+'.wav').sort());
-  for(const name of CLIP_NAMES){
+  assert.deepEqual(readdirSync(base).filter(x=>x.endsWith('.wav')).sort(),recorded.map(x=>x+'.wav').sort());
+  for(const name of recorded){
     const wav=readFileSync(new URL(name+'.wav',base));
     assert.equal(wav.toString('ascii',0,4),'RIFF',name);
     assert.equal(wav.toString('ascii',8,12),'WAVE',name);
@@ -312,4 +315,16 @@ test('a drop is heard at every tap of the built floors, close by only',()=>{
     assert.deepEqual(dripCues(s,[{tile:splash.tile,at:{x:b.x+5,y:b.y}}]),[]);
     s.mode='paused';assert.deepEqual(dripCues(s,[splash]),[]);
   }
+});
+test('sounds written in code: a step on oak is short, audible, clean at both ends and the same every time',()=>{
+  const clips=Object.entries(SYNTH_CLIPS);
+  for(const rate of [44100,48000])for(const [name,make] of clips){
+    const a=make(rate),peak=a.reduce((most,v)=>Math.max(most,Math.abs(v)),0);
+    assert.ok(a.length>rate*.25&&a.length<rate*.6,name);
+    assert.ok(a.every(Number.isFinite),name);
+    assert.ok(peak>.6&&peak<.8,`${name} peaks at ${peak}`);
+    assert.ok(Math.abs(a[0])<.02&&Math.abs(a[a.length-1])<.02,name);
+    assert.deepEqual(make(rate),a,name);
+  }
+  assert.equal(new Set(clips.map(([,make])=>make(8000).join())).size,clips.length,'no two treads alike');
 });
