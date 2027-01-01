@@ -1,3 +1,4 @@
+import {LACUS,inLacus,lacusTerrain} from '../lacusData';
 import {survivalEnabled,survivalStatus} from '../survival';
 import type { GameState } from '../types';
 import {getTile,getLocationInfo} from '../world/worldStore';
@@ -57,11 +58,11 @@ export function estimateRoomAcoustics(state:GameState):AcousticRoom{
   }
   // A stretch held by two floors sounds like the one that owns it (connectors.ts)
   const owner=ownerSquare(state.floors,state.floor,state.x,state.y).floor;
-  const height=state.floor===3?makeRoofSampler(state.world.seed,(x,y)=>!blocked(state,x,y),state.world.generatorVersion)((state.x+.5)*3,(state.y+.5)*3):owner===-1?4.8:owner===2?4.5:3.47;
+  const height=inLacus(state)?lacusTerrain(state.floors[LACUS]).roof((state.x+.5)*3,(state.y+.5)*3):state.floor===3?makeRoofSampler(state.world.seed,(x,y)=>!blocked(state,x,y),state.world.generatorVersion)((state.x+.5)*3,(state.y+.5)*3):owner===-1?4.8:owner===2?4.5:3.47;
   return roomFromSpace(queue.length/25,height);
 }
 export function somaticStress(state:GameState):number{
-  if(state.floor<=0)return 0;
+  if(state.floor<=0||getLocationInfo(state)?.isOutdoors)return 0;
   const health=state.party.player.hp/Math.max(1,state.party.player.maxHp);
   const fatigue=survivalEnabled(state)?clamp((survivalStatus(state).fatigue-70)/30)*.36:0;
   return Math.max(clamp((35-state.calm)/35),clamp((.25-health)/.25),fatigue);

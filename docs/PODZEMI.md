@@ -56,3 +56,20 @@ Pro další autorskou práci: P1/P2 mají hotové buňky v `static-floors.json`,
 ## Známé mezery (podle kódu, zatím se neřeší)
 - Hozený kámen, odložený vak, tělo, bedna a nepřítel zůstávají na patře, kde vznikly. Po přechodu patra uprostřed úseku je z druhé strany není vidět.
 - Kde má studniční chodba mříž, má patro krypty obvodovou zeď. Z krypty je na tom místě vidět zeď.
+
+## Palus Moravae · v0.1
+
+P7 je povrch (posun −23, −58), P8 je statická odvodňovací štola (posun −16, −39).
+Do P7 se přechází u severního brodu na společném poli plánu (−3, −17).
+Šachta spojuje P7 (10,22) a P8 (3,3) na plánu (−13,−36); jde o svislý přechod F, nikoli zrcadlené pole.
+P8 (8,63) a studniční chodby P4 (0,13) sdílejí pole (−8,24);
+chodí se jím oběma směry stejně jako původními spojkami. Dál navazuje
+původní NONDUM TEMPUS a P5. Původní puklinu před kostelem je stále nutno přeskočit.
+
+| ID | Majitel | Druhé patro | Přechod |
+|---|---|---|---|
+| `palus_bank` | P−2 (46,3) | P7 (20,41) | F u značky na břehu |
+| `palus_tunnel` | P4 (0,13) | P8 (8,63) | průchod pěšky / free look |
+
+Karta: [palus-moravae.md](palus-moravae.md). Hlídač: `palus.test.ts`
+a rozšířený `connectors.test.ts`. Náhled: [palus-plan.svg](palus-plan.svg).

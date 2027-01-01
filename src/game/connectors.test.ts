@@ -1,3 +1,4 @@
+import {installPalus} from './palus';
 /** Guard of the underground rules (docs/PODZEMI.md). Do not edit it to make it pass. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,11 +29,13 @@ function load(raw:string):GameState{
  g.window={localStorage:{getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>m.set(k,v),removeItem:(k:string)=>m.delete(k)}};
  try{const s=loadExpeditionState();assert.ok(s);return s;}finally{if(old===undefined)delete g.window;else g.window=old;}
 }
-const offsets=JSON.parse(readFileSync(new URL('../../docs/jadro-mapy.json',import.meta.url),'utf8')).underground as Record<string,{dx:number;dy:number}>;
+const core=JSON.parse(readFileSync(new URL('../../docs/jadro-mapy.json',import.meta.url),'utf8'));
+const offsets={...core.underground,...core.surfaceExtensions, 'patro-2':{dx:core.bounds.x0,dy:core.bounds.y0}} as Record<string,{dx:number;dy:number}>;
 
 test('Connectors: every one is one place on the plan, walked on both floors, with its things on one of them',()=>{
  const s=party(2,1,1,1),enemies=createInitialGameState(1465,true);installGallery(enemies);installUndercroft(enemies);
- assert.deepEqual(CONNECTORS.map(c=>c.id),['well_passage','church_door','well_infill_k2','well_infill_k3','well_infill_k4']);
+ installPalus(s);installPalus(enemies);
+ assert.deepEqual(CONNECTORS.map(c=>c.id),['well_passage','church_door','well_infill_k2','well_infill_k3','well_infill_k4','palus_bank','palus_tunnel']);
  for(const c of CONNECTORS){
   assert.ok(linked(s.floors,c),c.id);
   const own=offsets['patro'+c.owner.floor],other=offsets['patro'+c.twin.floor];
@@ -40,7 +43,9 @@ test('Connectors: every one is one place on the plan, walked on both floors, wit
   for(const [x,y] of connectorCells(c)){
    const a=at(s,c.owner.floor,x,y),b=at(s,c.twin.floor,x+c.twin.dx,y+c.twin.dy);
    assert.notEqual(a.kind,'wall');assert.equal(b.kind,a.kind,c.id+': the same stone on both floors');
-   assert.deepEqual([b.loot,b.note,b.site,b.portal],[undefined,undefined,undefined,undefined],c.id+': things stand on the owner floor');
+   assert.deepEqual([b.loot,b.note,b.site],[undefined,undefined,undefined],c.id+': things stand on the owner floor');
+   if(c.id==='palus_bank')assert.deepEqual([b.portal?.targetFloor,b.portal?.targetX,b.portal?.targetY],[c.owner.floor,x,y]);
+   else assert.equal(b.portal,undefined,c.id);
    for(const t of [...s.containers,...enemies.enemies])assert.ok(!(t.floor===c.twin.floor&&t.x===x+c.twin.dx&&t.y===y+c.twin.dy),c.id);
   }
  }

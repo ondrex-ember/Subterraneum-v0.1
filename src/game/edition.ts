@@ -10,6 +10,6 @@ export const PUBLIC_EDITION:boolean=import.meta.env?.MODE==='public'||asked();
 /** The public edition keeps its own saved game, so trying it never moves the hero of the full one. */
 export const SLOT=PUBLIC_EDITION?'_verejna':'';
 
-/** -1 is the house (Foculus, Cella, refectory), -2 and 0 the outdoors; everything else lies below ground. */
-export const areaOf=(floor:number):Area=>floor===-1?'house':floor===-2||floor===0?'surface':'underground';
+/** -1 is the house (Foculus, Cella, refectory), -2, 0 and 7 the outdoors; everything else lies below ground. */
+export const areaOf=(floor:number):Area=>floor===-1?'house':floor===-2||floor===0||floor===7?'surface':'underground';
 export const floorOpen=(floor:number,isPublic=PUBLIC_EDITION):boolean=>!isPublic||PUBLIC_OPEN.includes(areaOf(floor));

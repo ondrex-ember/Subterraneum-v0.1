@@ -1,3 +1,5 @@
+import {BANK,PALUS,PALUS_TUNNEL} from '../game/palusData';
+import {isLacusMap} from '../game/lacusData';
 import React from 'react';
 import type {MapView} from '../game/world/worldStore';
 import { CaveFire, Direction, DungeonEnemy, WorldContainer } from '../game/types';
@@ -104,9 +106,10 @@ export const Automap: React.FC<AutomapProps> = ({
   const cell = CELL;
   const pad = PAD;
   const big = floor.id === PRECINCT;
+  const largeStatic = floor.id===PALUS || floor.id===PALUS_TUNNEL;
   // In a wide window of the cave the squares are small; the arrow and the goals keep their size.
   const grow = floor.id === 3 ? Math.max(1, floor.width / 30) : 1;
-  const wx0 = big ? windowStart(playerX, floor.width) : 0, wy0 = big ? windowStart(playerY, floor.height) : 0;
+  const wx0 = big||largeStatic ? windowStart(playerX, floor.width) : 0, wy0 = big||largeStatic ? windowStart(playerY, floor.height) : 0;
   // The north wing is kept beside the refectory, on the map it stands where it belongs: north of the Foculus
   const away = (x: number) => floor.id === -1 && x >= WING.x0;
   // The Cella likewise: it stands west of the Foculus, so the sheet grows that way once it has been entered
@@ -131,19 +134,20 @@ export const Automap: React.FC<AutomapProps> = ({
           </div>
         </div>
         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
-          {floor.id === PRECINCT ? 'Povrch' : floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : floor.id === 4 ? 'Pod studnou' : floor.id === 5 ? 'Pod kostelem' : `Patro ${floor.id}`}
+          {floor.id === PRECINCT ? 'Povrch' : floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : floor.id === 4 ? 'Pod studnou' : floor.id === 5 ? 'Pod kostelem' : isLacusMap(floor) ? 'Patro III' : floor.id===PALUS?'Povrch':floor.id===PALUS_TUNNEL?'Pod Moravou':`Patro ${floor.id}`}
         </span>
       </div>
 
       <div className="flex justify-center">
         <svg
-          viewBox={big ? `${PAD + wx0 * cell} ${PAD + wy0 * cell} ${SPAN * cell} ${SPAN * cell}` : floor.id === -1 ? `${-west * cell} ${-WING.dy * cell} ${(18 + west) * cell + pad * 2} ${(10 + WING.dy) * cell + pad * 2}` : `0 0 ${svgW} ${svgH}`}
-          className={'h-auto w-full ' + (floor.id < 0 ? 'max-w-[310px]' : floor.id===3?'max-w-[310px]':'max-w-[230px]')}
+          viewBox={big||largeStatic ? `${PAD + wx0 * cell} ${PAD + wy0 * cell} ${Math.min(SPAN,floor.width) * cell} ${Math.min(SPAN,floor.height) * cell}` : floor.id === -1 ? `${-west * cell} ${-WING.dy * cell} ${(18 + west) * cell + pad * 2} ${(10 + WING.dy) * cell + pad * 2}` : `0 0 ${svgW} ${svgH}`}
+          className={'h-auto w-full ' + (floor.id < 0 ? 'max-w-[310px]' : floor.id===3||largeStatic?'max-w-[310px]':'max-w-[230px]')}
           role="img"
           aria-label={`Pergamenová mapa: ${floor.name}`}
         >
           {/* Subtle parchment framing rule */}
           {big && <Grounds tiles={floor.tiles} x0={wx0} y0={wy0} />}
+          {big&&floor.tiles[BANK.y]?.[BANK.x]?.portal?.targetFloor===PALUS&&<g><title>Vstup do močálů u brodu</title><circle cx={pad+(BANK.x+.5)*cell} cy={pad+(BANK.y+.5)*cell} r={4} fill="#c58a42" stroke="#533d25" strokeWidth="1"/></g>}
           <rect
             x={2 - west * cell}
             y={floor.id === -1 ? 2 - WING.dy * cell : 2}
@@ -211,6 +215,7 @@ export const Automap: React.FC<AutomapProps> = ({
                   )}
 
                   {/* Stairs / Hatch */}
+                  {largeStatic&&tile.portal&&<g><title>{tile.portal.label}</title><circle cx={px+cell/2-.5} cy={py+cell/2-.5} r={3.5} fill="#c58a42" stroke="#533d25" strokeWidth="1"/></g>}
                   {tile.kind === 'hatch_down' && floor.id === -1 && <title>Moravský poklop · Staré sklepy</title>}
                   {tile.kind === 'foculus_up' && <title>Žebřík · Foculus</title>}
                   {(tile.kind === 'hatch_up' ||

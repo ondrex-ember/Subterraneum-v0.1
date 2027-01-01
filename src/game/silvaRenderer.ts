@@ -274,9 +274,9 @@ function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps
  return t;
 }
 /** `zone` pours columns into separate meshes, so that what lies behind the viewer is not drawn. `within` = a piece of forest inside a larger scene: no land, trees or slopes beyond its own squares. `snow` = a thin cover between the trails. */
-export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,snow=false,zone}:{within?:boolean;snow?:boolean;zone?:(x:number)=>string}={}){
+export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,snow=false,zone,groundOverride}:{within?:boolean;snow?:boolean;zone?:(x:number)=>string;groundOverride?:(x:number,z:number)=>number}={}){
  const w=new GeometryWriter(),textures:THREE.Texture[]=[],time={value:0};let cells=0;const land=buildSilvaLand(map);
- const ground=(x:number,z:number)=>land.height(x/CELL_SIZE,z/CELL_SIZE);
+ const ground=groundOverride??((x:number,z:number)=>land.height(x/CELL_SIZE,z/CELL_SIZE));
  const Q=8,step=CELL_SIZE/Q,heights=new Map<string,number>();
  const gridHeight=(i:number,j:number)=>{const k=i+','+j;let h=heights.get(k);if(h===undefined){h=ground(i*step,j*step);heights.set(k,h);}return h;};
  // Sample the exact terrain triangles rendered below, not an approximation
@@ -293,7 +293,7 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
   w.pos=[cx,.008,cz];w.scale=1;w.rotation=0;const m=CELL_SIZE/2;
   const u=x/map.width,v=y/map.height,du=1/map.width,dv=1/map.height;
   const vertices=Array.from({length:Q+1},(_,j)=>Array.from({length:Q+1},(_,i):V=>{const px=-m+i/Q*CELL_SIZE,pz=-m+j/Q*CELL_SIZE;return [px,gridHeight(x*Q+i,y*Q+j),pz];}));
-  for(let j=0;j<Q;j++)for(let i=0;i<Q;i++){const u0=u+du*i/Q,v0=v+dv*j/Q,u1=u0+du/Q,v1=v0+dv/Q;w.quad('terrain',vertices[j][i],vertices[j+1][i],vertices[j+1][i+1],vertices[j][i+1],[u0,v0,u0,v1,u1,v1,u1,v0],1);}
+  if(!groundOverride)for(let j=0;j<Q;j++)for(let i=0;i<Q;i++){const u0=u+du*i/Q,v0=v+dv*j/Q,u1=u0+du/Q,v1=v0+dv/Q;w.quad('terrain',vertices[j][i],vertices[j+1][i],vertices[j+1][i+1],vertices[j][i+1],[u0,v0,u0,v1,u1,v1,u1,v0],1);}
   anchor(cx,cz);
   const a=silvaAsset(s.asset),blocked=tile.kind==='bush_wall'||tile.kind==='wall';
   if(a){w.scale=s.scale??1;w.rotation=(s.rotation??r()*360)*Math.PI/180;
@@ -375,4 +375,47 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
   }
   leafGeo.attributes.position.needsUpdate=true;
  }if(wet){rain.position.set(x,0,z);for(let i=0;i<drops.length;i++){const [dx,dy,dz]=drops[i],y=((dy-t*5.2)%8+8)%8;rainPositions.set([dx,y,dz,dx-.055,y+.28,dz+.018],i*6);}rainGeo.attributes.position.needsUpdate=true;}},cells,triangles:[...w.batches.values()].reduce((s,b)=>s+b.p.length/9,0)};
+}
+
+/** One actual SILVA oak, without outdoor ground, rain, wind or surrounding forest.
+ * The same tapered limbs and exposed roots are used at the island in Lacus Quercus. */
+export function buildSubterraneanOak(x:number,z:number,ground:(x:number,z:number)=>number,height=5.5){
+ const w=new GeometryWriter(),r=rng(0x51554552);
+ w.pos=[x,ground(x,z)+.004,z];w.scale=height/11.2;w.rotation=.57;w.ground=ground;
+ tree(w,silvaAsset('oak_old')!,r,false);
+ // The original SILVA oak is bare-twigged at dungeon distance. Densify only
+ // this specimen: clusters are anchored to its existing leaf-bearing twigs.
+ const crowns=new Map<string,V>();
+ const bare=w.batches.get('leaf');
+ if(bare)for(let i=0;i<bare.p.length;i+=18){
+  const at:V=[bare.p[i],bare.p[i+1],bare.p[i+2]];
+  const key=at.map(v=>Math.floor(v/.47)).join(',');
+  if(!crowns.has(key))crowns.set(key,at);
+ }
+ const clusters=[...crowns.values()];
+ const outline:readonly [number,number][]=[[0,-.52],[-.18,-.34],[-.31,-.27],[-.21,-.16],[-.45,-.04],[-.26,.08],[-.35,.20],[-.13,.32],[0,.52],[.13,.32],[.35,.20],[.26,.08],[.45,-.04],[.21,-.16],[.31,-.27],[.18,-.34]];
+ for(let n=0;n<clusters.length;n++){
+  const c=clusters[n],key='crown'+n%3;
+  let b=w.batches.get(key);if(!b){b={p:[],uv:[],color:[]};w.batches.set(key,b);}
+  for(let j=0;j<20;j++){
+   const a=r()*TAU,e=(r()-.5)*Math.PI,rr=Math.pow(r(),.65)*.46,at:V=[c[0]+Math.cos(a)*Math.cos(e)*rr,c[1]+Math.sin(e)*rr*.74,c[2]+Math.sin(a)*Math.cos(e)*rr];
+   const dir=norm([r()-.5,r()-.5,r()-.5]),u=norm(cross(dir,Math.abs(dir[1])>.9?[1,0,0]:[0,1,0])),v=cross(dir,u),size=.22+r()*.13;
+   const shade=.67+r()*.33;
+   const pts=outline.map(([p,q])=>add(at,add(mul(u,p*size),mul(v,q*size))));
+   for(let k=0;k<pts.length;k++){
+    const l=(k+1)%pts.length;b.p.push(...at,...pts[k],...pts[l]);b.uv.push(.5,.5,outline[k][0]+.5,outline[k][1]+.5,outline[l][0]+.5,outline[l][1]+.5);
+    for(let o=0;o<3;o++)b.color.push(shade,shade,shade*.82);
+   }
+  }
+ }
+ const root=new THREE.Group(),textures:THREE.Texture[]=[];
+ root.name='Quercus subterran(e)a';
+ for(const [id,b] of w.batches){
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(b.color,3));g.computeVertexNormals();
+  const crown=id.startsWith('crown'),leaf=crown||id==='leaf'||id==='green'||id==='grass',tex=texture(leaf?'green':id);textures.push(tex);
+  const m=makeMatte(new THREE.MeshStandardMaterial({map:tex,vertexColors:true,side:THREE.DoubleSide,color:leaf?0xa9c359:0xcfbb96,emissive:leaf?0x9ebd40:0x000000,emissiveIntensity:crown?[.27,.55,.92][Number(id.slice(-1))]:leaf?.5:0,roughness:1}));
+  const mesh=new THREE.Mesh(g,m);mesh.name=leaf?'Quercus glowing foliage':'Quercus bark and roots';root.add(mesh);
+ }
+ root.userData.silvaTextures=textures;
+ return root;
 }

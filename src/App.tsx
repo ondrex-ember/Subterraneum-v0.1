@@ -1,3 +1,5 @@
+import {installPalus} from './game/palus';
+import {PALUS,PALUS_TUNNEL} from './game/palusData';
 import {applyCellaLayout,readCellaPlaytest} from './game/cellaLayout';
 import { useOlomoucAtmosphere } from './game/useOlomoucAtmosphere';
 import { reliefAction } from './game/world/caveLevels';
@@ -238,6 +240,7 @@ function Game() {
       if(isCellaPlaytest()){const layout=readCellaPlaytest();if(layout)applyCellaLayout(s.floors[-1],layout);}
       // The editor knows the scrub as floor 0; in the game it is a part of the big outdoor map
       if (playtest.floor === 0) Object.assign(playtest, fromScrub(playtest.x, playtest.y), { floor: PRECINCT });
+      if (playtest.floor === PALUS || playtest.floor === PALUS_TUNNEL) installPalus(s);
       if (playtest.floor === GALLERY) installGallery(s);
       if (playtest.floor === UNDERCROFT) { installGallery(s); installUndercroft(s); }
       const targetFloor = s.floors[playtest.floor] ? playtest.floor : 1;

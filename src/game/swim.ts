@@ -1,7 +1,9 @@
+import {PALUS,palusDeepAt} from './palusData';
 /** Swimming and diving in the fish ponds. Water deeper than a man can wade is no wall to the party: they swim it, may
  * dive under it, and in a frost walk over it. A hole cut in the ice lets one fall in; under the sheet one swims by
  * diving and comes up only in a hole. Enemies, crates and the cat keep to the old rules, so the squares of the
  * map stay as they are (precinctData). Plain arithmetic, no drawing and no changes of the state. */
+import {LACUS,lacusDeepAt} from './lacusData';
 import {PONDS,pondAt,wadeable,type PondState} from './ponds';
 import {PLAN,PRECINCT} from './precinctData';
 import {reliefAt} from './world/caveRelief';
@@ -9,7 +11,7 @@ import {onLevel} from './world/caveLevels';
 import type {GameState,LootEntry} from './types';
 
 export type Waters=Pick<GameState,'floor'|'ponds'|'ice'|'frost'>;
-type Party=Waters&Pick<GameState,'x'|'y'|'relief'|'dive'>;
+type Party=Waters&Pick<GameState,'x'|'y'|'relief'|'dive'>&Partial<Pick<GameState,'floors'>>;
 
 /** The ponds freeze only in winter and only while it freezes in Olomouc; in a thaw the water is open.
  * With no temperature to go by, a winter pond stays as it was (`was`), and frozen if nothing is known. */
@@ -44,8 +46,8 @@ export function onIce(s:Waters,x:number,y:number):boolean{
  return !!at&&frozenPond(s.ponds,at.index);
 }
 /** A square with more water than one can wade: the deep of a pond, or the pool under the overhang past the Průlom. */
-export const deepAt=(s:Pick<GameState,'floor'|'ponds'>,x:number,y:number):boolean=>
- s.floor===PRECINCT?!wadeable(s.ponds,x+PLAN.x0,y+PLAN.y0):s.floor===3&&reliefAt(x,y)==='cave_pool';
+export const deepAt=(s:Pick<GameState,'floor'|'ponds'>&Partial<Pick<GameState,'floors'>>,x:number,y:number):boolean=>
+ s.floor===PRECINCT?!wadeable(s.ponds,x+PLAN.x0,y+PLAN.y0):s.floor===LACUS?lacusDeepAt(s,x,y):s.floor===PALUS?palusDeepAt(s,x,y):s.floor===3&&reliefAt(x,y)==='cave_pool';
 /** In the deep, and not standing on the ice: whoever has dived stays in the water even where the sheet lies over it. */
 export const swimming=(s:Party):boolean=>deepAt(s,s.x,s.y)&&(!!s.dive||!onIce(s,s.x,s.y))&&!onLevel(s);
 export const diving=(s:Party):boolean=>!!s.dive&&swimming(s);

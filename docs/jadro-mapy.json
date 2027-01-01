@@ -73,7 +73,17 @@
    "dx": -1,
    "dy": 31
   },
+  "patro8": {
+   "dx": -16,
+   "dy": -39
+  },
   "poznamka": "souřadnice patra + posun = souřadnice plánu"
+ },
+ "surfaceExtensions": {
+  "patro7": {
+   "dx": -23,
+   "dy": -58
+  }
  },
  "rooms": {
   "patro": -1,

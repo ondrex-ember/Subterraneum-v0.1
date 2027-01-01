@@ -89,7 +89,7 @@ export function reconcileCaveRelief(state:GameState):void{
 }
 export const getTile=(state:GameState,x:number,y:number)=>tileAt(state,state.floor,x,y);
 export function patchTile(state:GameState,x:number,y:number,patch:Partial<DungeonTile>):void{
- if(state.floor===PRECINCT){chalkPrecinct(state.floors[PRECINCT],x,y,patch);return;}
+ if(state.floor===PRECINCT){chalkPrecinct(state.floors[PRECINCT],x,y,patch);shareChange(state.floors,state.floor,x,y,patch);return;}
  if(state.floor!==3){
   const tile=getTile(state,x,y);
   if(tile){Object.assign(tile,structuredClone(patch));shareChange(state.floors,state.floor,x,y,patch);}

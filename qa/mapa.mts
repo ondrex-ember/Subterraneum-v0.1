@@ -1,3 +1,4 @@
+import {PALUS_PLAN,TUNNEL_PLAN} from '../src/game/palusData';
 /** Draws the core map from the game's own data: docs/klaster-plan.svg, docs/podzemi-plan.svg, docs/jadro-mapy.json, docs/JADRO-MAPY.md.
  *  npx tsx qa/mapa.mts
  *  A place that is already in the JSON keeps its square and size for good; the script refuses to write if one has moved.
@@ -23,7 +24,8 @@ const extra=[
 const core={
  schema:'subterra-core-map/1',frozen:'2026-12-27',tile:'3 × 3 m',axes:'x roste na východ, y na jih, Foculus začíná na 1,1',floor:PRECINCT,bounds:PLAN,walls:WALLS,reserve:RESERVE,
  anchors:{ladder:{x:LADDER.x,y:LADDER.y},postern:POSTERN,mainGate:MAIN_GATE,scrub:SCRUB,foculusHatch:{x:HOME_POS.hatch.x,y:HOME_POS.hatch.y}},
- underground:{patro1:{dx:HOME_POS.hatch.x-HOME_POS.cellar.x,dy:HOME_POS.hatch.y-HOME_POS.cellar.y},patro2:{dx:4,dy:-5},patro4:GALLERY_PLAN,patro5:{dx:GALLERY_PLAN.dx+TWIN.dx,dy:GALLERY_PLAN.dy+TWIN.dy},poznamka:'souřadnice patra + posun = souřadnice plánu'},
+ underground:{patro1:{dx:HOME_POS.hatch.x-HOME_POS.cellar.x,dy:HOME_POS.hatch.y-HOME_POS.cellar.y},patro2:{dx:4,dy:-5},patro4:GALLERY_PLAN,patro5:{dx:GALLERY_PLAN.dx+TWIN.dx,dy:GALLERY_PLAN.dy+TWIN.dy},patro8:{dx:TUNNEL_PLAN.x,dy:TUNNEL_PLAN.y},poznamka:'souřadnice patra + posun = souřadnice plánu'},
+ surfaceExtensions:{patro7:{dx:PALUS_PLAN.x,dy:PALUS_PLAN.y}},
  rooms:{patro:-1,poznamka:'místnosti mají stejné souřadnice jako plán, severní křídlo je v datech posunuté',severniKridlo:{dx:-WING.dx,dy:-WING.dy}},
  doors:HOME_DOORS.map(d=>({inside:d.inside,floor:d.floor,door:d.door,label:d.leave})),
  places,points:extra,

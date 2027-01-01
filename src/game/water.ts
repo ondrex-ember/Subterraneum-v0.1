@@ -1,3 +1,5 @@
+import {inPalus} from './palusData';
+import {inLacus} from './lacusData';
 import {THIRST_STAGES} from './survival';
 import {onLevel} from './world/caveLevels';
 import {SPRING_NAMES,springFacing,type SpringKind} from './world/caveSprings';
@@ -35,10 +37,10 @@ function atBasin(s:GameState):boolean{
 /** A source that is used on the spot. The wells have their own plaque instead. */
 export function waterSource(s:GameState):WaterSource|null{
  if(atBasin(s))return 'basin';
- if(s.floor===3){
-  if(springFacing(s))return 'spring';
+ if(s.floor===3||inLacus(s)||inPalus(s)){
+  if(s.floor===3&&springFacing(s))return 'spring';
   const [dx,dy]=VEC[s.dir];
-  if(['water','cave_pool'].includes(getTile(s,s.x+dx,s.y+dy)?.kind??'')&&!onLevel(s)||getTile(s,s.x,s.y)?.kind==='water')return 'pool';
+  if(['water','cave_pool'].includes(getTile(s,s.x+dx,s.y+dy)?.kind??'')&&!onLevel(s)||(getTile(s,s.x,s.y)?.kind==='water'||(inLacus(s)||inPalus(s))&&getTile(s,s.x,s.y)?.kind==='cave_pool'))return 'pool';
  }
  return null;
 }

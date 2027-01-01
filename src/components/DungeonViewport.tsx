@@ -1,3 +1,5 @@
+import {palusShift} from '../game/palusData';
+import {lacusSolids} from '../game/lacusData';
 import {cycleMeleeMode, resolveModeFromMouseDelta, MELEE_MODE_SPECS} from '../game/meleeCombat';
 import {directionMode, meleeWeapon} from '../game/meleeAdapter';
 import {isSlingReady} from '../game/slingSystem';
@@ -1888,7 +1890,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const pace = swim ? swimPace : gait === 'sneak' ? SNEAK_PACE : sprint ? FREE_SPRINT_MULT : 1;
             const yard = yardSolids(stateRef.current);
             // the yard of the test desk, the trunks of the garth and the furniture of the refectory
-            const solids = [...yard, ...gardenSolids(stateRef.current), ...monasterySolids(stateRef.current),
+            const solids = [...yard, ...gardenSolids(stateRef.current), ...monasterySolids(stateRef.current), ...lacusSolids(stateRef.current),
               ...stairSolids(stateRef.current, pose.x * TILE_METERS, pose.y * TILE_METERS)];
             // a crack or the side of a block; `reach` is what a leap under way is going over
             const barred = (fx: number, fy: number, tx: number, ty: number) => cracked(fx, fy, tx, ty)
@@ -2229,7 +2231,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
               const afterStep = stateRef.current;
               const along = passageShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
-                ?? undercroftShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
+                ?? undercroftShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
+                ?? palusShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
               if (along) {
                 // The passage to the well goes on: only the numbers of the squares change, the eye stays where it was
                 pose.x += along.x;

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {buildMonasteryLevel} from './monasteryGeometry';
 test('The new upper floor preserves the original underground start and all three existing floors',()=>{
  const s=createInitialGameState(1465,true);assert.equal(s.floor,1);assert.deepEqual([s.x,s.y],[3,8]);
- assert.deepEqual(Object.keys(s.floors).sort(),['-1','-2','0','1','2']);
+ assert.deepEqual(Object.keys(s.floors).sort(),['-1','-2','0','1','2','6']);
  assert.equal(s.floors[0].tiles[HOME_POS.garden.y][HOME_POS.garden.x].kind,'monastery_up');
  assert.equal(s.floors[0].tiles.some(r=>r.some(t=>t.kind==='hatch_down')),true);
 });

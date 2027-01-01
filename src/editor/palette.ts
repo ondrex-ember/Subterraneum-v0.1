@@ -86,6 +86,7 @@ export const TILE_PALETTE: TilePaletteItem[] = [
     glyph: 'X',
   },
   // Hazards
+  {kind:'cave_pool',label:'Hluboké podzemní jezero',short:'Hlubina',group:'hazards',fill:'#20434a',stroke:'#507d7d',textColor:'#b7d7d5',glyph:'≈'},
   {
     kind: 'water',
     label: 'Voda / Zatopení',

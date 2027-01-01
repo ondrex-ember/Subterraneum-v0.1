@@ -1,3 +1,4 @@
+import {isPalus,isPalusTunnel} from './palusData';
 /** Connectors (spojky): one physical place with two map representations.
  * Every shared place is registered here. Side-room masks share state but never
  * introduce a floor transition. The existing straight passages remain unchanged. */
@@ -16,6 +17,8 @@ export interface Connector{
  size:{owner:Size;twin:Size};
  /** A shared footprint, not a second route or floor transition. */
  mirrorOnly?:true;
+ /** Single shared threshold, never mirrors unrelated neighbouring cells. */
+ exactOnly?:true;
 }
 const sizeOf=(floor:number):Size=>floor===2?[11,29]:[23,24];
 export const CONNECTORS:readonly Connector[]=[
@@ -26,6 +29,8 @@ export const CONNECTORS:readonly Connector[]=[
   twin:{floor:b.mirror.floor,dx:b.mirror.dx,dy:b.mirror.dy},
   size:{owner:sizeOf(b.floor),twin:sizeOf(b.mirror.floor)},mirrorOnly:true as const,
  }]:[]),
+ {id:'palus_bank',owner:{floor:-2,x:46,y0:3,y1:3},twin:{floor:7,dx:-26,dy:38},size:{owner:[91,91],twin:[40,42]},exactOnly:true},
+ {id:'palus_tunnel',owner:{floor:4,x:0,y0:13,y1:13},twin:{floor:8,dx:8,dy:50},size:{owner:[23,24],twin:[12,65]},exactOnly:true},
 ];
 export function connectorCells(c:Connector):readonly Cell[]{
  const o=c.owner;
@@ -39,6 +44,8 @@ const grate=(t:DungeonTile)=>t.kind==='door_locked'||t.kind==='door_open';
 export function linked(floors:Floors,c:Connector):boolean{
  const a=floors[c.owner.floor],b=floors[c.twin.floor];
  if(!isShape(a,c.size.owner)||!isShape(b,c.size.twin))return false;
+ if(c.id==='palus_bank'&&(!isPalus(b)||at(a,46,3)?.portal?.targetFloor!==7||at(b,20,41)?.portal?.targetFloor!==-2))return false;
+ if(c.id==='palus_tunnel'&&(!isPalusTunnel(b)||at(a,8,1)?.kind!=='hatch_up'))return false;
  return connectorCells(c).every(([x,y])=>{
   const one=at(a,x,y),two=at(b,x+c.twin.dx,y+c.twin.dy);
   if(!one||!two||one.kind==='wall'||two.kind==='wall')return false;
@@ -60,7 +67,7 @@ function pairs(floors:Floors,floor:number,x:number,y:number,beside=false):Pair[]
   const ox=onOwner?x:x-c.twin.dx,oy=onOwner?y:y-c.twin.dy;
   const exact=contains(c,ox,oy);
   if(!exact){
-   if(!beside)continue;
+   if(!beside||c.exactOnly)continue;
    if(c.mirrorOnly){
     if(!connectorCells(c).some(([cx,cy])=>Math.abs(cx-ox)+Math.abs(cy-oy)===1))continue;
     const a=floors[c.owner.floor],b=floors[c.twin.floor];
@@ -104,8 +111,11 @@ const STATE=['kind','chalkMark','doorUnlocked','barred','barFrom'] as const;
 export function shareChange(floors:Floors,floor:number,x:number,y:number,patch:Partial<DungeonTile>):void{
  const to=twinSquare(floors,floor,x,y);
  if(!to)return;
- const tile=floors[to.floor]!.tiles[to.y][to.x];
- for(const key of STATE)if(key in patch)Object.assign(tile,{[key]:patch[key]});
+ const map=floors[to.floor]!,tile=map.tiles[to.y][to.x];
+ const change:Partial<DungeonTile>={};
+ for(const key of STATE)if(key in patch)Object.assign(change,{[key]:patch[key]});
+ if(to.floor===-2){const tiles=map.tiles.slice();tiles[to.y]=tiles[to.y].slice();tiles[to.y][to.x]={...tile,...change};map.tiles=tiles;}
+ else Object.assign(tile,change);
 }
 export function shareSeen(floors:Floors,floor:number,x:number,y:number):void{
  for(const p of pairs(floors,floor,x,y,true)){
@@ -126,11 +136,17 @@ export function syncConnectors(floors:Floors):void{
   const a=floors[c.owner.floor]!,b=floors[c.twin.floor]!,{dx,dy}=c.twin;
   for(const [x,y] of connectorCells(c)){
    syncSeen(a,b,x,y,dx,dy);
-   for(const [nx,ny] of c.mirrorOnly?[[x-1,y],[x+1,y],[x,y-1],[x,y+1]]:[[x-1,y],[x+1,y]]){
+   for(const [nx,ny] of c.exactOnly?[]:c.mirrorOnly?[[x-1,y],[x+1,y],[x,y-1],[x,y+1]]:[[x-1,y],[x+1,y]]){
     if(!c.mirrorOnly||(at(a,nx,ny)?.kind==='wall'&&at(b,nx+dx,ny+dy)?.kind==='wall'))syncSeen(a,b,nx,ny,dx,dy);
    }
    const one=a.tiles[y][x],two=b.tiles[y+dy][x+dx];
-   if(one.chalkMark||two.chalkMark){one.chalkMark=true;two.chalkMark=true;}
+   if(one.chalkMark||two.chalkMark){
+    if(!one.chalkMark){
+     if(a.id===-2){const tiles=a.tiles.slice();tiles[y]=tiles[y].slice();tiles[y][x]={...one,chalkMark:true};a.tiles=tiles;}
+     else one.chalkMark=true;
+    }
+    two.chalkMark=true;
+   }
    if(c.mirrorOnly){
     // State and lock configuration, not the owner's loot, notes, entities or portal.
     for(const key of ['kind','doorUnlocked','barred','barFrom','lockDc','lockKey'] as const){

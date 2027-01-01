@@ -1,6 +1,8 @@
+import {PALUS,inPalus,inPalusTunnel,palusGround,tunnelGround} from './palusData';
 /** Where the ground is and what stands on it, in metres. The free view takes the height of the eye from here,
  * the body walks and jumps on it, and whatever is drawn there is drawn from the same numbers.
  * Plain arithmetic, no drawing and no changes of the state. */
+import {LACUS,inLacus,lacusGround} from './lacusData';
 import {undercroftGround} from './undercroft';
 import {PLAN,PRECINCT} from './precinctData';
 import {churchGround} from './churchSolids';
@@ -12,7 +14,7 @@ import {LEVELS,onLevel} from './world/caveLevels';
 import {TILE_METERS as S} from './world/coords';
 import type {GameState} from './types';
 
-export type GroundState=Pick<GameState,'floor'|'x'|'y'|'relief'|'climb'|'frost'|'ponds'|'ice'>;
+export type GroundState=Pick<GameState,'floor'|'x'|'y'|'relief'|'climb'|'frost'|'ponds'|'ice'>&Partial<Pick<GameState,'floors'>>;
 
 /** The height of the ground at a point of the floor the party is on: the banks of the ponds, the ice on them,
  * the bottom of the pit and the top of the overhang. Boxes standing on it are not counted. */
@@ -22,6 +24,9 @@ export function terrainHeight(state:GroundState,x:number,z:number):number{
  if(level==='pit'||level==='top')return LEVELS[level].height;
  // the loft and the tower stair are over a few squares only: the rest of the grounds keeps its own height
  if(level&&overLoft(x,z))return level==='turris'?TOWER.at(state.climb??0).y:LEVELS.loft.height;
+ if(inPalus(state))return palusGround(x,z,state.floors?.[PALUS]);
+ if(inPalusTunnel(state))return tunnelGround(z);
+ if(inLacus(state))return lacusGround(x,z,state.floors?.[LACUS]);
  if(state.floor!==PRECINCT)return undercroftGround(state,x,z);
  const u=x/S+PLAN.x0,v=z/S+PLAN.y0;
  let h=groundAt(u,v);

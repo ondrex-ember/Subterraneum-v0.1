@@ -1,3 +1,4 @@
+import {installPalusGalleryDoor} from './palus';
 import {createEnemyPreset} from './enemyCatalog';
 import {buildFloorFromBlueprint,type StaticFloorBlueprint} from './mapBlueprints';
 import {syncConnectors} from './connectors';
@@ -70,9 +71,10 @@ export const galleryContainers=():WorldContainer[]=>[{
 
 /** Adds the floor with what lives and lies on it, once. */
 export function installGallery(s:Pick<GameState,'floors'|'enemies'|'containers'>):void{
- if(s.floors[GALLERY])return;
+ if(s.floors[GALLERY]){installPalusGalleryDoor(s);return;}
  s.floors={...s.floors,[GALLERY]:buildFloorFromBlueprint(GALLERY_BLUEPRINT)};
  s.enemies=[...s.enemies,...galleryEnemies()];
  s.containers=[...s.containers,...galleryContainers()];
+ installPalusGalleryDoor(s);
  syncConnectors(s.floors);
 }

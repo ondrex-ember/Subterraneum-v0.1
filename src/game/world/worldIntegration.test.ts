@@ -47,7 +47,7 @@ test('sparse patch, negative coordinates, 256-bit explored mask, cache size and 
   for(let i=0;i<90;i++)getChunk(s.world,100+i,100);
   assert.equal(chunkCacheSize(),64);clearChunkCache();
   assert.equal(getTile(s,s.x,s.y)?.chalkMark,true);assert.equal(s.world.explored[a.key].length,64);assert.ok(isExplored(s,3,-17,-1));
-  assert.equal(Object.keys(s.floors).length,5);assert.equal(Object.hasOwn(s.floors,'3'),false);assert.equal(getMapView(s).width,21);
+  assert.deepEqual(Object.keys(s.floors).sort(),['-1','-2','0','1','2','6']);assert.equal(Object.hasOwn(s.floors,'3'),false);assert.equal(getMapView(s).width,21);
   // Move to a known passable tile before saving.
   const tile=getChunk(s.world,a.cx,a.cy).tiles.findIndex(t=>t.kind==='floor');
   s.x=a.cx*16+tile%16;s.y=a.cy*16+(tile/16|0);syncWorldEnemies(s);

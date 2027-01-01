@@ -1,3 +1,4 @@
+import {GALLERY_SEAM} from './palusData';
 /** Fixed v0.3 cellar/crypt expansion. The live blueprints are editable; this immutable
  * data records the shipped footprint for the connector registry and old-save migration.
  * Never overwrite a rebuilt map, existing objects or an already installed room. */
@@ -33,6 +34,8 @@ export function withoutInfill(f:FloorMap):FloorMap{
 const shape=(k:TileKind):TileKind=>k==='door_open'?'door_locked':k==='secret_open'?'secret_wall':k;
 function historicalKindMatches(floor:number,x:number,y:number,actual:TileKind,want:TileKind):boolean{
  if(shape(actual)===want)return true;
+ // A later official passage may already be open when the v0.3 chambers are migrated.
+ if(floor===GALLERY_SEAM.floor&&x===GALLERY_SEAM.x&&y===GALLERY_SEAM.y&&actual==='floor'&&want==='wall')return true;
  if(floor!==2)return false;
  // The seeded wing, pickaxe and portal are installed independently, and may already have changed.
  if(x>=7&&x<=9&&y>=1&&y<=5)return ['wall','floor','water','gas','alcove'].includes(actual);

@@ -122,6 +122,7 @@ export const TILE_KIND_TO_CHAR: Partial<Record<TileKind, string>> = {
   bush_wall: '#',
   floor: '.',
   water: 'W',
+  cave_pool: 'P',
   gas: 'G',
   door_locked: 'L',
   door_open: 'O',
@@ -146,6 +147,7 @@ export const TILE_KIND_TO_CHAR: Partial<Record<TileKind, string>> = {
 export const CHAR_TO_TILE_KIND: Record<string, TileKind> = {
   '.': 'floor',
   W: 'water',
+  P: 'cave_pool',
   G: 'gas',
   L: 'door_locked',
   O: 'door_open',

@@ -1,3 +1,6 @@
+import {PALUS,PALUS_TUNNEL} from './palusData';
+import {restorePalusAccess} from './palus';
+import {LACUS,isLacusMap,LACUS_BLUEPRINT,LACUS_CRYPT,LACUS_ENTRY_PORTAL,LACUS_LADDER} from './lacusData';
 import {createEnemyPreset} from './enemyCatalog';
 import { installPrecinct, outOfScrub } from './precinctData';
 import { BREACH, CAVE_PICKAXE, SANCTUM } from './world/caveData';
@@ -147,7 +150,7 @@ export function createInitialFloors(seed: number, packOverride?: StaticFloorsPac
   const pack = packOverride ?? STATIC_PACK;
   const floors: Record<FloorId, FloorMap> = { [-1]: createMonasteryFloor() };
   for (const bp of pack.floors) {
-    if (bp.id === 3) continue; // 3 is reserved for the procedural infinite cave
+    if (bp.id === 3 || (!packOverride && (bp.id===PALUS||bp.id===PALUS_TUNNEL))) continue; // 3 is reserved for the procedural infinite cave
     floors[bp.id] = buildFloorFromBlueprint(bp);
   }
 
@@ -156,8 +159,31 @@ export function createInitialFloors(seed: number, packOverride?: StaticFloorsPac
     carveProceduralWing(floors[2], seed);
   }
   installPrecinct({ floors });
+  restorePalusAccess({floors});
 
   return floors;
+}
+
+/** Retrofit only the unused official crypt floor square. An editor's custom
+ * portal or floor with this ID is never overwritten; all explored/loot state is kept. */
+export function installLacus(s:Pick<GameState,'floors'>):boolean{
+ const crypt=s.floors[2],tile=crypt?.tiles[LACUS_CRYPT.y]?.[LACUS_CRYPT.x],gate=crypt?.tiles[7]?.[7];
+ if(!crypt||crypt.width!==11||crypt.height!==29||gate?.kind!=='sealed_deep'||tile?.kind!=='floor'||tile.loot||tile.note||tile.catHole)return false;
+ const existing=s.floors[LACUS];
+ if(existing){
+  if(!isLacusMap(existing))return false;
+  const returnPortal=existing.tiles[LACUS_LADDER.y]?.[LACUS_LADDER.x]?.portal;
+  if(returnPortal?.targetFloor!==2||returnPortal.targetX!==LACUS_CRYPT.x||returnPortal.targetY!==LACUS_CRYPT.y)return false;
+ }
+ if(tile.portal&&(tile.portal.targetFloor!==LACUS||tile.portal.targetX!==LACUS_LADDER.x||tile.portal.targetY!==LACUS_LADDER.y))return false;
+ if(existing&&tile.portal)return false;
+ if(!existing)s.floors={...s.floors,[LACUS]:buildFloorFromBlueprint(LACUS_BLUEPRINT)};
+ if(!tile.portal){
+  const tiles=crypt.tiles.map(row=>[...row]);
+  tiles[LACUS_CRYPT.y][LACUS_CRYPT.x]={...tile,portal:{...LACUS_ENTRY_PORTAL}};
+  s.floors={...s.floors,2:{...crypt,tiles}};
+ }
+ return true;
 }
 
 /** Strength measured on 1000 runs of three fights in a row without rest: attack only = 80 % won,

@@ -1,3 +1,7 @@
+import {PALUS,PALUS_TUNNEL,BANK,PALUS_WATER,inPalus,inPalusTunnel,isPalus,isPalusTunnel,palusGround} from './palusData';
+import {addPalusBankSign,addPalusGalleryView,buildPalus,buildPalusTunnel} from './palusView';
+import { LACUS,inLacus,isLacusMap,LACUS_CRYPT,LACUS_OAK,LACUS_WATER_Y,lacusPortalPresent,lacusGround } from './lacusData';
+import {buildLacus} from './lacusView';
 import {MeleeSlashVisuals} from './melee/MeleeSlashVisuals';
 import {evaluateMeleePose, getMeleeTimings, GUARD_POSES, type WeaponPose6D} from './meleeCombat';
 import {meleeWeapon, meleeWeaponId} from './meleeAdapter';
@@ -1047,8 +1051,8 @@ export class Dungeon3DRenderer {
   private underfoot(state:GameState,x:number,z:number,dt:number,time:number,flight:number|null=null):number{
    const at=state.floor===PRECINCT?pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):null;
    // The pool past the Průlom: sinking in from the bank, floating, or down among the drains
-   if(state.floor===3&&swimming(state)){
-     const want=poolEye(x,z,!!state.dive,time)-1.46;
+   if((state.floor===3||inLacus(state)||inPalus(state))&&swimming(state)){
+     const want=(inPalus(state)?(state.dive?Math.max(palusGround(x,z,state.floors[PALUS])+.45,PALUS_WATER-.85):PALUS_WATER+.24+Math.sin(time*2.1)*.025):inLacus(state)?(state.dive?Math.max(lacusGround(x,z,state.floors[LACUS])+.45,LACUS_WATER_Y-.85):LACUS_WATER_Y+.24+Math.sin(time*2.1)*.025):poolEye(x,z,!!state.dive,time))-1.46;
      if(state.floor!==this.groundFloor||Math.abs(want-this.groundY)>3)this.groundY=want;else this.groundY+=(want-this.groundY)*Math.min(1,dt*5);
      this.groundFloor=state.floor;this.groundFall=0;
      return this.groundY;
@@ -1070,13 +1074,14 @@ export class Dungeon3DRenderer {
   /** Under the surface the water is all there is to see: green dusk by day, black by night. Says whether the eyes are under. */
   private lookThroughWater(state:GameState,sky:Sky):boolean{
     const pond=state.floor===PRECINCT&&state.dive&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5):null;
-    const cave=state.floor===3&&swimming(state)&&this.camera.position.y<CAVE_POOL.waterY-.02;
+    const underground=state.floor===3||inLacus(state),wetland=inPalus(state);
+    const cave=(underground||wetland)&&swimming(state)&&this.camera.position.y<(wetland?PALUS_WATER:inLacus(state)?LACUS_WATER_Y:CAVE_POOL.waterY)-.02;
     const under=cave||!!pond&&this.camera.position.y<(state.ponds?.level[pond.index]??PONDS[pond.index].full)-.02;
     // the cave sets its fog once, so what the water changes is put back by hand
     if(cave&&!this.dryWater&&this.scene.fog instanceof THREE.FogExp2)
       this.dryWater={fog:this.scene.fog.density,fogColor:this.scene.fog.color.clone(),back:this.scene.background};
     else if(!cave&&this.dryWater){
-      if(state.floor===3&&this.scene.fog instanceof THREE.FogExp2){this.scene.fog.density=this.dryWater.fog;this.scene.fog.color.copy(this.dryWater.fogColor);this.scene.background=this.dryWater.back;}
+      if((underground||wetland)&&this.scene.fog instanceof THREE.FogExp2){this.scene.fog.density=this.dryWater.fog;this.scene.fog.color.copy(this.dryWater.fogColor);this.scene.background=this.dryWater.back;}
       this.dryWater=null;
     }
     if(under){
@@ -1085,7 +1090,7 @@ export class Dungeon3DRenderer {
       if(this.scene.fog instanceof THREE.FogExp2){this.scene.fog.color.copy(this.deepColor);this.scene.fog.density=cave?.15:.2;}
       this.hemiLight.color.lerp(this.waterTint.setHex(0x66bdb2),.65);this.hemiLight.groundColor.lerp(this.waterTint.setHex(0x163b40),.65);
       this.moonDirLight.intensity*=.35;
-    }else if(this.wasUnder&&state.floor!==3&&this.scene.fog instanceof THREE.FogExp2)this.scene.fog.density=fogDensity(sky);
+    }else if(this.wasUnder&&!underground&&this.scene.fog instanceof THREE.FogExp2)this.scene.fog.density=fogDensity(sky);
     // no rain, moon or far hills down there
     if(under||this.wasUnder){
       if(this.outdoor){this.outdoor.falling.root.visible=!under;if(this.outdoor.moon)this.outdoor.moon.visible=!under;}
@@ -1250,6 +1255,8 @@ export class Dungeon3DRenderer {
     // The church is longer than one sees out of doors: with its inside in sight the camera has to reach further
     const roofed=state.floor===PRECINCT?this.precinctVisual?.church():undefined;
     if(state.floor!==3){const far=roofed?.seen?125:85;if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix();}}
+    if(inPalus(state)){const water=this.levelGroup?.userData.palusWater as THREE.Texture|undefined;water?.offset.set(timeSec*.032,Math.sin(timeSec*.23)*.008);}
+    if(inLacus(state)){const water=this.levelGroup?.userData.lacusWater as THREE.Texture|undefined;water?.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);}
     if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
 
     // 2. Smooth 3D grid camera glide or Free 3D Look pose
@@ -1374,7 +1381,7 @@ export class Dungeon3DRenderer {
     // 3. Atmospheric lighting, fog & first-person torch flicker
     // Down the well of the stair under the church the light goes over to that of the crypt, before the floors change
     const deep=state.floor===PRECINCT&&stairDistance(worldX,worldZ)<9?THREE.MathUtils.clamp((-this.groundY-.2)/2,0,1):0;
-    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||state.floor===GALLERY||state.floor===UNDERCROFT||deep>.5,state.torchKind);
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||inLacus(state)||inPalusTunnel(state)||state.floor===GALLERY||state.floor===UNDERCROFT||deep>.5,state.torchKind);
     const fuel=appearance.fuel;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
@@ -1426,7 +1433,7 @@ export class Dungeon3DRenderer {
       if(this.scene.fog instanceof THREE.FogExp2){
         const under=roofed?.under??0;
         this.scene.fog.color.setHex(sky.horizon).lerp(_sky.setHex(0x17110c),under);
-        const thick=fogDensity(sky)+(state.floor===PRECINCT?0:wooded?.022:.012);
+        const thick=fogDensity(sky)+(state.floor===PRECINCT?0:inPalus(state)?.032:wooded?.022:.012);
         this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,THREE.MathUtils.lerp(thick,.006,under),Math.min(1,dt*(under?3:1.1)));
         if(deep>0){this.scene.fog.color.lerp(_sky.setHex(0x09141c),deep);this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,.112,deep);}
       }
@@ -1454,7 +1461,7 @@ export class Dungeon3DRenderer {
       this.showHatches(sky);
       this.hemiLight.color.setHex(state.floor===1?0x7895bb:isCrypt?0x88afc6:0x879bd8);
       this.hemiLight.groundColor.setHex(state.floor===1?0x25313e:isCrypt?0x314751:0x28334d);
-      this.hemiLight.intensity = state.floor===3?0.63:isCrypt ? 0.56 : 0.30;
+      this.hemiLight.intensity = inLacus(state)?.63:state.floor===3?0.63:isCrypt ? 0.56 : 0.30;
       this.moonDirLight.intensity = 0;
       
     }
@@ -1464,7 +1471,7 @@ export class Dungeon3DRenderer {
     // 4. Update 5 closest dynamic world lights (wall sconces, shrines, Carbunculus crimson glow)
     // Cave receivers have baked contact shading, not shadow-map receivers;
     // avoid six pointless point-shadow passes during first reveal.
-    this.torchLight.castShadow=!this.isSoftwareGl&&state.floor!==3;
+    this.torchLight.castShadow=!this.isSoftwareGl&&state.floor!==3&&!inLacus(state);
     if(state.floor===3&&!this.torchLight.visible){this.torchLight.intensity=0;this.torchLight.visible=true;}
     // the lamps that are lit are the ones round the eyes, wherever those have gone
     const lampsX=shot?worldX+(this.camera.position.x-worldX)*shot.k:worldX,lampsZ=shot?worldZ+(this.camera.position.z-worldZ)*shot.k:worldZ;
@@ -2481,7 +2488,7 @@ export class Dungeon3DRenderer {
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const t = map.tiles[y][x];
-        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.looseBrick ? 'b' : '') + (t.lamp ? 'l' : '') + (t.catHole ? 'h' : '') + (t.barred ? 'i' : '') + (t.silva?JSON.stringify(t.silva):'');
+        s += t.kind + ':' + (t.loot?.collected ? '1' : '0') + (t.chalkMark ? 'x' : '') + (t.looseBrick ? 'b' : '') + (t.lamp ? 'l' : '') + (t.catHole ? 'h' : '') + (t.barred ? 'i' : '') + (t.silva?JSON.stringify(t.silva):'') + (t.portal?JSON.stringify(t.portal):'');
       }
     }
     this.signed = { map, floorId, text: s };
@@ -2553,6 +2560,7 @@ export class Dungeon3DRenderer {
   /** Rebuilds the complete 3D Gothic Vaulted level, Foculus monastery hall, or Chronicon 3D outdoor twilight grove */
   private rebuildLevelGeometry(floorId: number, map: FloorMap, sky: Sky = this.skyNow()): void {
     this.leaveOutdoors();this.hatches={sky:[],tree:[]};
+    this.dryWater=null;this.wasUnder=false;
     this.monasteryVisual?.dispose();
     this.precinctVisual?.dispose();
     this.precinctVisual=null;
@@ -2613,6 +2621,7 @@ export class Dungeon3DRenderer {
       this.precinctVisual=buildPrecinct(group,map,{wall:lift(clean(this.cellarWallMats[0],0xe9ddd1),1.55),trim:lift(clean(this.cellarWallMats[1],0xf0e2cc),2.0),base:lift(clean(this.cellarWallMats[2]??this.cellarWallMats[0],0xe2d8cc),1.25),wood:lift(clean(this.propMats.oakWood,0xd8c3a6),1.45),herbs:Object.entries(this.monasteryArt?.garden??{}).filter(([n])=>/^(sage|mint|yarrow|plantain|chamomile)-growing$/.test(n)).map(([,a])=>a),iron:clean(this.propMats.forgedIron,0x5a5a60),roof:this.exteriorRoof,
         bareTree,leafy:oak?{map:oak.material.map,aspect:oak.aspect,bottomRatio:oak.bottomRatio}:null,flame:()=>this.authoredProps.createWorldFlame()},winter);
       this.worldLights=this.precinctVisual.lights;
+      if(map.tiles[BANK.y]?.[BANK.x]?.portal?.targetFloor===PALUS)addPalusBankSign(group,(BANK.x+.5)*CELL_SIZE+1.04,(BANK.y+.5)*CELL_SIZE,0,this.propMats.oakWood);
       // The scrub, the west front of the north wing and the skyline are the old scene, set down in its place
       const at=onMap(SCRUB.x,SCRUB.y),dx=at.x*CELL_SIZE,dz=at.y*CELL_SIZE,first=this.worldLights.length,scrub=new THREE.Group();
       scrub.position.set(dx,0,dz);group.add(scrub);
@@ -2622,6 +2631,22 @@ export class Dungeon3DRenderer {
       for(const l of this.worldLights.slice(first)){l.x+=dx;l.z+=dz;}
       this.foliageAt={x:dx,z:dz};
       this.dressOutdoors(group,sky);
+    } else if (floorId===PALUS&&isPalus(map)) {
+      this.scene.background=this.skyArt??new THREE.Color(0x263344);
+      this.scene.fog=new THREE.FogExp2(0x334c47,.047);
+      const built=buildPalus(group,map,{snow:sky.season==='winter'});
+      this.silvaVisual=built.silva;group.userData.palusWater=built.water;
+      this.dressOutdoors(group,sky);
+    } else if (floorId===PALUS_TUNNEL&&isPalusTunnel(map)) {
+      this.scene.background=new THREE.Color(0x09141c);
+      this.scene.fog=new THREE.FogExp2(0x09141c,.071);
+      buildPalusTunnel(group,map);
+    } else if (floorId === LACUS && isLacusMap(map)) {
+      this.scene.background=new THREE.Color(0x081111);
+      this.scene.fog=new THREE.FogExp2(0x081111,.027);
+      const built=buildLacus(group,map,this.wetReflection);
+      group.userData.lacusWater=built.water;
+      if(built.tree)this.worldLights.push({x:LACUS_OAK.x,y:lacusGround(LACUS_OAK.x,LACUS_OAK.z,map)+3.6,z:LACUS_OAK.z,color:0xbbcb61,baseIntensity:28,distance:25,phase:0,kind:'shrine'});
     } else if (map.isOutdoors) {
       this.scene.background = this.skyArt??new THREE.Color(0x0f182c);
       this.scene.backgroundIntensity=1;
@@ -2640,6 +2665,13 @@ export class Dungeon3DRenderer {
       else{
         this.buildIndoorGothicDungeon(group, floorId, map);
         this.addCracks(group, floorId, map);
+        if(floorId===GALLERY)addPalusGalleryView(group,map);
+        if(lacusPortalPresent(map)){
+          const hatch=createOutdoorHatch(this.propMats);
+          hatch.name='lacus entrance from crypt';
+          hatch.position.set((LACUS_CRYPT.x+.5)*CELL_SIZE,.015,(LACUS_CRYPT.y+.5)*CELL_SIZE);
+          group.add(hatch);
+        }
         mergeStatic(group, CELL_SIZE * 4);
         this.addWashBasins(group, floorId, map);
         this.findHatches(group);
