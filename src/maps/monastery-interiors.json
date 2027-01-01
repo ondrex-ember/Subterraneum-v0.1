@@ -1,1 +1,30 @@
-{"schemaVersion":1,"room":"cella","wall":{},"free":{},"props":[]}
+{
+  "schemaVersion": 1,
+  "room": "cella",
+  "wall": {},
+  "free": {},
+  "props": [
+    {
+      "id": "prop-0909dffd-7e0e-42c3-b230-66a2c4f6c7be",
+      "asset": "bigTable",
+      "pose": {
+        "x": 5.3,
+        "y": 0,
+        "z": 10,
+        "yaw": 3.141592653589793,
+        "scale": 1
+      }
+    },
+    {
+      "id": "prop-1115969b-1395-4ad9-a617-08246e8032bb",
+      "asset": "armchair",
+      "pose": {
+        "x": 5.4,
+        "y": 0,
+        "z": 11.8,
+        "yaw": 3.141592653589793,
+        "scale": 1
+      }
+    }
+  ]
+}
