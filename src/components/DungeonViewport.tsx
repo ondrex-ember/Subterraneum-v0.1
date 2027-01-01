@@ -12,6 +12,7 @@ import {CELLA_FLY_ID} from '../game/cellaFly';
 import {isCellaSpider} from '../game/cellaSpider';
 import {muscaSight,muscaTarget,BODY_ALARM,MUSCA_SECONDS,type HostSpell} from '../game/musca';
 import {flightFree,freeOffer} from '../game/adminFlight';
+import {atOpening,flightView,outdoorWorld,placeFly,windLevel,INSIDE_BACK,OUTSIDE_START,WINDOW_IN,WINDOW_OUT} from '../game/outdoorFlight';
 import {createSpiderMotion,onFloor,spiderSurface,stepSpider,toggleSpider,type SpiderMotion} from '../game/araneaMotion';
 import {AraneaHud,type AraneaSnapshot} from './AraneaHud';
 import {tremorsAround} from '../game/araneaSense';
@@ -141,6 +142,8 @@ interface Soul {
   spider?:boolean;
   /** The Admin Cella: no clock runs and nothing calls the mind back. */
   free?:boolean;
+  /** The eyes have passed the window and are over the grounds (outdoorFlight.ts). */
+  outside?:boolean;
   /** The spider's form, what it has been hurt, and whether its one web is spun. */
   form?:'young'|'mother';
   hurt?:number;
@@ -688,13 +691,25 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   }, [touchEnabled, modalOpen, stateRef.current.mode, stateRef.current.activeEnemyId,
       stateRef.current.activeContainerId, stateRef.current.activeInscription, artStatus, dismissed, clearTouch]);
 
+  const outsideRef=useRef<{of:GameState;view:GameState}|null>(null);
+  /** The game as the eyes see it: from the grounds while a fly is out there, otherwise as it is. */
+  const seen=useCallback(():GameState=>{
+    const st=stateRef.current;
+    if(!soulRef.current?.outside)return st;
+    if(outsideRef.current?.of!==st)outsideRef.current={of:st,view:flightView(st)};
+    return outsideRef.current.view;
+  },[stateRef]);
   const flyWorld = useCallback(():FlyWorld=>{
     const st=stateRef.current,r=rendererRef.current;
+    if(soulRef.current?.outside){
+      const view=seen();
+      return outdoorWorld(view,(o,d,l)=>r?.muscaProbe(view,o,d,l),()=>!!r?.muscaGeometry(view));
+    }
     const walk=(x:number,y:number)=>isFreeTileWalkable(st,x,y,chunkReadyRef.current);
     return {geometry:!!r?.muscaGeometry(st),probe:(o,d,l)=>r?.muscaProbe(st,o,d,l),
       valid:(a,b)=>walk(Math.floor(b.x/TILE_METERS),Math.floor(b.z/TILE_METERS))&&muscaSight(st.floor,a.x/TILE_METERS,a.z/TILE_METERS,b.x/TILE_METERS,b.z/TILE_METERS,walk),
       ground:p=>terrainHeight(st,p.x,p.z)};
-  },[stateRef,chunkReadyRef]);
+  },[stateRef,chunkReadyRef,seen]);
   const snapMusca=useCallback(()=>{
     const soul=soulRef.current,pose=freePoseRef.current;
     if(!soul?.flight)return;
@@ -759,8 +774,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const motion=[...rt.enemies.values()].filter(a=>a.id!==soul.targetId&&['chase','orbit','strike','fleeing'].includes(a.aiState))
         .map(a=>({a,d:Math.hypot(a.wx-live.x,a.wz-live.y)})).filter(({a,d})=>d<=3.5&&muscaSight(st.floor,live.x,live.y,a.wx,a.wz,walk)).sort((a,b)=>a.d-b.d)[0];
       const angle=motion?normalizeAngle(Math.atan2(motion.a.wz-live.y,motion.a.wx-live.x)-live.yaw):undefined;
-      const warning=angle===undefined?undefined:Math.abs(angle)<.55?'vpředu':Math.abs(angle)>2.6?'vzadu':angle>0?'vpravo':'vlevo';
-      setMuscaHud({cellaTheme:cellaBestiaryTheme(st.floor,e,'fly'),left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(soul.flight?Math.atan2(soul.flight.heading.z,soul.flight.heading.x):live.yaw)],surface:soul.flight?flySurface(soul.flight):'air',warning});
+      const warning=angle===undefined||soul.outside?undefined:Math.abs(angle)<.55?'vpředu':Math.abs(angle)>2.6?'vzadu':angle>0?'vpravo':'vlevo';
+      setMuscaHud({outside:soul.outside,cellaTheme:cellaBestiaryTheme(st.floor,e,'fly'),left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(soul.flight?Math.atan2(soul.flight.heading.z,soul.flight.heading.x):live.yaw)],surface:soul.flight?flySurface(soul.flight):'air',warning});
     }else{
       setMuscaHud(null);setAraneaHud(null);
       const offer=flightFree(st)?freeOffer(rt):muscaTarget(st,rt,live,walk),web=muscaTarget(st,rt,live,walk,'aranea');
@@ -790,7 +805,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const friend=actor&&st.enemies.find(e=>e.id===actor.id&&isFriendlyFly(e));
       if(actor&&friend){
         // A friend goes on from where one left her; taken out of her room, she is back at her own place.
-        const at=soul.flight?.position,stays=!!at&&inFlyRoom(flyHome(st,friend),at.x,at.z);
+        const at=soul.flight?.position,stays=!soul.outside&&!!at&&inFlyRoom(flyHome(st,friend),at.x,at.z);
         actor.wx=stays?at!.x/TILE_METERS:friend.x+.5;actor.wz=stays?at!.z/TILE_METERS:friend.y+.5;actor.wy=stays?at!.y:undefined;
         actor.vx=actor.vz=0;flyPetsRef.current.delete(actor.id);
       }else if(actor&&soul.spider&&st.enemies.some(e=>e.id===actor.id&&isCellaSpider(e))){
@@ -1955,7 +1970,18 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               if(soul.spider)stepSpider(f as SpiderMotion,w,input,dt);else stepFly(f,w,input,dt);
               if(p){p.left-=dt;if(p.left<=0)soul.padPulse=undefined;}
               soul.verticalPulse=Math.sign(pulse)*Math.max(0,Math.abs(pulse)-dt);
-              soul.altitude=f.position.y-w.ground(f.position);
+              // the author's fly alone passes the window of the Cella, out over the abbey and home again
+              if(soul.free&&atOpening(soul.outside?WINDOW_OUT:WINDOW_IN,f,input.forward)){
+                if(!soul.outside&&stateRef.current.monastery.cellaWindowOpen===false){
+                  if(!animRef.current.floatingText)animRef.current.floatingText={text:'Okenice jsou zavřené',tone:'miss',life:1};
+                }else{
+                  soul.outside=!soul.outside;
+                  placeFly(f,soul.outside?OUTSIDE_START:INSIDE_BACK);
+                  pose.yaw=f.yaw;pose.pitch=0;soul.padPulse=undefined;soul.verticalPulse=0;
+                  animRef.current.floatingText={text:soul.outside?'Oknem ven, nad klášter':'Zpátky v cele',tone:'heal',life:1.6};
+                }
+              }
+              soul.altitude=f.position.y-flyWorld().ground(f.position);
               const x=f.position.x/TILE_METERS,y=f.position.z/TILE_METERS;
               pose.muscaView=flyView(f,pose.pitch);
               return {x,y,movedDistance:Math.hypot(x-pose.x,y-pose.y)};
@@ -2058,13 +2084,16 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
                 const at = Math.floor(pose.x) + ',' + Math.floor(pose.y);
                 if (at !== soul.tile) {
                   soul.tile = at;
-                  if(soul.kind==='fly')rtCallbacksRef.current.onMuscaSees(Math.floor(pose.x),Math.floor(pose.y));else rtCallbacksRef.current.onCatSees(Math.floor(pose.x), Math.floor(pose.y));
+                  // out of the window the squares are of another map: nothing is drawn into the plan of the house
+                  if(soul.kind==='fly'){if(!soul.outside)rtCallbacksRef.current.onMuscaSees(Math.floor(pose.x),Math.floor(pose.y));}else rtCallbacksRef.current.onCatSees(Math.floor(pose.x), Math.floor(pose.y));
                 }
               }
             }
 
             const flyingNow=soulRef.current?.flight;
-            if(flyingNow&&!soulRef.current!.spider&&now>=muscaSoundAt.current){muscaSoundAt.current=now+100;rtCallbacksRef.current.onMuscaMotion(flyAcoustic(flyingNow.speed,flyingNow.vertical,!!flyingNow.normal));}
+            if(flyingNow&&!soulRef.current!.spider&&now>=muscaSoundAt.current){muscaSoundAt.current=now+100;const heard=flyAcoustic(flyingNow.speed,flyingNow.vertical,!!flyingNow.normal);
+              if(soulRef.current!.outside)heard.wind=windLevel(soulRef.current!.altitude??0,flyingNow.speed);
+              rtCallbacksRef.current.onMuscaMotion(heard);}
             // Step Ultima Underworld II Real-Time 3D Combat simulation
             if (curRt) {
               if(soulRef.current) cancelMelee(rt);
@@ -2399,7 +2428,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         // Below 640 px the real-time panel spans the whole view, see RealtimeCombatHud.
         anim.coveredBelow = curRt && container.clientWidth < 640 ? Math.min(0.4, 164 / Math.max(1, container.clientHeight)) : 0;
         anim.panelBelow = curRt ? Math.min(0.4, 148 / Math.max(1, container.clientHeight)) : 0;
-        renderer.render(stateRef.current, visualTime, dt, anim, activeFreePose, atmosphereRef.current);
+        renderer.aloft=!!soulRef.current?.outside;
+        // out of the window nothing of the house goes with the eyes: the cat stays, the body is not drawn
+        if(renderer.aloft&&anim.realtimeView)anim.realtimeView.cat=null;
+        renderer.render(seen(), visualTime, dt, anim, activeFreePose, atmosphereRef.current);
         // Friendly flies left alone go about their rooms (flyPet.ts). After the drawing, so the house they feel is this one.
         {
           const state=stateRef.current,pets=flyPetsRef.current,at=state.seed+':'+state.floor;

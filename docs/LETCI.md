@@ -14,11 +14,14 @@ Co létá, říká profil v `src/game/flyers.ts`. Fyzika je jedna (`muscaMotion.
 | `snap`, `near` | dosah přichycení (G) před sebe a kolem, m | 0,82 / 0,52 |
 | `ceiling` | strop letu nad zemí, kde je dům změřený, m | 7,5 |
 | `open` | totéž, kde změřený není, m | 1,65 |
+| `outdoor.air`, `outdoor.rise` | rychlost venku ve výšce, m/s (`LET-VENKU.md`) | 13 / 6 |
+| `outdoor.low`, `outdoor.high` | do `low` letí jako doma, od `high` naplno venku, m nad zemí | 3 / 14 |
+| `outdoor.ceiling` | strop letu venku, m nad zemí | 62 |
 
 ## Jak přidat dalšího
 1. Řádek do `FLYERS` a jméno do `FlyerId`.
 2. `createFlyMotion(x, y, z, yaw, FLYERS.…)`; zbytek pohybu, přichycení i zvuk (`flyAcoustic`) profil převezmou.
 3. Model, hostitel v Celle a panel letu (jméno, obrázek) jsou zvlášť; ty profil neřeší.
-4. Rozměr těla v úzkých místech zatím profil nemá: doplnit se sprintem letu venku nebo s kavkou.
+4. Rozměr těla v úzkých místech zatím profil nemá (moucha projde oknem i bez něj): doplnit s kavkou.
 
 **Hlídač:** `src/game/flyers.test.ts` (hodnoty mouchy se nesmí pohnout bez této karty).

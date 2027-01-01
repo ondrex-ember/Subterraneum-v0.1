@@ -28,7 +28,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Vlastní poznámky | `POZNAMKY.md` | `notes.ts`, `NotesPage.tsx` | `notes.test.ts` | **golden** |
 | Veřejná edice | `VEREJNA-EDICE.md` | `edition.ts`, `editionGate.ts` | `edition.test.ts` | **golden**; cesta nahoru zavřená |
-| Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts`, `adminFlight.ts` | `admin.test.ts`, `adminPocket.test.ts`, `adminFlight.test.ts` | **golden**; S1 cela, S2 moucha; let ven a funkce čekají |
+| Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts`, `adminFlight.ts` | `admin.test.ts`, `adminPocket.test.ts`, `adminFlight.test.ts` | **golden**; S1 cela, S2 moucha, S3 let ven; funkce čekají |
+| Let venku (oknem nad klášter) | `LET-VENKU.md` | `outdoorFlight.ts`, `outdoorRayIndex.ts`, `renderer3d.ts` | `outdoorFlight.test.ts`, `outdoorRayIndex.test.ts` | **golden**; zatím moucha |
 | Letci (profil letu) | `LETCI.md` | `flyers.ts`, `muscaMotion.ts` | `flyers.test.ts` | **golden**; zatím moucha |
 | Základy v Deníku | `ZAKLADY.md` | `handbook.ts`, `LorePage.tsx` | `handbook.test.ts` | **golden** |
 | Hraní offline | `OFFLINE.md` | `offline.ts`, `offlineFiles.ts`, `public/sw.js`, `OfflinePanel.tsx` | `offline.test.ts`, `pwa.test.ts` | **golden** |
@@ -59,6 +60,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Schránka na knihy, svitky a mapy ([KNIHOVNA.md](KNIHOVNA.md)) | `library.ts`, `LibraryShelf.tsx` |
 | Mapa kláštera na pergamenu z dat hry | `MonasteryMap.tsx` |
 | Schody | `createStairUp`, `createStairDown` v `stairwell.ts` |
+| Kolize s tím, co je venku nakresleno ([LET-VENKU.md](LET-VENKU.md)) | `OutdoorRayIndex` v `outdoorRayIndex.ts` |
+| Vítr psaný kódem (titulní obrazovka, let venku) | `TitleWeatherAudio` v `audio/titleWeatherAudio.ts`, `setState(hraje, déšť, vítr)` |
 | Otevřená skříň | `createOpenCabinet` v `cellaCabinets.ts` |
 | Model zbraně z `.vox` | `loadWeaponModel` v `weaponModels.ts` |
 | Klenební pole ambitu | `assets/subterraneum/cloister/`, `cloisterView.ts` |

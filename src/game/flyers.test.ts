@@ -18,7 +18,8 @@ const after=(flyer:Flyer|undefined,input:Partial<typeof still>,ticks:number)=>{
 };
 
 test('the fly keeps the numbers she had, and is what flies when nothing else is said',()=>{
- assert.deepEqual(FLYERS.musca,{air:5.2,rise:2.4,crawl:2.35,clearance:.13,clings:true,snap:.82,near:.52,ceiling:7.5,open:1.65});
+ assert.deepEqual(FLYERS.musca,{air:5.2,rise:2.4,crawl:2.35,clearance:.13,clings:true,snap:.82,near:.52,ceiling:7.5,open:1.65,
+  outdoor:{air:13,rise:6,low:3,high:14,ceiling:62}});
  assert.deepEqual([FLY_CLEARANCE,FLY_SNAP_REACH,FLY_CEILING_LIMIT],[.13,.82,7.5]);
  assert.equal(createFlyMotion(0,1,0,0).flyer,FLYERS.musca);
  assert.ok(Math.abs(after(undefined,{forward:1},20).position.x-5.2)<1e-6);

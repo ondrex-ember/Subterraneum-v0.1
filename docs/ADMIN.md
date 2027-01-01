@@ -1,6 +1,6 @@
 # Admin Cella (golden)
 
-**Stav: golden od 1. 1. 2027. Sprint S1: oddělená cela. Sprint S2: admin moucha.**
+**Stav: golden od 1. 1. 2027. Sprint S1: oddělená cela. Sprint S2: admin moucha. Sprint S3: let nad klášter.**
 
 Autorova kopie Celly mimo svět. Stejná místnost a stejná hra, jen s vlastní uloženou hrou. Dveře do Foculu nikam nevedou.
 
@@ -24,6 +24,9 @@ Stojíš v admin Celle a dáš Muscu obvyklou cestou (klávesa `Y`, tlačítko M
 
 Zpět klávesou `Y` nebo tlačítkem Návrat; tělo je, jak bylo. Platí režim boje v reálném čase jako v normální hře. Zdmi ani zavřenými dveřmi moucha neproletí. Kód: `adminFlight.ts`, letové hodnoty `LETCI.md`, výjimka z pravidel `PRAVIDLA-DND.md`.
 
+## Let ven (S3)
+S mouchou přiletíš k dvojitému oknu a tlačíš dopředu: jsi nad klášterem, u okna skutečné Celly. Zpět týmž oknem, nebo `Y` odkudkoli. Tělo zůstává u stolu, hra se venku nemění. Vše o letu, kolizích a větru je v `LET-VENKU.md`.
+
 ## Co drží tvou hru
 - Klíče uložené hry v adminu končí `_admin` (`SLOT` v `edition.ts`): výprava, kočka s truhlou, poznámky, výsledky, denní lahvička.
 - Nastavení (ovládání, zvuk, vzhled) je společné.
@@ -35,6 +38,6 @@ Zpět klávesou `Y` nebo tlačítkem Návrat; tělo je, jak bylo. Platí režim 
 Heslo jen drží běžného hráče venku. Hra běží v prohlížeči, kdo čte kód, dostane se dovnitř; uvidí ale jen svou vlastní hru.
 
 ## Sprinty
-S1 oddělit (hotovo) → S2 admin moucha v Celle (hotovo) → S3 let oknem nad klášter → S4 admin funkce → S5 veřejný základ Celly → S6 živý model kláštera na stole.
+S1 oddělit (hotovo) → S2 admin moucha v Celle (hotovo) → S3 let oknem nad klášter (hotovo) → S4 admin funkce → S5 veřejný základ Celly → S6 živý model kláštera na stole.
 
-**Hlídač:** `src/game/admin.test.ts`, `src/game/adminPocket.test.ts`, `src/game/adminFlight.test.ts`.
+**Hlídač:** `src/game/admin.test.ts`, `src/game/adminPocket.test.ts`, `src/game/adminFlight.test.ts`, `src/game/outdoorFlight.test.ts`.

@@ -39,6 +39,7 @@ import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP
 import {BASINS} from './water';
 import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
+import {OutdoorRayIndex} from './outdoorRayIndex';
 import {dryFrom} from './churchView';
 import {PLAN,PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {PONDS,groundAt,pondAt,slope} from './ponds';
@@ -451,11 +452,20 @@ export class Dungeon3DRenderer {
   private flyIndex:MuscaRayIndex|null=null;
   private flyRay=new THREE.Raycaster();
   private readonly sitterEyes=new THREE.Matrix4();
-  /** Only stable indoor mesh geometry. Dynamic cave meshes are streamed; they keep the safe legacy flight envelope. */
-  public muscaGeometry(state:GameState):boolean{return !!this.levelGroup&&state.floor!==3&&!getLocationInfo(state).isOutdoors;}
+  /** The eyes are out over the grounds (outdoorFlight.ts): they see far, and the grounds themselves are in the way. */
+  public aloft=false;
+  /** The floor that stands built now. */
+  private builtFloor:number|null=null;
+  private outdoorIndex:OutdoorRayIndex|null=null;
+  /** Only stable indoor mesh geometry, and the grounds for eyes that fly over them. Dynamic cave meshes are streamed; they
+   * keep the safe legacy flight envelope. Never before the floor asked about is the one that is built. */
+  public muscaGeometry(state:GameState):boolean{
+    return !!this.levelGroup&&state.floor!==3&&state.floor===this.builtFloor&&(!getLocationInfo(state).isOutdoors||this.aloft&&state.floor===PRECINCT);
+  }
   /** Prepare once on possession, not on the first movement frame. */
   public prepareMuscaGeometry(state:GameState):void{
     if(!this.muscaGeometry(state))return;
+    if(state.floor===PRECINCT){if(this.outdoorIndex?.root!==this.levelGroup)this.outdoorIndex=new OutdoorRayIndex(this.levelGroup!);return;}
     const root=this.levelGroup!.getObjectByName('monastery-static')??this.levelGroup!;
     if(this.flyIndexRoot!==root){
       root.updateWorldMatrix(true,true);const meshes:THREE.Mesh[]=[];
@@ -467,7 +477,7 @@ export class Dungeon3DRenderer {
     if(!this.muscaGeometry(state))return;
     this.prepareMuscaGeometry(state);
     this.flyRay.set(origin,dir);this.flyRay.near=.001;this.flyRay.far=distance;
-    const h=this.flyIndex!.intersect(this.flyRay).find(h=>!!h.face);
+    const h=(state.floor===PRECINCT?this.outdoorIndex!:this.flyIndex!).intersect(this.flyRay).find(h=>!!h.face);
     if(!h?.face)return;
     const normal=h.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
     if(normal.dot(dir)>0)normal.negate();return {point:h.point.clone(),normal,distance:h.distance};
@@ -1238,7 +1248,7 @@ export class Dungeon3DRenderer {
       if(state.floor===3){
       if(!this.caveRenderer){
         this.leaveOutdoors();this.monasteryVisual?.dispose();this.monasteryVisual=null;this.cellaViews=null;this.views=[];this.precinctVisual?.dispose();this.precinctVisual=null;this.undercroftVisual?.dispose();this.undercroftVisual=null;this.silvaVisual=null;this.foculusHatch=null;this.breachVisual=null;this.sanctumVisual=null;
-        if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;this.flyIndex=null;this.flyIndexRoot=null;}
+        if(this.levelGroup){this.disposeLevelGroup(this.levelGroup);this.scene.remove(this.levelGroup);this.levelGroup=null;this.flyIndex=null;this.flyIndexRoot=null;this.outdoorIndex=null;this.builtFloor=null;}
         this.worldLights=[];this.animatedFlames=[];this.mistRibbons=[];this.foliageBatches=[];this.drips=[];
         this.caveRenderer=new CaveChunkRenderer(this.wetReflection);this.scene.add(this.caveRenderer.root);
         this.scene.background=new THREE.Color(0x0c131d);this.scene.fog=new THREE.FogExp2(0x0c131d,0.072);
@@ -1259,9 +1269,14 @@ export class Dungeon3DRenderer {
     if(this.skyline){this.skyline.position.set(this.camera.position.x,0,this.camera.position.z);}
     // The church is longer than one sees out of doors: with its inside in sight the camera has to reach further
     const roofed=state.floor===PRECINCT?this.precinctVisual?.church():undefined;
-    // from the bells and from the lookout the whole abbey lies below: the camera reaches further and the air is clearer
-    const high=state.floor===PRECINCT?THREE.MathUtils.clamp((this.camera.position.y-12)/24,0,1):0;
-    if(state.floor!==3){const far=high>.7?HIGH_FAR:roofed?.seen?125:85;if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix();}}
+    // from the bells and from the lookout the whole abbey lies below: the camera reaches further and the air is clearer;
+    // for eyes on the wing this begins as soon as they are over the eaves (outdoorFlight.ts)
+    const aloft=this.aloft&&state.floor===PRECINCT;
+    const high=state.floor===PRECINCT?THREE.MathUtils.clamp((this.camera.position.y-(aloft?3:12))/(aloft?21:24),0,1):0;
+    if(state.floor!==3){
+      const base=roofed?.seen?125:85,far=aloft?Math.max(base,85+Math.round((HIGH_FAR-85)*high/5)*5):high>.7?HIGH_FAR:base;
+      if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix();}
+    }
     if(inPalus(state)||inSilvaWest(state)){const water=this.levelGroup?.userData.palusWater as THREE.Texture|undefined;water?.offset.set(timeSec*.032,Math.sin(timeSec*.23)*.008);}
     if(inLacus(state)){const water=this.levelGroup?.userData.lacusWater as THREE.Texture|undefined;water?.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);}
     if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
@@ -1564,8 +1579,8 @@ export class Dungeon3DRenderer {
     this.syncWater(state, timeSec);
     this.camera.getWorldDirection(_vLook);const flat=Math.hypot(_vLook.x,_vLook.z)||1;
     this.catModel.update(state,timeSec,dt,{x:worldX,z:worldZ,fx:_vLook.x/flat,fz:_vLook.z/flat,moving:this._isCameraMoving});dressCat(this.catModel.root,state.catBond?.coat??'black');
-    // She waits above while he is down the rope or up on the rock
-    if(onLevel(state))this.catModel.root.visible=false;
+    // She waits above while he is down the rope or up on the rock, and in the house while his eyes are out of it
+    if(onLevel(state)||this.aloft)this.catModel.root.visible=false;
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
     this.catStage.enter(rtView?.cat??null,!!soul&&soul.kind!=='fly');
     // A fly sees wide, and from a finger's width off a loaf. Whoever looks through her eyes sees as she does: the
@@ -1574,7 +1589,7 @@ export class Dungeon3DRenderer {
     const flyEyes=shot?shot.k:soul?.kind==='fly'&&!soul.spider?1:0;
     const fov=64+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes+(spiderEyes?soul?.form==='mother'?24:18:0),near=shot||spiderEyes?.02:.12;
     if(this.camera.fov!==fov||this.camera.near!==near){this.camera.fov=fov;this.camera.near=near;this.camera.updateProjectionMatrix();}
-    const body=this.emptyBody.root;body.visible=!!soul;
+    const body=this.emptyBody.root;body.visible=!!soul&&!this.aloft;
     if(soul||(state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
     if(soul){body.position.set(soul.x*CELL_SIZE,terrainHeight(state,soul.x*CELL_SIZE,soul.y*CELL_SIZE),soul.y*CELL_SIZE);body.rotation.y=Math.PI/2-soul.yaw;this.emptyBody.update(timeSec,state.torchFuel>0);}
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
@@ -2584,8 +2599,9 @@ export class Dungeon3DRenderer {
     if (this.levelGroup) {
       this.disposeLevelGroup(this.levelGroup);
       this.scene.remove(this.levelGroup);
-      this.levelGroup = null;this.flyIndex=null;this.flyIndexRoot=null;
+      this.levelGroup = null;this.flyIndex=null;this.flyIndexRoot=null;this.outdoorIndex=null;
     }
+    this.builtFloor=floorId;
 
     this.worldLights = [];
     this.mistRibbons = [];

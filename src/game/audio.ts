@@ -75,6 +75,8 @@ export class DungeonAudio {
   private seen: {id:SoundId;file:string}[]=[];
   private count=0;
   private musca:ReturnType<typeof flyAcoustic>|null=null;
+  /** The wind round one who flies out of doors: the draught of the title screen, without its rain (docs/LET-VENKU.md). */
+  private flightWind:TitleWeatherAudio|null=null;
   private flyField:FlyField|null=null;
   private titleWeather:TitleWeatherAudio|null=null;
   private titleWeatherLevels={rain:0,wind:0};
@@ -192,6 +194,7 @@ export class DungeonAudio {
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
     if(titleBoundary||changed||state.mode==='gameover'){this.musca=null;this.flyField=null;}
+    this.reconcileFlightWind();
     if(titleBoundary)this.cancelScene(.08);
     else if(changed){this.generation++;this.mixer?.stopShots(.045);for(const [key,slot] of [...this.slots])if(key.startsWith('fly:')){slot.voice?.stop(.12);this.slots.delete(key);}}
     this.writeScene();this.reconcileMusic();
@@ -202,7 +205,7 @@ export class DungeonAudio {
     this.reconcile();
   }
   resetScene(state:GameState):void{
-    this.musca=null;this.flyField=null;this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
+    this.musca=null;this.flyField=null;this.reconcileFlightWind();this.cancelScene(.045);this.scene=null;this.lastState=null;this.eventCounter=0;this.syncScene(state);
   }
   private updateGate():void{
     this.mixer?.setAudible(!!this.scene&&(this.scene.mode==='playing'||this.scene.mode==='title'||(this.scene.mode==='paused'&&this.musicEnabled)||this.scene.mode==='gameover')&&!this.hidden&&!this.settings.muted&&!this.disposed);
@@ -256,8 +259,17 @@ export class DungeonAudio {
     this.score={...score};this.reconcile();
   }
   /** One perspective bed, owned by the normal scene lifecycle. No repeated buzz one-shots. */
+  private reconcileFlightWind():void{
+    const level=this.musca?.wind??0;
+    const active=level>.01&&this.scene?.mode==='playing'&&!this.settings.muted&&!this.hidden&&!this.disposed&&this.ctx?.state==='running';
+    if(active&&this.ctx&&this.mixer&&!this.flightWind){
+      try{this.flightWind=new TitleWeatherAudio(this.ctx,this.mixer.ambienceInput);}
+      catch{/* the wind is never worth a stop */}
+    }
+    this.flightWind?.setState(active,0,level);
+  }
   setMuscaMotion(motion:ReturnType<typeof flyAcoustic>|null):void{
-    const was=!!this.musca;this.musca=motion;
+    const was=!!this.musca;this.musca=motion;this.reconcileFlightWind();
     if(was!==!!motion){
       if(motion){this.generation++;this.mixer?.stopShots(.06);}
       this.reconcile();return;
@@ -288,6 +300,7 @@ export class DungeonAudio {
     }
   }
   private reconcile():void{
+    this.reconcileFlightWind();
     if(!this.running||!this.scene||!this.bank||!this.mixer||this.ctx?.state!=='running')return;
     const bank=this.bank,scene=this.scene;
     const desired=new Map<string,LoopRequest>();
@@ -392,7 +405,7 @@ export class DungeonAudio {
   }
   dispose():void{
     if(this.disposed)return;
-    this.disposed=true;this.titleWeather?.dispose();this.titleWeather=null;this.musica?.dispose();this.musica=null;this.cancelScene(.005);this.mixer?.dispose();
+    this.disposed=true;this.titleWeather?.dispose();this.titleWeather=null;this.flightWind?.dispose();this.flightWind=null;this.musica?.dispose();this.musica=null;this.cancelScene(.005);this.mixer?.dispose();
     if(this.ctx)void this.ctx.close().catch(()=>{});
     this.ctx=null;this.mixer=null;this.bank=null;this.heart=null;
   }

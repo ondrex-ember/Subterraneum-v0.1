@@ -7,7 +7,9 @@ const UP=new Vector3(0,1,0);
 const flat=(yaw:number)=>new Vector3(Math.cos(yaw),0,Math.sin(yaw));
 export type FlyHit={point:Vector3;normal:Vector3;distance:number};
 export type FlyProbe=(origin:Vector3,direction:Vector3,distance:number)=>FlyHit|undefined;
-export interface FlyWorld{probe:FlyProbe;valid:(from:Vector3,to:Vector3)=>boolean;ground:(at:Vector3)=>number;geometry:boolean}
+export interface FlyWorld{probe:FlyProbe;valid:(from:Vector3,to:Vector3)=>boolean;ground:(at:Vector3)=>number;geometry:boolean;
+ /** Out of doors: the profile's `outdoor` numbers count. */
+ open?:boolean}
 export interface FlyMotion{position:Vector3;heading:Vector3;normal:Vector3|null;yaw:number;speed:number;vertical:number;flyer?:Flyer;clearance?:number;pace?:number}
 export function createFlyMotion(x:number,y:number,z:number,yaw:number,flyer:Flyer=FLYERS.musca):FlyMotion{
  return {position:new Vector3(x,y,z),heading:flat(yaw),normal:null,yaw,speed:0,vertical:0,flyer};
@@ -66,7 +68,7 @@ function advance(f:FlyMotion,delta:Vector3,w:FlyWorld){
   if(support&&support.normal.dot(n)>.25)cling(f,support,w,f.heading);
   return;
  }
- const ground=w.ground(p),max=ground+(w.geometry?flyerOf(f).ceiling:flyerOf(f).open);
+ const ground=w.ground(p),flyer=flyerOf(f),max=ground+(w.open?flyer.outdoor.ceiling:w.geometry?flyer.ceiling:flyer.open);
  p.y=Math.max(ground+c,Math.min(max,p.y));
  if(w.valid(f.position,p))f.position.copy(p);
 }
@@ -75,14 +77,17 @@ export function stepFly(f:FlyMotion,w:FlyWorld,input:{forward:number;strafe:numb
  const up=f.normal??UP,right=f.heading.clone().cross(up).normalize();
  const dir=f.heading.clone().multiplyScalar(input.forward).addScaledVector(right,input.strafe);
  if(dir.lengthSq()>1)dir.normalize();const flyer=flyerOf(f);
- dir.multiplyScalar(f.normal?f.pace??flyer.crawl:flyer.air);
- if(!f.normal)dir.y+=Math.max(-1,Math.min(1,input.vertical))*flyer.rise;
+ // high over the grounds there is nothing to thread: the wings open up
+ const aloft=w.open?Math.max(0,Math.min(1,(f.position.y-w.ground(f.position)-flyer.outdoor.low)/(flyer.outdoor.high-flyer.outdoor.low))):0;
+ const air=flyer.air+(flyer.outdoor.air-flyer.air)*aloft,rise=flyer.rise+(flyer.outdoor.rise-flyer.rise)*aloft;
+ dir.multiplyScalar(f.normal?f.pace??flyer.crawl:air);
+ if(!f.normal)dir.y+=Math.max(-1,Math.min(1,input.vertical))*rise;
  const dist=dir.length()*Math.min(.10,Math.max(0,dt)),steps=Math.max(1,Math.ceil(dist/.10));
  for(let i=0;i<steps;i++)advance(f,dir.clone().multiplyScalar(Math.min(.10,Math.max(0,dt))/steps),w);
  const elapsed=Math.max(dt,.001);f.speed=f.position.distanceTo(start)/elapsed;f.vertical=(f.position.y-start.y)/elapsed;
 }
 /** Smooth, bounded sound automation (no audible wing drone). */
-export function flyAcoustic(speed:number,vertical:number,attached:boolean,flyer:Flyer=FLYERS.musca){
+export function flyAcoustic(speed:number,vertical:number,attached:boolean,flyer:Flyer=FLYERS.musca):{gain:number;rate:number;lowpass:number;wind?:number}{
  const pace=Math.min(1,Math.max(0,speed/flyer.air)),rise=Math.min(1,Math.max(-1,vertical/flyer.rise));
  return {gain:attached?.12+pace*.06:.19+pace*.14+Math.abs(rise)*.045,rate:attached?.84+pace*.08:1+rise*.14+pace*.09,lowpass:attached?1400+pace*850:2800+pace*2200+rise*800};
 }
