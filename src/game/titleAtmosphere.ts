@@ -141,6 +141,21 @@ export function hourToEverydayLabel(hour: number): string {
   return 'Noc';
 }
 
+/** The same name when the height of the sun is known: dawn and dusk move with the year, the clock does not. */
+export function sunEverydayLabel(hour: number, elevation: number): string {
+  const h = ((hour % 24) + 24) % 24;
+  if (h < 12) {
+    if (elevation < -6) return h < 4 ? 'Noc' : 'Před úsvitem';
+    if (elevation < 1) return 'Úsvit';
+    return h < 10 ? 'Ráno' : 'Dopoledne';
+  }
+  if (h < 14) return 'Poledne';
+  if (elevation >= 5) return h < 17 ? 'Odpoledne' : 'Podvečer';
+  if (elevation >= 0) return 'Podvečer';
+  if (elevation >= -6) return 'Soumrak';
+  return h < 22 ? 'Večer' : 'Noc';
+}
+
 export function hourToCanonicalLabel(hour: number): string {
   const h = Math.floor(((hour % 24) + 24) % 24);
   if (h < 4) return 'Matutinum';
@@ -225,7 +240,7 @@ export function buildAtmosphere(params: {
     dayPhase,
     weather,
     weatherLabel: WEATHER_LABELS[weather],
-    everydayLabel: hourToEverydayLabel(hour),
+    everydayLabel: params.solarElevation === undefined ? hourToEverydayLabel(hour) : sunEverydayLabel(hour, params.solarElevation),
     canonicalLabel: hourToCanonicalLabel(hour),
     temperatureC: params.temperatureC !== null ? Math.round(params.temperatureC) : null,
     windKmh,

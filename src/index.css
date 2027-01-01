@@ -56,6 +56,8 @@
   flex-direction:column; background:#090706;
 }
 .ap03-location { text-shadow:0 2px 6px #000; }
+/* a phone: the line of the sky wraps before it would run under the buttons on the right */
+@media (max-width:640px) { .ap03-location>div[data-sky] { max-width:calc(100vw - 200px); } }
 .ap03-context { width:max-content; max-width:calc(100% - 12px); }
 .ap03-context button { white-space:normal; text-align:center; }
 .ap03-dock {
@@ -201,7 +203,8 @@
   .ap03-location > div:first-child { align-items:flex-start; gap:6px; }
   .ap03-location > div:first-child > span:first-child { font-size:12px; letter-spacing:.035em; line-height:1.25; }
   .ap03-location > div:first-child > span:last-child { font-size:11px; line-height:1.15; white-space:nowrap; }
-  .ap03-location>div:last-child { margin-top:3px; font-size:10px; }
+  .ap03-location>div:not(:first-child) { margin-top:3px; font-size:10px; }
+  .ap03-location>div:nth-child(3) { margin-top:1px; }
   .ap03-combat { padding:7px 8px; max-height:57%; }
   .ap03-combat .ap03-combat-status { padding-bottom:5px; }
   .ap03-combat .ap03-combat-status > div:first-child { gap:4px 7px; }

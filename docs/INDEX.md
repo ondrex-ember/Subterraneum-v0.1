@@ -28,6 +28,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Hraní offline | `OFFLINE.md` | `offline.ts`, `offlineFiles.ts`, `public/sw.js`, `OfflinePanel.tsx` | `offline.test.ts`, `pwa.test.ts` | **golden** |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |
 | D&D a boj | `PRAVIDLA-DND.md` | `dndRules.ts`, `engine.ts` | `rulesGolden.test.ts`, `dndRules.test.ts`, `combatParity.test.ts` | **golden**, otevřený strop bonusu (R4) |
+| Hlavička místa (čas, počasí, teplota) | `HLAVICKA.md` | `placeStatus.ts`, `titleAtmosphere.ts` | `placeStatus.test.ts` | **golden**; teplota jen na zobrazení |
 | Topení, dřevo, troud | `TOPENI.md` | `stove.ts`, `woodcutting.ts`, `cellaStove.ts` | `stove.test.ts`, `cellaStove.test.ts` | **golden**; kamna zatím jen v Celle |
 | Progrese | `PRAVIDLA-DND.md` §2 | `engine.ts` (strop úrovně 3) | `rulesGolden.test.ts`, `partyGear.test.ts`, `expeditionResult.test.ts` | rozšíření čeká na uložené hry |
 | Předměty, zbraně | `zbrane-navrh.md`, `zbrane-projekt.md` (P) | `itemCatalog.ts`, `weaponModels.ts`, `voxFile.ts`, `assets/subterraneum/weapons/` | `cabinets.test.ts` | v main, `weapons.json` chybí |
