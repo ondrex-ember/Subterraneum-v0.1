@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {CELLA_FLY_ID} from './cellaFly';
+import {CELLA_FLY_ID,FLY_HOMES} from './cellaFly';
 import {CELLA_BOX} from './cellaTray';
 import {createInitialGameState} from './engine';
 import {flyField} from './audio/flyField';
@@ -30,6 +30,18 @@ test('Room of another friend: what the walls round the tile it appeared in shut 
  // the walls of the Cella on three sides, and the open way to the stair on the east
  assert.deepEqual([min[0],min[2],max[2]],[CELLA_BOX.min[0],CELLA_BOX.min[2],CELLA_BOX.max[2]]);
  assert.ok(max[0]>=CELLA_BOX.max[0]&&max[0]<=(CELLA.x1+1)*3);
+});
+
+test('Only the Cella friend knows the tray; the other friends keep to the rooms they wait in',()=>{
+ const s=createInitialGameState(1465,true);
+ const others=FLY_HOMES.filter(h=>h.id!==CELLA_FLY_ID);
+ assert.ok(others.length>0);
+ for(const h of others){
+  s.floor=h.floor;
+  const home=flyHome(s,s.enemies.find(e=>e.id===h.id)!);
+  assert.equal(home.perches.length,0,h.id);
+  assert.ok(inFlyRoom(home,(h.x+.5)*3,(h.y+.5)*3),h.id);
+ }
 });
 
 /** A bare room, nine metres by nine and four high. */

@@ -2,6 +2,7 @@
 // with the card, after the author has decided the rule.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createInitialGameState} from './engine';
 import {installWinterGarden,MONASTERY_FLOOR} from './monasteryData';
 import {HEARTH_OWN,HEARTH_SHARE,placeStatus,roomTemperature,STOVE_WARMTH} from './placeStatus';
@@ -77,4 +78,13 @@ test('a save with an evening written into the year is mended',()=>{
   state.floors[MONASTERY_FLOOR].era='L. P. 1465 · Večer';
   installWinterGarden(state);
   assert.equal(state.floors[MONASTERY_FLOOR].era,'L. P. 1465');
+});
+
+// The rule is worth nothing if the screen does not ask for it: a later package once replaced App.tsx
+// with an older one and the header disappeared with no test failing.
+test('the header on screen is filled from this rule',()=>{
+  const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+  assert.match(app,/=placeStatus\(game,/);
+  assert.match(app,/status\?\.sky/);
+  assert.match(app,/status\?\.note/);
 });

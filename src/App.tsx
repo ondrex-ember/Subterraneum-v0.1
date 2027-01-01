@@ -147,7 +147,8 @@ import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditio
 import { pondsFreeze, swimming } from './game/swim';
 import { seatsInReach, type Seat } from './game/seats';
 import { seasonOf, skyDate } from './game/sky';
-import { olomoucClock } from './game/titleAtmosphere';
+import { olomoucClock, readTimeLabelMode } from './game/titleAtmosphere';
+import { placeStatus } from './game/placeStatus';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
 import { readLinkedExpedition, startGardenLink, startResultHandover } from './game/scriptoriumLink';
 import { troughIndex } from './game/winterGarden';
@@ -1530,6 +1531,7 @@ function Game() {
     ? game.containers.find((c) => c.id === game.activeContainerId) ?? null
     : null;
   const interactLabel = getContextualInteractLabel(game,controlSettings.combatMode==='realtime3d');
+  const status=placeStatus(game,!!currentFloor.isOutdoors,atmosphere,skyDate(new Date(),window.location.search),readTimeLabelMode());
   const canSit=!seated&&seatsInReach(game).length>0;
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
@@ -1647,9 +1649,10 @@ function Game() {
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
               </span>
             </div>
-            <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-              {inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
+            <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]" data-sky={status?true:undefined} data-testid="place-sky">
+              {status?.sky ?? (inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle)}
             </div>
+            {status?.note&&<div className="text-[11px] text-[#d9b877] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]" data-testid="place-note">{status.note}</div>}
           </div>
 
           {questPlace&&!activeEnemy&&<QuestTracker state={game} onOpen={openQuests}/>}

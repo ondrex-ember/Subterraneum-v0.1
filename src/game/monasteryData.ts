@@ -142,7 +142,7 @@ export function createMonasteryFloor(layout:CellaLayout=SHIPPED_CELLA_LAYOUT):Fl
   const t=tiles[shelf.y][shelf.x],w={face:shelf.dir,facility:'bookshelf'} as const;
   if(t.wallFacility)(t.wallFacilities??=[]).push(w);else t.wallFacility=w;
  }
- const map:FloorMap={id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465 · Večer',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
+ const map:FloorMap={id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
  applyCellaLayout(map,layout);return map;
 }
 export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'cella'|'foculus'|'coquina'|'hibernaculum'|'refectorium'|'ala'|null{
@@ -157,6 +157,8 @@ export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&P
   }
   // The two cabinets of the Cella came later: hung on the wall of a floor already saved
   const floor=state.floors[MONASTERY_FLOOR];
+  // Older saves carry an evening written into the year; the hour is the sky's to tell
+  floor.era=fresh.era;
   fresh.tiles.forEach((row,y)=>row.forEach((t,x)=>{
     const w=t.wallFacility;
     if(w&&(w.facility==='armory'||w.facility==='toolCabinet'))floor.tiles[y][x].wallFacility??=w;
