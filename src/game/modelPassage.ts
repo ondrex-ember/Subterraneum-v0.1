@@ -78,13 +78,13 @@ export function cutGeometry(geometry:THREE.BufferGeometry,place:THREE.Matrix4,bo
  return cut;
 }
 
-/** Cuts the boxes out of every mesh under `root`, whose own frame is the model's. Gives the new geometries that the
- * meshes carry from now on. */
-export function cutModel(root:THREE.Object3D,boxes:readonly Box[]):THREE.BufferGeometry[]{
+/** Cuts the boxes out of every mesh under `root`, whose own frame is the model's; with `of`, only out of the meshes
+ * of that stuff (by the name of the material). Gives the new geometries that the meshes carry from now on. */
+export function cutModel(root:THREE.Object3D,boxes:readonly Box[],of?:(stuff:string)=>boolean):THREE.BufferGeometry[]{
  root.updateMatrixWorld(true);
  const back=root.matrixWorld.clone().invert(),made:THREE.BufferGeometry[]=[];
  root.traverse(o=>{
-  const mesh=o as THREE.Mesh;if(!mesh.isMesh)return;
+  const mesh=o as THREE.Mesh;if(!mesh.isMesh||of&&!of((mesh.material as THREE.Material).name))return;
   const cut=cutGeometry(mesh.geometry,back.clone().multiply(mesh.matrixWorld),boxes);
   if(cut){mesh.geometry=cut;made.push(cut);}
  });

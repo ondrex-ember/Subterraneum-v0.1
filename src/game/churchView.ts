@@ -10,7 +10,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {makeMatte,retainMatteHook} from './matteMaterial';
 import {nosingGeometry} from './spiralView';
 import {cutModel,endPost} from './modelPassage';
-import {LOOKOUT_PASSAGES,LOOKOUT_POSTS,SPECULA_HEIGHT,STAIR_NOSINGS} from './churchTower';
+import {KROV_HEIGHT,LOOKOUT_PASSAGES,LOOKOUT_POSTS,SPECULA_HEIGHT,STAIR_NOSINGS,STOREY_CUTS} from './churchTower';
 
 export type ChurchPart='kostel_lod'|'kostel_outer'|'kostel_inner';
 /** Metres from the plot: the full model is fetched, then shown, then given up again (no flicker on the line). */
@@ -23,7 +23,20 @@ export const DOORS:ReadonlyArray<readonly [number,number]>=[[.9,16.5],[22.3,32.1
 export const ROOFED:ReadonlyArray<readonly [number,number,number,number]>=[[1,72,1,32],[72,89,4,29]];
 /** An eye higher than this is out over the roofs: on the lookout of the tower, or coming up to it. */
 export const ABOVE_ROOFS=39.6;
-export const underRoof=(x:number,z:number,y=0):boolean=>y<ABOVE_ROOFS&&ROOFED.some(([x0,x1,z0,z1])=>x>x0&&x<x1&&z>z0&&z<z1);
+/** An eye between these heights is in the roof space under the ridge, or on the ledges beside it. */
+export const ROOF_STOREY:readonly [number,number]=[28,31.4];
+/** The ledges at the foot of the high roof, north and south: x0,x1,z0,z1. Up there they lie out in the weather. */
+export const LEDGES:ReadonlyArray<readonly [number,number,number,number]>=[[12,76,9.35,10.85],[12,76,22.15,23.65]];
+/** What the high roof and the tower cover, seen from up there: on all else, the ledges too, it rains and snows. */
+export const HIGH_ROOFED:ReadonlyArray<readonly [number,number,number,number]>=[[1,9,5.5,24.5],[9,89,10.9,22.1]];
+const within=(rects:typeof ROOFED,x:number,z:number)=>rects.some(([x0,x1,z0,z1])=>x>x0&&x<x1&&z>z0&&z<z1);
+const inRoofStorey=(y:number)=>y>ROOF_STOREY[0]&&y<ROOF_STOREY[1];
+export const underRoof=(x:number,z:number,y=0):boolean=>
+ y<ABOVE_ROOFS&&within(inRoofStorey(y)?HIGH_ROOFED:ROOFED,x,z);
+/** The ground the falling weather spares, seen from an eye at height `y`: `all` that is roofed seen from below,
+ * `high` what is covered seen from the roof storey; from over the roofs nothing is spared. */
+export const dryFrom=<T,>(y:number,all:readonly T[],high:readonly T[]):readonly T[]=>
+ y>ABOVE_ROOFS?[]:inRoofStorey(y)?high:all;
 export const showsInside=(x:number,z:number,was:boolean):boolean=>
  underRoof(x,z)||DOORS.some(([a,b])=>Math.hypot(x-a,z-b)<(was?DOOR_AWAY:DOOR_NEAR));
 /** One light for each pair of candles of the model: x,y,z. */
@@ -113,9 +126,10 @@ function buildGloom():{group:THREE.Group;materials:THREE.Material[];geometries:T
  return {group,materials,geometries};
 }
 
-/** Opens the ways through the balustrade of the lookout in the shell's meshes and stands a post at each cut end, of
- * the same stone as the rail. */
+/** Takes out of the shell's meshes what stands in the ways of the floors (STOREY_CUTS), and opens the ways through
+ * the balustrade of the lookout, with a post at each cut end, of the same stone as the rail. */
 export function openPassages(shellRoot:THREE.Object3D):void{
+ for(const {stuff,boxes} of STOREY_CUTS)cutModel(shellRoot,boxes,name=>stuff.some(s=>name.includes(s)));
  let stone:THREE.Material|undefined;
  shellRoot.traverse(o=>{const m=(o as THREE.Mesh).material as THREE.Material|undefined;if(m?.name.includes('carved limestone'))stone=m;});
  if(!cutModel(shellRoot,LOOKOUT_PASSAGES).length||!stone)return;
@@ -149,6 +163,14 @@ export function buildChurch(root:THREE.Group,x:number,z:number,plot:readonly Plo
  const lights=CANDLES.map(([a,b,c])=>({x:x+a,y:LIFT+b,z:z+c,color:0xffbd78,baseIntensity:0,distance:11,phase:a+c,kind:'sconce' as const}));
  let gone=false,full=false,inside=false,fetched=false,day=1,eye=0;
  const gloom=buildGloom();church.add(gloom.group);gloom.materials.forEach(m=>own.add(m));gloom.geometries.forEach(g=>geometries.add(g));
+ // The snow lies on the ledges as it does on the roofs over them
+ if(snow){
+  const white=makeMatte(new THREE.MeshStandardMaterial({color:SNOW,roughness:1}));own.add(white);
+  for(const [x0,x1,z0,z1] of LEDGES){
+   const g=new THREE.PlaneGeometry(x1-x0,z1-z0).rotateX(-Math.PI/2).translate((x0+x1)/2,KROV_HEIGHT+.015,(z0+z1)/2);
+   geometries.add(g);church.add(new THREE.Mesh(g,white));
+  }
+ }
  const dim=()=>{for(const [m,glow] of glass)m.emissiveIntensity=glow*(.04+day*.96);};
  /** The walls are seen from both sides: they darken as the eye comes under the roof, not of themselves. */
  const adapt=()=>{for(const [m,colour] of shell){m.color.copy(colour).multiplyScalar(1+(SHADE-1)*eye);m.emissive.setRGB(EMBER[0]*eye,EMBER[1]*eye,EMBER[2]*eye);}};

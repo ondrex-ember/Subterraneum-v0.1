@@ -1,5 +1,5 @@
-/** The west tower of the church: its three flights of spiral stairs and the three floors they join — the organ loft,
- * the bell floor and the lookout. The flights and floors are data for the golden rules (stairFlight.ts, spiral.ts).
+/** The west tower of the church: its five flights of spiral stairs and the five floors they join — the organ loft,
+ * the triforium, the roof space under the ridge with its ledges, the bell floor and the lookout. The flights and floors are data for the golden rules (stairFlight.ts, spiral.ts).
  * On a flight one goes by the metres of its path, up or down, and looks where one likes. A floor is a level of the
  * grounds over the squares of the nave, like the overhang in the cave: the same squares, higher up.
  * Numbers in metres of the church's plot unless said otherwise. No drawing, no changes of the state. */
@@ -40,14 +40,17 @@ export const TOWER=buildSpiral({
  tail:HEAD_OUT(TO),
 });
 export const LOFT_HEIGHT=CLIMB;
-export const CAMPANILE_HEIGHT=31.5,SPECULA_HEIGHT=39;
-/** The same stone stair on, from the loft to the bells: it leaves the landing on the south of the newel. */
-const UPPER=buildSpiral({
- newel:NEWEL,radius:RADIUS,base:LOFT_HEIGHT,
- treads:[[710,LOFT_HEIGHT],[732,6.176],[1786,14],[3589,28.5],[3950,CAMPANILE_HEIGHT]],from:750,to:3930,
- head:[[6.75,7.9],[6.55,7.6],[6.1,7.42],[5.65,7.42],onArc(750)],
- tail:HEAD_OUT(3930),
+export const TRIFORIUM_HEIGHT=14,KROV_HEIGHT=28.5,CAMPANILE_HEIGHT=31.5,SPECULA_HEIGHT=39;
+/** The same stone stair on, from floor to floor: a flight leaves each landing on the south of the newel. The angles are
+ * those of the model, which has one stair from the loft to the bells and landings on it at 14 and 28.5 m. */
+const onward=(base:number,from:number,to:number,treads:ReadonlyArray<readonly [number,number]>)=>buildSpiral({
+ newel:NEWEL,radius:RADIUS,base,treads,from,to,
+ head:[[6.75,7.9],[6.55,7.6],[6.1,7.42],[5.65,7.42],onArc(from)],
+ tail:HEAD_OUT(to),
 });
+const UPPER=onward(LOFT_HEIGHT,750,1770,[[710,LOFT_HEIGHT],[732,6.176],[1786,TRIFORIUM_HEIGHT]]);
+const HIGHER=onward(TRIFORIUM_HEIGHT,1830,3570,[[1786,TRIFORIUM_HEIGHT],[3589,KROV_HEIGHT]]);
+const BELLWARD=onward(KROV_HEIGHT,3630,3930,[[3589,KROV_HEIGHT],[3950,CAMPANILE_HEIGHT]]);
 /** The oak stair from the bells to the lookout: three turns round its own newel. */
 const SCALA_AT:Point=[4,11.7],SCALA_R=1,SCALA_FROM=10,SCALA_TO=1050;
 const onScala=arc(SCALA_AT,SCALA_R);
@@ -84,10 +87,19 @@ export const LOOKOUT_PASSAGES:readonly Box[]=[
  [7.2,8.33,SPECULA_HEIGHT+.005,SPECULA_HEIGHT+1.4,13.3,13.85],
 ];
 export const LOOKOUT_POSTS:readonly Point[]=[[1.95,13.63],[7.2,13.63]];
+/** What else of the model stands in the way on the floors: the boxes, and the stuff they are cut from (a part of the
+ * name of its material), so that the jambs and walls round them stay whole. */
+export const STOREY_CUTS:ReadonlyArray<{stuff:readonly string[];boxes:readonly Box[]}>=[
+ // a string course of the tower runs through both doorways of the roof floor at the height of the eye
+ {stuff:['profiled dressed limestone'],boxes:[[5.3,7.8,30,30.4,8.955,9.7],[8.15,8.9,30,30.4,15.3,17.7]]},
+ // a roof of the model comes up through the floor of the triforium in its doorway
+ {stuff:['fired clay roofing','aged oak'],
+  boxes:[[5.53,6.45,TRIFORIUM_HEIGHT+.005,15,8.5,9.93],[3.4,6.45,TRIFORIUM_HEIGHT+.005,15,9.92,10.7]]},
+];
 
 // ---- the floors -----------------------------------------------------------------------------------------------------
 
-export type FloorId='loft'|'campanile'|'specula';
+export type FloorId='loft'|'triforium'|'krov'|'campanile'|'specula';
 export interface TowerFloor{
  height:number;
  /** Where the eye stands on the grid, by "column,row" of the plot. These squares are the floor. */
@@ -98,7 +110,22 @@ export interface TowerFloor{
  over:Rect;
  /** What the grid says at its edge. */
  wall:string;
+ /** The squares laid with planks, for the sound of the step; the others of a floor are stone. */
+ planks?:ReadonlySet<string>;
 }
+const every=(by:number,from:number,to:number)=>Array.from({length:Math.floor((to-from)/by)+1},(_,i)=>from+i*by);
+/** Places to stand along a row of squares, columns `a` to `b`: in the middle of each, on the line `z`. */
+const row=(a:number,b:number,r:number,z:number):Record<string,Point>=>
+ Object.fromEntries(every(1,a,b).map(col=>[col+','+r,[(col+.5)*S,z] as Point]));
+/** The room of the tower over the loft, three squares by five; `north` and `south` are the lines of its end rows. */
+const towerRoom=(north:number,south:number):Record<string,Point>=>Object.fromEntries([3,4,5,6,7].flatMap(r=>
+ [2.4,4.5,6.9].map((x,col)=>[col+','+r,[x,r===3?north:r===7?south:(r+.5)*S] as Point])));
+const ROOM=Object.keys(towerRoom(0,0));
+/** The landing of the stair, the same on every floor over the loft. */
+const LANDING:Record<string,Point>={'2,2':[6.75,7.9]};
+const LANDING_RECTS:readonly Rect[]=[[6.3,7.05,6.75,8],[6.45,7.05,7.2,10.4]];
+/** The two high storeys reach from the tower to the east end of the church. */
+const OVER_CHURCH:Rect=[1.4,81,6.4,23.9];
 const OVER_TOWER:Rect=[1.4,8.3,6.4,23.6];
 const loftSpots=Object.fromEntries(['2,2','0,3','1,3','2,3','1,4','2,4','1,5','2,5','0,6','1,6','2,6','0,7','1,7','2,7'].map(key=>{
  const [col,row]=key.split(',').map(Number);
@@ -109,12 +136,28 @@ const loftSpots=Object.fromEntries(['2,2','0,3','1,3','2,3','1,4','2,4','1,5','2
 export const FLOORS:Readonly<Record<FloorId,TowerFloor>>={
  // the landing with its bridge and the gallery, less the case of the organ
  loft:{height:LOFT_HEIGHT,spots:loftSpots,over:OVER_TOWER,wall:'Zábradlí a varhany. Dál to z kruchty nejde.',
-  rects:[[3.85,7.4,9.8,23.2],[1.9,4.2,9.8,11.65],[1.9,4.2,19.45,23.2],[6.45,7.2,7.2,10.2],[6.3,7.3,6.75,8]]},
+  rects:[[3.9,7.4,10.15,22.75],[1.9,4.2,10.1,11.6],[1.9,4.2,19.75,22.75],[6.45,7,7.2,10.2],[6.3,7,6.75,8]]},
+ // the room of the tower and the two galleries that run from it along the nave, behind their balustrades
+ triforium:{height:TRIFORIUM_HEIGHT,over:OVER_CHURCH,wall:'Zábradlí a zeď. Dál to po triforiu nejde.',
+  spots:{...LANDING,...towerRoom(11.9,21.1),...row(3,26,3,11.9),...row(3,26,7,21.1)},
+  rects:[...LANDING_RECTS,[2.1,7.4,10.2,22.7],[6.9,80.4,11.75,11.98],[6.9,80.4,21.02,21.28]],
+  planks:new Set(ROOM)},
+ // under the ridge: the walk over the vaults, the two walks across it and out by the dormers onto the ledges
+ krov:{height:KROV_HEIGHT,over:OVER_CHURCH,wall:'Zábradlí, trámy a střecha. Tudy to nejde.',
+  // the walk across in the east lies off the middle of its squares, so the whole of column 19 is set on it
+  spots:{...LANDING,...towerRoom(11,22.3),...row(3,26,5,16.5),...row(4,24,3,9.8),...row(4,24,7,23.2),
+   ...row(7,7,4,13.5),...row(7,7,6,19.5),
+   '19,3':[59.1,9.8],'19,4':[59.1,13.5],'19,5':[59.1,16.5],'19,6':[59.1,19.5],'19,7':[59.1,23.2]},
+  rects:[...LANDING_RECTS,[2.1,7.4,10.2,22.7],[6.9,80.5,16.05,16.95],[21.75,22.85,9.6,23.4],[58.6,59.7,9.6,23.4],
+   // the ledges: narrow past the cheeks of the two dormers, wider between and beyond them
+   [12.5,74.9,9.6,9.95],[12.5,20.8,9.6,10.6],[23.7,57.5,9.6,10.6],[60.6,74.9,9.6,10.6],
+   [12.5,74.9,23.05,23.4],[12.5,20.8,22.4,23.4],[23.7,57.5,22.4,23.4],[60.6,74.9,22.4,23.4]],
+  planks:new Set([...ROOM,...every(1,3,26).map(col=>col+',5'),'7,4','7,6','19,4','19,6'])},
  // round the bell, the posts of its frame and the stair to the lookout
  campanile:{height:CAMPANILE_HEIGHT,over:OVER_TOWER,wall:'Zvon, trámy a zeď. Tudy to nejde.',
   spots:{'2,2':[6.75,7.9],'2,3':[6.7,11.55],'2,4':[6,14.35],'2,5':[6.9,16.4],'2,6':[6.05,20.4],'2,7':[6.4,21.5],
    '1,4':[4.5,14.35],'1,6':[4.5,19.4],'1,7':[4.5,21.5],'0,4':[2.9,14.35],'0,5':[2.8,16.4],'0,6':[2.8,20.4],'0,7':[2.6,21.5]},
-  rects:[[6.3,7.3,6.75,8],[6.45,7.2,7.2,10.2],[6,7.45,9.9,12.9],[5.35,6.25,12.7,14.6],[2.1,7.45,14.15,14.55],
+  rects:[[6.3,7.3,6.75,8],[6.45,7.2,7.2,10.2],[6,7.4,10.1,12.9],[5.35,6.25,12.7,14.6],[2.1,7.45,14.15,14.55],
    [2.1,2.9,14.2,18.55],[6.55,7.45,14.2,18.6],[2.1,7.45,18,18.55],[2.9,6.25,18.4,19.9],[2.1,7.45,19.9,22.5]]},
  // The walk over the monastery, all round the tower: the terrace north of the balustrade with the rails of the
  // stairwell, the two ways through it (LOOKOUT_PASSAGES), the narrow walks beside the spire and the terrace south of it.
@@ -124,8 +167,8 @@ export const FLOORS:Readonly<Record<FloorId,TowerFloor>>={
    '0,7':[1.5,21.5],'1,7':[4.5,21.5],'2,7':[7.5,21.5]},
   rects:[
    // the north terrace, round the stairwell
-   [1.2,7.95,9.42,9.72],[1.2,1.95,9.42,10.2],[.8,1.95,9.95,13.3],
-   [6.25,7.95,9.42,10.75],[7.6,8.1,9.95,13.3],[6.2,7.8,11.25,12.15],[6.25,8.1,12.65,13.3],
+   [1.2,7.95,9.42,9.68],[1.2,1.95,9.42,10.2],[.8,1.95,10,13.25],
+   [6.25,7.95,9.42,10.75],[7.6,8.1,9.95,13.3],[6.2,7.8,11.25,12.15],[6.25,8.1,12.65,13.25],
    // west: through the balustrade, beside the spire and out behind it
    [.93,1.65,13.2,14.1],[.75,1.65,14,14.5],[.75,1.35,14.4,14.9],[.75,1.15,14.8,18.2],
    [.75,1.35,18.1,18.6],[.75,1.65,18.5,19.2],[.75,2.2,19,20.3],
@@ -139,6 +182,8 @@ export const floorOf=(relief:string|undefined):TowerFloor|undefined=>
  relief&&Object.prototype.hasOwnProperty.call(FLOORS,relief)?FLOORS[relief as FloorId]:undefined;
 const key=(x:number,y:number)=>(x-ORIGIN.x)+','+(y-ORIGIN.y);
 export const floorCell=(floor:FloorId,x:number,y:number):boolean=>key(x,y) in FLOORS[floor].spots;
+/** Is the floor underfoot in this square laid with planks? */
+export const onPlanks=(relief:string|undefined,x:number,y:number):boolean=>!!floorOf(relief)?.planks?.has(key(x,y));
 export const loftCell=(x:number,y:number):boolean=>floorCell('loft',x,y);
 
 /** A point of the free view, in squares of the grounds, held on a floor of the tower. */
@@ -158,7 +203,7 @@ export const loftSpot=(x:number,y:number):{x:number;z:number}=>floorSpot('loft',
 
 // ---- the flights ----------------------------------------------------------------------------------------------------
 
-export type StairId='turris'|'turris_alta'|'scala';
+export type StairId='turris'|'turris_alta'|'turris_tri'|'turris_krov'|'scala';
 export type TowerRelief=StairId|FloorId;
 interface StairEnd{
  /** The floor it lets out on; none is the floor of the church. */
@@ -186,7 +231,9 @@ export interface TowerFlight{
  lower:StairEnd;upper:StairEnd;
 }
 const NORTH:Direction=0,EAST:Direction=1,SOUTH:Direction=2,WEST:Direction=3;
-const every=(by:number,from:number,to:number)=>Array.from({length:Math.floor((to-from)/by)+1},(_,i)=>from+i*by);
+/** The mouths on a landing over the loft: down is on its north side, up on its south. */
+const downMouth=(x:number,z:number,west:boolean,north:boolean)=>x>6.2&&z>6.7&&(west&&x<7&&z<=7.45||north&&x<7.35&&z<7.2);
+const upMouth=(x:number,z:number,west:boolean)=>west&&x>6.2&&x<7&&z>7.45&&z<8.2;
 const scalaDoor=(east:number,west:number)=>(x:number,z:number,goingWest:boolean)=>goingWest&&x<east&&x>west&&z>10.9&&z<12.2;
 export const FLIGHTS:Readonly<Record<StairId,TowerFlight>>={
  turris:{id:'turris',path:TOWER,newel:NEWEL,stations:stationsAt(TOWER,every(90,90,630)),stand:TOWER_NEWEL,over:OVER_TOWER,
@@ -194,15 +241,24 @@ export const FLIGHTS:Readonly<Record<StairId,TowerFlight>>={
    mouth:(x,z,west)=>west&&x<7.15&&x>6.3&&z>6.3&&z<7.9},
   // on the loft the way down is west of the landing, and north of it too: who turns round walks the way he came
   upper:{floor:'loft',square:TOWER_LANDING,leave:SOUTH,gridIn:[WEST,NORTH],ahead:'Vyjít až na kruchtu',
-   told:'Po točitých schodech jsi vystoupal na kruchtu.',
-   mouth:(x,z,west,north)=>x>6.2&&z>6.7&&(west&&x<7&&z<=7.45||north&&x<7.35&&z<7.2)}},
- turris_alta:{id:'turris_alta',path:UPPER,newel:NEWEL,stations:stationsAt(UPPER,every(180,900,3780)),stand:TOWER_NEWEL,over:OVER_TOWER,
-  // from the loft the grid takes it by the key only: west and north there lead down
-  lower:{floor:'loft',square:TOWER_LANDING,leave:SOUTH,gridIn:[],key:'Po schodech nahoru ke zvonům',
-   ahead:'Sejít až na kruchtu',told:'Sešel jsi věží zpátky na kruchtu.',
-   mouth:(x,z,west)=>west&&x>6.2&&x<7&&z>7.45&&z<8.2},
-  upper:{floor:'campanile',square:TOWER_LANDING,leave:SOUTH,gridIn:[WEST,NORTH],key:'Po schodech dolů na kruchtu',
+   told:'Po točitých schodech jsi vystoupal na kruchtu.',mouth:downMouth}},
+ turris_alta:{id:'turris_alta',path:UPPER,newel:NEWEL,stations:stationsAt(UPPER,every(180,900,1620)),stand:TOWER_NEWEL,over:OVER_TOWER,
+  // from a floor the grid takes the stair up by the key only: west and north there lead down
+  lower:{floor:'loft',square:TOWER_LANDING,leave:SOUTH,gridIn:[],key:'Po schodech nahoru na triforium',
+   ahead:'Sejít až na kruchtu',told:'Sešel jsi věží zpátky na kruchtu.',mouth:upMouth},
+  upper:{floor:'triforium',square:TOWER_LANDING,leave:SOUTH,gridIn:[WEST,NORTH],ahead:'Vyjít až na triforium',
+   told:'Stoupal jsi věží, dokud se schody neotevřely na triforium.',mouth:downMouth}},
+ turris_tri:{id:'turris_tri',path:HIGHER,newel:NEWEL,stations:stationsAt(HIGHER,every(180,1980,3420)),stand:TOWER_NEWEL,over:OVER_TOWER,
+  lower:{floor:'triforium',square:TOWER_LANDING,leave:SOUTH,gridIn:[],key:'Po schodech nahoru do krovu',
+   ahead:'Sejít až na triforium',told:'Sešel jsi věží zpátky na triforium.',mouth:upMouth},
+  upper:{floor:'krov',square:TOWER_LANDING,leave:SOUTH,gridIn:[WEST,NORTH],ahead:'Vyjít až do krovu',
+   told:'Po točitých schodech jsi vystoupal do krovu, nad klenby lodi.',mouth:downMouth}},
+ turris_krov:{id:'turris_krov',path:BELLWARD,newel:NEWEL,stations:stationsAt(BELLWARD,[3780]),stand:TOWER_NEWEL,over:OVER_TOWER,
+  lower:{floor:'krov',square:TOWER_LANDING,leave:SOUTH,gridIn:[],key:'Po schodech nahoru ke zvonům',
+   ahead:'Sejít až do krovu',told:'Sešel jsi věží zpátky do krovu.',mouth:upMouth},
+  upper:{floor:'campanile',square:TOWER_LANDING,leave:SOUTH,gridIn:[WEST,NORTH],key:'Po schodech dolů do krovu',
    ahead:'Vyjít až ke zvonům',told:'Stoupal jsi věží, dokud se schody neotevřely ke zvonům.',
+   // nothing leads up from the bell floor here, so the whole landing is the way down
    mouth:(x,z,west,north)=>x>6.2&&z>6.7&&(west&&x<7&&z<8||north&&x<7.35&&z<7.6)}},
  scala:{id:'scala',wood:'oak',path:SCALA,newel:SCALA_AT,stations:stationsAt(SCALA,every(180,180,900)),stand:SCALA_NEWEL,over:[1.4,8.4,9,13.6],
   lower:{floor:'campanile',square:SCALA_DOOR,leave:EAST,gridIn:[WEST],key:'Po schodech nahoru na vyhlídku',
@@ -214,6 +270,18 @@ const ALL:readonly TowerFlight[]=Object.values(FLIGHTS);
 export const stairOf=(relief:string|undefined):TowerFlight|undefined=>
  relief&&Object.prototype.hasOwnProperty.call(FLIGHTS,relief)?FLIGHTS[relief as StairId]:undefined;
 export const towerCell=(x:number,y:number,stair:StairId='turris'):boolean=>x===FLIGHTS[stair].stand.x&&y===FLIGHTS[stair].stand.y;
+
+/** A save made on the one long stair that led from the loft to the bells, before it got two landings on the way: the
+ * same step of the model, on the flight it belongs to. A place that the first flight still has stays as it is. */
+export function upperStairPlace(climb:number):{relief:StairId;climb:number}{
+ const first=FLIGHTS.turris_alta.path;
+ if(climb<=first.length)return {relief:'turris_alta',climb};
+ // metres of the old path were the same level way to the arc and then so much for each degree round the newel
+ const perDeg=RADIUS*Math.PI/180,deg=750+(climb-first.metres(750))/perDeg;
+ const [relief,from,to]=deg<3600?['turris_tri',1830,3570] as const:['turris_krov',3630,3930] as const;
+ const path=FLIGHTS[relief].path;
+ return {relief,climb:Math.min(path.length,path.metres(Math.max(from,Math.min(to,deg)))+Math.max(0,deg-to)*perDeg)};
+}
 
 /** The height underfoot on a stair or a floor of the tower at a point of the grounds; nothing off them. */
 export function towerGround(relief:string|undefined,climb:number|undefined,x:number,z:number):number|undefined{

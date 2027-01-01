@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import {FLOORS,LOOKOUT_PASSAGES,SPECULA_HEIGHT} from './churchTower';
+import {FLOORS,LOOKOUT_PASSAGES,SPECULA_HEIGHT,STOREY_CUTS} from './churchTower';
 import {openPassages} from './churchView';
 import {cutGeometry,endPost,type Box} from './modelPassage';
 
@@ -84,5 +84,25 @@ test('passage: both ways through the balustrade of the lookout are open in the m
    for(const t of near)clear=Math.min(clear,t.closestPointToPoint(p,q).distanceTo(p));
   }
   assert.ok(clear>.2,`${from} > ${to} passes ${clear.toFixed(2)} m from the model`);
+ }
+});
+
+test('passage: what stood in the way on the high floors is cut out of its own stuff only',async()=>{
+ const model=await shell();
+ const inside=([x0,x1,y0,y1,z0,z1]:Box):Box=>[x0+.005,x1-.005,y0+.005,y1-.005,z0+.005,z1-.005];
+ /** How many meshes of that stuff still have something in the box. */
+ const standing=(of:(stuff:string)=>boolean,box:Box)=>meshes(model).filter(m=>
+  of((m.material as THREE.Material).name)&&cutGeometry(m.geometry,m.matrixWorld,[inside(box)])).length;
+ const cuts=STOREY_CUTS.flatMap(({stuff,boxes})=>boxes.map(box=>{
+  const listed=(name:string)=>stuff.some(s=>name.includes(s));
+  assert.ok(standing(listed,box),`the model has ${stuff.join(' and ')} in ${box}`);
+  return {listed,box,others:standing(name=>!listed(name),box)};
+ }));
+ // the jambs of the doorways under the ridge are of other stone, and run through the boxes
+ assert.ok(cuts[0].others&&cuts[1].others);
+ openPassages(model);model.updateMatrixWorld(true);
+ for(const {listed,box,others} of cuts){
+  assert.equal(standing(listed,box),0,`left in ${box}`);
+  assert.equal(standing(name=>!listed(name),box),others,`more than its own stuff is cut from ${box}`);
  }
 });

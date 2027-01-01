@@ -24,7 +24,7 @@ import {canPrepareSling,rangedOpponent} from './slingSystem';
 import {STARVATION_INTERVAL,THIRST_STAGES} from './survival';
 import {FIRE_LIMIT,FIRE_RULES,fireKey,installCaveCamp} from './caveFire';
 import {onLevel} from './world/caveLevels';
-import {stairOf} from './churchTower';
+import {stairOf,upperStairPlace} from './churchTower';
 import type { GameState,WorldState } from './types';
 import {createWorld,installCavePickaxe,syncWorldEnemies,getTile,generatedEnemyOrigin,reconcileCaveRelief} from './world/worldStore';
 import {isTorch} from './torchSystem';
@@ -269,6 +269,8 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
  if(state.worldHeld!==undefined&&state.worldHeld!==true)delete state.worldHeld;
  if(state.worldsOpened!==undefined&&!(int(state.worldsOpened)&&state.worldsOpened>=0))delete state.worldsOpened;
  if(state.spoils!==undefined&&!(record(state.spoils)&&typeof state.spoils.day==='string'&&int(state.spoils.loot)&&int(state.spoils.foes)))delete state.spoils;
+ // the stair from the loft to the bells has got two landings since a save may have been made
+ if(state.relief==='turris_alta'&&Number.isFinite(state.climb))Object.assign(state,upperStairPlace(state.climb!));
  return {state,preWorld:false};
 }
 function saveResult(state:GameState,storage:Storage){

@@ -8,7 +8,7 @@ import {onIce,swimming} from '../swim';
 import type { HomeAction } from '../monasteryData';
 import { bagCount } from '../inventory';
 import type { SoundId } from './catalog';
-import { stairOf } from '../churchTower';
+import { onPlanks, stairOf } from '../churchTower';
 import type { CatPowerId } from '../catPowers';
 import {itemDef} from '../itemCatalog';
 import {combatSoundTrace,type EnemyAttackSoundEvent} from './combatTrace';
@@ -52,7 +52,7 @@ const front=(s:GameState)=>{
   const d=[{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}][s.dir];
   return {x:s.x+d.x,y:s.y+d.y};
 };
-const onOak=(s:GameState):boolean=>stairOf(s.relief)?.wood==='oak';
+const onOak=(s:GameState):boolean=>stairOf(s.relief)?.wood==='oak'||onPlanks(s.relief,s.x,s.y);
 export function footstep(s:GameState):SoundId {
   if(onOak(s))return 'stepOak';
   const tile=cell(s);

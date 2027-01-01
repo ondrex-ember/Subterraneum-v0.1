@@ -4,7 +4,7 @@
 import type {Direction,GameState} from '../types';
 import {CAVE_PIT,CAVE_BUTTRESS} from './caveRelief';
 import {TILE_METERS as S} from './coords';
-import {CAMPANILE_HEIGHT,LOFT_HEIGHT,SPECULA_HEIGHT,clampToFloor,floorCell,floorOf,stairOf,towerCell,type TowerRelief} from '../churchTower';
+import {CAMPANILE_HEIGHT,KROV_HEIGHT,LOFT_HEIGHT,SPECULA_HEIGHT,TRIFORIUM_HEIGHT,clampToFloor,floorCell,floorOf,stairOf,towerCell,type FloorId,type TowerRelief} from '../churchTower';
 
 /** The two of the cave, and those of the church's tower (churchTower.ts): its stairs and floors. */
 export type ReliefLevel='pit'|'top'|TowerRelief;
@@ -13,17 +13,21 @@ export const LEVELS={
  pit:{x0:9,y0:20,x1:11,y1:22,height:-CAVE_PIT.depth,disc:{x:CAVE_PIT.cx,z:CAVE_PIT.cz,r:1.75}},
  top:{x0:10,y0:7,x1:13,y1:9,height:CAVE_BUTTRESS.upperY,rect:{x0:30.7,x1:38,z0:22.35,z1:25.65}},
  loft:{height:LOFT_HEIGHT},
+ triforium:{height:TRIFORIUM_HEIGHT},
+ krov:{height:KROV_HEIGHT},
  campanile:{height:CAMPANILE_HEIGHT},
  specula:{height:SPECULA_HEIGHT},
  // on the stairs the height goes by the metres walked (GameState.climb)
  turris:{height:0},
  turris_alta:{height:0},
+ turris_tri:{height:0},
+ turris_krov:{height:0},
  scala:{height:0},
 } as const;
 export const levelCell=(level:ReliefLevel,x:number,y:number):boolean=>{
  if(level!=='pit'&&level!=='top'){
   const stair=stairOf(level);
-  return stair?towerCell(x,y,stair.id):!!floorOf(level)&&floorCell(level as 'loft',x,y);
+  return stair?towerCell(x,y,stair.id):!!floorOf(level)&&floorCell(level as FloorId,x,y);
  }
  const a=LEVELS[level];return x>=a.x0&&x<a.x1&&y>=a.y0&&y<a.y1;
 };
@@ -36,7 +40,7 @@ export function onLevel(s:Pick<GameState,'floor'|'x'|'y'|'relief'>):ReliefLevel|
 }
 /** A point of the free view (in squares) held on the ledge of its level. */
 export function clampToLevel(level:ReliefLevel,x:number,y:number):{x:number;y:number}{
- if(level==='loft'||level==='campanile'||level==='specula')return clampToFloor(level,x,y);
+ if(floorOf(level))return clampToFloor(level as FloorId,x,y);
  if(stairOf(level))return {x,y};
  if(level==='top'){
   const r=LEVELS.top.rect;

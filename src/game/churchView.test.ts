@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHURCH_AWAY,CHURCH_NEAR,DOORS,DOOR_AWAY,DOOR_NEAR,GLOOM,distanceToPlot,showsFull,showsInside,underRoof} from './churchView';
+import {CHURCH_AWAY,CHURCH_NEAR,DOORS,DOOR_AWAY,DOOR_NEAR,GLOOM,distanceToPlot,dryFrom,showsFull,showsInside,underRoof} from './churchView';
+import {FLOORS,KROV_HEIGHT,SPECULA_HEIGHT} from './churchTower';
 import {siteById} from './precinctData';
 import {CELL_SIZE as C} from './gothicVaultGeo';
 
@@ -24,4 +25,16 @@ test('what is under the roof shows inside and by a door, and nothing falls under
  for(const [x,z] of DOORS)assert.ok(showsInside(x,z,false));
  const between=(DOOR_NEAR+DOOR_AWAY)/2,west=DOORS[0];
  assert.equal(showsInside(west[0]-between,west[1],false),false);assert.equal(showsInside(west[0]-between,west[1],true),true);
+});
+
+test('under the ridge the walks are dry, and the ledges out of the dormers are in the weather',()=>{
+ const eye=KROV_HEIGHT+1.46;
+ for(const [key,[x,z]] of Object.entries(FLOORS.krov.spots)){
+  const [col,row]=key.split(',').map(Number),ledge=col>2&&(row===3||row===7);
+  assert.equal(underRoof(x,z,eye),!ledge,key);
+  // from the floor of the church the same point of the plot is under the roof, over the lookout nothing is
+  assert.ok(underRoof(x,z,1.46),key);assert.ok(!underRoof(x,z,SPECULA_HEIGHT+1.46),key);
+ }
+ // what keeps the rain off follows the eye: all the roofs below, fewer under the ridge, none over the tower
+ assert.deepEqual([1.46,eye,SPECULA_HEIGHT+1.46].map(y=>dryFrom(y,['all'],['high'])),[['all'],['high'],[]]);
 });

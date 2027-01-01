@@ -494,7 +494,7 @@ export interface GameState {
   dive?: {air: number};
   /** A level over the same squares (world/caveLevels.ts): the pit and the overhang past the Průlom, and the stairs
    * and floors of the church's tower (churchTower.ts). */
-  relief?: 'pit'|'top'|'loft'|'campanile'|'specula'|'turris'|'turris_alta'|'scala';
+  relief?: 'pit'|'top'|'loft'|'triforium'|'krov'|'campanile'|'specula'|'turris'|'turris_alta'|'turris_tri'|'turris_krov'|'scala';
   /** Metres of the path of a tower stair, while the party stands on it. */
   climb?: number;
   /** Finds already brought up from the bottom of the ponds. */

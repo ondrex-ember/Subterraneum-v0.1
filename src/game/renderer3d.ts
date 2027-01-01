@@ -37,7 +37,7 @@ import {createIce,createIceMaterial,createKettle,createWashBasin,BASIN_LIFT,DROP
 import {BASINS} from './water';
 import type {DripSplash} from './audio/events';
 import {buildPrecinct,type PrecinctVisual} from './precinctView';
-import {ABOVE_ROOFS} from './churchView';
+import {dryFrom} from './churchView';
 import {PLAN,PRECINCT,SCRUB,cutScrub,onMap} from './precinctData';
 import {PONDS,groundAt,pondAt,slope} from './ponds';
 import {terrainHeight} from './ground';
@@ -1450,8 +1450,9 @@ export class Dungeon3DRenderer {
         this.moonDirLight.intensity*=1-deep;
       }
       if(this.outdoor){
-        // over the roofs nothing is kept dry, and the rain falls round the eye however high it stands
-        this.outdoor.falling.keepDry(state.floor===PRECINCT&&this.camera.position.y>ABOVE_ROOFS?[]:roofed?.dry??[]);
+        // over the roofs nothing is kept dry, up in the roof storey the ledges are not; the rain falls round the eye
+        // however high it stands
+        this.outdoor.falling.keepDry(roofed?dryFrom(this.camera.position.y,roofed.dry,roofed.high):[]);
         this.outdoor.falling.update(sky,timeSec,this.camera.position.x,this.camera.position.z,this.camera.position.y);
         this.outdoor.dress.apply(sky,timeSec);
         this.precinctVisual?.daylight(sky.daylight);

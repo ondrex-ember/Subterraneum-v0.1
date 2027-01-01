@@ -67,9 +67,12 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Pochozí schody otvorem v podlaze s přechodem patra | vzor `churchStair.ts`, hlídá `churchStair.test.ts`; souřadnice kostela jsou zatím napevno |
 | Točité schody s vedeným stoupáním (cesta po metrech) | `spiral.ts` (obecné), vzor použití `churchTower.ts`, hlídá `churchTower.test.ts`; ve volném pohledu vede `DungeonViewport.tsx` |
 | Rameno mezi patry: zastávky mřížky, ohlédnutí v zatáčce, vedení ve volném pohledu, obdélníky pochozí plochy | `stairFlight.ts` (bez míst a kreslení), vzor `FLIGHTS` v `churchTower.ts`, hlídá `churchTowerTop.test.ts` |
-| Patra nad stejnými poli (kruchta, zvonice, vyhlídka): výška, místa na stání, plochy volného pohledu | `FLOORS` v `churchTower.ts`, úrovně v `world/caveLevels.ts`, hlídá `churchTowerTop.test.ts` |
+| Jedny točité schody s podestami na více patrech | `onward` v `churchTower.ts` (rameno na každé patro); starý save z jednoho dlouhého ramene převede `upperStairPlace` |
+| Patra nad stejnými poli (kruchta, triforium, krov s římsami, zvonice, vyhlídka): výška, místa na stání, plochy volného pohledu, prkna pro zvuk kroku (`planks`) | `FLOORS` v `churchTower.ts`, úrovně v `world/caveLevels.ts`, hlídá `churchTowerTop.test.ts` |
+| Hlídač pater a schodů proti modelu: oko nikde blíž než 20 cm (jinak obraz problikává), pod nohama vždy podlaha | `modelClearance.ts`, vzor `churchFloors.test.ts` |
+| Venku a pod střechou podle výšky oka: déšť a sníh na římsách, sucho na lávce pod hřebenem | `underRoof`, `dryFrom`, `ROOF_STOREY`, `HIGH_ROOFED`, `LEDGES` v `churchView.ts`, hlídá `churchView.test.ts` |
 | Hrany stupňů točitých schodů | `nosingGeometry` v `spiralView.ts` |
-| Průchod vyříznutý do hotového modelu, konec řezu zakončený sloupkem | `cutModel`, `endPost` v `modelPassage.ts`; vzor balustráda vyhlídky v `churchView.ts` (`openPassages`), hlídá `modelPassage.test.ts` |
+| Průchod vyříznutý do hotového modelu (i jen z vybraného materiálu), konec řezu zakončený sloupkem | `cutModel`, `endPost` v `modelPassage.ts`; vzor `LOOKOUT_PASSAGES` a `STOREY_CUTS` v `churchTower.ts`, řeže `openPassages` v `churchView.ts`, hlídá `modelPassage.test.ts` |
 | Krok na dubových schodech, psaný pro Web Audio (čtyři prkna, jedno vrže) | `stepOak` v `audio/catalog.ts`, `audio/synth.ts`; ramenu se zapne `wood:'oak'` v `churchTower.ts` |
 | Hlášková páska | `speak()` v `engine.ts` |
 | Kachlová kamna s ohněm za dvířky a proutěný koš s poleny ([TOPENI.md](TOPENI.md)) | `createCellaStove`, `createStoveFire`, `createCellaFirewoodBasket` v `cellaStove.ts` |
