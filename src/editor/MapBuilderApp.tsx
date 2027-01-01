@@ -60,6 +60,7 @@ import { CreaturePanel } from './CreaturePanel';
 import { InspectorPanel } from './InspectorPanel';
 import { Live3DPreview } from './Live3DPreview';
 import { PrecinctEditor } from './PrecinctEditor';
+import { CellaEditor } from './CellaEditor';
 import { type CameraMarker, type CanvasLayerVisibility, MapCanvas2D } from './MapCanvas2D';
 import { NewFloorModal } from './NewFloorModal';
 import {
@@ -127,9 +128,10 @@ export const MapBuilderApp: React.FC = () => {
 
   // "Povrch" is a tool of its own; the address remembers it, so that coming back from a playtest lands there again
   const [surface, setSurface] = useState(() => window.location.hash === '#povrch');
+  const [interiors,setInteriors]=useState(()=>window.location.hash==='#cella');
   useEffect(() => {
-    window.history.replaceState(null, '', surface ? '#povrch' : window.location.pathname + window.location.search);
-  }, [surface]);
+    window.history.replaceState(null, '', interiors ? '#cella' : surface ? '#povrch' : window.location.pathname + window.location.search);
+  }, [surface,interiors]);
   const scrubBp = staticPack.floors.find((f) => f.id === 0);
   const scrub = useMemo(() => (surface && scrubBp ? buildFloorFromBlueprint(scrubBp) : undefined), [surface, scrubBp]);
 
@@ -773,12 +775,12 @@ export const MapBuilderApp: React.FC = () => {
           Subterraneum · Map Builder
         </span>
 
-        <nav className="flex items-center gap-6 text-xs">
+        <nav className="flex items-center gap-5 text-xs overflow-x-auto min-w-0">
           <button
             type="button"
-            onClick={() => { setMode('floors'); setSurface(false); }}
+            onClick={() => { setMode('floors'); setSurface(false); setInteriors(false); }}
             className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
-              !surface && mode === 'floors'
+              !interiors && !surface && mode === 'floors'
                 ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
                 : 'text-[#a8987f] hover:text-[#e8dcc4]'
             }`}
@@ -787,9 +789,9 @@ export const MapBuilderApp: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => { setMode('caveRooms'); setSurface(false); }}
+            onClick={() => { setMode('caveRooms'); setSurface(false); setInteriors(false); }}
             className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
-              !surface && mode === 'caveRooms'
+              !interiors && !surface && mode === 'caveRooms'
                 ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
                 : 'text-[#a8987f] hover:text-[#e8dcc4]'
             }`}
@@ -799,15 +801,17 @@ export const MapBuilderApp: React.FC = () => {
           <button
             type="button"
             data-testid="tab-surface"
-            onClick={() => setSurface(true)}
+            onClick={() => {setSurface(true);setInteriors(false);}}
             className={`cursor-pointer pb-0.5 transition-colors whitespace-nowrap shrink-0 ${
-              surface
+              surface && !interiors
                 ? 'border-b border-[#c5a059] font-semibold text-[#f5e6c8]'
                 : 'text-[#a8987f] hover:text-[#e8dcc4]'
             }`}
           >
             Povrch
           </button>
+          <button type="button" data-testid="tab-cella" onClick={()=>{setInteriors(true);setSurface(false);}}
+            className={`cursor-pointer pb-0.5 whitespace-nowrap ${interiors?'border-b border-[#c5a059] font-semibold text-[#f5e6c8]':'text-[#a8987f] hover:text-[#e8dcc4]'}`}>Cella · Interiéry</button>
           <a
             href="./"
             className="flex items-center gap-1 text-[#a8987f] hover:text-[#e8dcc4] whitespace-nowrap shrink-0"
@@ -816,7 +820,7 @@ export const MapBuilderApp: React.FC = () => {
           </a>
         </nav>
 
-        {!surface && (
+        {!surface && !interiors && (
         <div className="flex items-center gap-3 shrink-0">
             {statusMessage && (
               <span className="text-xs text-[#c5a059] whitespace-nowrap">{statusMessage}</span>
@@ -835,7 +839,7 @@ export const MapBuilderApp: React.FC = () => {
         )}
       </header>
 
-      {surface ? <PrecinctEditor scrub={scrub} /> : (<>
+      {interiors ? <CellaEditor/> : surface ? <PrecinctEditor scrub={scrub} /> : (<>
       {/* Secondary Workspace Toolbar (map selector, new floor, ghost overlay, undo/redo, import/export) */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-[#c5a059]/20 bg-[#130f0c] px-4 text-xs">
         <div className="flex items-center gap-2.5">

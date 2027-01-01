@@ -314,6 +314,8 @@ export interface DungeonTile {
 }
 
 export interface FloorMap {
+  /** Optional authored Cella arrangement; omitted from unedited maps. */
+  cellaLayout?: import("./cellaLayout").CellaLayout;
   id: FloorId;
   /** Grounds only: changes with the squares painted in the editor, so that kept pictures are drawn again. */
   revision?: string;

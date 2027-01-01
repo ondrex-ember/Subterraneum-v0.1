@@ -2,7 +2,7 @@ import {MeleeSlashVisuals} from './melee/MeleeSlashVisuals';
 import {evaluateMeleePose, getMeleeTimings, GUARD_POSES, type WeaponPose6D} from './meleeCombat';
 import {meleeWeapon, meleeWeaponId} from './meleeAdapter';
 import type {WeaponId, MeleeAttackMode} from './types';
-import {CELLA_STOVE_TILE} from './cellaStove';
+import {cellaLayoutKey,cellaSlot} from './cellaLayout';
 import {MuscaRayIndex} from './muscaRayIndex';
 import {HOUSE_LIGHT,houseLight,lampGain} from './houseLight';
 import {MuscaVision,muscaVerticalFov} from './muscaVision';
@@ -1341,7 +1341,7 @@ export class Dungeon3DRenderer {
       const glance=this.glanceAtLowFoe(state,anim,worldX,worldZ,lookAngle,dt);
       // On a narrow screen what lies on a table does not fit from the middle of the square: take a step back
       // The stove is tall and deep: from its own square the view steps back as far as the square before it
-      const back=facing==='desk'||facing==='washstand'||facing==='tray'?Math.min(.8,Math.max(0,1.1-this.camera.aspect)*1.8):facing==='stove'&&state.x===CELLA_STOVE_TILE.x?2.4:0;
+      const back=facing==='desk'||facing==='washstand'||facing==='tray'?Math.min(.8,Math.max(0,1.1-this.camera.aspect)*1.8):facing==='stove'&&state.x===cellaSlot(state.floors[-1]?.cellaLayout,'stove').x&&state.y===cellaSlot(state.floors[-1]?.cellaLayout,'stove').y?2.4:0;
       this.stepBack+=(back-this.stepBack)*Math.min(1,dt*5);
       // Under water the grid view looks down, to where things lie
       this.diveGlance+=((state.dive&&swimming(state)?1:0)-this.diveGlance)*Math.min(1,dt*4);
@@ -2477,7 +2477,7 @@ export class Dungeon3DRenderer {
   private computeLevelSignature(floorId: number, map: FloorMap): string {
     if (this.signed?.map === map && this.signed.floorId === floorId) return this.signed.text;
     if (floorId === PRECINCT) return `${PRECINCT}:${map.width}x${map.height}:${map.revision??''}`; // what changes there, the visual shows by itself
-    let s = `${floorId}:${map.width}x${map.height}:`;
+    let s = `${floorId}:${map.width}x${map.height}:${map.cellaLayout?cellaLayoutKey(map.cellaLayout):''}:`;
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const t = map.tiles[y][x];

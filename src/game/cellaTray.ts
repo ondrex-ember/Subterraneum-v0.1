@@ -1,3 +1,4 @@
+import {cellaPoint,cellaNormal,type CellaLayout} from './cellaLayout';
 /** The tray in the Cella, as data: where it stands, what lies on it and where a fly may sit around it. The house is
  * drawn from the same numbers (monasteryGeometry.ts), so what is moved here moves the perches with it. */
 import {CELLA} from './monasteryData';
@@ -34,3 +35,9 @@ export const CELLA_PERCHES:readonly Perch[]=[
  {id:'hrana-stolu',name:'hrana stolu',at:fromTray(-.595,.875,.20),n:[0,1,0],r:.03,food:false,weight:1},
  {id:'zed',name:'zeď nad tácem',at:[CELLA_TRAY.x-.35,1.55,18],n:[0,0,-1],r:.10,food:false,weight:1,tilt:-.45},
 ];
+
+/** Perches move with the actual provision table, including their surface normals. */
+export function cellaPerches(layout:CellaLayout|undefined):readonly Perch[]{
+ if(!layout?.wall.tray)return CELLA_PERCHES;
+ return CELLA_PERCHES.map(p=>({...p,at:cellaPoint(layout,'tray',p.at),n:cellaNormal(layout,'tray',p.n)}));
+}

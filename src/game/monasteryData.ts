@@ -1,3 +1,4 @@
+import {applyCellaLayout,SHIPPED_CELLA_LAYOUT,type CellaLayout} from './cellaLayout';
 import type {HomeChest} from './stores';
 import type {ItemId} from './itemCatalog';
 import {burnStove,stoveLit,type StoveOp,type StoveState} from './stove';
@@ -119,7 +120,7 @@ const MONASTERY_ROOMS:FloorRoomZone[]=[
  {id:'hibernaculum',name:'Zimní zahrada',color:'#7f9a68',x0:7,y0:7,x1:11,y1:8},
  {id:'ala',name:'Severní křídlo',color:'#8b8577',x0:WING.x0,y0:0,x1:WING.x0+4,y1:10},
 ];
-export function createMonasteryFloor():FloorMap {
+export function createMonasteryFloor(layout:CellaLayout=SHIPPED_CELLA_LAYOUT):FloorMap {
  const tiles:DungeonTile[][]=rows.map(row=>[...row].map(c=>{
    if(c==='#')return {kind:'wall'};
    if(c==='X')return {kind:'hatch_down',note:{title:'Moravský dubový poklop',body:'Původní kovaný dubový poklop vede přímo na začátek Bertoldovy chodby v patře I.'}};
@@ -141,7 +142,8 @@ export function createMonasteryFloor():FloorMap {
   const t=tiles[shelf.y][shelf.x],w={face:shelf.dir,facility:'bookshelf'} as const;
   if(t.wallFacility)(t.wallFacilities??=[]).push(w);else t.wallFacility=w;
  }
- return {id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
+ const map:FloorMap={id:MONASTERY_FLOOR,name:'Foculus · Coquina',subtitle:'Klášter · Foculus, kuchyně, refektář, zimní zahrada a severní křídlo',era:'L. P. 1465 · Večer',isOutdoors:false,width:rows[0].length,height:rows.length,tiles,explored:tiles.map(r=>r.map(()=>true)),entryFromBelow:HOME_POS.entry,rooms:MONASTERY_ROOMS.map(r=>({...r}))};
+ applyCellaLayout(map,layout);return map;
 }
 export function currentMonasteryRoom(state:Pick<GameState,'floor'|'x'|'y'>):'cella'|'foculus'|'coquina'|'hibernaculum'|'refectorium'|'ala'|null{
   return state.floor!==MONASTERY_FLOOR?null:state.x>=WING.x0?'ala':state.x>=CELLA.x0?'cella':state.x>=REFECTORY_X-1?'refectorium':state.y>=7?'hibernaculum':state.x<6?'foculus':'coquina';
@@ -155,8 +157,6 @@ export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&P
   }
   // The two cabinets of the Cella came later: hung on the wall of a floor already saved
   const floor=state.floors[MONASTERY_FLOOR];
-  // Older saves carry an evening written into the year; the hour is the sky's to tell
-  floor.era=fresh.era;
   fresh.tiles.forEach((row,y)=>row.forEach((t,x)=>{
     const w=t.wallFacility;
     if(w&&(w.facility==='armory'||w.facility==='toolCabinet'))floor.tiles[y][x].wallFacility??=w;
@@ -175,6 +175,7 @@ export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&P
     if(next.wallFacilities)t.wallFacilities=next.wallFacilities.map(w=>({...w}));
     else delete t.wallFacilities;
   }
+  applyCellaLayout(floor,SHIPPED_CELLA_LAYOUT);
   if(legacyDesk&&state.activeInscription?.facility==='desk')state.activeInscription=null;
   // The door at the end of the corridor is open now, its description is gone
   const read=state.activeInscription?.facility;

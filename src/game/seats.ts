@@ -1,3 +1,4 @@
+import {cellaPoint,cellaDeltaYaw} from './cellaLayout';
 /** GOLDEN: whatever one may sit on (docs/SEDANI.md). Every bench, stall, chair, stool, log and bed edge drawn in
  * a world is written down here with its family, and from that alone it can be sat on. It may not only when the piece
  * says so (`closed`) or somebody sits there just now. seats.guard.test.ts reads what is drawn and fails on a wooden
@@ -124,7 +125,15 @@ export const NOT_SEATS:ReadonlyArray<{where:string;x0:number;x1:number;z0:number
 /** The seats standing on one square of the party's floor. */
 export function seatsOn(state:GameState,tx:number,ty:number):Seat[]{
  const on=(s:Seat)=>Math.floor(s.x/S)===tx&&Math.floor(s.z/S)===ty;
- if(state.floor===MONASTERY_FLOOR)return HOUSE_SEATS.filter(on);
+ if(state.floor===MONASTERY_FLOOR){
+  const layout=state.floors[MONASTERY_FLOOR]?.cellaLayout;
+  if(!layout)return HOUSE_SEATS.filter(on);
+  const fixed=HOUSE_SEATS.slice(0,-3),moved=HOUSE_SEATS.slice(-3).map((s,i)=>{
+   const id=i===0?'desk':'bed',[x,top,z]=cellaPoint(layout,id,[s.x,s.top,s.z]);
+   return {...s,x,z,top,yaw:s.yaw-cellaDeltaYaw(layout,id)};
+  });
+  return [...fixed,...moved].filter(on);
+ }
  if(state.floor===PRECINCT)return CHURCH_SEATS.filter(on);
  if(state.floor!==3)return [];
  return [...CAMP_LOG_SEATS.filter(on),...(stoolSquare(state,tx,ty)?[campStool(tx,ty)]:[])];

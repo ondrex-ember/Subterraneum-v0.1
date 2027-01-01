@@ -5,6 +5,7 @@ import {createHash} from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {readCellaLayout} from './src/game/cellaLayout';
 import {offlineFiles} from './src/game/offlineFiles';
 
 // Číslo verze na úvodní obrazovce. Poslední číslice = počet commitů nad základ, takže roste sama.
@@ -115,6 +116,17 @@ export default defineConfig(({mode}) => {
                 res.statusCode = 200;
                 res.end(JSON.stringify({ ok: true, staticFloors, caveRooms }));
                 return;
+              }
+              if (req.method === 'GET' && req.url === '/__editor/cella-layout') {
+                const value=readCellaLayout(JSON.parse(fs.readFileSync(path.join(mapsDir,'monastery-interiors.json'),'utf8')));
+                if(!value){res.statusCode=400;res.end(JSON.stringify({ok:false,error:'Neplatný interiér Celly'}));return;}
+                res.end(JSON.stringify({ok:true,layout:value}));return;
+              }
+              if (req.method === 'POST' && req.url === '/__editor/save-cella-layout') {
+                const value=readCellaLayout(JSON.parse(await readBody(req)));
+                if(!value){res.statusCode=400;res.end(JSON.stringify({ok:false,error:'Neplatné rozmístění Celly'}));return;}
+                fs.writeFileSync(path.join(mapsDir,'monastery-interiors.json'),JSON.stringify(value,null,2)+'\n','utf8');
+                res.end(JSON.stringify({ok:true,path:'src/maps/monastery-interiors.json'}));return;
               }
               if (req.method === 'POST' && req.url === '/__editor/save-static-floors') {
                 const raw = await readBody(req);

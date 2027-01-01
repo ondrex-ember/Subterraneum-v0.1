@@ -1,3 +1,4 @@
+import {cellaSlot} from './cellaLayout';
 import {MELEE_MODE_SPECS} from './meleeCombat';
 import {directionMode, canWeaponParry, hasMeleeShield} from './meleeAdapter';
 import type {MeleeAttackMode} from './types';
@@ -3137,7 +3138,8 @@ export function returnToDesk(state:GameState):GameState{
   if(!canReturnToDesk(state))return state;
   const next=cloneState(state);
   delete next.explorationSmoke;delete next.slingReady;delete next.rangedEnemyId;delete next.fromDesk;delete next.yard;delete next.ice;delete next.dive;
-  next.floor=MONASTERY_FLOOR;next.x=CELLA_DESK.x;next.y=CELLA_DESK.y;next.dir=CELLA_DESK.dir;
+  const desk=cellaSlot(next.floors[MONASTERY_FLOOR]?.cellaLayout,'desk');
+  next.floor=MONASTERY_FLOOR;next.x=desk.x;next.y=desk.y;next.dir=desk.face;
   next.activeInscription=null;next.activeContainerId=null;next.visionCloudedTurns=0;
   leaveWorld(next);
   syncWorldEnemies(next);revealAround(next,next.floor,next.x,next.y);

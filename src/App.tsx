@@ -1,3 +1,4 @@
+import {applyCellaLayout,readCellaPlaytest} from './game/cellaLayout';
 import { useOlomoucAtmosphere } from './game/useOlomoucAtmosphere';
 import { reliefAction } from './game/world/caveLevels';
 import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
@@ -146,8 +147,7 @@ import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditio
 import { pondsFreeze, swimming } from './game/swim';
 import { seatsInReach, type Seat } from './game/seats';
 import { seasonOf, skyDate } from './game/sky';
-import { olomoucClock, readTimeLabelMode } from './game/titleAtmosphere';
-import { placeStatus } from './game/placeStatus';
+import { olomoucClock } from './game/titleAtmosphere';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
 import { readLinkedExpedition, startGardenLink, startResultHandover } from './game/scriptoriumLink';
 import { troughIndex } from './game/winterGarden';
@@ -186,6 +186,10 @@ function readPlaytestParams(): PlaytestParams | null {
   };
 }
 
+// The interior editor starts an isolated test expedition, never the player's save.
+function isCellaPlaytest():boolean{
+ return !PUBLIC_EDITION&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('cellaTest')==='1'&&readPlaytestParams()?.floor===-1;
+}
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
   if (typeof window === 'undefined') return 'title';
   const params = new URLSearchParams(window.location.search);
@@ -221,8 +225,8 @@ function Game() {
     }
     const playtest = readPlaytestParams();
     if (playtest) {
-      const draftPack = playtest.useDraft ? readEditorDraftStaticPack() : null;
-      if (playtest.useDraft) setPrecinctEdits(readPrecinctDraft(SHIPPED_EDITS)); // before any map is built
+      const draftPack = playtest.useDraft && !isCellaPlaytest() ? readEditorDraftStaticPack() : null;
+      if (playtest.useDraft && !isCellaPlaytest()) setPrecinctEdits(readPrecinctDraft(SHIPPED_EDITS)); // before any map is built
       const s = createInitialGameState(1465, true);
       if (draftPack) {
         s.floors = createInitialFloors(1465, draftPack);
@@ -230,6 +234,7 @@ function Game() {
         s.containers = createInitialContainers(draftPack);
         s.crates = createInitialCrates(draftPack);
       }
+      if(isCellaPlaytest()){const layout=readCellaPlaytest();if(layout)applyCellaLayout(s.floors[-1],layout);}
       // The editor knows the scrub as floor 0; in the game it is a part of the big outdoor map
       if (playtest.floor === 0) Object.assign(playtest, fromScrub(playtest.x, playtest.y), { floor: PRECINCT });
       if (playtest.floor === GALLERY) installGallery(s);
@@ -374,7 +379,7 @@ function Game() {
   // Sync game state machine to document.body.dataset.state & auto-save active expeditions
   useEffect(() => {
     document.body.dataset.state = game.mode;
-    if(readStartMode()!=='cave-dev')setSaveWarning(saveExpeditionState(game)?null:getSaveIssue());
+    if(!isCellaPlaytest()&&readStartMode()!=='cave-dev')setSaveWarning(saveExpeditionState(game)?null:getSaveIssue());
   }, [game]);
 
   // whatever takes the party elsewhere, into a fight or out of the game gets one to his feet, and so does a wound
@@ -414,9 +419,9 @@ function Game() {
     // The chest of the Cella holds a fresh vial once a day, when somebody looks into it
     next=stockDailyTonic(next);
     markHurtLogs(before,next);
-    if(next.mode==='gameover'&&before.mode!=='gameover'&&readStartMode()!=='cave-dev')rememberHome(next);
+    if(next.mode==='gameover'&&before.mode!=='gameover'&&!isCellaPlaytest()&&readStartMode()!=='cave-dev')rememberHome(next);
     // Persist the terminal receipt before displaying a result (not only in a React effect).
-    if(next.mode==='gameover'&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
+    if(next.mode==='gameover'&&!isCellaPlaytest()&&readStartMode()!=='cave-dev'&&!saveExpeditionState(next))setSaveWarning(getSaveIssue());
     const enemyAttack=combatSoundTrace(next).enemyAttack;
     if(enemyAttack&&modelAudible(actorIdsRef.current,enemyAttack.enemy.id)&&action?.kind!=='realtime_combat'){
       const delay=enemyAttack.opportunity ? .04 : action?.kind==='combat' ? (action.action==='player_tactic'&&enemyAttack.enemy.sprite==='smuggler'?1.05:.39) :
@@ -1525,7 +1530,6 @@ function Game() {
     ? game.containers.find((c) => c.id === game.activeContainerId) ?? null
     : null;
   const interactLabel = getContextualInteractLabel(game,controlSettings.combatMode==='realtime3d');
-  const status=placeStatus(game,!!currentFloor.isOutdoors,atmosphere,skyDate(new Date(),window.location.search),readTimeLabelMode());
   const canSit=!seated&&seatsInReach(game).length>0;
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
@@ -1643,10 +1647,9 @@ function Game() {
                 {DIR_VECTORS[game.dir].label} ({DIR_VECTORS[game.dir].short})
               </span>
             </div>
-            <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]" data-sky={status?true:undefined} data-testid="place-sky">
-              {status?.sky ?? (inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle)}
+            <div className="text-[11px] text-[#cbbba0] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+              {inRoom && currentFloor.id === 1 ? 'Patro I · Sál pod Foculem' : currentFloor.subtitle}
             </div>
-            {status?.note&&<div className="text-[11px] text-[#d9b877] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]" data-testid="place-note">{status.note}</div>}
           </div>
 
           {questPlace&&!activeEnemy&&<QuestTracker state={game} onOpen={openQuests}/>}
@@ -1950,6 +1953,7 @@ function Game() {
       {vigil&&game.catBond&&<CatVigil level={vigil} name={game.catBond.name} coat={game.catBond.coat} onClose={()=>setVigil(null)}/>}
       {catInfo&&canInspectCat&&<FriendlyCatInfo state={game} actions={catActions} onClose={()=>setCatInfo(false)}/>}
 
+      {isCellaPlaytest()&&<a href="./editor.html#cella" style={{position:'fixed',top:6,right:8,zIndex:10000,background:'#19140f',border:'1px solid #b49663',padding:'6px 12px',color:'#f5dfb4',fontSize:12}}>Test Celly · zpět do editoru</a>}
       {/* ── PAUSE MODAL ───────────────────────────────────────────────────── */}
       {game.mode === 'paused' && (
         <PauseMenu
@@ -1961,13 +1965,13 @@ function Game() {
           sound={audioSettings}
           onSound={changeAudioSettings}
           onUnlock={unlockAudio}
-          showSave={readStartMode()!=='cave-dev'}
+          showSave={!isCellaPlaytest()&&readStartMode()!=='cave-dev'}
           linked={!!linked}
           onLoaded={continueRun}
           onResume={togglePause}
-          onRestart={() => restartRun(seed)}
-          onNewRun={() => restartRun(1400 + Math.floor(Math.random() * 900))}
-          onTitle={() => setGame(awaitWorld(createInitialGameState(seed, false)))}
+          onRestart={() => isCellaPlaytest()?window.location.reload():restartRun(seed)}
+          onNewRun={() => isCellaPlaytest()?window.location.reload():restartRun(1400 + Math.floor(Math.random() * 900))}
+          onTitle={() => isCellaPlaytest()?window.location.assign('./editor.html#cella'):setGame(awaitWorld(createInitialGameState(seed, false)))}
         />
       )}
 
@@ -2004,7 +2008,7 @@ function Game() {
               </div>
             </div>
             <p className="mt-4 text-xs text-[#a5957d]">Výprava: {game.expeditionId??'bez identifikátoru'} · lokální záznam, nikoli připsaná odměna.</p>
-            {buildExpeditionResult(game)&&<button type="button" className="mt-3 border border-[#c5a059] px-4 py-2 text-xs text-[#f4e6ca]" onClick={()=>{const r=buildExpeditionResult(game);if(r)downloadResult(r);}}>Exportovat výsledek JSON</button>}
+            {!isCellaPlaytest()&&buildExpeditionResult(game)&&<button type="button" className="mt-3 border border-[#c5a059] px-4 py-2 text-xs text-[#f4e6ca]" onClick={()=>{const r=buildExpeditionResult(game);if(r)downloadResult(r);}}>Exportovat výsledek JSON</button>}
             {linked ? (
               <p className="mt-6 text-sm text-[#cfc1a8]">Výsledek přebírá Scriptorium.</p>
             ) : (
@@ -2012,14 +2016,14 @@ function Game() {
               <button
                 type="button"
                 data-start="true"
-                onClick={() => restartRun(1400 + Math.floor(Math.random() * 900))}
+                onClick={() => isCellaPlaytest()?window.location.reload():restartRun(1400 + Math.floor(Math.random() * 900))}
                 className="font-display cursor-pointer border border-[#c5a059] bg-[#6e241b] px-5 py-2.5 text-xs font-semibold tracking-widest text-[#f7ecd7] uppercase hover:bg-[#822c21]"
               >
                 Nová výprava (nová žíla)
               </button>
               <button
                 type="button"
-                onClick={() => restartRun(seed)}
+                onClick={() => isCellaPlaytest()?window.location.reload():restartRun(seed)}
                 className="cursor-pointer border border-[#c5a059]/40 bg-[#241c16] px-4 py-2.5 text-xs text-[#e2d4bc] hover:border-[#c5a059]"
               >
                 Znovu stejná mapa
