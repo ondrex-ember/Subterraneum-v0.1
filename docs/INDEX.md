@@ -20,6 +20,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Podzemí a spojky pater | `PODZEMI.md` | `connectors.ts`, `wellPassage.ts`, `undercroft.ts` | `connectors.test.ts` | **golden**; věci na zemi ve spojce zatím nesdílené |
 | Hlavní postava | `PISAR-ONDREJ.md` | `hero.ts`, `heroModel.ts`, `catStage.ts` | `hero.test.ts` | **golden**; pro režiséra chybí klid a sed |
 | Sedání | `SEDANI.md` | `seats.ts` | `seats.guard.test.ts`, `seats.test.ts` | **golden** |
+| Nábytek (gotické křeslo, trámový stůl) | `NABYTEK.md` | `gothicFurniture.ts`, `gothicFurnitureData.ts` | `gothicFurniture.test.ts`, `seats.guard.test.ts` | **golden**; do Celly v editoru |
 | Režisér | `REZISER.md` | `director.ts`, `DungeonViewport.tsx` | `director.test.ts` | **golden**; první klapka (moucha) |
 | Přátelská moucha v místnosti | `AUTOPILOT.md` | `flyPet.ts` | `flyPet.test.ts` | **golden**; poloviční, toulá se sama |
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |

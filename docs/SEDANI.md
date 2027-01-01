@@ -30,7 +30,7 @@ Kus s délkou (`length`) dostane místo pro každého, kdo se na něj vejde.
 | Kde | Co |
 |---|---|
 | Kostel | 6 lavic po stěnách (po dvou místech), 24 chórových sedadel |
-| Dům | 2 křesla hostů, lavice bratří, lavice u krbu, lavice v severním křídle, stolička a lůžko v Celle |
+| Dům | 2 křesla hostů, lavice bratří, lavice u krbu, lavice v severním křídle, stolička a lůžko v Celle; gotická křesla vložená editorem (`NABYTEK.md`) |
 | Tábořiště | 2 kmeny u tůně, stolička v táboře |
 | Zavřené | opatovo křeslo |
 

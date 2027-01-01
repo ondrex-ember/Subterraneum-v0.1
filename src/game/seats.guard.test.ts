@@ -8,7 +8,10 @@ import * as THREE from 'three';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {createMonasteryFloor} from './monasteryData';
 import {buildMonasteryLevel} from './monasteryGeometry';
-import {CHURCH_FURNITURE,HOUSE_FURNITURE,NOT_SEATS,placesOf,type Furniture} from './seats';
+import {CHURCH_FURNITURE,NOT_SEATS,cellaPropFurniture,houseFurniture,placesOf,type Furniture} from './seats';
+import {CELLA_ORIGIN,SHIPPED_CELLA_LAYOUT,emptyCellaLayout} from './cellaLayout';
+import {createGothicArmchair,createGothicMats,createTrestleTable} from './gothicFurniture';
+import {GOTHIC_SCALE,isGothicFurniture} from './gothicFurnitureData';
 
 const LOW=.38,HIGH=.72,NARROW=.35,SHORT=.4;
 interface Board {x0:number;x1:number;z0:number;z1:number;y:number}
@@ -131,18 +134,38 @@ test('the outdoor kits hold no wooden seat that is not written down',()=>{
  assert.deepEqual(found,[],ADVICE);
 });
 
-test('the house: every wooden seat drawn can be sat on',()=>{
- const root=new THREE.Group();buildMonasteryLevel(root,createMonasteryFloor(),null,()=>null);root.updateMatrixWorld(true);
- root.getObjectByName('refectory-figures')!.removeFromParent();
- // oak and dark wood, by their colours; `adrift` below fails if they stop being found
- const WOOD=['65432b','33261c'],triangles:Triangle[]=[];
+/** The triangles of the meshes that `keep` takes. */
+function trianglesOf(root:THREE.Object3D,keep:(mesh:THREE.Mesh)=>boolean):Triangle[]{
+ const out:Triangle[]=[];root.updateMatrixWorld(true);
  root.traverse(o=>{
-  const mesh=o as THREE.Mesh;if(!mesh.isMesh||!WOOD.includes((mesh.material as THREE.MeshStandardMaterial).color?.getHexString()))return;
+  const mesh=o as THREE.Mesh;if(!mesh.isMesh||!keep(mesh))return;
   const p=mesh.geometry.getAttribute('position'),index=mesh.geometry.index;
   const at=(k:number)=>new THREE.Vector3().fromBufferAttribute(p,index?index.getX(k):k).applyMatrix4(mesh.matrixWorld);
-  for(let t=0;t<(index?index.count:p.count);t+=3)triangles.push([at(t),at(t+1),at(t+2)]);
+  for(let t=0;t<(index?index.count:p.count);t+=3)out.push([at(t),at(t+1),at(t+2)]);
  });
- const found=boards(triangles);
- assert.deepEqual(unknown('house',found,HOUSE_FURNITURE),[],ADVICE);
- assert.deepEqual(adrift(found,HOUSE_FURNITURE),[],'a seat listed where no seat is drawn');
+ return out;
+}
+
+test('the house: every wooden seat drawn can be sat on',()=>{
+ // the Gothic pieces of the editor stand at any angle, where a box along the axes says nothing: the next test has them
+ const layout={...SHIPPED_CELLA_LAYOUT,props:SHIPPED_CELLA_LAYOUT.props.filter(p=>!isGothicFurniture(p.asset))};
+ const root=new THREE.Group();buildMonasteryLevel(root,createMonasteryFloor(layout),null,()=>null);
+ root.getObjectByName('refectory-figures')!.removeFromParent();
+ // oak and dark wood, by their colours; `adrift` below fails if they stop being found
+ const WOOD=['65432b','33261c'];
+ const found=boards(trianglesOf(root,m=>WOOD.includes((m.material as THREE.MeshStandardMaterial).color?.getHexString()))),furniture=houseFurniture(layout);
+ assert.deepEqual(unknown('house',found,furniture),[],ADVICE);
+ assert.deepEqual(adrift(found,furniture),[],'a seat listed where no seat is drawn');
+});
+
+test('the Gothic armchair is sat on where it is drawn, and the trestle table is a seat at no size',()=>{
+ const mats=createGothicMats(undefined,new THREE.MeshStandardMaterial(),[]);
+ for(const scale of [GOTHIC_SCALE.min,1,GOTHIC_SCALE.max]){
+  const drawn=(model:THREE.Group)=>{model.scale.setScalar(scale);return boards(trianglesOf(model,()=>true));};
+  assert.deepEqual(drawn(createTrestleTable(mats)),[],`table at ${scale}`);
+  const [chair]=cellaPropFurniture({...emptyCellaLayout(),props:[{id:'prop-chair',asset:'armchair',pose:{x:7.5,y:0,z:7.5,yaw:0,scale}}]});
+  const seat={...chair,x:chair.x-CELLA_ORIGIN.x-7.5,z:chair.z-CELLA_ORIGIN.z-7.5},found=drawn(createGothicArmchair(mats));
+  assert.deepEqual(unknown('gothic',found,[seat]),[],ADVICE);
+  assert.deepEqual(adrift(found,[seat]),[],`chair at ${scale}`);
+ }
 });

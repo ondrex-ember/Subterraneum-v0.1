@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {isDeepStrictEqual} from 'node:util';
 import * as THREE from 'three';
 import {createInitialGameState,createMonasteryVisit,isPassable} from './engine';
 import {createMonasteryFloor} from './monasteryData';
 import {buildMonasteryLevel} from './monasteryGeometry';
-import {CAMP_LOG_SEATS,campStool,CHURCH_SEATS,HOUSE_FURNITURE,HOUSE_SEATS,placesOf,SIT_SECONDS,seatsInReach,seatsOn,stepSitting} from './seats';
+import {CAMP_LOG_SEATS,campStool,CHURCH_SEATS,HOUSE_FURNITURE,HOUSE_SEATS,houseFurniture,placesOf,SIT_SECONDS,seatsInReach,seatsOn,stepSitting} from './seats';
+import {SHIPPED_CELLA_LAYOUT} from './cellaLayout';
+import {isGothicFurniture} from './gothicFurnitureData';
 import {churchSquare} from './churchData';
 import {CHURCH_AT} from './churchSolids';
 import {createAugustin,onHisSeat,SEAT as PRIOR_SEAT} from './augustinRound';
@@ -16,22 +19,26 @@ import type {Direction,GameState} from './types';
 const house=(x:number,y:number,dir:Direction=0):GameState=>({...createMonasteryVisit(),x,y,dir});
 
 test('every seat in the house can be taken: from its own square or from one beside it',()=>{
- const floor=createMonasteryFloor();
- for(const seat of HOUSE_SEATS){
+ // the house as the game has it, with what the Cella editor has saved into the map
+ const floor=createMonasteryFloor(),seats=houseFurniture(floor.cellaLayout).flatMap(placesOf);
+ for(const seat of seats){
   const tx=Math.floor(seat.x/S),ty=Math.floor(seat.z/S);
-  const from=VECTORS.map(([dx,dy],dir)=>({x:tx-dx,y:ty-dy,dir:dir as Direction}))
+  const from=[{x:tx,y:ty,dir:0 as Direction},...VECTORS.map(([dx,dy],dir)=>({x:tx-dx,y:ty-dy,dir:dir as Direction}))
    // one who stands on another seat's square is offered that one first
-   .filter(f=>floor.tiles[f.y]?.[f.x]&&isPassable(floor.tiles[f.y][f.x])&&!HOUSE_SEATS.some(o=>o!==seat&&Math.floor(o.x/S)===f.x&&Math.floor(o.z/S)===f.y));
+   .filter(f=>!seats.some(o=>o!==seat&&Math.floor(o.x/S)===f.x&&Math.floor(o.z/S)===f.y))]
+   .filter(f=>floor.tiles[f.y]?.[f.x]&&isPassable(floor.tiles[f.y][f.x]));
   assert.ok(from.length,`no place to stand by the seat on ${tx},${ty}`);
-  for(const f of from)assert.ok(seatsInReach(house(f.x,f.y,f.dir)).includes(seat),`seat ${tx},${ty} from ${f.x},${f.y}`);
+  for(const f of from)assert.ok(seatsInReach(house(f.x,f.y,f.dir)).some(s=>isDeepStrictEqual(s,seat)),`seat ${tx},${ty} from ${f.x},${f.y}`);
  }
 });
 
 test('a seat is where something to sit on is drawn, at that height',()=>{
- const root=new THREE.Group();buildMonasteryLevel(root,createMonasteryFloor(),null,()=>null);root.updateMatrixWorld(true);
+ // the editor's Gothic chairs may stand anywhere, even under a table: gothicFurniture and seats.guard hold them
+ const layout={...SHIPPED_CELLA_LAYOUT,props:SHIPPED_CELLA_LAYOUT.props.filter(p=>!isGothicFurniture(p.asset))};
+ const root=new THREE.Group();buildMonasteryLevel(root,createMonasteryFloor(layout),null,()=>null);root.updateMatrixWorld(true);
  root.getObjectByName('refectory-figures')!.removeFromParent();
  const meshes:THREE.Mesh[]=[];root.traverse(o=>{if((o as THREE.Mesh).isMesh)meshes.push(o as THREE.Mesh);});
- for(const seat of HOUSE_SEATS){
+ for(const seat of houseFurniture(layout).flatMap(placesOf)){
   const hit=new THREE.Raycaster(new THREE.Vector3(seat.x,seat.top+.3,seat.z),new THREE.Vector3(0,-1,0)).intersectObjects(meshes,false)[0];
   const y=hit?.point.y??0;
   assert.ok(Math.abs(y-seat.top)<.05,`seat at ${seat.x.toFixed(2)},${seat.z.toFixed(2)}: drawn ${y.toFixed(3)}, sat on ${seat.top.toFixed(3)}`);

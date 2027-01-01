@@ -1,7 +1,8 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDown,ArrowLeft,ArrowRight,ArrowUp,Box as BoxIcon,Check,Download,Eye,Flame,Lock,Move,Plus,Redo2,RotateCcw,Save,Search,Trash2,Undo2,Upload,Play,Copy} from 'lucide-react';
-import {CELLA_WALL,CELLA_WALL_IDS,CELLA_FREE,CELLA_PROP,CELLA_SLOTS,CELLA_RESERVED,CELLA_ORIGIN,SHIPPED_CELLA_LAYOUT,cellaAnchor,cellaFreePose,cellaSlot,cellaLayoutError,cellaLayoutKey,cellaWallYaw,emptyCellaLayout,readCellaDraft,readCellaLayout,sameSlot,writeCellaDraft,writeCellaPlaytest,type CellaLayout,type CellaWallId,type CellaFreeId,type CellaPropId,type CellaPose,type WallSlot} from '../game/cellaLayout';
+import {CELLA_WALL,CELLA_WALL_IDS,CELLA_FREE,CELLA_PROP,CELLA_SLOTS,CELLA_RESERVED,CELLA_ORIGIN,SHIPPED_CELLA_LAYOUT,cellaAnchor,cellaFreePose,cellaSlot,cellaLayoutError,cellaLayoutKey,cellaWallYaw,emptyCellaLayout,fitCellaProp,readCellaDraft,readCellaLayout,sameSlot,writeCellaDraft,writeCellaPlaytest,type CellaLayout,type CellaWallId,type CellaFreeId,type CellaPropId,type CellaPose,type WallSlot} from '../game/cellaLayout';
 import {CellaPreview,type CellaCamera} from './CellaPreview';
+import {GOTHIC_FURNITURE,isGothicFurniture} from '../game/gothicFurnitureData';
 import type {Direction} from '../game/types';
 import './cella-editor.css';
 
@@ -32,11 +33,16 @@ function download(l:CellaLayout){
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(l,null,2)+'\n'],{type:'application/json'}));a.href=url;a.download='monastery-interiors.json';a.click();URL.revokeObjectURL(url);
 }
 const categories=['Vše','Nábytek','Oheň','Dekorace','Světla','Architektura','Aktéři','Materiály','Drobnosti'];
+const propAsset=(id:CellaPropId)=>({id:'asset:'+id,label:CELLA_PROP[id].label,category:isGothicFurniture(id)?'Nábytek':'Drobnosti',kind:'prop'});
+/** Where a new piece appears: the table in the middle, the armchair at its north side, facing it. */
+const START:Partial<Record<CellaPropId,{x:number;z:number}>>={bigTable:{x:7.5,z:7.5},armchair:{x:7.5,z:6.55}};
 const assetList=[
+ // furniture first: it is what one comes looking for
+ ...(Object.keys(CELLA_PROP) as CellaPropId[]).filter(isGothicFurniture).map(propAsset),
  ...CELLA_WALL_IDS.map(id=>({id,label:CELLA_WALL[id].label,category:CELLA_WALL[id].category,kind:'wall'})),
  ...(Object.keys(CELLA_FREE) as CellaFreeId[]).map(id=>({id,label:CELLA_FREE[id].label,category:CELLA_FREE[id].category,kind:'free'})),
  ...FIXED.map(x=>({...x,kind:'fixed'})),
- ...(Object.keys(CELLA_PROP) as CellaPropId[]).map(id=>({id:'asset:'+id,label:CELLA_PROP[id].label,category:'Drobnosti',kind:'prop'})),
+ ...(Object.keys(CELLA_PROP) as CellaPropId[]).filter(id=>!isGothicFurniture(id)).map(propAsset),
 ];
 
 export function CellaEditor(){
@@ -81,24 +87,27 @@ export function CellaEditor(){
  const editPose=(id:string,p:CellaPose)=>{
   const next=structuredClone(layoutRef.current);
   if(asFree(id))next.free[id]=p;
-  else{const obj=next.props.find(o=>o.id===id);if(!obj)return;obj.pose=p;}
+  else{const obj=next.props.find(o=>o.id===id);if(!obj)return;obj.pose=fitCellaProp(obj.asset,p);}
   commit(next);
  };
- const makeProp=(asset:CellaPropId,x=7.5,z=7.5,y=0)=>{
+ const makeProp=(asset:CellaPropId,x=START[asset]?.x??7.5,z=START[asset]?.z??7.5,y=0)=>{
   const next=structuredClone(layoutRef.current);
   const id='prop-'+crypto.randomUUID();
-  next.props.push({id,asset,pose:{x,y,z,yaw:0,scale:1}});
-  if(commit(next,'Přidán dekorativní objekt')){setSelected(id);setPlace(false);}
+  next.props.push({id,asset,pose:fitCellaProp(asset,{x,y,z,yaw:0,scale:1})});
+  if(commit(next,isGothicFurniture(asset)?CELLA_PROP[asset].label+' je v Celle':'Přidán dekorativní objekt')){setSelected(id);setPlace(false);}
  };
  const duplicate=()=>{
   const obj=layoutRef.current.props.find(o=>o.id===selected);if(!obj)return;
   const next=structuredClone(layoutRef.current),id='prop-'+crypto.randomUUID();
-  next.props.push({...structuredClone(obj),id,pose:{...obj.pose,x:Math.min(14.8,obj.pose.x+.30)}});
-  if(commit(next,'Dekorace zkopírována'))setSelected(id);
+  // a copy of furniture stands beside the original, on the side where there is room
+  const step=isGothicFurniture(obj.asset)?GOTHIC_FURNITURE[obj.asset].width*obj.pose.scale+.1:.30;
+  const x=obj.pose.x+(isGothicFurniture(obj.asset)&&obj.pose.x+step*1.5>15?-step:step);
+  next.props.push({...structuredClone(obj),id,pose:fitCellaProp(obj.asset,{...obj.pose,x:Math.min(14.8,Math.max(.2,x))})});
+  if(commit(next,'Předmět zkopírován'))setSelected(id);
  };
  const remove=()=>{
   const next=structuredClone(layoutRef.current);next.props=next.props.filter(x=>x.id!==selected);
-  if(commit(next,'Dekorace odstraněna'))setSelected('desk');
+  if(commit(next,'Předmět odstraněn'))setSelected('desk');
  };
  const restore=()=>{
   const next=structuredClone(layoutRef.current);
@@ -141,6 +150,7 @@ export function CellaEditor(){
   window.location.assign('./?playtest=-1,'+camera.x+','+camera.y+','+camera.dir+'&cellaTest=1');
  };
  const placedProp=layout.props.find(o=>o.id===selected);
+ const furniture=placedProp&&isGothicFurniture(placedProp.asset)?placedProp.asset:undefined;
  const selectedAsset=asWall(selected)?CELLA_WALL[selected]:asFree(selected)?CELLA_FREE[selected]:isFixed(selected)??(placedProp?CELLA_PROP[placedProp.asset]:selected.startsWith('asset:')?CELLA_PROP[selected.slice(6) as CellaPropId]:undefined);
  const pose=asFree(selected)?cellaFreePose(layout,selected):placedProp?.pose;
  const filtered=useMemo(()=>assetList.filter(a=>(category==='Vše'||a.category===category)&&a.label.toLocaleLowerCase('cs').includes(search.toLocaleLowerCase('cs'))),[category,search]);
@@ -182,7 +192,7 @@ export function CellaEditor(){
      <span className={'ce-asset-icon '+a.kind}>{a.kind==='fixed'?<Lock size={16}/>:a.category==='Oheň'||a.category==='Světla'?<Flame size={18}/>:a.kind==='prop'?<Plus size={18}/>:<BoxIcon size={18}/>}</span>
      <span><strong>{a.label}</strong><small>{a.category} · {a.kind==='fixed'?'pevný prvek':a.kind==='prop'?'vložit':'v místnosti'}</small></span>
     </button>)}</div>
-    {layout.props.length>0&&<><div className="ce-panel-head"><h2>Vložené dekorace</h2><span>{layout.props.length}</span></div>
+    {layout.props.length>0&&<><div className="ce-panel-head"><h2>Vložené předměty</h2><span>{layout.props.length}</span></div>
     {layout.props.map((p,i)=><button key={p.id} className={'ce-asset '+(selected===p.id?'active':'')} draggable onDragStart={e=>beginDrag(e,p.id)} onDragEnd={finishDrag} onClick={()=>select(p.id)}><span className="ce-asset-icon"><BoxIcon size={15}/></span><span>{CELLA_PROP[p.asset].label} #{i+1}</span></button>)}</>}
    </aside>
    <main className="ce-workspace">
@@ -203,7 +213,13 @@ export function CellaEditor(){
        {CELLA_WALL_IDS.map((id,i)=>{const a=cellaAnchor(layout,id),[x,z]=marker(cellaSlot(layout,id)),active=selected===id;return <g key={id} role="button" aria-label={CELLA_WALL[id].label} tabIndex={0} style={{cursor:'pointer'}} onKeyDown={e=>{if(e.key==='Enter')select(id);}} onClick={e=>{e.stopPropagation();if(showSlots&&asWall(selected))moveWall(selected,cellaSlot(layout,id));else select(id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>dropSlot(e,cellaSlot(layout,id))}>
         <title>{CELLA_WALL[id].label} · {format(a[0]-CELLA_ORIGIN.x)}, {format(a[2]-CELLA_ORIGIN.z)} m</title><rect x={x-.5} y={z-.42} width="1" height=".84" rx=".13" fill={active?'#dac28c':'#846f4b'} stroke={active?'#fff0c7':'#aa9671'} strokeWidth={active?.09:.04} /><text x={x} y={z+.14} textAnchor="middle" fill={active?'#201a12':'#fff0d4'} fontSize=".40" fontWeight="bold">{i+1}</text></g>;})}
        {(Object.keys(CELLA_FREE) as CellaFreeId[]).map(id=>{const p=cellaFreePose(layout,id),d=CELLA_FREE[id];return <g key={id} transform={`translate(${p.x} ${p.z}) rotate(${-angle(p.yaw)})`} onClick={e=>{if(place&&!asWall(selected))return;e.stopPropagation();select(id);}} style={{cursor:'pointer'}}><title>{d.label}</title><rect x={-d.width*p.scale/2} y={-d.depth*p.scale/2} width={d.width*p.scale} height={d.depth*p.scale} rx=".05" fill={id==='rug'?'#904844':'#bfa36b'} fillOpacity={id==='rug'?.7:.24} stroke={selected===id?'#ffebad':'#ac956a'} strokeWidth=".07" strokeDasharray={id==='chandelier'?'.18 .11':undefined}/></g>;})}
-       {layout.props.map(p=><circle key={p.id} cx={p.pose.x} cy={p.pose.z} r=".23" fill={selected===p.id?'#fff1c8':'#c88c58'} stroke="#392d1e" strokeWidth=".07" onClick={e=>{if(place&&!asWall(selected))return;e.stopPropagation();select(p.id);}}><title>{CELLA_PROP[p.asset].label}</title></circle>)}
+       {layout.props.map(p=>{const pick=(e:React.MouseEvent)=>{if(place&&!asWall(selected))return;e.stopPropagation();select(p.id);},on=selected===p.id;
+        if(!isGothicFurniture(p.asset))return <circle key={p.id} cx={p.pose.x} cy={p.pose.z} r=".23" fill={on?'#fff1c8':'#c88c58'} stroke="#392d1e" strokeWidth=".07" onClick={pick}><title>{CELLA_PROP[p.asset].label}</title></circle>;
+        const w=GOTHIC_FURNITURE[p.asset].width*p.pose.scale,d=GOTHIC_FURNITURE[p.asset].depth*p.pose.scale;
+        return <g key={p.id} transform={`translate(${p.pose.x} ${p.pose.z}) rotate(${-angle(p.pose.yaw)})`} onClick={pick} style={{cursor:'pointer'}} data-testid={'cella-furniture-'+p.asset}>
+         <title>{CELLA_PROP[p.asset].label}</title><rect x={-w/2} y={-d/2} width={w} height={d} rx=".06" fill={on?'#d9bd83':'#6a4630'} stroke={on?'#fff0c7':'#c88c58'} strokeWidth=".07"/>
+         {p.asset==='armchair'&&<path d={`M${-w/2} ${-d/2+.08}H${w/2}`} stroke={on?'#3b2718':'#e4c48c'} strokeWidth=".16"/>}
+        </g>;})}
        <g transform={`translate(${(camera.x-29.5)*3} ${(camera.y-.5)*3}) rotate(${camera.dir*90})`} pointerEvents="none"><path d="M0 -.57 L-.31 .31 L0 .18 L.31 .31Z" fill="#b9dac4" stroke="#293e30" strokeWidth=".06"/><circle r=".69" fill="none" stroke="#b9dac4" strokeWidth=".045" strokeDasharray=".17 .1"/></g>
       </svg>
       <div className="ce-camera-controls"><span className="ce-kicker">KAMERA</span><span>{camera.x-29},{camera.y} · {FACES[camera.dir]}</span><div className="ce-dpad"><button aria-label="Sever" onClick={()=>shiftCam(0,-1)}><ArrowUp size={15}/></button><button aria-label="Západ" onClick={()=>shiftCam(-1,0)}><ArrowLeft size={15}/></button><button aria-label="Jih" onClick={()=>shiftCam(0,1)}><ArrowDown size={15}/></button><button aria-label="Východ" onClick={()=>shiftCam(1,0)}><ArrowRight size={15}/></button></div><div className="ce-turn"><button onClick={()=>setCamera(c=>({...c,dir:((c.dir+3)%4) as Direction}))}>↶</button><button onClick={()=>setCamera(c=>({...c,dir:((c.dir+1)%4) as Direction}))}>↷</button></div><small>5 × 5 herních polí<br/>1 pole = 3 m</small></div>
@@ -225,14 +241,15 @@ export function CellaEditor(){
      <button className="ce-wide" onClick={restore}><RotateCcw size={15}/> Obnovit tuto kotvu</button>
      <p className="ce-note"><Check size={14}/> Interakce a připojené části sledují objekt. Rotace podle zvolené stěny.</p>
     </>}
-    {pose&&<><div className="ce-pose-grid">{(['x','z','y','yaw','scale'] as const).map(k=><label key={k} className="ce-label">{k==='yaw'?'Rotace °':k==='scale'?'Měřítko':k.toUpperCase()+' (m)'}<input type="number" step={k==='yaw'?15:k==='scale'?.1:.1} disabled={(selected==='rug'&&k==='y')||(selected==='chandelier'&&(k==='y'||k==='scale'))} value={k==='yaw'?angle(pose.yaw):format(pose[k])} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n))editPose(selected,{...pose,[k]:k==='yaw'?n*Math.PI/180:n});}}/></label>)}</div>
+    {pose&&<><div className="ce-pose-grid">{(['x','z','y','yaw','scale'] as const).map(k=><label key={k} className="ce-label">{k==='yaw'?'Rotace °':k==='scale'?'Měřítko':k.toUpperCase()+' (m)'}<input type="number" step={k==='yaw'?15:k==='scale'&&furniture?.05:.1} disabled={(selected==='rug'&&k==='y')||(selected==='chandelier'&&(k==='y'||k==='scale'))||(!!furniture&&k==='y')} value={k==='yaw'?angle(pose.yaw):format(pose[k])} onChange={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n))editPose(selected,{...pose,[k]:k==='yaw'?n*Math.PI/180:n});}}/></label>)}</div>
      <button className={'ce-wide '+(place?'ce-primary':'')} onClick={()=>setPlace(!place)}><Move size={15}/> {place?'Zrušit umístění':'Umístit na půdorysu'}</button>
+     {furniture&&<button className="ce-wide" onClick={()=>{const turned=pose.yaw+Math.PI/2;editPose(selected,{...pose,yaw:turned>Math.PI+1e-9?turned-Math.PI*2:turned});}}><RotateCcw size={15}/> Otočit o 90°</button>}
      {placedProp?<><button className="ce-wide" onClick={duplicate}><Copy size={15}/> Duplikovat</button><button className="ce-wide ce-danger" onClick={remove}><Trash2 size={15}/> Odstranit</button></>:<button className="ce-wide" onClick={restore}><RotateCcw size={15}/> Obnovit</button>}
-     <p className="ce-note">Dekorace bez nového inventáře; volné kopie nevytvářejí herní interakce.</p>
+     <p className="ce-note">{furniture?'Nábytek stojí na podlaze a nedá se jím projít. '+(furniture==='armchair'?'Ve hře se na křeslo dá sednout; silná hrana v půdorysu je opěradlo.':'Křeslo a stůl jsou ze stejného dřeva.'):'Dekorace bez nového inventáře; volné kopie nevytvářejí herní interakce.'}</p>
     </>}
-    {selected.startsWith('asset:')&&<><button className="ce-wide ce-primary" onClick={()=>makeProp(selected.slice(6) as CellaPropId)}><Plus size={15}/> Přidat dekoraci</button><button className={'ce-wide '+(place?'ce-primary':'')} onClick={()=>setPlace(!place)}><Move size={15}/> Vybrat polohu v plánu</button></>}
+    {selected.startsWith('asset:')&&<><button className="ce-wide ce-primary" onClick={()=>makeProp(selected.slice(6) as CellaPropId)}><Plus size={15}/> {isGothicFurniture(selected.slice(6))?'Přidat do Celly':'Přidat dekoraci'}</button><button className={'ce-wide '+(place?'ce-primary':'')} onClick={()=>setPlace(!place)}><Move size={15}/> Vybrat polohu v plánu</button></>}
     {isFixed(selected)&&<p className="ce-note"><Lock size={14}/> Součást reálné scény. V této verzi chráněno před změnami.</p>}
-    <div className="ce-inspector-bottom"><span className="ce-kicker">ROZMÍSTĚNÍ</span><div className="ce-info"><span>Stanice</span><strong>{CELLA_WALL_IDS.length}</strong></div><div className="ce-info"><span>Dekorace navíc</span><strong>{layout.props.length}</strong></div><div className="ce-info"><span>Koncept</span><strong>{dirty?'Neuložené změny':'Uloženo'}</strong></div></div>
+    <div className="ce-inspector-bottom"><span className="ce-kicker">ROZMÍSTĚNÍ</span><div className="ce-info"><span>Stanice</span><strong>{CELLA_WALL_IDS.length}</strong></div><div className="ce-info"><span>Vloženo navíc</span><strong>{layout.props.length}</strong></div><div className="ce-info"><span>Koncept</span><strong>{dirty?'Neuložené změny':'Uloženo'}</strong></div></div>
    </aside>
   </div>
   <footer className={'ce-status '+(error?'error':'')} aria-live="polite"><span>{message||'Cella · výchozí vybavení zachováno · koncept zůstává v prohlížeči'}</span><span>{dirty?'Změněno':'Bez změn'}</span></footer>

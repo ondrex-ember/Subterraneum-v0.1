@@ -2,6 +2,7 @@
  * the editor shows room-local metres (90,3 is its north-west corner).
  * Unchanged instances retain the exact original transforms and behaviour. */
 import rawLayout from '../maps/monastery-interiors.json';
+import {GOTHIC_FURNITURE,GOTHIC_SCALE,gothicHalf,isGothicFurniture,type GothicFurnitureId} from './gothicFurnitureData';
 import type {Direction, FloorMap, DungeonTile} from './types';
 import type {FacilityId} from './monasteryData';
 
@@ -34,6 +35,8 @@ export const CELLA_FREE={
 } as const;
 export type CellaFreeId=keyof typeof CELLA_FREE;
 export const CELLA_PROP={
+ armchair:GOTHIC_FURNITURE.armchair,
+ bigTable:GOTHIC_FURNITURE.bigTable,
  jug:{label:'Džbán',description:'Původní malovaný sprite.',height:.50},
  pitcher:{label:'Konvice',description:'Původní malovaný sprite.',height:.46},
  herbs:{label:'Byliny',description:'Původní malovaný sprite.',height:.55},
@@ -84,6 +87,19 @@ export function cellaPoseValid(p:unknown,id?:CellaFreeId):p is CellaPose{
  return true;
 }
 type Box={x0:number;x1:number;z0:number;z1:number};
+/** Furniture keeps this far from the walls, metres. */
+const EDGE=.05;
+/** Moves a piece of furniture the shortest way that keeps it standing on the floor inside the room. */
+export function fitCellaProp(asset:CellaPropId,p:CellaPose):CellaPose{
+ if(!isGothicFurniture(asset))return p;
+ const scale=Math.max(GOTHIC_SCALE.min,Math.min(GOTHIC_SCALE.max,p.scale)),half=gothicHalf(asset,{yaw:p.yaw,scale});
+ const into=(v:number,h:number)=>Math.max(EDGE+h,Math.min(CELLA_DIM-EDGE-h,v));
+ return {...p,y:0,scale,x:into(p.x,half.x),z:into(p.z,half.z)};
+}
+const furnitureStands=(id:GothicFurnitureId,p:CellaPose)=>{
+ const h=gothicHalf(id,p),slack=1e-6;
+ return p.y===0&&p.scale>=GOTHIC_SCALE.min&&p.scale<=GOTHIC_SCALE.max&&p.x-h.x>=EDGE-slack&&p.z-h.z>=EDGE-slack&&p.x+h.x<=CELLA_DIM-EDGE+slack&&p.z+h.z<=CELLA_DIM-EDGE+slack;
+};
 function bounds(l:CellaLayout,id:CellaWallId):Box{
  const [x,,z]=cellaAnchor(l,id),a=cellaWallYaw(l,id),{width,depth}=CELLA_WALL[id];
  const pts=[[-width/2,0],[width/2,0],[-width/2,depth],[width/2,depth]].map(([u,v])=>rot(u,v,a));
@@ -115,6 +131,12 @@ export function cellaLayoutError(l:CellaLayout):string|null {
   if(overlaps(a,{x0:103.5,x1:105.5,z0:6,z1:9}))return 'Vchod do Celly musí zůstat volný.';
   for(const other of CELLA_WALL_IDS)if(other!==id&&overlaps(a,bounds(l,other)))return CELLA_WALL[id].label+' – kolize s '+CELLA_WALL[other].label;
  }
+ // furniture is solid to the free view: it must not stand in the doorway
+ for(const p of l.props){
+  if(!isGothicFurniture(p.asset))continue;
+  const h=gothicHalf(p.asset,p.pose),x=CELLA_ORIGIN.x+p.pose.x,z=CELLA_ORIGIN.z+p.pose.z;
+  if(overlaps({x0:x-h.x,x1:x+h.x,z0:z-h.z,z1:z+h.z},{x0:103.5,x1:105.5,z0:6,z1:9}))return 'Vchod do Celly musí zůstat volný.';
+ }
  return null;
 }
 export function readCellaLayout(value:unknown):CellaLayout|null{
@@ -130,7 +152,7 @@ export function readCellaLayout(value:unknown):CellaLayout|null{
  }
  const ids=new Set<string>();
  for(const p of value.props){
-  if(!isObj(p)||typeof p.id!=='string'||!/^prop-[a-zA-Z0-9_-]{1,48}$/.test(p.id)||ids.has(p.id)||typeof p.asset!=='string'||!Object.hasOwn(CELLA_PROP,p.asset)||!cellaPoseValid(p.pose))return null;
+  if(!isObj(p)||typeof p.id!=='string'||!/^prop-[a-zA-Z0-9_-]{1,48}$/.test(p.id)||ids.has(p.id)||typeof p.asset!=='string'||!Object.hasOwn(CELLA_PROP,p.asset)||!cellaPoseValid(p.pose)||(isGothicFurniture(p.asset)&&!furnitureStands(p.asset,p.pose)))return null;
   ids.add(p.id);const {x,y,z,yaw,scale}=p.pose;l.props.push({id:p.id,asset:p.asset as CellaPropId,pose:{x,y,z,yaw,scale}});
  }
  return cellaLayoutError(l)?null:l;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {CELLA_WALL,CELLA_WALL_IDS,emptyCellaLayout,readCellaLayout,applyCellaLayout,cellaSlot,cellaPoint,cellaAnchor,cellaLayoutError,cellaLayoutKey,cellaFreePose} from './cellaLayout';
+import {CELLA_WALL,CELLA_WALL_IDS,emptyCellaLayout,readCellaLayout,applyCellaLayout,cellaSlot,cellaPoint,cellaAnchor,cellaLayoutError,cellaLayoutKey,cellaFreePose,SHIPPED_CELLA_LAYOUT} from './cellaLayout';
 import {createMonasteryFloor,createMonasteryState,wallFacilityFacing,installWinterGarden} from './monasteryData';
 import {buildMonasteryLevel} from './monasteryGeometry';
 import {createInitialGameState,returnToDesk} from './engine';
@@ -91,7 +91,9 @@ test('Cella edit snapshots survive JSON and loading old authored maps restores p
  const state=createInitialGameState(1465,true);state.floors[-1]=createMonasteryFloor(parsed);
  state.floors[-1].tiles[2][31].chalkMark=true;
  installWinterGarden(state);
- assert.equal(state.floors[-1].cellaLayout,undefined);
- assert.equal(wallFacilityFacing(state.floors[-1].tiles[1][30],3),'desk');
+ // the published default is whatever the editor has saved into the map, nothing included
+ assert.deepEqual(state.floors[-1].cellaLayout,createMonasteryFloor().cellaLayout);
+ const at=cellaSlot(SHIPPED_CELLA_LAYOUT,'desk');
+ assert.equal(wallFacilityFacing(state.floors[-1].tiles[at.y][at.x],at.face),'desk');
  assert.equal(state.floors[-1].tiles[2][31].chalkMark,true);
 });

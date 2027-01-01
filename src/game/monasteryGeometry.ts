@@ -18,6 +18,8 @@ import {CELLA_TRAY} from './cellaTray';
 import {createWeaponMaterial} from './voxelWeapons';
 import {createCellaBookcase,createCellaBookcaseMaterials} from './cellaBookcase';
 import {createCellaHangingClothes} from './cellaClothes';
+import {createGothicFurniture,createGothicMats,type GothicMats} from './gothicFurniture';
+import {GOTHIC_FURNITURE,isGothicFurniture} from './gothicFurnitureData';
 import {CELLA_ORIGIN,CELLA_PROP,cellaAnchor,cellaFreePose,cellaPoint,cellaWallYaw,type CellaWallId} from './cellaLayout';
 import {FOCULUS_HEARTH,createFoculusHearth,createHearthToolFallback} from './foculusHearth';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
@@ -659,10 +661,15 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   {const hang=group(stat,CELLA_ORIGIN.x+crown.x,crown.y,CELLA_ORIGIN.z+crown.z,crown.yaw);hang.name='cella-chandelier';const o=ring(hang,iron,.62,.035,0,0,0);o.rotation.x=Math.PI/2;
    for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,px=.62*Math.cos(a),pz=.62*Math.sin(a);cyl(hang,copper,.11,.08,.10,px,.07,pz,8);cyl(hang,wax,.05,.055,.22,px,.22,pz,8);flame(hang,px,.33,pz,.13,.23);line(hang,iron,v(px,0,pz),v(0,1.0,0),.017);}
    line(hang,iron,v(0,1.0,0),v(0,1.90,0),.022);}
-  // Only decorative copies may be added freely; no cloned inventory stations or fake interaction points.
+  // Only decorative copies and plain furniture may be added freely; no cloned inventory stations.
+  let gothic:GothicMats|undefined;
   for(const p of layout?.props??[]){
    const a=p.pose,q=group(stat,CELLA_ORIGIN.x+a.x,a.y,CELLA_ORIGIN.z+a.z,a.yaw);q.name=p.id;q.scale.setScalar(a.scale);
-   if(p.asset==='bread'||p.asset==='cheese'||p.asset==='crumbs')q.add(({bread:createBreadBasket,cheese:createCheeseWheels,crumbs:createCrumbs})[p.asset](extra));
+   if(isGothicFurniture(p.asset)){
+    const size=GOTHIC_FURNITURE[p.asset];gothic??=createGothicMats(oak,iron,extra);
+    plane(q,shadowMat,size.width*1.35,size.depth*1.5,0,.011,0,-Math.PI/2);q.add(createGothicFurniture(p.asset,gothic));
+   }
+   else if(p.asset==='bread'||p.asset==='cheese'||p.asset==='crumbs')q.add(({bread:createBreadBasket,cheese:createCheeseWheels,crumbs:createCrumbs})[p.asset](extra));
    else sprite(q,p.asset,0,0,0,CELLA_PROP[p.asset].height);
   }
   for(const l of lights.slice(firstLight))cellaLights.push({light:l,base:l.full=l.baseIntensity});

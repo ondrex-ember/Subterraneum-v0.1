@@ -2,7 +2,9 @@
  * table on its step. Metres of the monastery floor. The geometry is built from the same numbers, and only the free view
  * walks here: on the grid these squares stay solid, a party standing in their middle would stand in the woodwork. */
 import type {Solid} from './ground';
-import type {DungeonTile} from './types';
+import type {DungeonTile,GameState} from './types';
+import {CELLA_ORIGIN,type CellaLayout,type CellaPropInstance} from './cellaLayout';
+import {GOTHIC_FURNITURE,gothicHalf,isGothicFurniture} from './gothicFurnitureData';
 
 /** May the free view walk onto this square, among the shapes below? */
 export const openOnFoot=(tile:DungeonTile|null|undefined):boolean=>
@@ -41,4 +43,26 @@ const IN_THE_WAY:readonly Solid[]=[
  hall(DAIS.x-.86,DAIS.x-.68,3,3.34,2),
 ];
 const NONE:readonly Solid[]=[];
-export const monasterySolids=(state:{floor:number}):readonly Solid[]=>state.floor===-1?IN_THE_WAY:NONE;
+/** The blocks of one piece of furniture put into the Cella. Blocks lie along the axes, so a long piece turned
+ * aslant is cut into short lengths. */
+export function furnitureSolids({asset,pose}:CellaPropInstance):Solid[]{
+ if(!isGothicFurniture(asset))return [];
+ const {width,depth,solidTop}=GOTHIC_FURNITURE[asset],square=Math.abs(Math.sin(2*pose.yaw))<1e-3;
+ const n=square?1:Math.max(1,Math.ceil(width/depth*2)),part=width*pose.scale/n;
+ const half=square?gothicHalf(asset,pose):{
+  x:(Math.abs(Math.cos(pose.yaw))*part+Math.abs(Math.sin(pose.yaw))*depth*pose.scale)/2,
+  z:(Math.abs(Math.sin(pose.yaw))*part+Math.abs(Math.cos(pose.yaw))*depth*pose.scale)/2};
+ return Array.from({length:n},(_,i)=>{
+  const off=(i+.5)*part-n*part/2,x=CELLA_ORIGIN.x+pose.x+Math.cos(pose.yaw)*off,z=CELLA_ORIGIN.z+pose.z-Math.sin(pose.yaw)*off;
+  return {x0:x-half.x,x1:x+half.x,z0:z-half.z,z1:z+half.z,top:solidTop*pose.scale};
+ });
+}
+const furnished=new WeakMap<CellaLayout,readonly Solid[]>();
+export function monasterySolids(state:{floor:number;floors?:GameState['floors']}):readonly Solid[]{
+ if(state.floor!==-1)return NONE;
+ const layout=state.floors?.[-1]?.cellaLayout;
+ if(!layout)return IN_THE_WAY;
+ let all=furnished.get(layout);
+ if(!all)furnished.set(layout,all=[...IN_THE_WAY,...layout.props.flatMap(furnitureSolids)]);
+ return all;
+}

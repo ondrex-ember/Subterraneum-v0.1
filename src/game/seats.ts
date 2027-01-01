@@ -1,4 +1,5 @@
-import {cellaPoint,cellaDeltaYaw} from './cellaLayout';
+import {cellaPoint,cellaDeltaYaw,CELLA_ORIGIN,type CellaLayout} from './cellaLayout';
+import {GOTHIC_FURNITURE} from './gothicFurnitureData';
 /** GOLDEN: whatever one may sit on (docs/SEDANI.md). Every bench, stall, chair, stool, log and bed edge drawn in
  * a world is written down here with its family, and from that alone it can be sat on. It may not only when the piece
  * says so (`closed`) or somebody sits there just now. seats.guard.test.ts reads what is drawn and fails on a wooden
@@ -76,6 +77,24 @@ export const HOUSE_FURNITURE:readonly Furniture[]=[
 ];
 export const HOUSE_SEATS:readonly Seat[]=HOUSE_FURNITURE.flatMap(placesOf);
 
+/** The armchairs put into the Cella in its editor. A model faces +z at yaw 0, a sitter's yaw 0 is east. */
+export function cellaPropFurniture(layout:CellaLayout|undefined):Furniture[]{
+ const {seat,seatZ}=GOTHIC_FURNITURE.armchair;
+ return (layout?.props??[]).filter(p=>p.asset==='armchair').map(({pose:a})=>
+  piece('chair',CELLA_ORIGIN.x+a.x+Math.sin(a.yaw)*seatZ*a.scale,CELLA_ORIGIN.z+a.z+Math.cos(a.yaw)*seatZ*a.scale,seat*a.scale,SOUTH-a.yaw));
+}
+
+/** The house as a Cella layout leaves it: the stool and the bed's edge move with their stations, the chairs put
+ * in by the editor come on top. */
+export function houseFurniture(layout:CellaLayout|undefined):Furniture[]{
+ if(!layout)return [...HOUSE_FURNITURE];
+ const moved=HOUSE_FURNITURE.slice(-3).map((f,i)=>{
+  const id=i===0?'desk':'bed',[x,top,z]=cellaPoint(layout,id,[f.x,f.top,f.z]);
+  return {...f,x,z,top,yaw:f.yaw-cellaDeltaYaw(layout,id)};
+ });
+ return [...HOUSE_FURNITURE.slice(0,-3),...moved,...cellaPropFurniture(layout)];
+}
+
 /** The abbey church, in metres from the corner of its plot, as its model counts: the oak benches along the side
  * walls and the two rows of the choir stalls. */
 export const CHURCH_FURNITURE:readonly Furniture[]=[
@@ -127,12 +146,7 @@ export function seatsOn(state:GameState,tx:number,ty:number):Seat[]{
  const on=(s:Seat)=>Math.floor(s.x/S)===tx&&Math.floor(s.z/S)===ty;
  if(state.floor===MONASTERY_FLOOR){
   const layout=state.floors[MONASTERY_FLOOR]?.cellaLayout;
-  if(!layout)return HOUSE_SEATS.filter(on);
-  const fixed=HOUSE_SEATS.slice(0,-3),moved=HOUSE_SEATS.slice(-3).map((s,i)=>{
-   const id=i===0?'desk':'bed',[x,top,z]=cellaPoint(layout,id,[s.x,s.top,s.z]);
-   return {...s,x,z,top,yaw:s.yaw-cellaDeltaYaw(layout,id)};
-  });
-  return [...fixed,...moved].filter(on);
+  return (layout?houseFurniture(layout).flatMap(placesOf):HOUSE_SEATS).filter(on);
  }
  if(state.floor===PRECINCT)return CHURCH_SEATS.filter(on);
  if(state.floor!==3)return [];
