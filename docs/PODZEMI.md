@@ -76,3 +76,20 @@ původní NONDUM TEMPUS a P5. Původní puklinu před kostelem je stále nutno p
 
 Karta: [palus-moravae.md](palus-moravae.md). Hlídač: `palus.test.ts`
 a rozšířený `connectors.test.ts`. Náhled: [palus-plan.svg](palus-plan.svg).
+
+
+## Silva Occidentalis · v1.0
+
+P9 (povrch, posun −73, −66) a P10 (lesní sluj, posun −34, −52)
+rozšiřují klášter na severozápad, bez posunu stávajících míst.
+Ústí jeskyně P9 (42,17) ↔ P10 (3,3) je svislý přechod s interakcí F
+na společné souřadnici (−31, −49); není zrcadlenou spojkou.
+
+| ID | Majitel | Druhé patro | Přechod |
+|---|---|---|---|
+| `silva_bank` | P−2 (10,3) | P9 (34,49) | F u značky na břehu |
+| `silva_marsh` | P7 (0,18) | P9 (50,26) | průchod pěšky / free look |
+| `silva_cave` | P8 (0,3) | P10 (18,16) | průchod pěšky / free look |
+
+Karta: [SILVA_OCCIDENTALIS.md](SILVA_OCCIDENTALIS.md).
+Hlídače: `silvaOccidentalis.test.ts` a rozšířený `connectors.test.ts`.

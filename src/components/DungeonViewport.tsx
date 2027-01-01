@@ -1,3 +1,4 @@
+import {silvaShift} from '../game/silvaOccidentalisData';
 import {palusShift} from '../game/palusData';
 import {lacusSolids} from '../game/lacusData';
 import {cycleMeleeMode, resolveModeFromMouseDelta, MELEE_MODE_SPECS} from '../game/meleeCombat';
@@ -2236,7 +2237,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               const afterStep = stateRef.current;
               const along = passageShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
                 ?? undercroftShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
-                ?? palusShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
+                ?? palusShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
+                ?? silvaShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
               if (along) {
                 // The passage to the well goes on: only the numbers of the squares change, the eye stays where it was
                 pose.x += along.x;

@@ -1,3 +1,4 @@
+import {SILVA_WEST,inSilvaWest,inSilvaCave,silvaGround,silvaCaveGround} from './silvaOccidentalisData';
 import {PALUS,inPalus,inPalusTunnel,palusGround,tunnelGround} from './palusData';
 /** Where the ground is and what stands on it, in metres. The free view takes the height of the eye from here,
  * the body walks and jumps on it, and whatever is drawn there is drawn from the same numbers.
@@ -25,6 +26,8 @@ export function terrainHeight(state:GroundState,x:number,z:number):number{
  // the floors and stairs of the tower are over a few squares only: the rest of the grounds keeps its own height
  const high=level?towerGround(level,state.climb,x,z):undefined;
  if(high!==undefined)return high;
+ if(inSilvaWest(state))return silvaGround(x,z,state.floors?.[SILVA_WEST]);
+ if(inSilvaCave(state))return silvaCaveGround(x,z);
  if(inPalus(state))return palusGround(x,z,state.floors?.[PALUS]);
  if(inPalusTunnel(state))return tunnelGround(z);
  if(inLacus(state))return lacusGround(x,z,state.floors?.[LACUS]);

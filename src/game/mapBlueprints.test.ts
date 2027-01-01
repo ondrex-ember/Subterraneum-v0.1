@@ -26,7 +26,7 @@ const CAVE_ROOMS = caveRoomsData as unknown as CaveRoomsPack;
 
 test('all shipped static floors pass validation with zero errors', () => {
   assert.equal(STATIC_PACK.schemaVersion, 1);
-  assert.deepEqual(STATIC_PACK.floors.map(f=>f.id), [0,1,2,6,7,8]);
+  assert.deepEqual(STATIC_PACK.floors.map(f=>f.id), [0,1,2,6,7,8,9,10]);
   for (const bp of STATIC_PACK.floors) {
     const { issues, stats } = validateStaticFloor(bp, STATIC_PACK.enemies, STATIC_PACK.containers, STATIC_PACK.floors);
     const errors = issues.filter((i) => i.severity === 'error');

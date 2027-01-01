@@ -1,3 +1,4 @@
+import {SILVA_WEST,SILVA_CAVE,SILVA_BANK} from '../game/silvaOccidentalisData';
 import {BANK,PALUS,PALUS_TUNNEL} from '../game/palusData';
 import {isLacusMap} from '../game/lacusData';
 import React from 'react';
@@ -106,7 +107,7 @@ export const Automap: React.FC<AutomapProps> = ({
   const cell = CELL;
   const pad = PAD;
   const big = floor.id === PRECINCT;
-  const largeStatic = floor.id===PALUS || floor.id===PALUS_TUNNEL;
+  const largeStatic = floor.id===PALUS || floor.id===PALUS_TUNNEL || floor.id===SILVA_WEST;
   // In a wide window of the cave the squares are small; the arrow and the goals keep their size.
   const grow = floor.id === 3 ? Math.max(1, floor.width / 30) : 1;
   const wx0 = big||largeStatic ? windowStart(playerX, floor.width) : 0, wy0 = big||largeStatic ? windowStart(playerY, floor.height) : 0;
@@ -134,7 +135,7 @@ export const Automap: React.FC<AutomapProps> = ({
           </div>
         </div>
         <span className="font-mono-num text-[11px] font-semibold text-[#5e4730] shrink-0">
-          {floor.id === PRECINCT ? 'Povrch' : floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : floor.id === 4 ? 'Pod studnou' : floor.id === 5 ? 'Pod kostelem' : isLacusMap(floor) ? 'Patro III' : floor.id===PALUS?'Povrch':floor.id===PALUS_TUNNEL?'Pod Moravou':`Patro ${floor.id}`}
+          {floor.id === PRECINCT ? 'Povrch' : floor.id < 0 ? 'Klášter' : floor.id === 0 ? 'Povrch' : floor.id === 1 ? 'Patro I' : floor.id === 2 ? 'Patro II' : floor.id === 3 ? 'Subterra' : floor.id === 4 ? 'Pod studnou' : floor.id === 5 ? 'Pod kostelem' : isLacusMap(floor) ? 'Patro III' : floor.id===PALUS?'Povrch':floor.id===PALUS_TUNNEL?'Pod Moravou':floor.id===SILVA_WEST?'Povrch':floor.id===SILVA_CAVE?'Lesní sluj':`Patro ${floor.id}`}
         </span>
       </div>
 
@@ -148,6 +149,7 @@ export const Automap: React.FC<AutomapProps> = ({
           {/* Subtle parchment framing rule */}
           {big && <Grounds tiles={floor.tiles} x0={wx0} y0={wy0} />}
           {big&&floor.tiles[BANK.y]?.[BANK.x]?.portal?.targetFloor===PALUS&&<g><title>Vstup do močálů u brodu</title><circle cx={pad+(BANK.x+.5)*cell} cy={pad+(BANK.y+.5)*cell} r={4} fill="#c58a42" stroke="#533d25" strokeWidth="1"/></g>}
+          {big&&floor.tiles[SILVA_BANK.y]?.[SILVA_BANK.x]?.portal?.targetFloor===SILVA_WEST&&<g><title>Vstup do západního lesa</title><circle cx={pad+(SILVA_BANK.x+.5)*cell} cy={pad+(SILVA_BANK.y+.5)*cell} r={4} fill="#73804f" stroke="#533d25" strokeWidth="1"/></g>}
           <rect
             x={2 - west * cell}
             y={floor.id === -1 ? 2 - WING.dy * cell : 2}

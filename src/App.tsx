@@ -1,3 +1,5 @@
+import {installSilva} from './game/silvaOccidentalis';
+import {SILVA_WEST,SILVA_CAVE} from './game/silvaOccidentalisData';
 import {installPalus} from './game/palus';
 import {PALUS,PALUS_TUNNEL} from './game/palusData';
 import {applyCellaLayout,readCellaPlaytest} from './game/cellaLayout';
@@ -241,6 +243,7 @@ function Game() {
       // The editor knows the scrub as floor 0; in the game it is a part of the big outdoor map
       if (playtest.floor === 0) Object.assign(playtest, fromScrub(playtest.x, playtest.y), { floor: PRECINCT });
       if (playtest.floor === PALUS || playtest.floor === PALUS_TUNNEL) installPalus(s);
+      if (playtest.floor === SILVA_WEST || playtest.floor === SILVA_CAVE) installSilva(s);
       if (playtest.floor === GALLERY) installGallery(s);
       if (playtest.floor === UNDERCROFT) { installGallery(s); installUndercroft(s); }
       const targetFloor = s.floors[playtest.floor] ? playtest.floor : 1;

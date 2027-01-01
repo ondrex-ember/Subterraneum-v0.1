@@ -1,3 +1,5 @@
+import {SILVA_WEST,SILVA_CAVE,SILVA_BANK,isSilvaWest,isSilvaCave,inSilvaWest,inSilvaCave,silvaGround} from './silvaOccidentalisData';
+import {buildSilvaOccidentalis,buildSilvaCave} from './silvaOccidentalisView';
 import {PALUS,PALUS_TUNNEL,BANK,PALUS_WATER,inPalus,inPalusTunnel,isPalus,isPalusTunnel,palusGround} from './palusData';
 import {addPalusBankSign,addPalusGalleryView,buildPalus,buildPalusTunnel} from './palusView';
 import { LACUS,inLacus,isLacusMap,LACUS_CRYPT,LACUS_OAK,LACUS_WATER_Y,lacusPortalPresent,lacusGround } from './lacusData';
@@ -1054,8 +1056,8 @@ export class Dungeon3DRenderer {
   private underfoot(state:GameState,x:number,z:number,dt:number,time:number,flight:number|null=null):number{
    const at=state.floor===PRECINCT?pondAt(x/CELL_SIZE+PLAN.x0,z/CELL_SIZE+PLAN.y0):null;
    // The pool past the Průlom: sinking in from the bank, floating, or down among the drains
-   if((state.floor===3||inLacus(state)||inPalus(state))&&swimming(state)){
-     const want=(inPalus(state)?(state.dive?Math.max(palusGround(x,z,state.floors[PALUS])+.45,PALUS_WATER-.85):PALUS_WATER+.24+Math.sin(time*2.1)*.025):inLacus(state)?(state.dive?Math.max(lacusGround(x,z,state.floors[LACUS])+.45,LACUS_WATER_Y-.85):LACUS_WATER_Y+.24+Math.sin(time*2.1)*.025):poolEye(x,z,!!state.dive,time))-1.46;
+   if((state.floor===3||inLacus(state)||inPalus(state)||inSilvaWest(state))&&swimming(state)){
+     const want=(inSilvaWest(state)?(state.dive?Math.max(silvaGround(x,z,state.floors[SILVA_WEST])+.45,PALUS_WATER-.85):PALUS_WATER+.24+Math.sin(time*2.1)*.025):inPalus(state)?(state.dive?Math.max(palusGround(x,z,state.floors[PALUS])+.45,PALUS_WATER-.85):PALUS_WATER+.24+Math.sin(time*2.1)*.025):inLacus(state)?(state.dive?Math.max(lacusGround(x,z,state.floors[LACUS])+.45,LACUS_WATER_Y-.85):LACUS_WATER_Y+.24+Math.sin(time*2.1)*.025):poolEye(x,z,!!state.dive,time))-1.46;
      if(state.floor!==this.groundFloor||Math.abs(want-this.groundY)>3)this.groundY=want;else this.groundY+=(want-this.groundY)*Math.min(1,dt*5);
      this.groundFloor=state.floor;this.groundFall=0;
      return this.groundY;
@@ -1077,7 +1079,7 @@ export class Dungeon3DRenderer {
   /** Under the surface the water is all there is to see: green dusk by day, black by night. Says whether the eyes are under. */
   private lookThroughWater(state:GameState,sky:Sky):boolean{
     const pond=state.floor===PRECINCT&&state.dive&&swimming(state)?pondAt(state.x+PLAN.x0+.5,state.y+PLAN.y0+.5):null;
-    const underground=state.floor===3||inLacus(state),wetland=inPalus(state);
+    const underground=state.floor===3||inLacus(state),wetland=inPalus(state)||inSilvaWest(state);
     const cave=(underground||wetland)&&swimming(state)&&this.camera.position.y<(wetland?PALUS_WATER:inLacus(state)?LACUS_WATER_Y:CAVE_POOL.waterY)-.02;
     const under=cave||!!pond&&this.camera.position.y<(state.ponds?.level[pond.index]??PONDS[pond.index].full)-.02;
     // the cave sets its fog once, so what the water changes is put back by hand
@@ -1260,7 +1262,7 @@ export class Dungeon3DRenderer {
     // from the bells and from the lookout the whole abbey lies below: the camera reaches further and the air is clearer
     const high=state.floor===PRECINCT?THREE.MathUtils.clamp((this.camera.position.y-12)/24,0,1):0;
     if(state.floor!==3){const far=high>.7?HIGH_FAR:roofed?.seen?125:85;if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix();}}
-    if(inPalus(state)){const water=this.levelGroup?.userData.palusWater as THREE.Texture|undefined;water?.offset.set(timeSec*.032,Math.sin(timeSec*.23)*.008);}
+    if(inPalus(state)||inSilvaWest(state)){const water=this.levelGroup?.userData.palusWater as THREE.Texture|undefined;water?.offset.set(timeSec*.032,Math.sin(timeSec*.23)*.008);}
     if(inLacus(state)){const water=this.levelGroup?.userData.lacusWater as THREE.Texture|undefined;water?.offset.set(Math.sin(timeSec*.31)*.016,Math.cos(timeSec*.23)*.012);}
     if(state.floor===SANCTUM.floor){this.breachVisual?.update(anim.breach,timeSec);this.sanctumVisual?.update(timeSec);}
 
@@ -1386,7 +1388,7 @@ export class Dungeon3DRenderer {
     // 3. Atmospheric lighting, fog & first-person torch flicker
     // Down the well of the stair under the church the light goes over to that of the crypt, before the floors change
     const deep=state.floor===PRECINCT&&stairDistance(worldX,worldZ)<9?THREE.MathUtils.clamp((-this.groundY-.2)/2,0,1):0;
-    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||inLacus(state)||inPalusTunnel(state)||state.floor===GALLERY||state.floor===UNDERCROFT||deep>.5,state.torchKind);
+    const appearance=torchAppearance(state.torchFuel, getTile(state,state.x,state.y)?.kind==='gas', state.floor===2||state.floor===3||inLacus(state)||inPalusTunnel(state)||inSilvaCave(state)||state.floor===GALLERY||state.floor===UNDERCROFT||deep>.5,state.torchKind);
     const fuel=appearance.fuel;
 
     // Authored viewmodels follow the same fuel, movement and combat events as the fallback rigs.
@@ -1438,7 +1440,7 @@ export class Dungeon3DRenderer {
       if(this.scene.fog instanceof THREE.FogExp2){
         const under=roofed?.under??0;
         this.scene.fog.color.setHex(sky.horizon).lerp(_sky.setHex(0x17110c),under);
-        const thick=(fogDensity(sky)+(state.floor===PRECINCT?0:inPalus(state)?.032:wooded?.022:.012))*(1-.6*high);
+        const thick=(fogDensity(sky)+(state.floor===PRECINCT?0:(inPalus(state)||inSilvaWest(state))?.032:wooded?.022:.012))*(1-.6*high);
         this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,THREE.MathUtils.lerp(thick,.006,under),Math.min(1,dt*(under?3:1.1)));
         if(deep>0){this.scene.fog.color.lerp(_sky.setHex(0x09141c),deep);this.scene.fog.density=THREE.MathUtils.lerp(this.scene.fog.density,.112,deep);}
       }
@@ -2629,6 +2631,7 @@ export class Dungeon3DRenderer {
         bareTree,leafy:oak?{map:oak.material.map,aspect:oak.aspect,bottomRatio:oak.bottomRatio}:null,flame:()=>this.authoredProps.createWorldFlame()},winter);
       this.worldLights=this.precinctVisual.lights;
       if(map.tiles[BANK.y]?.[BANK.x]?.portal?.targetFloor===PALUS)addPalusBankSign(group,(BANK.x+.5)*CELL_SIZE+1.04,(BANK.y+.5)*CELL_SIZE,0,this.propMats.oakWood);
+      if(map.tiles[SILVA_BANK.y]?.[SILVA_BANK.x]?.portal?.targetFloor===SILVA_WEST)addPalusBankSign(group,(SILVA_BANK.x+.5)*CELL_SIZE+1.04,(SILVA_BANK.y+.5)*CELL_SIZE,0,this.propMats.oakWood);
       // The scrub, the west front of the north wing and the skyline are the old scene, set down in its place
       const at=onMap(SCRUB.x,SCRUB.y),dx=at.x*CELL_SIZE,dz=at.y*CELL_SIZE,first=this.worldLights.length,scrub=new THREE.Group();
       scrub.position.set(dx,0,dz);group.add(scrub);
@@ -2644,6 +2647,11 @@ export class Dungeon3DRenderer {
       const built=buildPalus(group,map,{snow:sky.season==='winter'});
       this.silvaVisual=built.silva;group.userData.palusWater=built.water;
       this.dressOutdoors(group,sky);
+    } else if (floorId===SILVA_WEST&&isSilvaWest(map)) {
+      this.scene.background=this.skyArt??new THREE.Color(0x0f182c);this.scene.fog=new THREE.FogExp2(0x263344,.044);
+      const built=buildSilvaOccidentalis(group,map,{snow:sky.season==='winter'});this.silvaVisual=built.silva;group.userData.palusWater=built.water;
+    } else if (floorId===SILVA_CAVE&&isSilvaCave(map)) {
+      this.scene.background=new THREE.Color(0x09141c);this.scene.fog=new THREE.FogExp2(0x09141c,.071);buildSilvaCave(group,map);
     } else if (floorId===PALUS_TUNNEL&&isPalusTunnel(map)) {
       this.scene.background=new THREE.Color(0x09141c);
       this.scene.fog=new THREE.FogExp2(0x09141c,.071);

@@ -274,7 +274,7 @@ function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps
  return t;
 }
 /** `zone` pours columns into separate meshes, so that what lies behind the viewer is not drawn. `within` = a piece of forest inside a larger scene: no land, trees or slopes beyond its own squares. `snow` = a thin cover between the trails. */
-export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,snow=false,zone,groundOverride}:{within?:boolean;snow?:boolean;zone?:(x:number)=>string;groundOverride?:(x:number,z:number)=>number}={}){
+export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,snow=false,zone,groundOverride,largeWoodland=false}:{within?:boolean;snow?:boolean;zone?:(x:number,y:number)=>string;groundOverride?:(x:number,z:number)=>number;largeWoodland?:boolean}={}){
  const w=new GeometryWriter(),textures:THREE.Texture[]=[],time={value:0};let cells=0;const land=buildSilvaLand(map);
  const ground=groundOverride??((x:number,z:number)=>land.height(x/CELL_SIZE,z/CELL_SIZE));
  const Q=8,step=CELL_SIZE/Q,heights=new Map<string,number>();
@@ -287,12 +287,25 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
  };
  w.ground=meshGround;
  const anchor=(x:number,z:number)=>{w.pos=[x,.006+meshGround(x,z),z];};
+ // Large woodland uses a small library of real tree meshes. Rotation, seed,
+ // size and placement remain per tile; instance batches retain spatial culling.
+ const templates=new Map<string,{geo:GeometryWriter;chunks:Map<string,THREE.Matrix4[]>}>();
+ const woody=(a:SilvaAsset)=>['birch','beech','oak','spruce','fir'].includes(a.family);
+ const queueTree=(a:SilvaAsset,x:number,y:number,seed:number)=>{
+  const variant=(seed>>>0)%2,key=a.family+':'+a.variant+':'+variant;
+  let t=templates.get(key);
+  if(!t){const geo=new GeometryWriter();tree(geo,a,rng(17381+a.variant*1799+variant*3817),true);t={geo,chunks:new Map()};templates.set(key,t);}
+  const chunk=Math.floor(x/26)+','+Math.floor(y/25);
+  let group=t.chunks.get(chunk);if(!group){group=[];t.chunks.set(chunk,group);}
+  const mat=new THREE.Matrix4().makeRotationY(-w.rotation).scale(new THREE.Vector3(w.scale,w.scale,w.scale));
+  mat.setPosition(w.pos[0],w.pos[1]-.08*w.scale,w.pos[2]);group.push(mat);
+ };
  for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
-  const tile=map.tiles[y][x],s=tile.silva;if(!s)continue;cells++;w.zone=zone?'|'+zone(x):'';
+  const tile=map.tiles[y][x],s=tile.silva;if(!s)continue;cells++;w.zone=zone?'|'+zone(x,y):'';
   const r=rng(s.seed??(x*17131+y*4111+417));const cx=(x+.5)*CELL_SIZE,cz=(y+.5)*CELL_SIZE;
   w.pos=[cx,.008,cz];w.scale=1;w.rotation=0;const m=CELL_SIZE/2;
   const u=x/map.width,v=y/map.height,du=1/map.width,dv=1/map.height;
-  const vertices=Array.from({length:Q+1},(_,j)=>Array.from({length:Q+1},(_,i):V=>{const px=-m+i/Q*CELL_SIZE,pz=-m+j/Q*CELL_SIZE;return [px,gridHeight(x*Q+i,y*Q+j),pz];}));
+  const vertices=groundOverride?[]:Array.from({length:Q+1},(_,j)=>Array.from({length:Q+1},(_,i):V=>{const px=-m+i/Q*CELL_SIZE,pz=-m+j/Q*CELL_SIZE;return [px,gridHeight(x*Q+i,y*Q+j),pz];}));
   if(!groundOverride)for(let j=0;j<Q;j++)for(let i=0;i<Q;i++){const u0=u+du*i/Q,v0=v+dv*j/Q,u1=u0+du/Q,v1=v0+dv/Q;w.quad('terrain',vertices[j][i],vertices[j+1][i],vertices[j+1][i+1],vertices[j][i+1],[u0,v0,u0,v1,u1,v1,u1,v0],1);}
   anchor(cx,cz);
   const a=silvaAsset(s.asset),blocked=tile.kind==='bush_wall'||tile.kind==='wall';
@@ -301,16 +314,16 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
     if(!blocked){const side=r()>.5?1:-1;let px=cx+side*1.04,pz=cz+(r()-.5)*1.4;if(land.edge(px/CELL_SIZE,pz/CELL_SIZE)<.04){px=cx-side*1.12;pz=cz+.94;}anchor(px,pz);if(a.blocking)w.scale*=.52;}
     // In the thick of a wood inside a larger scene nobody ever comes close: simpler branches will do
     const deep=within&&blocked&&['birch','beech','oak','spruce','fir'].includes(a.family)&&![-1,0,1].some(dy=>[-1,0,1].some(dx=>{const n=map.tiles[y+dy]?.[x+dx];return !!n&&!['bush_wall','wall','fixture'].includes(n.kind);}));
-    if(deep)tree(w,a,r,true);else prop(w,a,r);
+    if(largeWoodland&&woody(a)&&(s.seed??x*31+y*71)%13!==0)queueTree(a,x,y,s.seed??x*31+y*71);else if(deep)tree(w,a,r,true);else prop(w,a,r);
   }
-  if(!blocked&&!a&&s.density==='sparse'&&s.ground!=='path'&&r()<.65){anchor(cx+(r()>.5?1:-1)*1.16,cz+(r()>.5?1:-1)*1.06);w.scale=.58+r()*.13;w.rotation=r()*TAU;tree(w,silvaAsset(r()<.7?'birch_young':'beech_young')!,r,true);}
-  const count=s.density==='clearing'?2:s.density==='sparse'?3:4;
+  if(!blocked&&!a&&s.density==='sparse'&&s.ground!=='path'&&r()<.65){anchor(cx+(r()>.5?1:-1)*1.16,cz+(r()>.5?1:-1)*1.06);w.scale=.58+r()*.13;w.rotation=r()*TAU;const young=silvaAsset(r()<.7?'birch_young':'beech_young')!;if(largeWoodland)queueTree(young,x,y,s.seed??x*31+y*71);else tree(w,young,r,true);}
+  const count=largeWoodland?((s.seed??x*31+y*71)%3===0?0:1):s.density==='clearing'?2:s.density==='sparse'?3:4;
   for(let j=0;j<count;j++){const px=cx+(j%2?1:-1)*(.94+r()*.38),pz=cz+(r()-.5)*2.5;
    if(land.edge(px/CELL_SIZE,pz/CELL_SIZE)<.035)continue;anchor(px,pz);w.scale=.45+r()*.38;w.rotation=r()*TAU;const detail=silvaAsset(['fern_green','moss_pad','twigs_small','rock_rubble','fungi_cluster','grass_patch','rock_flat','rock_round'][Math.floor(r()*8)])!;prop(w,detail,r);}
   // A low fringe around banks/rocks and old trunks, sparse in the open
   // arboretum so it does not become a corridor of identical plants.
   const gr=rng((s.seed??x*17131+y*4111)^0x4ab0132);
-  for(let j=0;j<(blocked?3:s.density==='clearing'?1:2);j++){
+  for(let j=0;j<(largeWoodland?((s.seed??x*31+y*71)%2===0?1:0):blocked?3:s.density==='clearing'?1:2);j++){
    const angle=gr()*TAU,dist=.78+gr()*.43,px=cx+Math.cos(angle)*dist,pz=cz+Math.sin(angle)*dist;
    if(land.edge(px/CELL_SIZE,pz/CELL_SIZE)<.06)continue;
    anchor(px,pz);w.scale=.58+gr()*.40;w.rotation=gr()*TAU;grassTuft(w,gr,0,0,.16+gr()*.12,5+Math.floor(gr()*4));
@@ -340,14 +353,30 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
  }
  const group=new THREE.Group();group.name='SILVA · matný 3D les';
  const poured=new Map<string,THREE.MeshStandardMaterial>();
- for(const [key,b] of w.batches){const id=key.split('|')[0];
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(b.color,3));g.computeVertexNormals();g.computeBoundingSphere();
-  const same=poured.get(id);if(same){const more=new THREE.Mesh(g,same);more.name='SILVA '+id;group.add(more);continue;}
+ const geoFor=(b:Batch)=>{
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(b.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(b.uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(b.color,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
+ };
+ const materialFor=(id:string)=>{const same=poured.get(id);if(same)return same;
   const tex=id==='terrain'?terrainAtlas(map,land,w.stamps,snow,within?56:96):texture(id);textures.push(tex);
   const mat=new THREE.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,metalness:0,side:THREE.DoubleSide});
   if(['leaf','needle','green','grass','birch','bark','beech'].includes(id)){mat.onBeforeCompile=shader=>{shader.uniforms.silvaTime=time;shader.vertexShader='uniform float silvaTime;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n float sway = clamp((position.y-1.6)*.19,0.,1.); transformed.x += sin(silvaTime*.9+position.x*.57+position.z*.42)*.045*sway; transformed.z += cos(silvaTime*.68+position.z*.6)*.025*sway;');};mat.customProgramCacheKey=()=> 'silva-wind-v1';}
   makeMatte(mat);poured.set(id,mat);
-  const mesh=new THREE.Mesh(g,mat);mesh.name='SILVA '+id;group.add(mesh);
+  return mat;
+ };
+ let triangles=0,uniqueTriangles=0,instances=0;
+ for(const [key,b] of w.batches){const id=key.split('|')[0],g=geoFor(b),mesh=new THREE.Mesh(g,materialFor(id));
+  mesh.name='SILVA '+id;group.add(mesh);triangles+=b.p.length/9;uniqueTriangles+=b.p.length/9;
+ }
+ for(const t of templates.values()){
+  for(const rows of t.chunks.values())instances+=rows.length;
+  for(const [id,b] of t.geo.batches){
+   const g=geoFor(b),mat=materialFor(id);uniqueTriangles+=b.p.length/9;
+   for(const transforms of t.chunks.values()){
+    const mesh=new THREE.InstancedMesh(g,mat,transforms.length);
+    transforms.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
+    mesh.name='SILVA '+id;group.add(mesh);triangles+=b.p.length/9*transforms.length;
+   }
+  }
  }
  // Light drizzle only in the forest: one batched, camera-relative line mesh.
  const rainCount=180,rainRng=rng(12581),drops=Array.from({length:rainCount},()=>[rainRng()*18-9,rainRng()*8,rainRng()*18-9]);
@@ -363,7 +392,7 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
  const drifting=new THREE.Mesh(leafGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.83,depthWrite:false}));drifting.frustumCulled=false;drifting.visible=false;group.add(drifting);
  root.add(group);group.userData.silvaTextures=textures;
  // From afar the undergrowth is lost in the mist
- const small=zone?group.children.filter(o=>['SILVA grass','SILVA green','SILVA leaf','SILVA fungi','SILVA moss'].includes(o.name)):[];
+ const small=zone?group.children.filter(o=>!(o instanceof THREE.InstancedMesh)&&['SILVA grass','SILVA green','SILVA leaf','SILVA fungi','SILVA moss'].includes(o.name)):[];
  return {update:(t:number,x=0,z=0,wet=false,inside=false)=>{time.value=t;rain.visible=wet;
  for(const o of small){const b=(o as THREE.Mesh).geometry.boundingSphere!;o.visible=Math.hypot(x-b.center.x,z-b.center.z)<b.radius+22;}
  drifting.visible=inside;
@@ -374,7 +403,7 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
    leafPositions.set([px-ux,py,pz-uz,px+b,py+sz,pz-b,px+ux,py,pz+uz,px-ux,py,pz-uz,px+ux,py,pz+uz,px-b,py-sz,pz+b],i*18);
   }
   leafGeo.attributes.position.needsUpdate=true;
- }if(wet){rain.position.set(x,0,z);for(let i=0;i<drops.length;i++){const [dx,dy,dz]=drops[i],y=((dy-t*5.2)%8+8)%8;rainPositions.set([dx,y,dz,dx-.055,y+.28,dz+.018],i*6);}rainGeo.attributes.position.needsUpdate=true;}},cells,triangles:[...w.batches.values()].reduce((s,b)=>s+b.p.length/9,0)};
+ }if(wet){rain.position.set(x,0,z);for(let i=0;i<drops.length;i++){const [dx,dy,dz]=drops[i],y=((dy-t*5.2)%8+8)%8;rainPositions.set([dx,y,dz,dx-.055,y+.28,dz+.018],i*6);}rainGeo.attributes.position.needsUpdate=true;}},cells,triangles,uniqueTriangles,instances};
 }
 
 /** One actual SILVA oak, without outdoor ground, rain, wind or surrounding forest.

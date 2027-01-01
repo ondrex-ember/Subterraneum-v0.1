@@ -1,5 +1,7 @@
+import {installSilva,lazySilvaPortal,silvaCrossing} from './silvaOccidentalis';
+import {SILVA_WEST,SILVA_CAVE,inSilvaWest} from './silvaOccidentalisData';
 import {installPalus,lazyPalusPortal,palusCrossing} from './palus';
-import {PALUS_TUNNEL,inPalus} from './palusData';
+import {PALUS,PALUS_TUNNEL,inPalus} from './palusData';
 import {cellaSlot} from './cellaLayout';
 import {MELEE_MODE_SPECS} from './meleeCombat';
 import {directionMode, canWeaponParry, hasMeleeShield} from './meleeAdapter';
@@ -697,7 +699,7 @@ function movePartyCore(
 
 /** `from` is where the step started, or null for the free view, which changes the floors of the stair by itself. */
 function crossPassage(state:GameState,from:GameState|null):void{
- const to=passageCrossing(state)??undercroftCrossing(state)??palusCrossing(state)??(from?stairCrossing(from,state):null);
+ const to=passageCrossing(state)??undercroftCrossing(state)??palusCrossing(state)??silvaCrossing(state)??(from?stairCrossing(from,state):null);
  if(to)changeFloor(state,to);
 }
 function takeTowerPlace(state:GameState,to:TowerPlace):void{
@@ -722,7 +724,8 @@ export function takeStair(state:GameState,to:{floor:number;x:number;y:number}):G
  return reconcileFriendlyCat(next,state);
 }
 function changeFloor(state:GameState,to:{floor:number;x:number;y:number}):void{
- if(to.floor===PALUS_TUNNEL&&!installPalus(state))return;
+ if((to.floor===PALUS||to.floor===PALUS_TUNNEL)&&!installPalus(state))return;
+ if((to.floor===SILVA_WEST||to.floor===SILVA_CAVE)&&!installSilva(state))return;
  if(to.floor===GALLERY)installGallery(state);
  if(to.floor===UNDERCROFT)installUndercroft(state);
  delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;
@@ -1216,7 +1219,7 @@ export function getContextualInteractLabel(state: GameState,realtimeMode=false):
   if (facility === 'chest' && !state.monastery.chest?.places) return 'Světlý obdélník na dlažbě';
   if (facility) return FACILITIES[facility].label;
 
-  if (here?.portal && (state.floors[here.portal.targetFloor]||lazyPalusPortal(state,here.portal))) {
+  if (here?.portal && (state.floors[here.portal.targetFloor]||lazyPalusPortal(state,here.portal)||lazySilvaPortal(state,here.portal))) {
     const targetName = state.floors[here.portal.targetFloor]?.name ?? `Patro ${here.portal.targetFloor}`;
     return here.portal.label?.trim() || `Přejít: ${targetName}`;
   }
@@ -1644,7 +1647,7 @@ function interactDungeonCore(
   }
 
   // 1. Vertical transitions on current tile (data-driven custom portals take precedence)
-  if (here?.portal && (next.floors[here.portal.targetFloor]||lazyPalusPortal(next,here.portal)&&installPalus(next))) {
+  if (here?.portal && (next.floors[here.portal.targetFloor]||lazyPalusPortal(next,here.portal)&&installPalus(next)||lazySilvaPortal(next,here.portal)&&installSilva(next))) {
     const portal = here.portal;
     const targetMap = next.floors[portal.targetFloor];
     const tx = Math.max(0, Math.min(targetMap.width - 1, portal.targetX));
@@ -2018,7 +2021,7 @@ export function extinguishTorch(state:GameState):GameState{
  const next=cloneState(state);next.torchReserve=next.torchFuel;next.torchFuel=0;
  appendLog(next,'narrative',`Uhasil jsi louč. Uchoval jsi ${Math.round(next.torchReserve)} % paliva.`);return next;
 }
-export const canThrowExplorationSmoke=(s:GameState)=>s.mode==='playing'&&s.floor>0&&!inPalus(s)&&!s.activeEnemyId&&(!s.explorationSmoke||s.explorationSmoke.floor!==s.floor)&&bagCount(s,'smoke_pellet')>0;
+export const canThrowExplorationSmoke=(s:GameState)=>s.mode==='playing'&&s.floor>0&&!inPalus(s)&&!inSilvaWest(s)&&!s.activeEnemyId&&(!s.explorationSmoke||s.explorationSmoke.floor!==s.floor)&&bagCount(s,'smoke_pellet')>0;
 export function throwExplorationSmoke(state:GameState,customRoll?:RollFn,realtimeMode=false):GameState{
  if(!canThrowExplorationSmoke(state))return state;
  const next=cloneState(state);changeBag(next,'smoke_pellet',-1);

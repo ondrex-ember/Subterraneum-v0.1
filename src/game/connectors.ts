@@ -1,3 +1,4 @@
+import {isSilvaWest,isSilvaCave} from './silvaOccidentalisData';
 import {isPalus,isPalusTunnel} from './palusData';
 /** Connectors (spojky): one physical place with two map representations.
  * Every shared place is registered here. Side-room masks share state but never
@@ -30,6 +31,9 @@ export const CONNECTORS:readonly Connector[]=[
   size:{owner:sizeOf(b.floor),twin:sizeOf(b.mirror.floor)},mirrorOnly:true as const,
  }]:[]),
  {id:'palus_bank',owner:{floor:-2,x:46,y0:3,y1:3},twin:{floor:7,dx:-26,dy:38},size:{owner:[91,91],twin:[40,42]},exactOnly:true},
+ {id:'silva_bank',owner:{floor:-2,x:10,y0:3,y1:3},twin:{floor:9,dx:24,dy:46},size:{owner:[91,91],twin:[51,50]},exactOnly:true},
+ {id:'silva_marsh',owner:{floor:7,x:0,y0:18,y1:18},twin:{floor:9,dx:50,dy:8},size:{owner:[40,42],twin:[51,50]},exactOnly:true},
+ {id:'silva_cave',owner:{floor:8,x:0,y0:3,y1:3},twin:{floor:10,dx:18,dy:13},size:{owner:[12,65],twin:[19,18]},exactOnly:true},
  {id:'palus_tunnel',owner:{floor:4,x:0,y0:13,y1:13},twin:{floor:8,dx:8,dy:50},size:{owner:[23,24],twin:[12,65]},exactOnly:true},
 ];
 export function connectorCells(c:Connector):readonly Cell[]{
@@ -44,6 +48,12 @@ const grate=(t:DungeonTile)=>t.kind==='door_locked'||t.kind==='door_open';
 export function linked(floors:Floors,c:Connector):boolean{
  const a=floors[c.owner.floor],b=floors[c.twin.floor];
  if(!isShape(a,c.size.owner)||!isShape(b,c.size.twin))return false;
+ if(c.id==='silva_bank'){
+  const p=at(a,10,3)?.portal,q=at(b,34,49)?.portal;
+  if(!isSilvaWest(b)||at(a,10,3)?.yard!=='bank'||p?.targetFloor!==9||p.targetX!==34||p.targetY!==49||q?.targetFloor!==-2||q.targetX!==10||q.targetY!==3)return false;
+ }
+ if(c.id==='silva_marsh'&&(!isPalus(a)||!isSilvaWest(b)||at(a,0,18)?.kind!=='floor'||at(b,50,26)?.kind!=='floor'))return false;
+ if(c.id==='silva_cave'&&(!isPalusTunnel(a)||!isSilvaCave(b)||at(a,0,3)?.kind!=='floor'||at(b,18,16)?.kind!=='floor'))return false;
  if(c.id==='palus_bank'&&(!isPalus(b)||at(a,46,3)?.portal?.targetFloor!==7||at(b,20,41)?.portal?.targetFloor!==-2))return false;
  if(c.id==='palus_tunnel'&&(!isPalusTunnel(b)||at(a,8,1)?.kind!=='hatch_up'))return false;
  return connectorCells(c).every(([x,y])=>{

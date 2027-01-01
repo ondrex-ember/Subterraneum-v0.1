@@ -1,3 +1,5 @@
+import {SILVA_WEST,SILVA_CAVE} from './silvaOccidentalisData';
+import {restoreSilvaAccess} from './silvaOccidentalis';
 import {PALUS,PALUS_TUNNEL} from './palusData';
 import {restorePalusAccess} from './palus';
 import {LACUS,isLacusMap,LACUS_BLUEPRINT,LACUS_CRYPT,LACUS_ENTRY_PORTAL,LACUS_LADDER} from './lacusData';
@@ -150,7 +152,7 @@ export function createInitialFloors(seed: number, packOverride?: StaticFloorsPac
   const pack = packOverride ?? STATIC_PACK;
   const floors: Record<FloorId, FloorMap> = { [-1]: createMonasteryFloor() };
   for (const bp of pack.floors) {
-    if (bp.id === 3 || (!packOverride && (bp.id===PALUS||bp.id===PALUS_TUNNEL))) continue; // 3 is reserved for the procedural infinite cave
+    if (bp.id === 3 || (!packOverride && (bp.id===PALUS||bp.id===PALUS_TUNNEL||bp.id===SILVA_WEST||bp.id===SILVA_CAVE))) continue; // 3 is reserved for the procedural infinite cave
     floors[bp.id] = buildFloorFromBlueprint(bp);
   }
 
@@ -159,7 +161,7 @@ export function createInitialFloors(seed: number, packOverride?: StaticFloorsPac
     carveProceduralWing(floors[2], seed);
   }
   installPrecinct({ floors });
-  restorePalusAccess({floors});
+  restorePalusAccess({floors});restoreSilvaAccess({floors});
 
   return floors;
 }

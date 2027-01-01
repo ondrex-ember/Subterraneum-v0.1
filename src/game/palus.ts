@@ -1,3 +1,4 @@
+import {restoreSilvaAccess} from './silvaOccidentalis';
 /** Runtime installation of the authored pack and its two external connectors.
  * Lazy like the well galleries, compatible with pre-Palus saves and editor drafts. */
 import {buildFloorFromBlueprint} from './mapBlueprints';
@@ -33,7 +34,7 @@ export function installPalus(s:Maps):boolean{
  if(!safeIds(s))return false;
  if(!s.floors[PALUS])s.floors[PALUS]=buildFloorFromBlueprint(PALUS_BP);
  if(!s.floors[PALUS_TUNNEL])s.floors[PALUS_TUNNEL]=buildFloorFromBlueprint(PALUS_TUNNEL_BP);
- restorePalusAccess(s);return true;
+ restorePalusAccess(s);restoreSilvaAccess(s);return true;
 }
 export function lazyPalusPortal(s:Maps&Pick<GameState,'floor'|'x'|'y'>,p:TilePortal){
  return s.floor===BANK.floor&&s.x===BANK.x&&s.y===BANK.y&&same(p,BANK_PORTAL)&&safeIds(s);

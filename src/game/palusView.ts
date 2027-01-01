@@ -9,7 +9,7 @@ import {hash32,rng32,TILE_METERS as S} from './world/coords';
 import {PALUS_WATER,SHAFT,SHAFT_BOTTOM,SHAFT_CLIMB,bridgeAt,bridgeDeck,palusBed,palusBedMesh,palusGround,tunnelGround,TUNNEL_SEAM} from './palusData';
 
 type V=[number,number,number];
-class Batch{
+export class Batch{
  p:number[]=[];uv:number[]=[];c:number[]=[];
  tri(a:V,b:V,c:V,color:THREE.Color,vertical=false){
   for(const [x,y,z] of [a,b,c]){this.p.push(x,y,z);this.uv.push(...(vertical?[(x+z)/3,y/3]:[x/3,z/3]));this.c.push(color.r,color.g,color.b);}
@@ -20,12 +20,12 @@ class Batch{
   const mesh=new THREE.Mesh(g,material);mesh.name=name;return mesh;
  }
 }
-const shade=(hex:number,n=1)=>new THREE.Color(hex).multiplyScalar(n);
+export const shade=(hex:number,n=1)=>new THREE.Color(hex).multiplyScalar(n);
 const WAYS=[[0,-1],[1,0],[0,1],[-1,0]] as const;
-const box=(group:THREE.Group,mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,z:number,rot=0)=>{
+export const box=(group:THREE.Group,mat:THREE.Material,w:number,h:number,d:number,x:number,y:number,z:number,rot=0)=>{
  const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);b.position.set(x,y,z);b.rotation.y=rot;group.add(b);return b;
 };
-function artMaterials(group:THREE.Group){
+export function artMaterials(group:THREE.Group){
  const tex:THREE.Texture[]=[];
  const rock=(surface:'floor'|'wall'|'roof',color:number)=>{
   const art=createCaveSurface(surface);tex.push(art.map,art.normalMap);
@@ -36,7 +36,7 @@ function artMaterials(group:THREE.Group){
  group.userData.silvaTextures=tex;
  return {tex,wood,rock};
 }
-function waterTex(){
+export function waterTex(){
  const n=96,buf=new Uint8Array(n*n*4);
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const t=x/n*Math.PI*2,u=y/n*Math.PI*2,w=Math.sin(u*7+.9*Math.sin(t*2))+Math.sin(u*12+t*2)*.38;
@@ -119,7 +119,7 @@ export function buildPalusTunnel(root:THREE.Group,map:FloorMap){
    floor.quad(base(X,Z),base(X,Z+1),base(X+1,Z+1),base(X+1,Z),shade(0xffffff,.68+rng()*.21));
    if(!shaft)roof.quad(cap(X,Z),cap(X+1,Z),cap(X+1,Z+1),cap(X,Z+1),shade(0xffffff,.63+rng()*.23));
   }
-  for(const [dx,dz] of WAYS)if(!opened(x+dx,y+dz)&&!(seam&&dx===1)){
+  for(const [dx,dz] of WAYS)if(!opened(x+dx,y+dz)&&!(seam&&dx===1)&&!(x===0&&y===3&&dx===-1)){
    const point=(i:number,v:number):V=>{
     const X=dx!==0?(dx>0?c:a):a+i,Z=dz!==0?(dz>0?d:b):b+i;
     const irregular=.20*Math.sin(i*Math.PI/S)*Math.sin(v*Math.PI)*Math.sin(Z*2+X+v*9);
@@ -133,6 +133,11 @@ export function buildPalusTunnel(root:THREE.Group,map:FloorMap){
    for(const k of [-1,1])box(group,wood,.22,3.06,.27,cx+k*1.36,h+1.53,z).rotation.z=k*.02;
    box(group,wood,2.9,.26,.33,cx,h+3.03,z);
   }
+ }
+ if(opened(0,3)){
+  const z=10.5,h=yAt(z),c=shade(0xffffff,.72);
+  floor.quad([-3,h,9],[-3,h,12],[0,h,12],[0,h,9],c);roof.quad([-3,h+3.35,9],[0,h+3.35,9],[0,h+3.35,12],[-3,h+3.35,12],c);
+  for(const z of [9,12])walls.quad([-3,h,z],[0,h,z],[0,h+3.35,z],[-3,h+3.35,z],c,true);
  }
  group.add(floor.mesh('Palus tunnel · graded floor',f),walls.mesh('Palus tunnel · rock and masonry',w),roof.mesh('Palus tunnel · ceiling',r));
  // The head of the shaft is physically aligned with its wellhead above.

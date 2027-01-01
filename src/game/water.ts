@@ -1,3 +1,4 @@
+import {inSilvaWest} from './silvaOccidentalisData';
 import {inPalus} from './palusData';
 import {inLacus} from './lacusData';
 import {THIRST_STAGES} from './survival';
@@ -37,10 +38,10 @@ function atBasin(s:GameState):boolean{
 /** A source that is used on the spot. The wells have their own plaque instead. */
 export function waterSource(s:GameState):WaterSource|null{
  if(atBasin(s))return 'basin';
- if(s.floor===3||inLacus(s)||inPalus(s)){
+ if(s.floor===3||inLacus(s)||inPalus(s)||inSilvaWest(s)){
   if(s.floor===3&&springFacing(s))return 'spring';
   const [dx,dy]=VEC[s.dir];
-  if(['water','cave_pool'].includes(getTile(s,s.x+dx,s.y+dy)?.kind??'')&&!onLevel(s)||(getTile(s,s.x,s.y)?.kind==='water'||(inLacus(s)||inPalus(s))&&getTile(s,s.x,s.y)?.kind==='cave_pool'))return 'pool';
+  if(['water','cave_pool'].includes(getTile(s,s.x+dx,s.y+dy)?.kind??'')&&!onLevel(s)||(getTile(s,s.x,s.y)?.kind==='water'||(inLacus(s)||inPalus(s)||inSilvaWest(s))&&getTile(s,s.x,s.y)?.kind==='cave_pool'))return 'pool';
  }
  return null;
 }
@@ -60,7 +61,7 @@ export function fillSkin(s:GameState,from:WaterSource|'well'):GameState{
  if(fillBlocker(s))return s;
  const next=cloneState(s),w=skinOf(next);
  next.water={...w,raw:SKIN_SIPS-w.boiled-w.holy};
- appendLog(next,'narrative',`${from==='spring'?SPRING_FILLED[springFacing(next)?.kind??'drip']:FILLED[from]} (${SKIN_SIPS}/${SKIN_SIPS})`);
+ appendLog(next,'narrative',`${from==='spring'?SPRING_FILLED[springFacing(next)?.kind??'drip']:from==='pool'&&inSilvaWest(next)?'Nabral jsi do měchu vodu v západním lese.':FILLED[from]} (${SKIN_SIPS}/${SKIN_SIPS})`);
  return next;
 }
 export const thirstOf=(s:GameState):number=>s.survival?.thirst??0;

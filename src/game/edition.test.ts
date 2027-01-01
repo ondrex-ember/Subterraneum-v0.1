@@ -7,11 +7,11 @@ import {STORAGE_KEY} from './saveState';
 
 test('the full game has everything open and keeps its usual saved game',()=>{
  assert.equal(PUBLIC_EDITION,false);assert.equal(SLOT,'');assert.equal(STORAGE_KEY,'subterraneum_expedition_v6');
- for(const floor of [-2,-1,0,1,2,3,4,5,6,7,8])assert.ok(floorOpen(floor));
+ for(const floor of [-2,-1,0,1,2,3,4,5,6,7,8,9,10])assert.ok(floorOpen(floor));
 });
 test('the public edition has only what lies below ground',()=>{
- assert.deepEqual([-2,-1,0,1,2,3,4,5,6,7,8].map(areaOf),['surface','house','surface','underground','underground','underground','underground','underground','underground','surface','underground']);
- assert.deepEqual([-2,-1,0,1,2,3,4,5,6,7,8].filter(f=>floorOpen(f,true)),[1,2,3,4,5,6,8]);
+ assert.deepEqual([-2,-1,0,1,2,3,4,5,6,7,8,9,10].map(areaOf),['surface','house','surface','underground','underground','underground','underground','underground','underground','surface','underground','surface','underground']);
+ assert.deepEqual([-2,-1,0,1,2,3,4,5,6,7,8,9,10].filter(f=>floorOpen(f,true)),[1,2,3,4,5,6,8,10]);
 });
 test('every way up is held, with a reason; moves below ground pass',()=>{
  const below=createInitialGameState(1465,true);

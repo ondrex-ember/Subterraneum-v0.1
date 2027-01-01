@@ -1,3 +1,4 @@
+import {inSilvaWest,inSilvaCave} from './silvaOccidentalisData';
 import {inPalus,inPalusTunnel} from './palusData';
 import {nearBuiltFlame} from './caveFire';
 import type {GameState} from './types';
@@ -42,7 +43,7 @@ function muralHash(x:number,y:number,salt:number){
 /** Real, authored ignition sources at the same tiles as rendered fixtures.
  * Standing on or directly beside the source, not a light through a wall. */
 export function nearWorldFlame(s:GameState):boolean{
- if(s.floor<=0||inPalus(s)||inPalusTunnel(s))return false;
+ if(s.floor<=0||inPalus(s)||inPalusTunnel(s)||inSilvaWest(s)||inSilvaCave(s))return false;
  if(nearBuiltFlame(s))return true;
  const around=[[0,0],[0,-1],[0,1],[-1,0],[1,0]];
  for(const [dx,dy] of around){
