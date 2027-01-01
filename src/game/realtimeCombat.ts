@@ -1,8 +1,8 @@
 import {getMeleeTimings, isFlowCombo, MELEE_MODE_SPECS, type MeleeTimings} from './meleeCombat';
 import {directionMode, meleeWeapon, meleeReachTiles, hasMeleeShield, canWeaponParry} from './meleeAdapter';
 import type {MeleeAttackMode, MeleeImpactEvent, WeaponId} from './types';
-import {CELLA_FLY_ID,CELLA_FLY_HOME} from './cellaFly';
-import {ARANEA_DUMMY_ID,CELLA_SPIDER_ID,isCellaFriend} from './cellaSpider';
+import {FLY_HOMES} from './cellaFly';
+import {ARANEA_DUMMY_ID,FRIEND_IDS,isCellaFriend} from './cellaSpider';
 import {isStoneGiant,isDormantStoneGiant,GIANT_WAKE_SECONDS,GIANT_RADIUS_TILES} from './stoneGiant';
 /**
  * Ultima Underworld II-Inspired Real-Time 3D D&D 5e Combat Simulation
@@ -857,20 +857,21 @@ export function stepRealtimeCombat(
   // 6. Enemy 3D spatial AI, collision separation, telegraphs & combat strikes
   let anyActiveAggro = false;
   const torchLit = state.torchFuel > 0;
-  // The Cella fly is a visible actor, but never a foe or a collision body.
-  const pet=rt.enemies.get(CELLA_FLY_ID);
-  if(pet&&rt.possessedEnemyId!==pet.id){
+  // A friendly fly is a visible actor, but never a foe or a collision body.
+  for(const home of FLY_HOMES){
+    const pet=rt.enemies.get(home.id);
+    if(!pet||rt.possessedEnemyId===pet.id)continue;
     pet.aiState='idle';pet.windupProgress=pet.lungeAmount=0;pet.vx=pet.vz=0;
     // where nobody takes her about the room, she hangs round her place
     if(!pet.roams){
       pet.stateTimer=(pet.stateTimer+dt)%(Math.PI*2/1.6);
       const t=pet.stateTimer*1.6;
-      pet.wx=CELLA_FLY_HOME.x+.5+Math.cos(t)*.12;
-      pet.wz=CELLA_FLY_HOME.y+.5+Math.sin(t)*.12;
+      pet.wx=home.x+.5+Math.cos(t)*.12;
+      pet.wz=home.y+.5+Math.sin(t)*.12;
       pet.facingYaw=t+Math.PI/2;
     }
   }
-  const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId&&a.id!==CELLA_FLY_ID&&a.id!==CELLA_SPIDER_ID&&a.id!==ARANEA_DUMMY_ID&&!rt.webbed?.has(a.id));
+  const actors = [...rt.enemies.values()].filter(a=>a.id!==rt.possessedEnemyId&&!FRIEND_IDS.has(a.id)&&a.id!==ARANEA_DUMMY_ID&&!rt.webbed?.has(a.id));
   const guard = rt.guard;
   const isWalkableForFoe = guard
     ? (tx: number, ty: number) => isWalkable(tx, ty) && !(tx === Math.floor(guard.x) && ty === Math.floor(guard.y))

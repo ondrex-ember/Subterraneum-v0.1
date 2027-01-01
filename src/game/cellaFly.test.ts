@@ -27,7 +27,7 @@ const noop=()=>{};
 
 test('Cella: a single harmless fly is already visible two squares ahead after entering; Musca works and costs 12 Calm',()=>{
  const s=inCella();const e=fly(s);
- assert.ok(e);assert.equal(s.enemies.filter(isCellaFly).length,1);
+ assert.ok(e);assert.equal(s.enemies.filter(e=>e.id===CELLA_FLY_ID).length,1);
  assert.deepEqual([e.x,e.y],[CELLA_FLY_HOME.x,CELLA_FLY_HOME.y]);assert.equal(e.xpReward,0);assert.deepEqual(e.loot,[]);
  assert.equal(installCellaFly(s),false);
  const rt=createRealtimeCombatRuntime(s),walk=(x:number,y:number)=>isFreeTileWalkable(s,x,y),p={x:s.x+.5,y:s.y+.5,yaw:Math.PI};
@@ -61,13 +61,13 @@ test('Cella: fly hovers, remains unaware even at touching distance, and is absen
 test('Cella: old save and imported expedition get one fly without resetting the player, and rebuilt rooms are left alone',()=>{
  const s=inCella();s.enemies=s.enemies.filter(e=>!isCellaFly(e));
  const raw=serializeExpedition(s),imported=readExpedition(raw);
- assert.equal(imported.enemies.filter(isCellaFly).length,1);assert.deepEqual([imported.floor,imported.x,imported.y],[s.floor,s.x,s.y]);
- assert.equal(readExpedition(serializeExpedition(imported)).enemies.filter(isCellaFly).length,1);
+ assert.equal(imported.enemies.filter(e=>e.id===CELLA_FLY_ID).length,1);assert.deepEqual([imported.floor,imported.x,imported.y],[s.floor,s.x,s.y]);
+ assert.equal(readExpedition(serializeExpedition(imported)).enemies.filter(e=>e.id===CELLA_FLY_ID).length,1);
  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'window'),mem=new Map([[STORAGE_KEY,raw]]);
  Object.defineProperty(globalThis,'window',{configurable:true,value:{localStorage:{getItem:(k:string)=>mem.get(k)??null,setItem:(k:string,v:string)=>mem.set(k,v),removeItem:(k:string)=>mem.delete(k)}}});
- try{const loaded=loadExpeditionState()!;assert.ok(loaded);assert.equal(loaded.enemies.filter(isCellaFly).length,1);assert.equal(fly(loaded).id,CELLA_FLY_ID);}
+ try{const loaded=loadExpeditionState()!;assert.ok(loaded);assert.equal(loaded.enemies.filter(e=>e.id===CELLA_FLY_ID).length,1);assert.equal(fly(loaded).id,CELLA_FLY_ID);}
  finally{if(descriptor)Object.defineProperty(globalThis,'window',descriptor);else Reflect.deleteProperty(globalThis,'window');}
- const own=structuredClone(s);own.floors[-1].tiles[2][32]={kind:'wall'};assert.equal(installCellaFly(own),false);
+ const own=structuredClone(s);own.floors[-1].tiles[2][32]={kind:'wall'};installCellaFly(own);assert.ok(!own.enemies.some(e=>e.id===CELLA_FLY_ID),'no fly in the wall');
  const scenario=structuredClone(s);scenario.enemies=[];assert.equal(installCellaFly(scenario),false);
 });
 

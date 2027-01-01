@@ -3,7 +3,7 @@
  * the director sees through its eyes. Here is only where its home is and how its body hangs in the world: nothing of
  * the game is touched and nothing is saved. World metres, y up. */
 import {Matrix4,Quaternion,Vector3} from 'three';
-import {isCellaFly} from './cellaFly';
+import {isCellaFly,CELLA_FLY_ID} from './cellaFly';
 import {CELLA_BOX,CELLA_PERCHES} from './cellaTray';
 import {autopilotStance,createAutopilot,stepAutopilot,PERCH_EYE,type Autopilot,type AutopilotView,type Perch} from './flyAutopilot';
 import {isFreeTileWalkable} from './freeLook';
@@ -48,7 +48,7 @@ export function roomBox(state:GameState,x:number,y:number,ground=0):Pick<FlyHome
 
 /** The Cella's friend knows the tray and the walls by measure; any other takes the room it finds itself in. */
 export function flyHome(state:GameState,e:DungeonEnemy,ground=0):FlyHome{
- return isCellaFly(e)?{perches:CELLA_PERCHES,...CELLA_BOX}:{perches:[],...roomBox(state,e.x,e.y,ground)};
+ return e.id===CELLA_FLY_ID?{perches:CELLA_PERCHES,...CELLA_BOX}:{perches:[],...roomBox(state,e.x,e.y,ground)};
 }
 
 export const inFlyRoom=(home:FlyHome,x:number,z:number,margin=0):boolean=>

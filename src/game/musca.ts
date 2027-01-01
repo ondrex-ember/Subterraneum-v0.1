@@ -44,8 +44,8 @@ export function enterHost(s:GameState,id:string,spell:HostSpell):GameState{
  if(!e||isCaged(s,e)||awarenessOf(e,s).level!=='unaware')return s;
  const next=cloneState(s);next.calm-=cost;
  const line=spell==='musca'
-  ?isCellaFly(e)?'„Musca.“ Přátelská moucha z Celly ti propůjčila svůj zrak':'„Musca.“ Díváš se očima jeskynní mouchy. Tvé tělo zůstává na místě'
-  :isCellaSpider(e)?'„Aranea.“ Pavouček z Celly tě pustil k sobě. Podlaha se najednou chvěje každým krokem':'„Aranea.“ Osm nohou cítí každý dotek kamene. Tvé tělo zůstává na místě';
+  ?isCellaFly(e)?'„Musca.“ Přátelská moucha ti propůjčila svůj zrak':'„Musca.“ Díváš se očima jeskynní mouchy. Tvé tělo zůstává na místě'
+  :isCellaSpider(e)?'„Aranea.“ Přátelský pavouček tě pustil k sobě. Podlaha se najednou chvěje každým krokem':'„Aranea.“ Osm nohou cítí každý dotek kamene. Tvé tělo zůstává na místě';
  appendLog(next,'narrative',`${line} (−${cost} Klidu).`);
  return next;
 }

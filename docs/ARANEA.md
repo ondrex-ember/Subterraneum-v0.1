@@ -31,3 +31,7 @@ Meze: síť žije jen v běžícím 3D boji; po přechodu do jiného patra nebo 
 Spis *Tractatus de Araneis* a mapa kláštera.
 
 Testy: `src/game/aranea.test.ts`.
+
+## Where the friends wait
+
+A friendly fly and a friendly spiderling stand in three places: the Cella, the Foculus and the path by the infirmary's herb beds (`FLY_HOMES`, `SPIDER_HOMES`). Out of doors there are no surfaces to climb: the spider, young or mother, keeps to the ground there. Another place is one more row in each list.

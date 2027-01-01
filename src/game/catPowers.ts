@@ -1,5 +1,4 @@
-import {CELLA_FLY_ID} from './cellaFly';
-import {CELLA_SPIDER_ID,isCellaFriend} from './cellaSpider';
+import {FRIEND_IDS,isCellaFriend} from './cellaSpider';
 import {bondedCat,hasGift,type CatBond,type CatLevel} from './catBond';
 import {computeDamageAgainstEnemy} from './dndRules';
 import {appendLog,checkMoraleAfterPlayerAttack,cloneState,grantEnemyResolutionRewards,pushFx,resolveRollFn,setEnemyCondition,type RollFn} from './engine';
@@ -111,7 +110,7 @@ export function offerCat(cat:CatRuntime,rt:RealtimeCombatRuntime,s:GameState,px:
 export function giantSpot(rt:RealtimeCombatRuntime,s:GameState,px:number,py:number,yaw:number,walk:Walk):{x:number;y:number;pushed:RealtimeEnemyActor[];dx:number;dy:number}|null{
  const along=Math.abs(Math.cos(yaw))>=Math.abs(Math.sin(yaw)),dx=along?Math.sign(Math.cos(yaw)):0,dy=along?0:Math.sign(Math.sin(yaw)),x=Math.floor(px)+dx,y=Math.floor(py)+dy;
  if(!walk(x,y)||tileAt(s,s.floor,x,y)?.kind==='water')return null;
- const pushed=[...rt.enemies.values()].filter(a=>a.id!==CELLA_FLY_ID&&a.id!==CELLA_SPIDER_ID&&Math.abs(a.wx-x-.5)<.5+a.radius&&Math.abs(a.wz-y-.5)<.5+a.radius);
+ const pushed=[...rt.enemies.values()].filter(a=>!FRIEND_IDS.has(a.id)&&Math.abs(a.wx-x-.5)<.5+a.radius&&Math.abs(a.wz-y-.5)<.5+a.radius);
  return pushed.length&&!walk(x+dx,y+dy)?null:{x:x+.5,y:y+.5,pushed,dx,dy};
 }
 const heldBy=(b:CatBond,rt:RealtimeCombatRuntime,s:GameState,x:number,y:number,walk:Walk)=>foesNear(rt,s,x,y,2.8,walk).filter(hunts).slice(0,hasGift(b,'giant2')?2:1).map(f=>f.actor.id);

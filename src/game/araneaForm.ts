@@ -10,7 +10,6 @@ export const formHp=(form:SpiderForm)=>spiderEnemy(form==='mother'?'spider_mothe
 /** Why the mother cannot be taken on here, or null. She needs floor under her and room about her. */
 export function morphBlocker(f:SpiderMotion,w:FlyWorld):string|null{
  if(!onFloor(f)||f.thread)return 'Proměna jen na pevné zemi';
- if(!w.geometry)return 'Matka se sem nevejde';
  const at=new Vector3(f.position.x,w.ground(f.position)+SPIDER_BODY.mother.clearance,f.position.z);
  for(let i=0;i<8;i++){
   const a=i*Math.PI/4,d=new Vector3(Math.cos(a),0,Math.sin(a));

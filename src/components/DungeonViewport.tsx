@@ -950,7 +950,6 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         const pose=freePoseRef.current;
         const walk=(x:number,y:number)=>isFreeTileWalkable(s,x,y,chunkReadyRef.current);
         const offer=muscaTarget(s,rt,pose,walk,spell);
-        if(spider&&!('why' in offer)&&!rendererRef.current?.muscaGeometry(s)){animRef.current.floatingText={text:'Tady se pavouk nemá čeho chytit',tone:'miss',life:1};return;}
         if('why' in offer||pitFallRef.current||leapRef.current||sittingRef.current||climbRef.current||rt.player.swingPhase!=='idle'){
           animRef.current.floatingText={text:'why' in offer?offer.why:'Nejprve se zastav na pevné zemi',tone:'miss',life:1};return;
         }
