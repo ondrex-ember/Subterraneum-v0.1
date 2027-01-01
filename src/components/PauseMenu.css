@@ -18,6 +18,7 @@
 .pm-note{margin:0;font-size:12px;color:#baa98e}
 .pm-foot{display:grid;grid-template-columns:1.6fr 1.2fr 1.2fr 1fr;gap:8px;padding:12px 20px;border-top:1px solid #8e6e423f}
 .pm-foot[data-linked]{grid-template-columns:1fr}
+.pm-foot[data-admin]{grid-template-columns:1.6fr 1.2fr 1fr}
 .pm-foot button{min-height:40px;padding:6px 8px;border:1px solid #c5a05959;background:#241c16;font-size:12px;line-height:1.25;color:#d7c4a5;cursor:pointer}
 .pm-foot button:hover{border-color:#c5a059;color:#f2e4c9}
 .pm-foot .pm-go{border-color:#c5a059;background:#6e241b;color:#f7ecd7;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
@@ -33,9 +34,9 @@
  .pm-tabs button{flex:1 1 0;min-width:0;min-height:44px;padding:0 2px;border-left:0;border-bottom:3px solid transparent;text-align:center;font-size:12px}
  .pm-tabs button[aria-selected='true']{border-bottom-color:#c5a059}
  .pm-body{padding:12px}
- .pm-foot,.pm-foot[data-linked]{grid-template-columns:1fr;padding:10px 12px}
+ .pm-foot,.pm-foot[data-linked],.pm-foot[data-admin]{grid-template-columns:1fr;padding:10px 12px}
  /* On a phone the other ways out stand with the saved game */
- .pm-window:not([data-tab='save']) .pm-more{display:none}
+ .pm-window:not([data-tab='save']) .pm-more:not(.pm-leave){display:none}
 }
 /* A phone on its side */
 @media (max-height:480px){

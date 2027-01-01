@@ -1,18 +1,19 @@
-/** What the party has come to know: people, creatures, places and things. */
+/** The basics of the game, and what the party has come to know: people, creatures, places and things. */
 import {useState} from 'react';
 import {itemEffects} from '../PartyBook';
 import {ItemIcon} from '../ItemIcon';
 import {enemyPortrait} from '../../game/authoredEnemies';
 import {ENEMY_SPECIES,speciesOf,speciesStrength,type SpeciesId} from '../../game/enemyCatalog';
 import {ITEM_IDS,itemDef,itemName} from '../../game/itemCatalog';
+import {handbook} from '../../game/handbook';
 import {journalOf} from '../../game/journal';
 import {knownPlaces} from '../../game/journalPlaces';
 import {FACTION_NAMES,actorsOf} from '../../game/quests/questActors';
 import {questsOf} from '../../game/quests/questProgress';
 import type {GameState} from '../../game/types';
 
-export type LoreTab='people'|'creatures'|'places'|'things';
-const CHIPS:{id:LoreTab;label:string}[]=[{id:'people',label:'Lidé'},{id:'creatures',label:'Tvorové'},{id:'places',label:'Místa'},{id:'things',label:'Věci'}];
+export type LoreTab='basics'|'people'|'creatures'|'places'|'things';
+const CHIPS:{id:LoreTab;label:string}[]=[{id:'basics',label:'Základy'},{id:'people',label:'Lidé'},{id:'creatures',label:'Tvorové'},{id:'places',label:'Místa'},{id:'things',label:'Věci'}];
 const KIND={beast:'zvíře',humanoid:'člověk',undead:'neživý'};
 const capital=(s:string)=>s.charAt(0).toLocaleUpperCase('cs')+s.slice(1);
 
@@ -91,11 +92,19 @@ function Things({state}:{state:GameState}){
   })}</>;
 }
 
+function Basics(){
+  return <>{handbook().map(page=><div key={page.id} className="jr-card" data-testid="lore-basics">
+    <strong>{page.title}</strong>
+    {page.lines.map(line=><p key={line}>{line}</p>)}
+  </div>)}</>;
+}
+
 export function LorePage({state,tab,onTab}:{state:GameState;tab:LoreTab;onTab:(tab:LoreTab)=>void}){
   return <>
     <div className="jr-chips" role="group" aria-label="Oddíl">
       {CHIPS.map(c=><button key={c.id} type="button" data-testid={'lore-'+c.id} aria-pressed={tab===c.id} onClick={()=>onTab(c.id)}>{c.label}</button>)}
     </div>
+    {tab==='basics'&&<Basics/>}
     {tab==='people'&&<People state={state}/>}
     {tab==='creatures'&&<Creatures state={state}/>}
     {tab==='places'&&<Places state={state}/>}

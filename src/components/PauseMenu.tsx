@@ -33,6 +33,8 @@ interface Props {
   showSave: boolean;
   /** Sent out by Scriptorium: no restart, no new run, no loading of another game. */
   linked: boolean;
+  /** Given inside the Admin Cella: the way back, and no new run or file over the pocket. */
+  onLeaveAdmin?: () => void;
   onLoaded: () => void;
   onResume: () => void;
   onRestart: () => void;
@@ -73,16 +75,20 @@ export function PauseMenu(p: Props) {
               <AudioSettingsPanel settings={p.sound} onChange={p.onSound} musicConfigured={p.audio.musicConfigured} />
             </>)}
             {tab === 'save' && (p.showSave
-              ? <SaveFilePanel place="pause" state={p.state} canLoad={!p.linked} onLoaded={p.onLoaded} />
+              ? <SaveFilePanel place="pause" state={p.state} canLoad={!p.linked && !p.onLeaveAdmin} onLoaded={p.onLoaded} />
               : <p className="pm-note">V tomto režimu se hra do souboru neukládá.</p>)}
           </div>
         </div>
 
-        <div className="pm-foot" data-linked={p.linked || undefined}>
+        <div className="pm-foot" data-linked={p.linked || undefined} data-admin={p.onLeaveAdmin ? true : undefined}>
           <button type="button" className="pm-go font-display" onClick={p.onResume}>Pokračovat</button>
           {!p.linked && (<>
-            <button type="button" className="pm-more" onClick={p.onRestart}>Restartovat stejnou mapu</button>
-            <button type="button" className="pm-more" onClick={p.onNewRun}>Nová výprava (nová žíla)</button>
+            {p.onLeaveAdmin
+              ? <button type="button" className="pm-more pm-leave" data-testid="pause-admin-leave" onClick={p.onLeaveAdmin}>Zpět do hry</button>
+              : <>
+                <button type="button" className="pm-more" onClick={p.onRestart}>Restartovat stejnou mapu</button>
+                <button type="button" className="pm-more" onClick={p.onNewRun}>Nová výprava (nová žíla)</button>
+              </>}
             <button type="button" className="pm-more" onClick={p.onTitle}>Zpět na úvod</button>
           </>)}
         </div>

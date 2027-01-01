@@ -49,7 +49,7 @@ interface JournalProps extends PartyBookActions {
 
 export function Journal({state,member,tab,onMember,onTab,onClose,quests,onSpell,onReturnToDesk,...actions}:JournalProps){
   const [filter,setFilter]=useState('all');
-  const [lore,setLore]=useState<LoreTab>('people');
+  const [lore,setLore]=useState<LoreTab>('basics');
   const [focus,setFocus]=useState<string|null>(null);
   const section=SECTION[tab],locked=Boolean(state.activeEnemyId),m=state.party[member];
   useEffect(()=>{document.querySelector<HTMLElement>('.pb09-body')?.scrollTo(0,0);},[tab,member,lore]);

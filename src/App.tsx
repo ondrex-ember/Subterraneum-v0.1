@@ -56,7 +56,8 @@ import {MusicPlayer} from './components/MusicPlayer';
 import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
-import { PUBLIC_EDITION, floorOpen } from './game/edition';
+import { ADMIN, PUBLIC_EDITION, floorOpen, framed } from './game/edition';
+import { closePocket, holdAdmin, intoPocket, openPocket, pocketKnown, takeStraight } from './game/admin';
 import { holdBack, intoOpen } from './game/editionGate';
 import { MONASTERY_FLOOR } from './game/monasteryData';
 import type { BookTab } from './components/PartyBook';
@@ -196,7 +197,7 @@ function isCellaPlaytest():boolean{
  return !PUBLIC_EDITION&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('cellaTest')==='1'&&readPlaytestParams()?.floor===-1;
 }
 function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
-  if (typeof window === 'undefined') return 'title';
+  if (typeof window === 'undefined' || ADMIN) return 'title';
   const params = new URLSearchParams(window.location.search);
   if(import.meta.env.DEV&&(params.get('caveDev')==='1'||params.get('muscaDev')==='1'||params.get('araneaDev')==='1'))return 'cave-dev';
   if (params.get('monastery') === '1' && floorOpen(MONASTERY_FLOOR)) return 'monastery';
@@ -206,6 +207,9 @@ function readStartMode(): 'monastery' | 'autostart' | 'title' | 'cave-dev' {
 
 /** An expedition sent by Scriptorium: one ticket, one map, one end. */
 const linked = readLinkedExpedition();
+/** Just gone into the Admin Cella or back out of it: the saved game goes on without the intro screen.
+ * No sound is started here, a browser allows it only after a touch. */
+const straight = !linked && takeStraight() ? loadExpeditionState() : null;
 
 export default function App() {
   useEffect(() => (linked ? startResultHandover(linked.launch.ticketId) : undefined), []);
@@ -221,12 +225,18 @@ export default function App() {
 
 function Game() {
   const atmosphere = useOlomoucAtmosphere();
-  const [seed, setSeed] = useState<number>(linked?.seed ?? 1465);
+  const [seed, setSeed] = useState<number>(linked?.seed ?? straight?.seed ?? 1465);
   const [game, setGame] = useState<GameState>(() => moveIn((() => {
     if (linked) {
       const saved = loadExpeditionState();
       if (saved?.expeditionId === linked.launch.ticketId) return saved;
       return awaitWorld(applyLinkedLaunch(createInitialGameState(linked.seed, true, linked.mercenary), linked.launch));
+    }
+    if (straight) {
+      const saved = ADMIN ? intoPocket(straight) : straight;
+      countSpoils(saved);
+      saved.expeditionId ??= newExpeditionId();
+      return saved;
     }
     const playtest = readPlaytestParams();
     if (playtest) {
@@ -417,7 +427,7 @@ function Game() {
   const lastHeard=useRef(0);
   const commit=useCallback((before:GameState,next:GameState,action?:AudioAction)=>{
     if(next===before)return;
-    next=holdBack(before,next);
+    next=holdAdmin(before,holdBack(before,next));
     // whatever called `speak` has its words hung in the picture; read before the state is copied below
     const words=speechOf(next);
     if(words)setHeard({...words,id:++lastHeard.current,at:performance.now()});
@@ -562,7 +572,7 @@ function Game() {
   },[commit]);
 
   const resume = useCallback((loaded: GameState) => {
-    const saved = moveIn(intoOpen(loaded));
+    const saved = moveIn(ADMIN ? intoPocket(loaded) : intoOpen(loaded));
     countSpoils(saved);
     (document.activeElement as HTMLElement | null)?.blur();
     void audioRef.current?.unlock();
@@ -577,6 +587,19 @@ function Game() {
     const loaded = loadExpeditionState();
     if (loaded) resume(loaded);
   }, [resume]);
+  // Into the Admin Cella and back: the page starts anew, because the keys of the saved game are fixed when it loads
+  const enterAdmin = useCallback(() => {
+    const now = stateRef.current;
+    if (now.mode === 'playing' && !saveExpeditionState(now)) { setSaveWarning(getSaveIssue()); return; }
+    if (openPocket(now.mode === 'playing' ? now : loadExpeditionState())) window.location.reload();
+    else setSaveWarning('Admin Cellu se nepodařilo otevřít: v prohlížeči teď nejde nic uložit.');
+  }, []);
+  const leaveAdmin = useCallback(() => {
+    closePocket();
+    window.location.reload();
+  }, []);
+  /** The way in from the desk: not for the public edition, a game of Scriptorium or a test run. */
+  const adminOffered = !PUBLIC_EDITION && !linked && !framed() && !isCellaPlaytest() && readStartMode() !== 'cave-dev';
   // The same saved game, another world behind the Průlom
   const enterWorld = useCallback((to: string) => {
     const loaded = loadExpeditionState();
@@ -1331,7 +1354,7 @@ function Game() {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           // Enter goes on with the saved expedition; only the button may start another over it
-          if(loadExpeditionState())continueRun();else startGame();
+          if(loadExpeditionState())continueRun();else if(!ADMIN)startGame();
         }
         return;
       }
@@ -1517,6 +1540,8 @@ function Game() {
         onStart={startGame}
         onMonastery={startMonastery}
         onRerollSeed={rerollSeedOnTitle}
+        onAdmin={!ADMIN&&adminOffered&&pocketKnown()?enterAdmin:undefined}
+        onLeaveAdmin={ADMIN?leaveAdmin:undefined}
         worlds={saved&&saved.mode==='playing'&&!saved.launch?<WorldsPanel state={saved} onEnter={enterWorld} onHold={keepWorld}/>:null}
         saveFile={<><SaveFilePanel place="title" canLoad onLoaded={continueRun}/><OfflinePanel/></>}
         musicPlayer={<MusicPlayer audio={audioRef.current} settings={audioSettings} onChange={changeAudioSettings} onUnlock={unlockAudio}/>}
@@ -1547,7 +1572,8 @@ function Game() {
   const plaqueQuest=game.activeInscription?.quest?questsOf(game).active.find(q=>q.id===game.activeInscription!.quest):undefined;
   const plaqueChoice=plaqueQuest&&questActionHereFor(game,plaqueQuest.id)?currentNode(plaqueQuest).objective:undefined;
   const canInspectCat=!!cat&&game.mode==='playing'&&!activeEnemy&&!activeContainer&&!game.activeInscription&&!book;
-  const atFoculus=game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
+  // the Admin Cella has no expedition to end
+  const atFoculus=!ADMIN&&game.floor===-1&&game.expeditionStarted&&game.mode==='playing';
   const leaving=leavingAt===game.steps;
   // the dead and the ones reading a result are no longer "dying"
   const wound=game.mode==='playing'&&game.party.player.hp>0?hurtLevel(game.party.player):'ok';
@@ -1818,7 +1844,7 @@ function Game() {
               onAction={handleHomeAction}
               onMove={moveItem}
               onClose={() => setGame((p) => ({ ...p, activeInscription: null }))}
-              desk={{ onJournal: openJournal, onQuestBook: openQuests }}
+              desk={{ onJournal: openJournal, onQuestBook: openQuests, onAdmin: !ADMIN&&adminOffered?enterAdmin:undefined, onLeaveAdmin: ADMIN?leaveAdmin:undefined }}
             />
           )}
 
@@ -1976,6 +2002,7 @@ function Game() {
           onUnlock={unlockAudio}
           showSave={!isCellaPlaytest()&&readStartMode()!=='cave-dev'}
           linked={!!linked}
+          onLeaveAdmin={ADMIN?leaveAdmin:undefined}
           onLoaded={continueRun}
           onResume={togglePause}
           onRestart={() => isCellaPlaytest()?window.location.reload():restartRun(seed)}
@@ -2018,7 +2045,9 @@ function Game() {
             </div>
             <p className="mt-4 text-xs text-[#a5957d]">Výprava: {game.expeditionId??'bez identifikátoru'} · lokální záznam, nikoli připsaná odměna.</p>
             {!isCellaPlaytest()&&buildExpeditionResult(game)&&<button type="button" className="mt-3 border border-[#c5a059] px-4 py-2 text-xs text-[#f4e6ca]" onClick={()=>{const r=buildExpeditionResult(game);if(r)downloadResult(r);}}>Exportovat výsledek JSON</button>}
-            {linked ? (
+            {ADMIN ? (
+              <button type="button" className="mt-6 border border-[#c5a059] px-4 py-2 text-xs text-[#f4e6ca]" onClick={leaveAdmin}>Zpět do hry</button>
+            ) : linked ? (
               <p className="mt-6 text-sm text-[#cfc1a8]">Výsledek přebírá Scriptorium.</p>
             ) : (
             <div className="mt-6 flex flex-wrap justify-center gap-3">

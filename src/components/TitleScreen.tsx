@@ -53,6 +53,10 @@ interface TitleScreenProps {
   worlds?: React.ReactNode;
   /** Download and upload of the saved game. */
   saveFile?: React.ReactNode;
+  /** The way into the Admin Cella: only for the browser that has been inside. */
+  onAdmin?: () => void;
+  /** Given while in the Admin Cella: the screen then offers only its own saved game and the way back. */
+  onLeaveAdmin?: () => void;
 }
 
 const TIME_MODE_LABELS: Record<TimeLabelMode, string> = {
@@ -90,6 +94,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   archive,
   worlds,
   saveFile,
+  onAdmin,
+  onLeaveAdmin,
 }) => {
   // A new run overwrites the saved one, so it takes a second press.
   const [confirming, setConfirming] = useState<'start' | 'monastery' | null>(null);
@@ -268,11 +274,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <button type="button" className="ap05-title-primary" data-continue="true" onClick={onContinue}>
                 <span className="ap05-title-btn-lead">
                   <ItemIcon name="chronicle" />
-                  <span>Pokračovat ve výpravě</span>
+                  <span>{onLeaveAdmin ? 'Pokračovat v Admin Celle' : 'Pokračovat ve výpravě'}</span>
                 </span>
                 <ArrowRight size={17} strokeWidth={1.7} aria-hidden="true" />
               </button>
-            ) : (
+            ) : onLeaveAdmin ? null : (
               <button type="button" className="ap05-title-primary" data-start="true" onClick={onStart}>
                 <span className="ap05-title-btn-lead">
                   <ItemIcon name="torch" />
@@ -282,6 +288,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </button>
             )}
 
+            {onLeaveAdmin ? (
+              <div className="ap05-title-secondary" data-cols="1">
+                <button type="button" className="ap05-title-btn-secondary" data-testid="title-admin-leave" onClick={onLeaveAdmin}>
+                  <span>Zpět do hry</span>
+                </button>
+              </div>
+            ) : (<>
             <div className="ap05-title-secondary" data-cols={canContinue ? '2' : '1'}>
               {canContinue && (
                 <button
@@ -329,7 +342,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </span>
               <b>#{seed}</b>
             </button>
+            {onAdmin && (
+              <button type="button" className="ap05-title-seed" data-testid="title-admin" onClick={onAdmin}>
+                <span className="ap05-title-seed-left">
+                  <ItemIcon name="chronicle" />
+                  <span>Admin Cella</span>
+                </span>
+                <ArrowRight size={15} strokeWidth={1.55} aria-hidden="true" />
+              </button>
+            )}
             {saveFile}
+            </>)}
           </div>
         </section>
 
