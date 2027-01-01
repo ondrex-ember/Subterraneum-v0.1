@@ -1,0 +1,157 @@
+/* Bestiarium v1.0: only the two Cella practice hosts opt into this skin.
+   The scene stays live. All ornament is transparent to movement / look. */
+.ap03-shell:has([data-cella-bestiary="true"]) > .ap03-dock,
+.ap03-shell:has([data-cella-bestiary="true"]) :is(.ap03-location,.ap03-context,.quest-tracker,.felis-access,.vdraw-root,[data-testid="torch-toggle"],[data-testid="desktop-hud-dock-toggle"],[data-testid="camera-mode-toggle"]) {
+ display:none!important;
+}
+.cella-bestiary-hud {
+ --cb-gold:#e5c595; --cb-muted:#c2aa81; --cb-accent:#a8ce87;
+ position:absolute; inset:0; z-index:24; container-type:size; pointer-events:none; overflow:hidden;
+ font-family:Georgia,"Times New Roman",serif; color:#f0dfbf; line-height:1.15;
+ text-shadow:0 1px 3px #000; font-size:14px;
+}
+.cella-bestiary-hud[data-form="young"] { --cb-accent:#a3c4bd; }
+.cella-bestiary-hud[data-form="mother"] { --cb-accent:#e0ad74; }
+.cb-arch {
+ position:absolute; top:0; left:50%; transform:translateX(-50%);
+ width:min(92%,660px); height:clamp(50px,14cqh,150px);
+ background:url("../assets/subterraneum/ui/bestiarium/arch.webp") center top/100% 100% no-repeat;
+ opacity:.92;
+}
+.cb-compass {
+ position:absolute; top:13px; left:50%; transform:translateX(-50%);
+ min-width:85px; text-align:center; font-weight:bold; font-size:17px; color:var(--cb-gold);
+ padding:4px 10px; background:#170e09e8; border:1px solid #987143; box-shadow:inset 0 0 5px #000;
+}
+.cb-compass span {font-size:9px;color:#a58046;padding:0 5px;}
+.cb-layout {
+ position:absolute; left:50%; bottom:8px; transform:translateX(-50%);
+ width:min(calc(100% - 16px),1010px);
+ display:grid; grid-template-columns:clamp(126px,17cqw,184px) minmax(0,1fr) clamp(126px,17cqw,184px);
+ gap:5px; align-items:end;
+}
+.cb-medallion {
+ display:flex; flex-direction:column; align-items:center; justify-content:center;
+ background:url("../assets/subterraneum/ui/bestiarium/medallion.webp") center/contain no-repeat;
+ aspect-ratio:523/548; text-align:center; min-width:0; padding:22% 12% 18%;
+ color:var(--cb-gold); font-size:12px;
+}
+.cb-medallion strong {font-size:clamp(13px,1.8cqw,20px);color:var(--cb-accent);overflow-wrap:anywhere;line-height:1.05;}
+.cb-dial-name {text-transform:uppercase; font-size:10px; letter-spacing:1px; margin:4px 0 3px;}
+.cb-sense-face {
+ width:48%; aspect-ratio:1; position:relative; border:1px solid #c0a475ab; border-radius:50%;
+ background:radial-gradient(circle,#172418,#100d0b 65%); box-shadow:inset 0 0 8px #000; flex-shrink:0;
+}
+.cb-sense-ring {position:absolute;inset:22%;border:1px solid #849d77a0;border-radius:50%;}
+.cella-bestiary-hud:not([data-form="musca"]) .cb-sense-face {
+ background:repeating-conic-gradient(from 0deg,#a4bbad9c 0deg 1.5deg,transparent 1.5deg 45deg),
+ radial-gradient(circle,transparent 42%,#9fb5a77c 43% 45%,transparent 46% 65%,#a0b7a676 66% 69%,transparent 70%),#17201d;
+}
+.cb-sense-pole {position:absolute;height:4px;width:4px;border-radius:50%;background:#c9b17c;}
+.cb-north{top:3px;left:calc(50% - 2px)}.cb-south{bottom:3px;left:calc(50% - 2px)}
+.cb-west{left:3px;top:calc(50% - 2px)}.cb-east{right:3px;top:calc(50% - 2px)}
+.cb-sense-needle {position:absolute;inset:0;transform-origin:center;}
+.cb-sense-needle::before {content:"";position:absolute;top:2px;left:calc(50% - 5px);width:10px;height:53%;background:linear-gradient(var(--cb-accent),transparent);clip-path:polygon(50% 0,100% 100%,0 100%);}
+.cb-sense-core {position:absolute;inset:43%;background:var(--cb-accent);border-radius:50%;opacity:.55;}
+.cb-sense[data-signal="true"] .cb-sense-core{opacity:1;box-shadow:0 0 7px var(--cb-accent);}
+.cb-surface-glyph {font-size:32px;line-height:1;color:var(--cb-accent);font-weight:bold;}
+.cb-surface-label {color:var(--cb-muted);margin-top:5px;font-size:12px;}
+.cb-centre {min-width:0;position:relative;}
+.cb-identity {
+ display:flex; position:relative; align-items:flex-end; justify-content:center;
+ min-height:110px; gap:0; padding-bottom:0;
+}
+.cb-crest {width:min(48%,250px);height:clamp(80px,16cqh,143px);object-fit:contain;object-position:center bottom;filter:drop-shadow(0 3px 4px #000);margin-right:-12px;}
+.cb-vitals {display:flex; align-items:flex-end; gap:3px;max-width:57%;margin-bottom:3px;}
+.cb-timer {
+ flex-shrink:0;width:clamp(64px,9cqw,95px);aspect-ratio:431/453;
+ background:url("../assets/subterraneum/ui/bestiarium/timer.webp") center/100% 100% no-repeat;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;isolation:isolate;color:#f8dfaa;
+}
+.cb-timer::before {
+ content:""; position:absolute;inset:15%;border-radius:50%;background:conic-gradient(var(--cb-gold) var(--remaining),#56462d66 0);
+ mask:radial-gradient(transparent 62%,black 64% 72%,transparent 74%);z-index:-1;
+}
+.cb-timer[data-low="true"] {--cb-gold:#e7a46d;color:#ffd2a5;}
+.cb-timer img {width:27%;height:28%;object-fit:contain;}
+.cb-timer strong {font-size:clamp(15px,2.1cqw,21px);line-height:1.2;}
+.cb-health {
+ min-width:72px;width:clamp(90px,18cqw,180px);max-width:100%;
+ padding:8px 8px 9px;margin-bottom:8px;border:1px solid #9a794b;border-radius:9px;
+ background:linear-gradient(#2c2118,#130e0b);box-shadow:inset 0 0 0 2px #100c09,0 2px 6px #0009;
+ font-size:11px;
+}
+.cb-health>div:first-child{display:flex;align-items:center;gap:4px;white-space:nowrap;}
+.cb-health>div:first-child>span:first-child{color:#e18472;}
+.cb-health strong {margin-left:auto;color:#f6dcb1;font-variant-numeric:tabular-nums;}
+.cb-health-track {height:10px;overflow:hidden;border:1px solid #b88d55;border-radius:6px; background:#120d0b;margin-top:5px;}
+.cb-health-track i {display:block;height:100%;background:linear-gradient(#d67a60,#842b27 48%,#4b1716);box-shadow:inset 0 1px #ffb898;}
+.cb-name {
+ text-align:center;min-height:32px;display:grid;place-items:center;
+ font-size:clamp(13px,1.8cqw,20px);letter-spacing:.11em;font-weight:600;color:var(--cb-gold);
+ background:url("../assets/subterraneum/ui/bestiarium/plaque.webp") center/100% 100% no-repeat;
+ padding:7px 12px;
+}
+.cb-actions {display:flex; flex-wrap:wrap; gap:4px; justify-content:center; padding:3px 1px 0;}
+.cb-actions button {
+ flex:1 1 85px; min-width:0; min-height:40px; padding:7px 6px; display:flex; align-items:center; justify-content:center; gap:5px;
+ border:0; background:url("../assets/subterraneum/ui/bestiarium/plaque.webp") center/100% 100% no-repeat;
+ color:#f5dcae; font:600 13px/1.05 Georgia,serif; text-shadow:0 1px 3px black; cursor:pointer;
+ touch-action:none; pointer-events:auto; white-space:nowrap;
+}
+.cb-action-icon {font-size:17px;color:var(--cb-gold);}
+.cb-actions kbd {font:10px/1 system-ui,sans-serif;color:#c0ab82;}
+.cb-actions button:hover:not(:disabled),.cb-actions button[aria-pressed="true"] {filter:brightness(1.25);color:#fff1cd;}
+.cb-actions button:focus-visible {outline:2px solid #e8c78b;outline-offset:-3px;}
+.cb-actions button:disabled {opacity:.55;cursor:default;}
+/* Compact HUD follows the actual scene dimensions (including mobile dock / landscape),
+   not just the outer browser width. Joystick and one-hand menu keep their lower zone. */
+@container (max-width: 720px) or (max-height: 490px) {
+ .cb-arch{display:none;}
+ .cb-compass{top:8px;left:13px;transform:none;min-width:0;font-size:14px;}
+ .cb-layout{
+  top:48px;bottom:auto;width:min(calc(100% - 10px),650px);gap:2px;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  background:linear-gradient(180deg,#100b08ee,#17100cc9);border:1px solid #9b784b;
+  border-radius:9px;padding:4px;align-items:center;
+ }
+ .cb-centre{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:1fr;gap:1px;}
+ .cb-identity{min-height:0;justify-content:center;gap:5px;align-items:center;}
+ .cb-crest{width:53px;height:46px;margin:0;}
+ .cb-vitals{max-width:none;gap:4px;align-items:center;margin:0;}
+ .cb-timer{width:46px;}
+ .cb-timer strong{font-size:12px;}
+ .cb-health{width:clamp(100px,28cqw,160px);margin:0;padding:4px 6px;}
+ .cb-health-track{height:8px;margin-top:3px;}
+ .cb-name{grid-row:1;min-height:23px;padding:4px;font-size:12px;background:none;}
+ .cb-medallion{
+  background:none;aspect-ratio:auto;padding:2px 3px 4px;flex-direction:row;gap:4px;justify-content:center;
+  font-size:11px;min-height:22px;flex-wrap:wrap;
+ }
+ .cb-sense-face{width:18px;border-color:#a88b58;}
+ .cb-sense-pole{display:none;}
+ .cb-sense-needle::before{width:6px;left:calc(50% - 3px);}
+ .cb-dial-name{font-size:10px;margin:0;letter-spacing:0;}
+ .cb-medallion strong{font-size:12px;line-height:1;}
+ .cb-surface-glyph{font-size:15px;}
+ .cb-surface-label{margin:0;font-size:10px;}
+ .cb-actions{gap:2px;padding:0;}
+ .cb-actions button{min-height:44px;flex:1 1 75px;font-size:12px;padding:5px 3px;gap:3px;}
+ .cb-actions kbd{display:none;}
+ .cb-action-icon{font-size:15px;}
+}
+@container (max-height: 430px) and (min-width: 470px) {
+ .cb-layout{top:44px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:3px;}
+ .cb-centre{grid-template-columns:1fr 1.5fr;align-items:center;}
+ .cb-name{grid-column:1;grid-row:1;align-self:start;}
+ .cb-identity{grid-column:1;grid-row:2;}
+ .cb-actions{grid-column:2;grid-row:1 / 3;}
+ .cb-actions button{flex-basis:84px;}
+ .cb-crest{width:45px;height:40px;}
+ .cb-timer{width:41px;}
+ .cb-health{width:90px;min-width:68px;}
+}
+@container (max-width: 360px) {
+ .cb-actions button{flex-basis:calc(50% - 3px);}
+ .cb-layout{width:calc(100% - 8px);}
+}

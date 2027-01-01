@@ -39,6 +39,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Hand, Backpack, Sword, Ellipsis, Pause, PanelTop } from 'lucide-react';
 import { detectTouchDevice, movementAxes, ONE_HAND_LOWER_ZONE, TouchInput, TOUCH_RADIUS, type TouchLayout } from '../game/touchInput';
 import './TouchControls.css';
+import './CellaBestiaryHud.css';
+import {cellaBestiaryTheme} from './cellaBestiaryScope';
 import {
   canThrowStone,
   RealtimeMeleeHitResult,
@@ -737,7 +739,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       const e=st.enemies.find(e=>e.id===soul.targetId),f=soul.flight as SpiderMotion;
       setMuscaHud(null);
       const form=soul.form??'young',max=formHp(form);
-      setAraneaHud({form,left:soul.left,hp:Math.max(0,max-(soul.hurt??0)),maxHp:max,level:st.aranea===2?2:1,web:!!soul.webbed,heading:['S','V','J','Z'][yawToCardinal(Math.atan2(f.heading.z,f.heading.x))],
+      setAraneaHud({cellaTheme:cellaBestiaryTheme(st.floor,e,'spider'),form,left:soul.left,hp:Math.max(0,max-(soul.hurt??0)),maxHp:max,level:st.aranea===2?2:1,web:!!soul.webbed,heading:['S','V','J','Z'][yawToCardinal(Math.atan2(f.heading.z,f.heading.x))],
         surface:spiderSurface(f),tremors:tremorsAround(st,rt,flyPetsRef.current,soul.targetId,live,form)});
     }else if(soul?.kind==='fly'){
       setAraneaHud(null);
@@ -746,7 +748,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         .map(a=>({a,d:Math.hypot(a.wx-live.x,a.wz-live.y)})).filter(({a,d})=>d<=3.5&&muscaSight(st.floor,live.x,live.y,a.wx,a.wz,walk)).sort((a,b)=>a.d-b.d)[0];
       const angle=motion?normalizeAngle(Math.atan2(motion.a.wz-live.y,motion.a.wx-live.x)-live.yaw):undefined;
       const warning=angle===undefined?undefined:Math.abs(angle)<.55?'vpředu':Math.abs(angle)>2.6?'vzadu':angle>0?'vpravo':'vlevo';
-      setMuscaHud({left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(soul.flight?Math.atan2(soul.flight.heading.z,soul.flight.heading.x):live.yaw)],surface:soul.flight?flySurface(soul.flight):'air',warning});
+      setMuscaHud({cellaTheme:cellaBestiaryTheme(st.floor,e,'fly'),left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(soul.flight?Math.atan2(soul.flight.heading.z,soul.flight.heading.x):live.yaw)],surface:soul.flight?flySurface(soul.flight):'air',warning});
     }else{
       setMuscaHud(null);setAraneaHud(null);
       const offer=muscaTarget(st,rt,live,walk),web=muscaTarget(st,rt,live,walk,'aranea');
@@ -1502,11 +1504,21 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     mount.innerHTML = '';
     mount.appendChild(renderer.domElement);
 
-    const resize = () => {
-      if (!container) return;
+    const applyResize = () => {
       renderer.setViewportSize(container.clientWidth, container.clientHeight);
     };
-    resize();
+    let cellaResizePending = false;
+    let wasCellaBestiary = container.dataset.cellaBestiary === 'true';
+    const resize = () => {
+      const isCellaBestiary = container.dataset.cellaBestiary === 'true';
+      // Entering/leaving the Cella skin changes the dock width. Do not clear the
+      // drawing buffer between frames (especially while software GL is polling
+      // the previous frame's fence); resize immediately before the next draw.
+      if (isCellaBestiary || wasCellaBestiary) cellaResizePending = true;
+      else applyResize();
+      wasCellaBestiary = isCellaBestiary;
+    };
+    applyResize();
 
     const ro = new ResizeObserver(resize);
     ro.observe(container);
@@ -1518,6 +1530,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
     const tick = () => {
       if (!active) return;
+      if (cellaResizePending) { cellaResizePending = false; applyResize(); }
       const now = performance.now();
       const rawDt = (now - lastTs) / 1000;
       const frameDt = Math.min(Math.max(rawDt, 0), 0.1);
@@ -2682,6 +2695,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       data-combat-mode={controlSettings.combatMode}
       data-pointer-locked={pointerLocked ? '1' : '0'}
       data-art-status={artStatus}
+      data-cella-bestiary={muscaHud?.cellaTheme||araneaHud?.cellaTheme?'true':undefined}
       data-touch-controls={showTouchActions ? 'true' : 'false'}
       data-touch-mode={oneHand ? 'onehand' : 'dual'}
       data-touch-clean={touchClean ? 'true' : 'false'}

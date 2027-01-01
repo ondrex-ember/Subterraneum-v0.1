@@ -1,6 +1,16 @@
 import React from 'react';
-export type MuscaSnapshot={left:number;altitude:number;hp:number;maxHp:number;heading:string;surface:'air'|'floor'|'wall'|'ceiling';warning?:string};
+import {CellaBestiaryHud} from './CellaBestiaryHud';
+export type MuscaSnapshot={left:number;altitude:number;hp:number;maxHp:number;heading:string;surface:'air'|'floor'|'wall'|'ceiling';warning?:string;cellaTheme?:boolean};
 export function MuscaHud({hud,onReturn,onAltitude,onSnap}:{hud:MuscaSnapshot;onReturn:()=>void;onAltitude:(d:number)=>void;onSnap:()=>void}){
+ if(hud.cellaTheme)return <CellaBestiaryHud form="musca" left={hud.left} hp={hud.hp} maxHp={hud.maxHp} heading={hud.heading}
+  surface={{air:'Let',floor:'Podlaha',wall:'Stěna',ceiling:'Strop'}[hud.surface]} sense={{kind:'motion',warning:hud.warning}}
+  reading={hud.altitude.toFixed(2)+' m'} readingLabel="Výška" surfaceGlyph={hud.surface==='air'?'↕':hud.surface==='wall'?'▥':hud.surface==='ceiling'?'▔':'▁'}
+  actions={[
+   {id:'up',label:'Výš',keyName:'Space',icon:'↑',disabled:hud.surface!=='air',run:()=>onAltitude(.25)},
+   {id:'down',label:'Níž',keyName:'X',icon:'↓',disabled:hud.surface!=='air',run:()=>onAltitude(-.25)},
+   {id:'snap',label:hud.surface==='air'?'Přichytit':'Odpoutat',keyName:'G',icon:'◇',pressed:hud.surface!=='air',run:onSnap},
+   {id:'return',label:'Návrat',keyName:'Y',icon:'↶',run:onReturn},
+  ]}/>;
  return <>
   <section className="musca-hud" aria-label="Převtělení Musca" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
    <header><span>✦</span> MUSCA CAVERNALIS <span className="musca-heading">{hud.heading}</span><strong>{Math.ceil(hud.left)} s</strong></header>
