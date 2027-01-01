@@ -13,12 +13,15 @@ Zavedeno 30. 12. 2026. Platí pro každé patro pod zemí, nové chodby a spojky
 | 3 | jeskyně | generované |
 | 4 | studniční chodby | −8, 11 |
 | 5 | pod kostelem | −1, 31 |
+| 6 | Lacus Quercus (jezero pod kryptou) | −11, −5 |
+| 7 | Palus Moravae (povrch, mimo jádro mapy) | −23, −58 |
+| 8 | odvodňovací štola pod Moravou | −16, −39 |
 
 Posun drží `jadro-mapy.json`, pravidlo „podzemí leží pod povrchem“ drží `JADRO-MAPY.md`.
 
 ## Pravidla
 
-1. **Číslo patra se nemění a nepoužije znovu.** Nové patro dostane nové číslo (od 6), nikdy 4 ani 5.
+1. **Číslo patra se nemění a nepoužije znovu.** Nové patro dostane nové číslo (od 9), nikdy už použité.
 2. **Jedno místo má jeden stav.** Úsek, který drží dvě patra, je spojka. Zapisuje se do `CONNECTORS` v `connectors.ts` a nikam jinam. Křída, prozkoumání a dveře jsou na obou patrech stejné.
 3. **Spojka má majitele.** Podle majitele zní celý úsek. Předměty, nápisy, schránky a nepřátelé ze startu stojí jen na patře majitele.
 4. **Obě poloviny vypadají stejně:** stejné dlaždice, stejný bod plánu, stejné světlo.

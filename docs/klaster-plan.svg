@@ -1511,8 +1511,8 @@
 <rect x="508" y="1212" width="180.4" height="18.4" fill="#d3ddb6"/>
 <rect x="688" y="1212" width="36.4" height="18.4" fill="#e6d3a2"/>
 <rect x="724" y="1212" width="36.4" height="18.4" fill="#d3ddb6"/>
-<rect x="760" y="1212" width="54.4" height="18.4" fill="#c9826a"/>
-<rect x="814" y="1212" width="450.4" height="18.4" fill="#dccfb4"/>
+<rect x="760" y="1212" width="36.4" height="18.4" fill="#c9826a"/>
+<rect x="796" y="1212" width="468.4" height="18.4" fill="#dccfb4"/>
 <rect x="1264" y="1212" width="36.4" height="18.4" fill="#c9826a"/>
 <rect x="1300" y="1212" width="72.4" height="18.4" fill="#d3ddb6"/>
 <rect x="1372" y="1212" width="36.4" height="18.4" fill="#e6d3a2"/>
@@ -1541,9 +1541,7 @@
 <rect x="958" y="1230" width="18.4" height="18.4" fill="#c9826a"/>
 <rect x="976" y="1230" width="54.4" height="18.4" fill="#dccfb4"/>
 <rect x="1030" y="1230" width="126.4" height="18.4" fill="#c9826a"/>
-<rect x="1156" y="1230" width="18.4" height="18.4" fill="#dccfb4"/>
-<rect x="1174" y="1230" width="72.4" height="18.4" fill="#c9826a"/>
-<rect x="1246" y="1230" width="36.4" height="18.4" fill="#dccfb4"/>
+<rect x="1156" y="1230" width="126.4" height="18.4" fill="#dccfb4"/>
 <rect x="1282" y="1230" width="18.4" height="18.4" fill="#c9826a"/>
 <rect x="1300" y="1230" width="72.4" height="18.4" fill="#d3ddb6"/>
 <rect x="1372" y="1230" width="36.4" height="18.4" fill="#e6d3a2"/>
@@ -2353,17 +2351,20 @@
 <text x="796" y="334.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">8</text>
 <circle cx="931" cy="681" r="10" fill="#2e1c10"/>
 <text x="931" y="685.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">9</text>
+<circle cx="877" cy="159" r="10" fill="#2e1c10"/>
+<text x="877" y="163.5" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle">10</text>
 <text x="859" y="42" font-size="30" font-weight="bold" fill="#2e1c10" text-anchor="middle">Klášter sv. Carbuncula · jádro mapy</text>
 <text x="859" y="72" font-size="15" font-weight="normal" fill="#6d5138" text-anchor="middle">nakresleno z dat hry · jeden čtverec = 3 × 3 m · sever nahoře · uzamčeno 27. 12. 2026</text>
-<text x="44" y="1766" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">1  žebřík ze sklepa</text>
-<text x="44" y="1790" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">2  boží muka</text>
-<text x="44" y="1814" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">3  vlk</text>
-<text x="344" y="1766" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">4  dveře severního křídla</text>
-<text x="344" y="1790" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">5  branka ve zdi</text>
-<text x="344" y="1814" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">6  poklop ve Foculu</text>
-<text x="644" y="1766" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">7  hlavní brána, závora zevnitř</text>
-<text x="644" y="1790" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">8  pec za zdí (athanor)</text>
-<text x="644" y="1814" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">9  zahradní studna</text>
+<text x="44" y="1762" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">1  žebřík ze sklepa</text>
+<text x="44" y="1786" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">2  boží muka</text>
+<text x="44" y="1810" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">3  vlk</text>
+<text x="44" y="1834" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">4  dveře severního křídla</text>
+<text x="344" y="1762" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">5  branka ve zdi</text>
+<text x="344" y="1786" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">6  poklop ve Foculu</text>
+<text x="344" y="1810" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">7  hlavní brána, závora zevnitř</text>
+<text x="344" y="1834" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">8  pec za zdí (athanor)</text>
+<text x="644" y="1762" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">9  zahradní studna</text>
+<text x="644" y="1786" font-size="16" font-weight="normal" fill="#2e1c10" text-anchor="start">10  brod: vstup do močálů</text>
 <rect x="965" y="1754" width="24" height="18" fill="#c9826a" stroke="#6b5030"/>
 <text x="996" y="1769" font-size="15" font-weight="normal" fill="#2e1c10" text-anchor="start">dá se dovnitř</text>
 <rect x="1110" y="1754" width="24" height="18" fill="#eadfc6" stroke="#6b5030"/>
