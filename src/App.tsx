@@ -827,11 +827,12 @@ function Game() {
     (
       style: RealtimeStrikeStyle,
       chargeRatio: number,
-      targets: RealtimeMeleeTarget[]
+      targets: RealtimeMeleeTarget[],
+      comboCount = 1
     ): RealtimeMeleeHitResult[] => {
       void audioRef.current?.unlock();
       const prev = stateRef.current;
-      const res = resolveRealtimeMeleeStrike(prev, style, chargeRatio, targets);
+      const res = resolveRealtimeMeleeStrike(prev, style, chargeRatio, targets, undefined, comboCount);
       const primaryEnemyId = targets[0]?.enemyId ?? null;
       if (res.state !== prev) {
         if (res.hits.some((h) => h.hit && (h.crit || h.interrupted || Boolean(h.comboLabel)))) {
@@ -865,7 +866,7 @@ function Game() {
       void audioRef.current?.unlock();
       const prev = stateRef.current;
       const res = resolveRealtimeEnemyStrike(prev, enemyId, defense);
-      if (res.state === prev) return;
+      if (res.state === prev) return res.outcome;
       if (res.outcome === 'parried') {
         animRef.current.hitStop = 0.07;
         animRef.current.shake = Math.max(animRef.current.shake, 5);
@@ -877,6 +878,7 @@ function Game() {
         enemyId,
         result: res.outcome,
       });
+      return res.outcome;
     },
     [commit, playFx]
   );

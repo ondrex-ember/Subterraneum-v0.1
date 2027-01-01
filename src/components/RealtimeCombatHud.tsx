@@ -1,3 +1,6 @@
+import {MELEE_MODE_SPECS} from '../game/meleeCombat';
+import {canWeaponParry,hasMeleeShield} from '../game/meleeAdapter';
+import type {MeleeAttackMode} from '../game/types';
 import React, { useEffect, useRef } from 'react';
 import { Hand, Shield, Sword, Swords, Flame, Pause, Play } from 'lucide-react';
 import { enemyPortrait } from '../game/authoredEnemies';
@@ -6,7 +9,7 @@ import { RealtimeScribeActionId, RealtimeStrikeStyle } from '../game/engine';
 import { bagCount } from '../game/inventory';
 import { tonicTarget } from '../game/tonic';
 import { getTacticalActionMeta } from '../game/dndRules';
-import { RealtimeHudSnapshot, STRIKE_SPECS } from '../game/realtimeCombat';
+import { RealtimeHudSnapshot } from '../game/realtimeCombat';
 import { GameState } from '../game/types';
 import { ItemIcon } from './ItemIcon';
 import { spellBlocker, SPELLS, SPELL_IDS,spellKeyLabel } from '../game/spells';
@@ -34,7 +37,7 @@ const CONDITION_LABELS: Record<string, string> = {
   exorcised: 'Oslaben modlitbou',
 };
 
-const STYLES: RealtimeStrikeStyle[] = ['slash', 'bash', 'thrust'];
+const STYLES: readonly [MeleeAttackMode,string,string][] = [['slash_right','1','→'],['overhead','2','↑'],['thrust','3','◆'],['slash_left','⇧1','←'],['underhand','⇧2','↓']];
 
 export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   state,
@@ -71,11 +74,8 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   const bandageCount = bagCount(state, 'bandage');
   const tonicCount = bagCount(state, 'stamina_tonic');
   const havelDown = state.party.havel.hp <= 0;
-  const hasShield = Boolean(
-    !havelDown &&
-      state.party.havel.gear.offhand &&
-      (state.party.havel.gear.offhand === 'wooden_shield' || state.party.havel.gear.offhand === 'pavise')
-  );
+  const hasShield=hasMeleeShield(state);
+  const canGuard=hasShield||canWeaponParry(state);
 
   const chargePct = Math.round(hud.chargeRatio * 100);
   const staminaPct = Math.max(0, Math.min(100, Math.round((hud.stamina / hud.maxStamina) * 100)));
@@ -205,7 +205,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
           <div className="col-span-5">
             <div className="flex items-center justify-between text-[10px]">
               <span className="font-display tracking-wider text-[#d8c39e]">
-                {havelDown ? 'Havel leží · použij [6] Obvaz' : `Rozmach · ${STRIKE_SPECS[hud.style].label}`}
+                {havelDown ? 'Havel leží · použij [6] Obvaz' : `Rozmach · ${MELEE_MODE_SPECS[hud.style].label}${hud.comboCount>1?' · Kombo ×'+hud.comboCount:''}`}
               </span>
               <span className={`font-mono-num ${isSweetSpot ? 'font-bold text-[#ffcf6b]' : 'text-[#b9a585]'}`}>
                 {hud.charging ? (isSweetSpot ? 'PLNÝ!' : `${chargePct} %`) : <span className="hidden sm:inline">Drž LMB / J</span>}
@@ -260,7 +260,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
                 <kbd className="hidden font-mono-num text-[10px] text-[#c5a059] sm:inline">G</kbd>
               </button>
             )}
-            {hasShield && (
+            {canGuard && (
               <button
                 type="button"
                 aria-pressed={hud.blocking}
@@ -276,7 +276,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
                 onLostPointerCapture={() => onToggleBlock(false)}
                 onPointerLeave={(e) => { if (e.pointerType !== 'touch' || !e.currentTarget.hasPointerCapture(e.pointerId)) onToggleBlock(false); }}
                 style={{ touchAction: 'none' }}
-                title="Drž RMB pro aktivní kryt štítem (časovaný zved = Dokonalý kryt)"
+                title={hasShield?"Drž RMB pro kryt štítem (časovaný zved = dokonalý kryt)":"Drž RMB pro kryt zbraní (časovaný zved = dokonalý kryt)"}
                 className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   hud.parryFlash > 0.1
                     ? 'border-[#ffe29a] bg-[#5c3e18] text-[#fff2cd]'
@@ -286,7 +286,7 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
                 }`}
               >
                 <Shield size={12} />
-                <span className="hidden sm:inline">{hud.blocking ? (hud.parryActive ? 'PARRY' : 'KRYT') : 'Štít'}</span>
+                <span className="hidden sm:inline">{hud.blocking ? (hud.parryActive ? 'PARRY' : 'KRYT') : hasShield?'Štít':'Kryt'}</span>
               </button>
             )}
             <button
@@ -309,9 +309,9 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
         {/* Row 2: Stances [1][2][3] + Scribe Cooldown Skills [4][5][6][7] */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#c5a059]/20 pt-1.5">
           {/* Ultima Underworld II Attack Stances */}
-          <div className="flex items-center gap-1" role="group" aria-label="Druh úderu">
-            {STYLES.map((st, idx) => {
-              const spec = STRIKE_SPECS[st];
+          <div className="flex max-w-full flex-wrap items-center gap-1" role="group" aria-label="Druh úderu">
+            {STYLES.map(([st,key,icon]) => {
+              const spec = MELEE_MODE_SPECS[st];
               const active = hud.style === st;
               return (
                 <button
@@ -319,7 +319,9 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
                   type="button"
                   data-testid={`rt-stance-${st}`}
                   aria-pressed={active}
-                  title={spec.hint}
+                  title={spec.hint+' ['+key+']'}
+                  aria-label={spec.label}
+                  disabled={hud.charging}
                   onClick={() => onSelectStyle(st)}
                   className={`flex h-7 cursor-pointer items-center gap-1 border px-2 text-[11px] whitespace-nowrap shrink-0 transition-colors ${
                     active
@@ -327,8 +329,8 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
                       : 'border-[#c5a059]/25 bg-[#18120e] text-[#bba98c] hover:border-[#c5a059]/60'
                   }`}
                 >
-                  <kbd className="font-mono-num text-[10px] text-[#c5a059]">{idx + 1}</kbd>
-                  <span>{spec.label}</span>
+                  <span aria-hidden="true">{icon}</span><kbd className="hidden sm:inline font-mono-num text-[10px] text-[#c5a059]">{key}</kbd>
+                  <span>{spec.short}</span>
                 </button>
               );
             })}

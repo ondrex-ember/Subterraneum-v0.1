@@ -1,5 +1,6 @@
 import type { ImpactVisual, DiceVisual } from './combatPresentation';
-import type { RealtimeStrikeStyle } from './engine';
+import type { MeleeAttackMode, MeleeImpactEvent, WeaponId } from './types';
+import type { MeleeTimings } from './meleeCombat';
 import type { EnemyAiState } from './realtimeCombat';
 import type { TorchView } from './freeLook';
 import type { CatPose } from './catPowers';
@@ -18,12 +19,20 @@ export interface RealtimeViewportVisual {
   active: boolean;
   /** Somebody is after the party, as `activeEnemyId` is in the turn-based mode. */
   combat: boolean;
-  style: RealtimeStrikeStyle;
+  style: MeleeAttackMode;
   charging: boolean;
   chargeRatio: number;
-  swingPhase: 'idle' | 'swing' | 'recover';
+  swingPhase: 'idle' | 'windup' | 'swing' | 'recover';
   swingProgress: number; // 0..1
-  swingStyle: RealtimeStrikeStyle;
+  swingStyle: MeleeAttackMode;
+  swingWeaponId: WeaponId;
+  swingElapsed: number;
+  swingTimings: MeleeTimings;
+  recoil: number;
+  strikeSerial: number;
+  meleeKick: [number,number,number];
+  meleeImpacts: readonly MeleeImpactEvent[];
+  blocking: boolean;
   blockAnim: number; // 0..1
   parryFlash: number; // 0..1
   bobPhase: number;

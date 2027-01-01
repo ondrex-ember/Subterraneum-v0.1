@@ -1,3 +1,7 @@
+import {MeleeSlashVisuals} from './melee/MeleeSlashVisuals';
+import {evaluateMeleePose, getMeleeTimings, GUARD_POSES, type WeaponPose6D} from './meleeCombat';
+import {meleeWeapon, meleeWeaponId} from './meleeAdapter';
+import type {WeaponId, MeleeAttackMode} from './types';
 import {CELLA_STOVE_TILE} from './cellaStove';
 import {MuscaRayIndex} from './muscaRayIndex';
 import {HOUSE_LIGHT,houseLight,lampGain} from './houseLight';
@@ -410,6 +414,15 @@ export class Dungeon3DRenderer {
   private readonly authoredProps: AuthoredProps;
   private readonly weaponContainer: THREE.Group;
   private readonly weaponRig: FirstPersonWeapons;
+  private readonly meleeVisuals: MeleeSlashVisuals;
+  private readonly meleeSample = new THREE.Object3D();
+  private meleePose: WeaponPose6D = {...GUARD_POSES.slash_right};
+  private meleeSampleWeapon: WeaponId = 'dagger';
+  private meleeSampleMode: MeleeAttackMode = 'slash_right';
+  private meleeTrailIntensity=0;
+  private meleeVisualKey='';
+  private meleePoseKey='';
+  private meleeStrikeSerial=0;
   /** 0 with the weapon in the hand, 1 with it put away. */
   private putAway = 0;
   private wasStruck = false;
@@ -772,6 +785,7 @@ export class Dungeon3DRenderer {
     this.weaponContainer = new THREE.Group();
     this.weaponContainer.position.set(-0.38, -0.34, -0.74);
     this.weaponRig = new FirstPersonWeapons(this.weaponContainer);
+    this.meleeVisuals = new MeleeSlashVisuals(this.scene,this.camera);
     this.camera.add(this.weaponContainer);
     this.handTorch = new HandTorch(this.camera, this.weaponRig.material);
     this.authoredProps = new AuthoredProps(this.camera, () => {
@@ -1281,9 +1295,9 @@ export class Dungeon3DRenderer {
       this.camera.rotation.order = 'YXZ';
       this.camera.rotation.set(
         // Only while the player is looking level; their own aim always wins.
-        freePose.pitch + (freePose.climbTilt ?? 0) + glance * Math.max(0, 1 - Math.abs(freePose.pitch) / 0.35),
-        -freePose.yaw - Math.PI * 0.5,
-        -freePose.swayYaw * 0.14
+        freePose.pitch + (freePose.climbTilt ?? 0) + glance * Math.max(0, 1 - Math.abs(freePose.pitch) / 0.35) + (anim.realtimeView?.soul?0:anim.realtimeView?.meleeKick?.[0]??0),
+        -freePose.yaw - Math.PI * 0.5 + (anim.realtimeView?.soul?0:anim.realtimeView?.meleeKick?.[1]??0),
+        -freePose.swayYaw * 0.14 + (anim.realtimeView?.soul?0:anim.realtimeView?.meleeKick?.[2]??0)
       );
       }
     } else if (climbing) {
@@ -1508,8 +1522,20 @@ export class Dungeon3DRenderer {
     const props=this.authoredProps;
     this.handTorch.update(dt,props.torchShown,props.drawnFlame,props.torchSize,appearance,this.camera.position,this.camera.rotation.y);
     if(under||shot)this.handTorch.root.visible=false;
-    this.weaponRig.swing(dt, struck && !this.wasStruck, this.camera.position, this.camera.rotation.y);
+    const strikeSerial=anim.realtimeView?.strikeSerial??0;
+    const meleeStruck=!!anim.realtimeView?.active&&strikeSerial!==this.meleeStrikeSerial;
+    this.meleeStrikeSerial=strikeSerial;
+    this.weaponRig.swing(dt, meleeStruck || (struck && !this.wasStruck), this.camera.position, this.camera.rotation.y);
     this.wasStruck = struck;
+    const liveMelee=anim.realtimeView?.active&&!anim.realtimeView.soul&&!anim.director&&state.mode==='playing';
+    const visualKey=liveMelee?`${state.seed}:${state.floor}:${this.meleeSampleWeapon}`:'';
+    if(visualKey!==this.meleeVisualKey){
+      this.meleeVisuals.clearTrail();this.meleeVisualKey=visualKey;
+    }
+    this.camera.updateMatrixWorld();
+    this.meleeVisuals.update(dt,liveMelee&&this.meleeSample.visible?this.meleeSample:null,
+      this.meleeSampleWeapon,this.meleeSampleMode,this.meleeTrailIntensity,
+      liveMelee?anim.realtimeView!.meleeImpacts:[],this.camera);
 
     // 7. Sync & animate grounded pixel-art enemy billboards + 3D Bestiary models + Deadbody Box props
     this.updateEnemies(state, timeSec, anim);
@@ -1662,6 +1688,7 @@ export class Dungeon3DRenderer {
 
   private updateFirstPersonWeapons(anim: ViewportAnimState, state: GameState, timeSec: number, dt: number): void {
     this.weaponRig.hide();
+    this.meleeSample.visible=false;this.meleeTrailIntensity=0;
     // Out in a sixth of a second, back into the sheath a little slower
     const to = anim.weaponsAway ? 1 : 0;
     this.putAway += Math.max(-dt / 0.17, Math.min(dt / 0.3, to - this.putAway));
@@ -1693,112 +1720,36 @@ export class Dungeon3DRenderer {
         const wep = model ? this.weaponRig.designed[model] : this.weaponRig[activeKind];
         wep.visible = true;
 
-        // Right-hand first-person anchor (offset from container at -0.38)
-        let wx = 0.72 + bobX + swayX;
-        let wy = -0.02 + breath + bobY + swayY;
-        let wz = 0.06;
-        let rx = -0.22;
-        let ry = -0.18;
-        let rz = 0.16;
-        if (model) {
-          const [dx, dy, dz, turnX, turnY, turnZ] = WEAPON_HOLD[model].pose;
-          wx += dx; wy += dy; wz += dz; rx += turnX; ry += turnY; rz += turnZ;
-        } else if (activeKind === 'flail') {
-          // Held forward and across, so that the ball hangs free of the haft
-          wx += 0.02;
-          wy += 0.32;
-          rx -= 0.3;
-          rz += 0.34;
-        } else {
-          // Far enough up and away to see the guard and the grip, not just the blade
-          wy += activeKind === 'sword' ? 0.13 : 0.15;
-          wz -= activeKind === 'sword' ? 0.2 : 0.06;
-          rz += 0.12;
-        }
+        // The donor's 6-DOF poses are camera-local. Our original rig is nested inside
+        // a translated camera container, so subtract that offset, not the pose.
+        const id=rt.swingPhase==='idle'?meleeWeaponId(state):rt.swingWeaponId;
+        const mode=rt.swingPhase==='idle'?rt.style:rt.swingStyle;
+        const active=rt.swingPhase!=='idle';
+        const timings=active?rt.swingTimings:getMeleeTimings(meleeWeapon(state),mode,rt.chargeRatio);
+        const pose=evaluateMeleePose({weaponId:id, mode, active, elapsed:rt.swingElapsed,
+          timings, charge:rt.charging?rt.chargeRatio:0, recoil:rt.recoil,
+          weaponParrying:rt.blocking&&!hasShield, time:timeSec});
+        const poseKey=`${state.seed}:${state.floor}:${id}`;
+        if(poseKey!==this.meleePoseKey){this.meleePose={...pose};this.meleePoseKey=poseKey;}
+        const alpha=1-Math.exp(-(rt.swingPhase==='swing'?46:active?28:15)*dt);
+        for(const k of ['x','y','z','rx','ry','rz'] as const)this.meleePose[k]+=(pose[k]-this.meleePose[k])*alpha;
+        const m=this.meleePose, sway=active?.25:1, container=this.weaponContainer.position;
+        let wx=m.x+ (bobX+swayX)*sway-container.x, wy=m.y+(breath+bobY+swayY)*sway-container.y, wz=m.z-container.z;
+        const rx=m.rx+swayY*1.1*sway, ry=m.ry+swayX*1.4*sway, rz=m.rz-swayX*.9*sway;
+        // Keep the existing mobile dock clearance and sheathing, while leaving attack curves intact.
+        const depth=Math.max(.12,-m.z);
+        const half=Math.tan(THREE.MathUtils.degToRad(this.camera.fov)*.5)*depth;
+        const hand=container.y+wy+(model?0:this.weaponRig.grip[activeKind])*Math.cos(rx)*Math.cos(rz);
+        wy+=Math.max(0,Math.min(.26,half*(2*(anim.panelBelow??0)-1)+.075-hand));
+        if(hasShield&&rt.blockAnim>.01){wy-=rt.blockAnim*.12;wx+=rt.blockAnim*.08;}
+        wep.position.set(wx+away*.16,wy-away*.95,wz+away*.1);
+        wep.rotation.set(rx-away*.5,ry,rz-away*.5);
+        // The imported trail samples local position/quaternion; pass the actual weapon in camera space.
+        this.meleeSample.position.copy(wep.position).add(container);
+        this.meleeSample.quaternion.copy(wep.quaternion);this.meleeSample.scale.copy(wep.scale);
+        this.meleeSample.visible=away<.5 && !!weaponId && !isSlingReady(state);
+        this.meleeSampleWeapon=id;this.meleeSampleMode=mode;this.meleeTrailIntensity=pose.trailIntensity;
 
-        // The torch in full view needs its room, and so does a narrow screen; the weapon gives way, though never to the middle
-        const side = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5) * this.camera.aspect;
-        wx -= Math.max(0, Math.min(0.17, 0.4 - Math.min(this.authoredProps.torchLeft, side - 0.05) * 0.7));
-
-        // The hand is held above the panel, whatever the height of the window
-        const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5) * (0.74 - wz);
-        // A designer's weapon has its origin in the hand
-        const hand = this.weaponContainer.position.y + wy + (model ? 0 : this.weaponRig.grip[activeKind]) * Math.cos(rx) * Math.cos(rz);
-        wy += Math.max(0, Math.min(0.26, half * (2 * (anim.panelBelow ?? 0) - 1) + 0.075 - hand));
-
-        // Subtle stance ready posture
-        if (rt.style === 'bash') {
-          wy += 0.07;
-          rx -= 0.18;
-          rz -= 0.14;
-        } else if (rt.style === 'thrust') {
-          wx -= 0.04;
-          wy -= 0.04;
-          rx -= 0.78;
-          ry += 0.12;
-        }
-
-        // Ultima Underworld II Charge pullback
-        if (rt.charging) {
-          const c = rt.chargeRatio;
-          const jitter = c >= 0.8 ? Math.sin(timeSec * 42) * 0.005 : 0;
-          if (rt.style === 'slash') {
-            wx += 0.16 * c + jitter;
-            wy += 0.06 * c;
-            wz += 0.1 * c;
-            ry -= 0.72 * c;
-            rz -= 0.55 * c;
-          } else if (rt.style === 'bash') {
-            wx -= 0.04 * c + jitter;
-            wy += 0.24 * c;
-            wz += 0.08 * c;
-            rx += 0.58 * c;
-          } else {
-            wx -= 0.02 * c + jitter;
-            wy -= 0.03 * c;
-            wz += 0.18 * c;
-            rx -= 0.35 * c;
-          }
-        } else if (rt.swingPhase === 'swing') {
-          const p = rt.swingProgress;
-          const arc = Math.sin(p * Math.PI);
-          if (rt.swingStyle === 'slash') {
-            wx += 0.14 - p * 0.72;
-            wy += 0.05 + arc * 0.08 - p * 0.16;
-            wz -= arc * 0.36;
-            rx -= 0.45 * arc;
-            ry += 0.85 - p * 1.95;
-            rz += 0.45 - p * 1.85;
-          } else if (rt.swingStyle === 'bash') {
-            wx -= 0.16 * arc;
-            wy += 0.24 - p * 0.42;
-            wz -= arc * 0.42;
-            rx += 0.45 - p * 1.65;
-            rz -= 0.22 * arc;
-          } else {
-            wx -= 0.16 * arc;
-            wy += 0.02 * arc;
-            wz -= arc * 0.58;
-            rx -= 0.38 * arc;
-            ry += 0.18 * arc;
-          }
-        } else if (rt.swingPhase === 'recover') {
-          const rec = 1 - rt.swingProgress;
-          wx -= 0.14 * rec;
-          wy -= 0.12 * rec;
-          rx -= 0.32 * rec;
-          rz -= 0.35 * rec;
-        }
-
-        // Lower weapon slightly while blocking with shield
-        if (rt.blockAnim > 0.01) {
-          wy -= rt.blockAnim * 0.12;
-          wx += rt.blockAnim * 0.08;
-        }
-
-        // Down to the hip and out of sight
-        wep.position.set(wx + away * 0.16, wy - away * 0.95, wz + away * 0.1);
-        wep.rotation.set(rx - away * 0.5, ry, rz - away * 0.5);
       }
 
       if (hasShield && away < 1) {
@@ -3886,6 +3837,7 @@ export class Dungeon3DRenderer {
     };
     this.handTorch.dispose();
     this.leaveOutdoors();this.dome?.texture.dispose();this.dome=null;
+    this.meleeVisuals.dispose();
     this.weaponRig.dispose();
     this.authoredProps.dispose();
 

@@ -176,7 +176,7 @@ export function ControlSettingsPanel({
 
         <small className="block leading-relaxed text-[#a9997e]">
           {isRt
-            ? 'Klik zamkne myš · Drž LMB (nebo J) = rozmach a úder · Drž RMB = štít / dokonalý kryt · G = zasunout či vzít zbraň, s volnou rukou LMB sahá na věci · 1–3 druh úderu · Space úskok · 4–7 Písař · Tab taktická pauza · F interakce.'
+            ? 'Klik zamkne myš · Drž LMB (nebo J) = rozmach a úder · Drž RMB = štít či zbraň / dokonalý kryt · G = zasunout či vzít zbraň, s volnou rukou LMB sahá na věci · myš/kolečko = 5 směrů · MMB = výpad · 1–3, Shift+1/2 = postoje · Space úskok · 4–7 Písař · Tab taktická pauza · F interakce.'
             : isFree
               ? 'WASD plynulý pohyb · Shift běh · Klik zamkne myš nebo táhni pohled · F akce · Tahový boj při střetu.'
               : 'Klasický krokový režim Dungeon Master / Grimrock — ideální i pro dotykové obrazovky.'}

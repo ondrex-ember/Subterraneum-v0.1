@@ -246,8 +246,8 @@ test('stepRealtimeCombat drives full enemy chase -> windup -> strike and player 
   // Verify HUD snapshot reflects focused enemy & style
   const hud = buildRealtimeHudSnapshot(rt, state, playerX, playerY);
   assert.equal(hud.focusedEnemy?.id, foe.id);
-  assert.equal(hud.style, 'slash');
-  assert.equal(STRIKE_SPECS[hud.style].id, 'slash');
+  assert.equal(hud.style, 'slash_right'); // default donor guard is right-hand slash
+  assert.equal(STRIKE_SPECS[hud.style].id, 'slash_right');
 });
 
 test('Písař real-time skills, bleed ticks, condition expiry, and fleeing resolution work without activeEnemyId', () => {

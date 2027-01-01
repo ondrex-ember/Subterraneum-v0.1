@@ -1,3 +1,6 @@
+import {getMeleeTimings, isFlowCombo, MELEE_MODE_SPECS, type MeleeTimings} from './meleeCombat';
+import {directionMode, meleeWeapon, meleeReachTiles, hasMeleeShield, canWeaponParry} from './meleeAdapter';
+import type {MeleeAttackMode, MeleeImpactEvent, WeaponId} from './types';
 import {CELLA_FLY_ID,CELLA_FLY_HOME} from './cellaFly';
 import {ARANEA_DUMMY_ID,CELLA_SPIDER_ID,isCellaFriend} from './cellaSpider';
 import {isStoneGiant,isDormantStoneGiant,GIANT_WAKE_SECONDS,GIANT_RADIUS_TILES} from './stoneGiant';
@@ -66,14 +69,24 @@ export interface RealtimeEnemyActor {
 }
 
 export interface RealtimePlayerCombat {
-  style: RealtimeStrikeStyle;
+  style: MeleeAttackMode;
   charging: boolean;
   chargeTime: number;
   chargeRatio: number; // 0..1
-  swingPhase: 'idle' | 'swing' | 'recover';
+  swingPhase: 'idle' | 'windup' | 'swing' | 'recover';
   swingTimer: number;
   swingDuration: number;
-  swingStyle: RealtimeStrikeStyle;
+  swingStyle: MeleeAttackMode;
+  swingWeaponId: WeaponId;
+  swingEquipped: GameState['party']['havel']['gear']['weapon'];
+  swingElapsed: number;
+  swingTimings: MeleeTimings;
+  comboCount: number;
+  comboWindow: number;
+  lastMeleeMode: MeleeAttackMode | null;
+  recoil: number;
+  meleeKick: [number, number, number];
+  strikeSerial: number;
   swingCharge: number;
   swingHitFired: boolean;
   blocking: boolean;
@@ -97,6 +110,8 @@ export interface RealtimeCombatRuntime {
   seed: number;
   player: RealtimePlayerCombat;
   enemies: Map<string, RealtimeEnemyActor>;
+  meleeImpacts: MeleeImpactEvent[];
+  nextMeleeImpactId: number;
   possessedEnemyId?: string;
   /** Bound in a broodmother's web: stands, does nothing (araneaWeb.ts). */
   webbed?: Map<string, import('./araneaWeb').Web>;
@@ -167,6 +182,13 @@ export const STRIKE_SPECS: Record<RealtimeStrikeStyle, StrikeStyleSpec> = {
     staminaBase: 12,
     maxTargetsAtFullCharge: 1,
   },
+  ...Object.fromEntries((['slash_left','slash_right','overhead','underhand'] as const).map(mode => {
+    const m=MELEE_MODE_SPECS[mode];
+    return [mode, {id:mode, label:m.label, short:m.short, hint:m.hint,
+      chargeSeconds:1/1.45, reachTiles:1.43*m.reachMul+.15, halfConeRad:Math.acos(m.arcMinDot),
+      swingDuration:.24*m.activeMul, recoverDuration:.26*m.recoveryMul,
+      staminaBase:mode==='overhead'?20:mode==='underhand'?12:14, maxTargetsAtFullCharge:m.maxTargets}];
+  })) as Record<Exclude<MeleeAttackMode,'thrust'>,StrikeStyleSpec>,
 };
 
 export const SCRIBE_COOLDOWNS: Record<RealtimeScribeActionId, number> = {
@@ -243,14 +265,24 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
     floor: state.floor,
     seed: state.seed,
     player: {
-      style: 'slash',
+      style: 'slash_right',
       charging: false,
       chargeTime: 0,
       chargeRatio: 0,
       swingPhase: 'idle',
       swingTimer: 0,
       swingDuration: 0.24,
-      swingStyle: 'slash',
+      swingStyle: 'slash_right',
+      swingWeaponId: meleeWeapon(state).id,
+      swingEquipped: state.party.havel.gear.weapon,
+      swingElapsed: 0,
+      swingTimings: getMeleeTimings(meleeWeapon(state),'slash_right'),
+      comboCount: 0,
+      comboWindow: 0,
+      lastMeleeMode: null,
+      recoil: 0,
+      meleeKick: [0,0,0],
+      strikeSerial: 0,
       swingCharge: 0,
       swingHitFired: false,
       blocking: false,
@@ -280,6 +312,8 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
       deathSaveTimer: 5.0,
     },
     enemies: new Map(),
+    meleeImpacts: [],
+    nextMeleeImpactId: 1,
     focusedEnemyId: null,
     combatActive: false,
     tacticalPaused: false,
@@ -306,11 +340,10 @@ export function syncEnemiesToRuntime(rt: RealtimeCombatRuntime, state: GameState
     rt.stealth = 0;
     rt.gait = 'walk';
     rt.landing = 0;
-    rt.player.charging = false;
-    rt.player.chargeTime = 0;
-    rt.player.chargeRatio = 0;
-    rt.player.swingPhase = 'idle';
-    rt.player.blocking = false;
+    cancelMelee(rt);
+    rt.player.comboCount=0; rt.player.comboWindow=0; rt.player.lastMeleeMode=null;
+    rt.player.meleeKick=[0,0,0]; rt.player.recoil=0;
+    rt.meleeImpacts.length=0;
   }
 
   const aliveIds = new Set<string>();
@@ -391,12 +424,26 @@ export function hasTileLineOfSight(
   return true;
 }
 
+/** Release transient input/pose when leaving a playable context. */
+export function cancelMelee(rt: RealtimeCombatRuntime): void {
+  const p=rt.player;
+  p.charging=false; p.chargeTime=0; p.chargeRatio=0;
+  p.swingPhase='idle'; p.swingTimer=0; p.swingElapsed=0; p.swingHitFired=false;
+  p.blocking=false; p.blockHeldTime=0; p.blockAnim=0;
+}
+export function pushMeleeImpact(rt: RealtimeCombatRuntime, kind: MeleeImpactEvent['kind'],
+  x:number,y:number,z:number,duration=.34): void {
+  rt.meleeImpacts.push({id:rt.nextMeleeImpactId++,kind,x,y,z,age:0,duration});
+  if(rt.meleeImpacts.length>8) rt.meleeImpacts.shift();
+}
+
 /** Begins charging Havel's current Ultima Underworld II strike style. */
 export function startChargeAttack(rt: RealtimeCombatRuntime, state: GameState): boolean {
   // Nobody swings a blade while treading water
   if (state.mode !== 'playing' || state.party.havel.hp <= 0 || swimming(state)) return false;
   const p = rt.player;
-  if (p.swingPhase !== 'idle' || p.charging) return false;
+  if (p.swingPhase !== 'idle' || p.charging || rt.tacticalPaused) return false;
+  p.swingEquipped=state.party.havel.gear.weapon;
   const minStamina = Math.round(STRIKE_SPECS[p.style].staminaBase * 0.5);
   if (p.stamina < minStamina) return false;
   p.blocking = false;
@@ -412,20 +459,27 @@ export function releaseChargeAttack(rt: RealtimeCombatRuntime, state: GameState)
   const p = rt.player;
   if (!p.charging) return false;
   p.charging = false;
-  if (state.mode !== 'playing' || state.party.havel.hp <= 0) {
+  if (state.mode !== 'playing' || state.party.havel.hp <= 0 || swimming(state) || rt.tacticalPaused || p.swingEquipped!==state.party.havel.gear.weapon) {
     p.chargeTime = 0;
     p.chargeRatio = 0;
     return false;
   }
   const spec = STRIKE_SPECS[p.style];
-  const charge = Math.max(0, Math.min(1, p.chargeRatio));
+  const charge = p.chargeRatio >= .2 ? Math.min(1,p.chargeRatio) : 0;
   const staminaCost = Math.round(spec.staminaBase * (0.7 + charge * 0.55));
   p.stamina = Math.max(0, p.stamina - staminaCost);
-  p.swingPhase = 'swing';
+  const weapon=meleeWeapon(state);
+  p.swingPhase = 'windup';
   p.swingStyle = p.style;
   p.swingCharge = charge;
-  p.swingDuration = spec.swingDuration;
-  p.swingTimer = spec.swingDuration;
+  p.swingWeaponId = weapon.id;
+  p.swingElapsed = 0;
+  p.swingTimings = getMeleeTimings(weapon,p.swingStyle,charge);
+  p.comboCount = p.comboWindow>0 && isFlowCombo(p.lastMeleeMode,p.swingStyle) ? Math.min(4,p.comboCount+1) : 1;
+  p.lastMeleeMode = p.swingStyle;
+  p.comboWindow = p.swingTimings.totalSec+.65;
+  p.swingDuration = p.swingTimings.windupSec;
+  p.swingTimer = p.swingDuration;
   p.swingHitFired = false;
   p.chargeTime = 0;
   p.chargeRatio = 0;
@@ -435,12 +489,8 @@ export function releaseChargeAttack(rt: RealtimeCombatRuntime, state: GameState)
 /** Toggles Havel's active 3D shield guard / timed parry window. */
 export function setShieldBlock(rt: RealtimeCombatRuntime, state: GameState, active: boolean): void {
   const p = rt.player;
-  const hasShield = Boolean(
-    state.party.havel.hp > 0 &&
-      state.party.havel.gear.offhand &&
-      itemDef(state.party.havel.gear.offhand).guard
-  );
-  if (!active || !hasShield || state.mode !== 'playing' || swimming(state)) {
+  const canGuard = hasMeleeShield(state) || canWeaponParry(state);
+  if (!active || !canGuard || state.mode !== 'playing' || swimming(state)) {
     p.blocking = false;
     p.blockHeldTime = 0;
     return;
@@ -498,7 +548,10 @@ export function findMeleeTargets(
   isWalkable: (tx: number, ty: number) => boolean
 ): RealtimeMeleeTarget[] {
   const spec = STRIKE_SPECS[style];
-  const maxTargets = chargeRatio >= 0.65 ? spec.maxTargetsAtFullCharge : 1;
+  const legacy=style==='slash'||style==='bash';
+  const mode=MELEE_MODE_SPECS[directionMode(style)];
+  const maxTargets = legacy ? (chargeRatio >= .65 ? spec.maxTargetsAtFullCharge : 1) : mode.maxTargets;
+  const reach=legacy?spec.reachTiles:meleeReachTiles(state,directionMode(style));
   const candidates: Array<RealtimeMeleeTarget & { score: number }> = [];
 
   for (const actor of rt.enemies.values()) {
@@ -507,10 +560,10 @@ export function findMeleeTargets(
     const dx = actor.wx - playerX;
     const dy = actor.wz - playerY;
     const dist = Math.hypot(dx, dy);
-    if (dist > spec.reachTiles + actor.radius * (actor.anchored?1:0.5)) continue;
+    if (dist > reach + actor.radius * (actor.anchored?1:0.5)) continue;
     const angleToEnemy = Math.atan2(dy, dx);
     const angleDiff = Math.abs(normalizeAngle(angleToEnemy - playerYaw));
-    if (angleDiff > spec.halfConeRad) continue;
+    if (legacy ? angleDiff > spec.halfConeRad : Math.cos(angleDiff)<mode.arcMinDot) continue;
     if (!hasTileLineOfSight(playerX, playerY, actor.wx, actor.wz, isWalkable)) continue;
 
     // Flanking check: is player striking from side/behind enemy's current facing?
@@ -523,7 +576,7 @@ export function findMeleeTargets(
       distance: dist,
       flanking,
       enemyWindingUp: actor.aiState === 'windup',
-      score: angleDiff * 1.4 + dist * 0.6,
+      score: legacy ? angleDiff * 1.4 + dist * .6 : dist*(1.28-Math.cos(angleDiff)),
     });
   }
 
@@ -701,6 +754,19 @@ export function stepRealtimeCombat(
 
   const p = rt.player;
 
+  if (state.party.havel.hp<=0 || swimming(state) ||
+      ((p.charging || p.swingPhase!=='idle') && p.swingEquipped!==state.party.havel.gear.weapon)) cancelMelee(rt);
+  if (p.blocking && !(hasMeleeShield(state)||canWeaponParry(state))) setShieldBlock(rt,state,false);
+  p.comboWindow=Math.max(0,p.comboWindow-dt);
+  if(!p.comboWindow){p.comboCount=0;p.lastMeleeMode=null;}
+  const decay=Math.exp(-dt*12);
+  p.recoil*=decay;
+  p.meleeKick=p.meleeKick.map(k=>k*decay) as [number,number,number];
+  for(let i=rt.meleeImpacts.length-1;i>=0;i--){
+    const impact=rt.meleeImpacts[i]; impact.age+=dt;
+    if(impact.age>=impact.duration) rt.meleeImpacts.splice(i,1);
+  }
+
   // 1. Cooldowns & timers
   for (const key of Object.keys(p.scribeCooldowns) as RealtimeScribeActionId[]) {
     if (p.scribeCooldowns[key] > 0) p.scribeCooldowns[key] = Math.max(0, p.scribeCooldowns[key] - dt);
@@ -739,32 +805,30 @@ export function stepRealtimeCombat(
     p.stamina = Math.min(p.maxStamina, p.stamina + regenRate * dt);
   }
 
-  // 4. Ultima Underworld II charge bar & weapon swing hit frame
-  if (p.charging) {
-    const spec = STRIKE_SPECS[p.style];
-    p.chargeTime = Math.min(spec.chargeSeconds, p.chargeTime + dt);
-    p.chargeRatio = Math.min(1, p.chargeTime / spec.chargeSeconds);
+  // Donor's charge → windup → active → recovery; one impact per swing,
+  // even when a frame crosses the exact active boundary.
+  if(p.charging){
+    p.chargeTime+=dt;
+    p.chargeRatio=Math.min(1,p.chargeRatio+dt*1.45);
   }
-
-  if (p.swingPhase === 'swing') {
-    p.swingTimer -= dt;
-    const progress = 1 - Math.max(0, p.swingTimer) / Math.max(0.01, p.swingDuration);
-    if (!p.swingHitFired && progress >= 0.42) {
-      p.swingHitFired = true;
-      const targets = findMeleeTargets(state, rt, playerX, playerY, playerYaw, p.swingStyle, p.swingCharge, isWalkable);
-      callbacks.onPlayerSwingImpact(p.swingStyle, p.swingCharge, targets);
+  if(p.swingPhase!=='idle'){
+    p.swingElapsed+=dt;
+    const t=p.swingElapsed, timing=p.swingTimings;
+    if(t>=timing.windupSec && !p.swingHitFired){
+      p.swingHitFired=true;
+      const spec=MELEE_MODE_SPECS[p.swingStyle], k=1+p.swingCharge*.45;
+      p.meleeKick=[spec.cameraKick[0]*k,spec.cameraKick[1]*k,spec.cameraKick[2]*k];
+      const targets=findMeleeTargets(state,rt,playerX,playerY,playerYaw,p.swingStyle,p.swingCharge,isWalkable);
+      callbacks.onPlayerSwingImpact(p.swingStyle,p.swingCharge,targets);
     }
-    if (p.swingTimer <= 0) {
-      const spec = STRIKE_SPECS[p.swingStyle];
-      p.swingPhase = 'recover';
-      p.swingTimer = spec.recoverDuration * (0.85 + p.swingCharge * 0.35);
-      p.swingDuration = p.swingTimer;
-    }
-  } else if (p.swingPhase === 'recover') {
-    p.swingTimer -= dt;
-    if (p.swingTimer <= 0) {
-      p.swingPhase = 'idle';
-      p.swingTimer = 0;
+    if(t<timing.windupSec){
+      p.swingPhase='windup';p.swingDuration=timing.windupSec;p.swingTimer=timing.windupSec-t;
+    }else if(t<timing.windupSec+timing.activeSec){
+      p.swingPhase='swing';p.swingDuration=timing.activeSec;p.swingTimer=timing.windupSec+timing.activeSec-t;
+    }else if(t<timing.totalSec){
+      p.swingPhase='recover';p.swingDuration=timing.recoverySec;p.swingTimer=timing.totalSec-t;
+    }else{
+      p.swingPhase='idle';p.swingTimer=0;p.swingElapsed=0;
     }
   }
 
@@ -1037,7 +1101,7 @@ export function stepRealtimeCombat(
         const isRangedOrAura = intent.kind === 'curse' || intent.kind === 'howl' || intent.kind === 'drain_light';
         const effectiveReach = isRangedOrAura ? mob.strikeReach + 1.2 : mob.strikeReach;
         const dodged = dist > effectiveReach || !hasTileLineOfSight(actor.wx, actor.wz, playerX, playerY, isWalkableForFoe);
-        const perfectParry = !dodged && p.blocking && p.blockHeldTime <= PERFECT_PARRY_WINDOW_SEC;
+        const perfectParry = !dodged && !isRangedOrAura && p.blocking && p.blockHeldTime <= PERFECT_PARRY_WINDOW_SEC;
         const blocking = !dodged && p.blocking;
 
         if (perfectParry) {
@@ -1141,7 +1205,10 @@ function moveActorWithCollision(
 /** Lightweight read-only HUD snapshot pushed to React at ~20–30 Hz without re-rendering per mousemove. */
 export interface RealtimeHudSnapshot {
   combatMode: 'realtime3d';
-  style: RealtimeStrikeStyle;
+  style: MeleeAttackMode;
+  swingStyle: MeleeAttackMode;
+  swingPhase: RealtimePlayerCombat['swingPhase'];
+  comboCount: number;
   charging: boolean;
   chargeRatio: number;
   blocking: boolean;
@@ -1202,7 +1269,7 @@ export function buildRealtimeHudSnapshot(
         intentDisruptable: Boolean(intent.disruptable),
         moraleState: enemy.moraleState,
         conditions: [...enemy.conditions],
-        inMeleeReach: distTiles <= STRIKE_SPECS[p.style].reachTiles + actor.radius * (actor.anchored?1:0.5),
+        inMeleeReach: distTiles <= meleeReachTiles(state,p.style) + actor.radius * (actor.anchored?1:0.5),
       };
     }
   }
@@ -1210,6 +1277,9 @@ export function buildRealtimeHudSnapshot(
   return {
     combatMode: 'realtime3d',
     style: p.style,
+    swingStyle:p.swingStyle,
+    swingPhase:p.swingPhase,
+    comboCount:p.comboCount,
     charging: p.charging,
     chargeRatio: p.chargeRatio,
     blocking: p.blocking,

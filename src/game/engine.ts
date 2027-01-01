@@ -1,3 +1,6 @@
+import {MELEE_MODE_SPECS} from './meleeCombat';
+import {directionMode, canWeaponParry, hasMeleeShield} from './meleeAdapter';
+import type {MeleeAttackMode} from './types';
 import {infillAt,INFILL_GRATE_XP} from './staticInfill';
 import {installCellaFly} from './cellaFly';
 import {installCellaSpider,isCellaFriend} from './cellaSpider';
@@ -3374,7 +3377,7 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
 // Pure deterministic resolvers that reuse every D&D rule, morale, loot & audio trace.
 // ═════════════════════════════════════════════════════════════════════════════
 
-export type RealtimeStrikeStyle = 'slash' | 'bash' | 'thrust';
+export type RealtimeStrikeStyle = MeleeAttackMode | 'slash' | 'bash';
 
 export interface RealtimeMeleeTarget {
   enemyId: string;
@@ -3404,6 +3407,10 @@ const STRIKE_STYLE_LABELS: Record<RealtimeStrikeStyle, string> = {
   slash: 'Sek',
   bash: 'Drtivý úder',
   thrust: 'Bodnutí',
+  overhead: MELEE_MODE_SPECS.overhead.label,
+  slash_left: MELEE_MODE_SPECS.slash_left.label,
+  slash_right: MELEE_MODE_SPECS.slash_right.label,
+  underhand: MELEE_MODE_SPECS.underhand.label,
 };
 
 /**
@@ -3417,7 +3424,8 @@ export function resolveRealtimeMeleeStrike(
   style: RealtimeStrikeStyle,
   chargeRatio: number,
   targets: RealtimeMeleeTarget[],
-  customRoll?: RollFn
+  customRoll?: RollFn,
+  comboCount = 1
 ): RealtimeMeleeResolution {
   if (state.mode !== 'playing' || state.party.havel.hp <= 0) {
     return { state, hits: [], sound: 'miss' };
@@ -3443,16 +3451,24 @@ export function resolveRealtimeMeleeStrike(
   // Ultima Underworld II charge tiers: quick (<0.35), solid (0.35..0.79), full power (>=0.80)
   const chargeDmgMult = clampedCharge >= 0.8 ? 1.35 : clampedCharge >= 0.35 ? 1.0 : 0.7;
   const chargeHitBonus = clampedCharge >= 0.8 ? 2 : clampedCharge >= 0.35 ? 1 : 0;
-  const styleHitBonus = style === 'thrust' ? 2 : style === 'bash' ? -1 : 0;
-  const styleDmgBonus = style === 'bash' ? 2 : 0;
+  const directional = style !== 'slash' && style !== 'bash';
+  const spec = MELEE_MODE_SPECS[directionMode(style)];
+  const styleHitBonus = style === 'thrust' ? 2 : spec.breaksGuard ? -1 : 0;
+  const styleDmgBonus = !directional && style === 'bash' ? 2 : 0;
+  const comboMult = 1 + Math.min(.3, Math.max(0, comboCount - 1) * .12);
+  let hitCount = 0;
   const chargeTag = clampedCharge >= 0.8 ? 'Plný rozmach' : clampedCharge >= 0.35 ? 'Rozmach' : 'Rychlý';
 
   const hits: RealtimeMeleeHitResult[] = [];
   let bestSound: 'hit' | 'crit' | 'miss' | 'combo' = 'miss';
 
+  const seen = new Set<string>();
   for (const t of targets) {
+    if (directional && hitCount >= spec.maxTargets) break;
+    if (seen.has(t.enemyId)) continue;
+    seen.add(t.enemyId);
     const enemy = next.enemies.find((e) => e.id === t.enemyId && !isCellaFriend(e) && !e.defeated && e.floor === next.floor);
-    if (!enemy) continue;
+    if (!enemy || isCaged(next,enemy)) continue;
     if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     if (provokeSpiderBrood(next, enemy)) {
       appendLog(next, 'warning', 'Pavoučí matka se rozzuřila a brání kokon!');
@@ -3470,7 +3486,8 @@ export function resolveRealtimeMeleeStrike(
 
     if (d20 !== 1 && (d20 === 20 || total >= enemy.ac)) {
       const baseDie = roll(weaponDamage.die) + havel.stats.sil + weaponDamage.bonus + styleDmgBonus;
-      let rawDmg = Math.max(1, Math.round(baseDie * chargeDmgMult));
+      let rawDmg = Math.max(1, Math.round(baseDie * (directional ? spec.damageMul * (1 + clampedCharge * .35) * comboMult * (hitCount === 0 ? 1 : .82) : chargeDmgMult)));
+      hitCount++;
       if (d20 === 20) rawDmg += roll(weaponDamage.die);
 
       let comboLabel = '';
@@ -3485,7 +3502,7 @@ export function resolveRealtimeMeleeStrike(
         comboLabel = 'PRŮRAZ ZBROJÍ';
       }
 
-      if (style === 'bash' && (t.enemyWindingUp || clampedCharge >= 0.72)) {
+      if (directional ? (spec.tripsTarget || spec.breaksGuard || (t.enemyWindingUp && clampedCharge >= .4)) : (style === 'bash' && (t.enemyWindingUp || clampedCharge >= .72))) {
         setEnemyCondition(enemy, 'unbalanced', 2);
         staggered = true;
         if (t.enemyWindingUp) {
@@ -3504,6 +3521,8 @@ export function resolveRealtimeMeleeStrike(
         setEnemyCondition(enemy, 'bleeding', BLEED_TURNS);
       }
 
+      // A fresh directional trip/guard break must survive consumption of a pre-existing unbalanced condition.
+      if (directional && staggered) setEnemyCondition(enemy, 'unbalanced', 2);
       const killed = enemy.hp <= 0;
       const curSound: 'hit' | 'crit' | 'combo' = comboLabel ? 'combo' : d20 === 20 ? 'crit' : 'hit';
       if (curSound === 'combo' || (curSound === 'crit' && bestSound !== 'combo') || (curSound === 'hit' && bestSound === 'miss')) {
@@ -3591,8 +3610,9 @@ export function resolveRealtimeEnemyStrike(
   }
 
   // Timed Perfect Parry: shield lifted right as blow lands -> 0 DMG + enemy staggered (unbalanced)!
-  const hasShield = Boolean(next.party.havel.hp > 0 && next.party.havel.gear.offhand && itemDef(next.party.havel.gear.offhand).guard);
-  if (defense.perfectParry && hasShield && intent.kind !== 'curse' && intent.kind !== 'howl') {
+  const hasShield = hasMeleeShield(next);
+  const weaponParry = !hasShield && canWeaponParry(next);
+  if (defense.perfectParry && (hasShield || weaponParry) && intent.kind !== 'curse' && intent.kind !== 'howl') {
     setEnemyCondition(enemy, 'unbalanced', 2);
     enemy.empoweredNextAttack = false;
     enemy.intentIndex = chooseNextEnemyIntentIndex(enemy, next);
@@ -3606,14 +3626,15 @@ export function resolveRealtimeEnemyStrike(
       opportunity: false,
     });
     pushFx(next, { id: next.nextLogId, target: 'havel', text: 'DOKONALÝ KRYT! · Rozhozen', tone: 'combo', shake: 5, hitFlash: false });
-    appendLog(next, 'combo', `Dokonalé vykrytí štítem! ${enemy.name} ${gendered(enemy,'ztratil','ztratila')} rovnováhu a je ${gendered(enemy,'odkrytý','odkrytá')} pro protiúder!`);
+    appendLog(next, 'combo', `Dokonalé vykrytí ${hasShield ? 'štítem' : 'zbraní'}! ${enemy.name} ${gendered(enemy,'ztratil','ztratila')} rovnováhu a je ${gendered(enemy,'odkrytý','odkrytá')} pro protiúder!`);
     return { state: next, outcome: 'parried', damage: 0, targetId: target.id };
   }
 
   // Standard D&D 5e resolution with Active Shield Block
-  const guarding = defense.blocking && hasShield;
+  const guarding = defense.blocking && (hasShield || weaponParry);
+  const guardName = hasShield ? 'štítem' : 'zbraní';
   const calmMod = getCalmModifiers(next.calm);
-  const effectiveAc = target.ac + (guarding ? 3 : 0) + calmMod.acPenalty;
+  const effectiveAc = target.ac + (guarding ? (hasShield ? 3 : 2) : 0) + calmMod.acPenalty;
   const atkMode = getEnemyAttackRollMode(enemy, next);
   const d20 = rollD20Mode(roll, atkMode).value;
   const modTag = formatRollModeTag(atkMode);
@@ -3641,7 +3662,7 @@ export function resolveRealtimeEnemyStrike(
     dmg = Math.max(minD, Math.min(maxD, minD + Math.floor((rollZeroBased / 100) * (maxD - minD + 1))));
     if (wasEmpowered) dmg += 3;
     if (disrupted) dmg = Math.max(1, Math.floor(dmg * 0.5));
-    if (guarding) dmg = Math.max(1, Math.floor(dmg * 0.5));
+    if (guarding) dmg = Math.max(1, hasShield ? Math.floor(dmg * .5) : Math.round(dmg * .58));
     target.hp = Math.max(0, target.hp - dmg);
     outcome = guarding ? 'blocked' : 'hit';
 
@@ -3662,7 +3683,7 @@ export function resolveRealtimeEnemyStrike(
     pushFx(next, {
       id: next.nextLogId,
       target: target.id,
-      text: guarding ? `-${dmg} HP (Kryt štítem)` : `-${dmg} HP`,
+      text: guarding ? `-${dmg} HP (Kryt ${guardName})` : `-${dmg} HP`,
       tone: intent.kind === 'curse' ? 'fear' : guarding ? 'heal' : 'hit',
       shake: guarding ? 4 : 8,
       hitFlash: !guarding,
@@ -3670,16 +3691,16 @@ export function resolveRealtimeEnemyStrike(
     appendLog(
       next,
       guarding ? 'roll' : 'warning',
-      `${enemy.name}: ${intent.label} → ${target.name} ${guarding ? `zkrotil ránu štítem (-${dmg} HP)` : `utrpěl ${dmg} HP!`}${saveNote}`,
+      `${enemy.name}: ${intent.label} → ${target.name} ${guarding ? `zkrotil ránu ${guardName} (-${dmg} HP)` : `utrpěl ${dmg} HP!`}${saveNote}`,
       `${modTag ? modTag + ' · ' : ''}d20: ${d20}+${enemy.atkBonus}=${total} vs AC ${effectiveAc}`
     );
   } else {
     outcome = guarding ? 'blocked' : 'miss';
-    pushFx(next, { id: next.nextLogId, target: target.id, text: guarding ? 'Vykryto štítem!' : 'Mimo!', tone: 'heal', shake: guarding ? 2 : 0, hitFlash: false });
+    pushFx(next, { id: next.nextLogId, target: target.id, text: guarding ? `Vykryto ${guardName}!` : 'Mimo!', tone: 'heal', shake: guarding ? 2 : 0, hitFlash: false });
     appendLog(
       next,
       'roll',
-      `${enemy.name} ${gendered(enemy,'zaútočil','zaútočila')} (${intent.label}), ale ${target.name} ránu ${guarding ? 'vykryl štítem' : 'odrazil'}!`,
+      `${enemy.name} ${gendered(enemy,'zaútočil','zaútočila')} (${intent.label}), ale ${target.name} ránu ${guarding ? 'vykryl '+guardName : 'odrazil'}!`,
       `${modTag ? modTag + ' · ' : ''}d20: ${d20}+${enemy.atkBonus}=${total} vs AC ${effectiveAc}`
     );
   }

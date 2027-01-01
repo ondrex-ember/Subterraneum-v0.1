@@ -510,3 +510,34 @@ export interface GameState {
   lastFx: CombatEventFX | null;
   recentFx: CombatEventFX[];
 }
+
+// Runtime-only directional melee contract shared with the imported combat/visual modules.
+// These fields do not enter GameState or saved expeditions.
+export type WeaponId = 'pilgrim_staff' | 'dagger' | 'iron_flail' | 'silvered_sword' | 'axe' | 'halberd' | 'sling';
+export type MeleeAttackMode = 'thrust' | 'overhead' | 'slash_left' | 'slash_right' | 'underhand';
+export interface MeleeImpactEvent {
+  id: number;
+  kind: 'flesh' | 'crit' | 'wall' | 'parry';
+  x: number;
+  y: number;
+  z: number;
+  age: number;
+  duration: number;
+}
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  role: string;
+  damageDie: number;
+  damageBonus: number;
+  damageType: EnemyDamageTrait;
+  reach: number;
+  windupSec: number;
+  activeSec: number;
+  recoverySec: number;
+  knockback: number;
+  twoHanded?: boolean;
+  ranged?: boolean;
+  tripsEnemy?: boolean;
+  key: string;
+}
