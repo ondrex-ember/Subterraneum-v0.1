@@ -10,7 +10,8 @@ import {createFlyMotion,flyTurn,flyView,flySurface,stepFly,toggleFlySnap,flyAcou
 import {terrainHeight} from '../game/ground';
 import {CELLA_FLY_ID} from '../game/cellaFly';
 import {isCellaSpider} from '../game/cellaSpider';
-import {muscaSight,muscaTarget,MUSCA_SECONDS,type HostSpell} from '../game/musca';
+import {muscaSight,muscaTarget,BODY_ALARM,MUSCA_SECONDS,type HostSpell} from '../game/musca';
+import {flightFree,freeOffer} from '../game/adminFlight';
 import {createSpiderMotion,onFloor,spiderSurface,stepSpider,toggleSpider,type SpiderMotion} from '../game/araneaMotion';
 import {AraneaHud,type AraneaSnapshot} from './AraneaHud';
 import {tremorsAround} from '../game/araneaSense';
@@ -130,7 +131,6 @@ const CAT_HOLD_MS = 450;
 /** A cat's eyes are 35 cm above the ground, the scribe's 146 cm. */
 const CAT_EYE_OFFSET = -1.11;
 /** Somebody this near to the empty body calls the scribe back (tiles). */
-const BODY_ALARM = 1.5;
 /** A flight down the pit belongs to one run and one square; the party does not move while it lasts. */
 const flightKey = (s: GameState) => `${s.seed}:${s.expeditionId ?? ''}:${s.floor}:${s.x},${s.y}`;
 
@@ -139,6 +139,8 @@ interface Soul {
   kind?:'cat'|'fly';
   /** A spider goes by the motion of `fly` but does not fly. */
   spider?:boolean;
+  /** The Admin Cella: no clock runs and nothing calls the mind back. */
+  free?:boolean;
   /** The spider's form, what it has been hurt, and whether its one web is spun. */
   form?:'young'|'mother';
   hurt?:number;
@@ -761,7 +763,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
       setMuscaHud({cellaTheme:cellaBestiaryTheme(st.floor,e,'fly'),left:soul.left,altitude:soul.altitude??1,hp:e?.hp??0,maxHp:e?.maxHp??10,heading:['S','V','J','Z'][yawToCardinal(soul.flight?Math.atan2(soul.flight.heading.z,soul.flight.heading.x):live.yaw)],surface:soul.flight?flySurface(soul.flight):'air',warning});
     }else{
       setMuscaHud(null);setAraneaHud(null);
-      const offer=muscaTarget(st,rt,live,walk),web=muscaTarget(st,rt,live,walk,'aranea');
+      const offer=flightFree(st)?freeOffer(rt):muscaTarget(st,rt,live,walk),web=muscaTarget(st,rt,live,walk,'aranea');
       setMuscaWhy('why' in offer?offer.why:null);setAraneaWhy('why' in web?web.why:null);
     }
     setCatHud({
@@ -952,7 +954,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         const spell:HostSpell=action==='spell_aranea'?'aranea':'musca',spider=spell==='aranea';
         const pose=freePoseRef.current;
         const walk=(x:number,y:number)=>isFreeTileWalkable(s,x,y,chunkReadyRef.current);
-        const offer=muscaTarget(s,rt,pose,walk,spell);
+        const free=!spider&&flightFree(s);
+        const offer=free?freeOffer(rt):muscaTarget(s,rt,pose,walk,spell);
         if('why' in offer||pitFallRef.current||leapRef.current||sittingRef.current||climbRef.current||rt.player.swingPhase!=='idle'){
           animRef.current.floatingText={text:'why' in offer?offer.why:'Nejprve se zastav na pevné zemi',tone:'miss',life:1};return;
         }
@@ -967,10 +970,11 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         const actor=rt.enemies.get(offer.id),ax=(actor?.wx??offer.x)*TILE_METERS,az=(actor?.wz??offer.y)*TILE_METERS;
         const flight=spider?createSpiderMotion(ax,terrainHeight(s,ax,az),az,pose.yaw):createFlyMotion(from.x,from.y,from.z,pose.yaw);
         const eyes=flight.position,altitude=eyes.y-terrainHeight(s,eyes.x,eyes.z);
-        soulRef.current={kind:'fly',spider,targetId:offer.id,originFloor:s.floor,altitude,x:pose.x,y:pose.y,yaw:pose.yaw,pitch:pose.pitch,left:MUSCA_SECONDS,tile:'',flight};
+        soulRef.current={kind:'fly',spider,free,targetId:offer.id,originFloor:s.floor,altitude,x:pose.x,y:pose.y,yaw:pose.yaw,pitch:pose.pitch,left:free?Infinity:MUSCA_SECONDS,tile:'',flight};
         pose.muscaView=flyView(flight,0);rtCallbacksRef.current.onMuscaMotion(spider?null:flyAcoustic(0,0,false));
         pose.x=offer.x;pose.y=offer.y;pose.pitch=0;pose.eyeOffsetY=altitude-1.46;
-        rt.player.scribeCooldowns[action]=SCRIBE_COOLDOWNS[action];pushHudNow();return;
+        if(!free)rt.player.scribeCooldowns[action]=SCRIBE_COOLDOWNS[action];
+        pushHudNow();return;
       }
       const targetId = rt.focusedEnemyId;
       const res = rtCallbacksRef.current.onRealtimeScribeAction(action, targetId);
@@ -2044,7 +2048,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
             const party = soul ?? pose;
             if (soul) {
               soul.left -= dt;
-              const alarm = [...rt.enemies.values()].some(
+              const alarm = !soul.free && [...rt.enemies.values()].some(
                 (a) => a.id!==soul.targetId && !['idle', 'fleeing', 'surrendering'].includes(a.aiState) && Math.hypot(a.wx - soul.x, a.wz - soul.y) < BODY_ALARM
               );
               const lost=soul.kind==='fly'&&!stateRef.current.enemies.some(e=>e.id===soul.targetId&&!e.defeated&&e.hp>0&&e.floor===stateRef.current.floor);
@@ -2924,6 +2928,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         <RealtimeCombatHud
           state={s}
           muscaWhy={muscaWhy}
+          muscaFree={flightFree(s)}
           araneaWhy={araneaWhy}
           hud={rtHud}
           pointerLocked={pointerLocked}

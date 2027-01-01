@@ -41,6 +41,8 @@ function SenseDial({sense}:{sense:Sense}){
 /** All game values and callbacks come from the existing animal controllers. */
 export function CellaBestiaryHud({form,left,hp,maxHp,heading,surface,sense,reading,readingLabel,surfaceGlyph,actions}:Props){
  const life=clamp01(hp/Math.max(1,maxHp));
+ /** An endless flight (the Admin Cella) has no clock to show. */
+ const endless=!Number.isFinite(left);
  const time=clamp01(left/MUSCA_SECONDS);
  return <section className="cella-bestiary-hud" data-testid="cella-bestiary-hud" data-form={form} aria-label={`Převtělení ${NAMES[form]}`}>
   <div className="cb-arch" aria-hidden="true"/>
@@ -51,9 +53,9 @@ export function CellaBestiaryHud({form,left,hp,maxHp,heading,surface,sense,readi
     <div className="cb-identity">
      <img className="cb-crest" src={ART[form]} alt="" draggable="false"/>
      <div className="cb-vitals">
-      <div className="cb-timer" data-low={left<=5?'true':'false'} style={{'--remaining':`${time*360}deg`} as React.CSSProperties} aria-label={`Zbývá ${Math.max(0,Math.ceil(left))} sekund`}>
+      <div className="cb-timer" data-low={left<=5?'true':'false'} style={{'--remaining':`${time*360}deg`} as React.CSSProperties} aria-label={endless?'Bez časového limitu':`Zbývá ${Math.max(0,Math.ceil(left))} sekund`}>
        <img src={ART.hourglass} alt="" draggable="false"/>
-       <strong>{Math.max(0,Math.ceil(left))} s</strong>
+       <strong>{endless?'∞':`${Math.max(0,Math.ceil(left))} s`}</strong>
       </div>
       <div className="cb-health">
        <div><span aria-hidden="true">♥</span> <span>Život</span> <strong>{hp}/{maxHp}</strong></div>

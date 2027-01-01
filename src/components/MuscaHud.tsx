@@ -13,11 +13,11 @@ export function MuscaHud({hud,onReturn,onAltitude,onSnap}:{hud:MuscaSnapshot;onR
   ]}/>;
  return <>
   <section className="musca-hud" aria-label="Převtělení Musca" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
-   <header><span>✦</span> MUSCA CAVERNALIS <span className="musca-heading">{hud.heading}</span><strong>{Math.ceil(hud.left)} s</strong></header>
+   <header><span>✦</span> MUSCA CAVERNALIS <span className="musca-heading">{hud.heading}</span><strong>{Number.isFinite(hud.left)?`${Math.ceil(hud.left)} s`:'∞'}</strong></header>
    {hud.warning&&<div className="musca-warning" role="status">Pohyb {hud.warning}</div>}
    <div className="musca-gauges">
     <div><label>Život {hud.hp}/{hud.maxHp}</label><meter min={0} max={hud.maxHp} value={hud.hp}/></div>
-    <div><label>Výdrž převtělení</label><meter min={0} max={30} value={Math.max(0,hud.left)}/></div>
+    <div><label>Výdrž převtělení</label><meter min={0} max={30} value={Math.max(0,Math.min(30,hud.left))}/></div>
     <div><label>{{air:'Výška',floor:'Podlaha',wall:'Stěna',ceiling:'Strop'}[hud.surface]}</label><b>{hud.altitude.toFixed(2)} m</b></div>
    </div>
    <div className="musca-actions">

@@ -82,6 +82,22 @@ Výhoda a nevýhoda se vzájemně ruší.
 **Smrt:** Písař na 0 HP = konec výpravy. Havel hází záchrany proti smrti (10+ úspěch, 1 = dva neúspěchy, 20 = vstane s 1 HP, tři neúspěchy = Infirmarium na 1–2 dny, neumírá).
 **Léčení:** obvaz 8 + DUV. Táboření = plné HP a +35 klidu; ohniště jen únava; Boží muka půl HP a +30 klidu za louč a chléb; Foculus vše naplno. Lůžko v Celle: HP naplno, klid +30 a ze zbytku do 100 dají hořící kamna 80 % a krb Foculu 20 % (`cellaWarmth`, `restedCalm`; čísla drží `stove.test.ts`, karta `TOPENI.md`).
 
+### Vtělení (Musca, Aranea)
+
+Jen ve 3D v reálném čase. Tělo zůstává na místě; po návratu je, jak bylo.
+
+| | Pravidlo |
+|---|---|
+| Cena | 12 klidu (Musca i Aranea); návratem se nevrací |
+| Hostitel | živá moucha nebo pavouček do 3 polí, čelem k němu, na dohled, který o družině neví |
+| Kdy ne | boj, probuzený nepřítel na patře, plavání, jáma a římsy |
+| Doba | 30 s |
+| Konec | klávesa Návrat, čas, smrt hostitele; probuzený nepřítel do 1,5 pole od těla přeruší |
+
+**Výjimka: Admin Cella** (jen autor, `ADMIN.md`): Musca odkudkoli z místnosti, bez ceny klidu, bez času, bez cooldownu a nic ji nepřeruší ani nezraní. Aranea má i tam běžná pravidla.
+
+Čísla drží `rulesGolden.test.ts`, výjimku `adminFlight.test.ts`, letové hodnoty jsou v `LETCI.md`.
+
 ## 4. Záměrné rozdíly krok × 3D
 
 | | Tahově | 3D |
@@ -122,7 +138,7 @@ Zranitelnost, kritický zásah a záchrany proti smrti v SRD jsem ověřil v onl
 
 ## 6. Co testy opravdu hlídají
 
-`rulesGolden.test.ts` (17 testů) drží: modifikátor, 20 a 1, odolnost a zranitelnost, družinu na 1. úrovni, prahy XP a růst, AC výbavy, klid, únavu, cenu formulí, obvaz, útok zblízka, podraz, prak, bonusy 3D, záchrany proti smrti a přepadení hadem.
+`rulesGolden.test.ts` (19 testů) drží: modifikátor, 20 a 1, odolnost a zranitelnost, družinu na 1. úrovni, prahy XP a růst, AC výbavy, klid, únavu, cenu formulí, obvaz, útok zblízka, podraz, prak, bonusy 3D, záchrany proti smrti, přepadení hadem a vtělení (cena, dosah, doba, vzdálenost přerušení).
 
 Zkouška 30. 12.: ve 13 pokusech se pravidlo schválně pokazilo (mimo jiné všech 7, které se zkoušely před vznikem testu, a vrácení R1 a R2). Test spadl pokaždé.
 

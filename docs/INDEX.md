@@ -28,7 +28,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Vlastní poznámky | `POZNAMKY.md` | `notes.ts`, `NotesPage.tsx` | `notes.test.ts` | **golden** |
 | Veřejná edice | `VEREJNA-EDICE.md` | `edition.ts`, `editionGate.ts` | `edition.test.ts` | **golden**; cesta nahoru zavřená |
-| Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts` | `admin.test.ts`, `adminPocket.test.ts` | **golden**; S1 oddělená cela, moucha a funkce čekají |
+| Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts`, `adminFlight.ts` | `admin.test.ts`, `adminPocket.test.ts`, `adminFlight.test.ts` | **golden**; S1 cela, S2 moucha; let ven a funkce čekají |
+| Letci (profil letu) | `LETCI.md` | `flyers.ts`, `muscaMotion.ts` | `flyers.test.ts` | **golden**; zatím moucha |
 | Základy v Deníku | `ZAKLADY.md` | `handbook.ts`, `LorePage.tsx` | `handbook.test.ts` | **golden** |
 | Hraní offline | `OFFLINE.md` | `offline.ts`, `offlineFiles.ts`, `public/sw.js`, `OfflinePanel.tsx` | `offline.test.ts`, `pwa.test.ts` | **golden** |
 | Uložená hra | `SAVEGAME-ZASADY.md` (P), `CLAUDE.md` | `saveState.ts`, `qa/ulozene-hry/` | `savedGames.test.ts` | zásada platí, hotový krok 1 z 5 |

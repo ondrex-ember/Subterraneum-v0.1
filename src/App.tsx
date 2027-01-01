@@ -10,6 +10,7 @@ import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,st
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
 import {installAraneaDummy} from './game/cellaSpider';
 import {enterHost,endMusca,type HostSpell} from './game/musca';
+import {enterFree,flightFree} from './game/adminFlight';
 import {catSees,catTouches,scoutRings} from './game/catWays';
 import type {PadMove} from './game/freeLook';
 import {computeUiMood,dirToHeadingDeg,unwrapHeadingDeg} from './game/uiMood';
@@ -970,7 +971,7 @@ function Game() {
   },[commit]);
   const handleMuscaEnter=useCallback((id:string,spell:HostSpell)=>{
     void audioRef.current?.unlock();
-    const prev=stateRef.current,next=enterHost(prev,id,spell);
+    const prev=stateRef.current,next=spell==='musca'&&flightFree(prev)?enterFree(prev):enterHost(prev,id,spell);
     if(next===prev)return false;
     commit(prev,next);return true;
   },[commit]);

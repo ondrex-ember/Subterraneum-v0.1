@@ -10,6 +10,8 @@ import {onLevel} from './world/caveLevels';
 import {swimming} from './swim';
 import type {GameState} from './types';
 export const MUSCA_RANGE=3, MUSCA_SECONDS=30, MUSCA_CONE=Math.PI/5;
+/** Squares from the body within which a roused foe calls the mind back, out of the fly, the spider or the cat. */
+export const BODY_ALARM=1.5;
 export type MuscaOffer={id:string;x:number;y:number}|{why:string};
 /** Who may be slipped into, and how the chronicle names them. */
 export const HOSTS={

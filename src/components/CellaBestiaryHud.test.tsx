@@ -40,6 +40,12 @@ test('Musca reads actual time, life, signal and height; snap disables elevation 
  assert.match(button(html,'return'),/Návrat/);
  assert.doesNotMatch(musca({cellaTheme:false}),/cella-bestiary-hud/);
 });
+test('an endless flight shows no clock, in either dress',()=>{
+ const html=musca({left:Infinity});
+ assert.match(html,/∞/);assert.match(html,/Bez časového limitu/);assert.doesNotMatch(html,/Infinity/);
+ const plain=musca({left:Infinity,cellaTheme:false});
+ assert.match(plain,/∞/);assert.doesNotMatch(plain,/Infinity/);
+});
 test('Aranea retains thread, degree and used-web conditions; real tremor directions are rendered',()=>{
  const young=aranea();assert.equal(button(young,'morph'),'');assert.equal(button(young,'web'),'');assert.equal(button(young,'up'),'');
  const floor=aranea({level:2});assert.match(button(floor,'morph'),/Matka/);

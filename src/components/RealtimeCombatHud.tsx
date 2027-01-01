@@ -17,6 +17,8 @@ import { spellBlocker, SPELLS, SPELL_IDS,spellKeyLabel } from '../game/spells';
 interface RealtimeCombatHudProps {
   state: GameState;
   muscaWhy?:string|null;
+  /** The Admin Cella: the fly has no price. */
+  muscaFree?:boolean;
   araneaWhy?:string|null;
   hud: RealtimeHudSnapshot;
   pointerLocked: boolean;
@@ -42,6 +44,7 @@ const STYLES: readonly [MeleeAttackMode,string,string][] = [['slash_right','1','
 export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   state,
   muscaWhy,
+  muscaFree,
   araneaWhy,
   hud,
   pointerLocked,
@@ -413,10 +416,11 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
             {SPELL_IDS.map((id) => {
               const cooling = hud.scribeCooldowns[`spell_${id}`];
               const why = id==='musca'?muscaWhy:id==='aranea'?araneaWhy:hud.focusedEnemy ? null : spellBlocker(state, id);
+              const free = id==='musca'&&!!muscaFree;
               return (
-                <button key={id} type="button" data-testid={'rt-spell-' + id} disabled={cooling > 0.05} data-blocked={why ? 'true' : undefined} data-musca-ready={(id==='musca'||id==='aranea')&&!why?'true':undefined} title={why ?? (hud.focusedEnemy ? SPELLS[id].fight : SPELLS[id].hint)} onClick={() => onScribeAction(`spell_${id}`)}>
+                <button key={id} type="button" data-testid={'rt-spell-' + id} disabled={cooling > 0.05} data-blocked={why ? 'true' : undefined} data-musca-ready={(id==='musca'||id==='aranea')&&!why?'true':undefined} title={why ?? (free ? 'Admin Cella: bez ceny, bez času, odkudkoli z místnosti' : hud.focusedEnemy ? SPELLS[id].fight : SPELLS[id].hint)} onClick={() => onScribeAction(`spell_${id}`)}>
                   <span>{cooling > 0.05 ? `${cooling.toFixed(1)}s` : SPELLS[id].latin}</span>
-                  <small>−{SPELLS[id].cost}</small>
+                  <small>{free ? '∞' : `−${SPELLS[id].cost}`}</small>
                   <kbd>{spellKeyLabel(id)}</kbd>
                 </button>
               );

@@ -12,6 +12,7 @@ import { itemDef } from './itemCatalog';
 import { markEnemyEngaged, openingSurprise } from './enemyRoaming';
 import { spiderEnemy } from './spiderNest';
 import { SPELLS } from './spells';
+import { BODY_ALARM, MUSCA_RANGE, MUSCA_SECONDS } from './musca';
 import { fatiguePenalty } from './survival';
 import { getChunk, patchTile, syncWorldEnemies } from './world/worldStore';
 import { VECTORS, caveChunk } from './world/coords';
@@ -297,4 +298,9 @@ test('a web: k20 + SIL against 12, the great ones with advantage', () => {
   assert.equal(webEscape(foe, 12, false, seq(13)).ok, false);
   assert.equal(webEscape(foe, 12, true, seq(2, 14)).ok, true);
   assert.equal(SPELLS.aranea.cost, 12);
+});
+
+test('incarnation: price, reach, time and how near a roused foe calls the mind back', () => {
+  assert.deepEqual([SPELLS.musca.cost, SPELLS.aranea.cost], [12, 12]);
+  assert.deepEqual([MUSCA_RANGE, MUSCA_SECONDS, BODY_ALARM], [3, 30, 1.5]);
 });
