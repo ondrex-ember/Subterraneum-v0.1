@@ -14,6 +14,7 @@ import {
   Pipette,
   Plus,
   Redo2,
+  RotateCcw,
   Save,
   Skull,
   Square,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react';
 import staticFloorsFallback from '../maps/static-floors.json';
 import caveRoomsFallback from '../maps/cave-rooms.json';
-import { EDITOR_DRAFT_STORAGE_KEY } from '../game/dungeonData';
+import {dropOldStaticDraft,dropStaticDraft,openStaticDraft,packKey,writeStaticDraft} from './staticDraft';
 import {isInfillProjection,protectInfillBlueprint} from '../game/staticInfill';
 import {
   buildFloorFromBlueprint,
@@ -94,6 +95,12 @@ export const MapBuilderApp: React.FC = () => {
   const [staticPack, setStaticPack] = useState<StaticFloorsPack>(
     () => structuredClone(staticFloorsFallback) as unknown as StaticFloorsPack
   );
+  // the static floors as the game has them now (the file in dev, the built copy on the web)
+  const [shipped, setShipped] = useState<StaticFloorsPack>(
+    () => structuredClone(staticFloorsFallback) as unknown as StaticFloorsPack
+  );
+  const [oldDraft, setOldDraft] = useState<StaticFloorsPack | null>(null);
+  const changed = useMemo(() => packKey(staticPack) !== packKey(shipped), [staticPack, shipped]);
   const [cavePack, setCavePack] = useState<CaveRoomsPack>(
     () => structuredClone(caveRoomsFallback) as unknown as CaveRoomsPack
   );
@@ -143,34 +150,24 @@ export const MapBuilderApp: React.FC = () => {
       .then((payload) => {
         if (payload?.ok && payload.staticFloors && payload.caveRooms) {
           setStaticPack(payload.staticFloors);
+          setShipped(payload.staticFloors);
           setCavePack(payload.caveRooms);
         } else throw new Error('Editor API unavailable');
       })
       .catch(() => {
-        try {
-          const raw = window.localStorage.getItem(EDITOR_DRAFT_STORAGE_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed?.schemaVersion === 1 && Array.isArray(parsed.floors) && parsed.floors.length > 0) {
-              setStaticPack(parsed);
-              setStatusMessage('Obnoven rozpracovaný koncept z prohlížeče');
-            }
-          }
-        } catch {
-          // Static bundle fallback already loaded
+        const kept = openStaticDraft(staticFloorsFallback as unknown as StaticFloorsPack);
+        if (kept.current) {
+          setStaticPack(kept.current);
+          setStatusMessage('Obnoven rozpracovaný koncept z prohlížeče');
         }
+        setOldDraft(kept.old);
       });
   }, []);
 
   // Keep a local browser draft in sync whenever static floors are edited (enables GitHub Pages Playtest)
   useEffect(() => {
-    if (!dirty) return;
-    try {
-      window.localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(staticPack));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [staticPack, dirty]);
+    if (dirty) writeStaticDraft(staticPack, shipped);
+  }, [staticPack, shipped, dirty]);
 
   const pushHistory = useCallback(() => {
     undoStackRef.current.push({
@@ -496,6 +493,10 @@ export const MapBuilderApp: React.FC = () => {
       if (!res.ok || !json.ok) {
         throw new Error(json.error || 'Chyba zápisu');
       }
+      if (mode === 'floors') {
+        setShipped(staticPack);
+        dropStaticDraft();
+      }
       setDirty(false);
       setStatusMessage(`Uloženo do ${json.path}`);
     } catch {
@@ -509,6 +510,31 @@ export const MapBuilderApp: React.FC = () => {
       setSaving(false);
     }
   }, [mode, staticPack, cavePack]);
+
+  /** Throws the browser draft away; "Zpět" still brings it back until the page is left. */
+  const handleLoadShipped = () => {
+    pushHistory();
+    setStaticPack(structuredClone(shipped));
+    setDirty(false);
+    dropStaticDraft();
+    setStatusMessage('Načtena mapa z repa, „Zpět“ vrátí tvé úpravy');
+  };
+
+  const handleOpenOldDraft = () => {
+    if (!oldDraft) return;
+    pushHistory();
+    setStaticPack(oldDraft);
+    setDirty(true);
+    dropOldStaticDraft();
+    setOldDraft(null);
+    setStatusMessage('Otevřen starý koncept, „Jako v repu“ ho zahodí');
+  };
+
+  const handleDeleteOldDraft = () => {
+    if (!window.confirm('Smazat starý koncept? Nejde to vrátit.')) return;
+    dropOldStaticDraft();
+    setOldDraft(null);
+  };
 
   // Global desktop keyboard shortcuts
   useEffect(() => {
@@ -663,11 +689,7 @@ export const MapBuilderApp: React.FC = () => {
   const handlePlaytestFromHere = async () => {
     if (!activeFloorBp) return;
     if(isInfillProjection(activeFloorBp,camera.x,camera.y)){setStatusMessage('Playtest K4 začni před studnou nebo na studniční straně původní spojky.');return;}
-    try {
-      window.localStorage.setItem(EDITOR_DRAFT_STORAGE_KEY, JSON.stringify(staticPack));
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeStaticDraft(staticPack, shipped);
     if (dirty) {
       try {
         await fetch('/__editor/save-static-floors', {
@@ -942,6 +964,18 @@ export const MapBuilderApp: React.FC = () => {
 
           <span className="mx-1 h-4 w-px bg-[#c5a059]/20" aria-hidden="true" />
 
+          {mode === 'floors' && (
+            <button
+              type="button"
+              onClick={handleLoadShipped}
+              disabled={!changed}
+              data-testid="load-shipped-btn"
+              className="flex h-7 cursor-pointer items-center gap-1 border border-[#c5a059]/25 bg-[#1b1510] px-2.5 text-[11px] text-[#dcd0b8] hover:border-[#c5a059] disabled:opacity-40"
+              title="Zahodit koncept v prohlížeči a načíst mapu z repa"
+            >
+              <RotateCcw size={12} /> Jako v repu
+            </button>
+          )}
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -970,6 +1004,14 @@ export const MapBuilderApp: React.FC = () => {
           />
         </div>
       </div>
+
+      {mode === 'floors' && oldDraft && (
+        <div data-testid="old-draft-bar" className="flex shrink-0 items-center gap-3 border-b border-[#c5a059]/30 bg-[#2a1d12] px-4 py-1.5 text-xs text-[#f0e2c8]">
+          <span>Vidíš mapu z repa. V prohlížeči zůstal starší koncept, novější úpravy mapy v něm chybí.</span>
+          <button type="button" onClick={handleOpenOldDraft} data-testid="old-draft-open" className="cursor-pointer border border-[#c5a059]/40 px-2.5 py-0.5 hover:border-[#c5a059]">Otevřít starý koncept</button>
+          <button type="button" onClick={handleDeleteOldDraft} data-testid="old-draft-delete" className="cursor-pointer border border-[#c5a059]/40 px-2.5 py-0.5 hover:border-[#c5a059]">Smazat ho</button>
+        </div>
+      )}
 
       {/* Main 3-Column Desktop Workbench */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
