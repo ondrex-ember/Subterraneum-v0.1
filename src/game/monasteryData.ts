@@ -49,7 +49,7 @@ export const FACILITIES:Record<FacilityId,{label:string;latin:string;description
   tray:{label:'Tác s jídlem',latin:'PRANDIUM',description:'Dřevěný tác s chlebem, kusem sýra, cibulí a džbánkem slabého piva. Někdo z kuchyně na tebe myslel.'},
   cellaWindow:{label:'Okno cely',latin:'FENESTRA CELLAE',description:'Dvojité gotické okno s okenicemi, jako ve Foculu. Hledí k jihu do zahrady.'},
   roundWindow:{label:'Kulaté okno',latin:'OCULUS',description:'Kruhové okno s kamenným křížem a lomenými oblouky mezi rameny. Večer jím padá poslední světlo na podlahu.'},
-  hearth:{label:'Hřejivý krb',latin:'FOCULUS',description:'Kamenný krb s dubovou římsou. Větví, kulatinou, uhlem a dřevem udržuješ žár; z popelníku lze vymést popel i saze.'},
+  hearth:{label:'Hřejivý krb',latin:'FOCULUS',description:'Vestavěný kamenný krb s gotickou kružbou a zděným komínem. Větví, kulatinou, uhlem a dřevem udržuješ žár; z popelníku lze vymést popel i saze.'},
   window:{label:'Okenice a bifora',latin:'FENESTRA',description:'Olověné tabulky v gotickém ostění. Okenice lze otevřít a zavřít. V této ukázce venku zůstává soumrak.'},
   gardenWindow:{label:'Jednokřídlové okno do zahrady',latin:'FENESTRA HORTI',description:'Otevíravé gotické okno s olověnými tabulkami, kamenným ostěním a výhledem do klášterní zahrady.'},
   tea:{label:'Čaj a kávovina',latin:'INFUSIO',description:'Konvice, voda, heřmánek, tymián a lípa; pražené žaludy a cikorka. Připrav si nápoj u teplého krbu.'},

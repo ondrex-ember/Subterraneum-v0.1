@@ -930,11 +930,13 @@ export class Dungeon3DRenderer {
     try {
       const art = await loadMonasteryArt(aniso);
       if (this.disposed) {
+        art.geometries.forEach((g) => g.dispose());
         art.materials.forEach((m) => m.dispose());
         art.textures.forEach((t) => t.dispose());
         return;
       }
       this.monasteryArt = art;
+      this.ownedGeometries.push(...art.geometries);
       this.ownedMaterials.push(...art.materials);
       this.ownedTextures.push(...art.textures);
       this.lastLevelSignature = '';

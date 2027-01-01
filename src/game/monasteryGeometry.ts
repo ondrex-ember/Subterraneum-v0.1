@@ -18,6 +18,7 @@ import {CELLA_TRAY} from './cellaTray';
 import {createWeaponMaterial} from './voxelWeapons';
 import {createCellaBookcase,createCellaBookcaseMaterials} from './cellaBookcase';
 import {createCellaHangingClothes} from './cellaClothes';
+import {FOCULUS_HEARTH,createFoculusHearth,createHearthToolFallback} from './foculusHearth';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
  /** A window says which way it looks; the sky decides what comes through it. */
  facing?:Facing;
@@ -42,7 +43,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const lights:HomeLight[]=[];
  const shadowTex=createContactShadowTexture();if(shadowTex)textures.push(shadowTex);
  const shadowMat=new THREE.MeshBasicMaterial({map:shadowTex,color:0x160e0a,transparent:true,opacity:.65,depthWrite:false});extra.push(shadowMat);
- const sootedWall=wall.clone();sootedWall.color.setHex(0x4a403a);extra.push(sootedWall);
+ const sootedWall=wall.clone();sootedWall.color.setHex(0x63554a);extra.push(sootedWall);
  const coalBark=oak.clone();coalBark.color.setHex(0x44332b);extra.push(coalBark);
  const relief=carved.clone();relief.color.setHex(0xc5b39a);extra.push(relief);
  const group=(parent:THREE.Object3D,x=0,y=0,z=0,yaw=0)=>{const q=new THREE.Group();q.position.set(x,y,z);q.rotation.y=yaw;parent.add(q);return q;};
@@ -135,6 +136,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   mesh(stat,gothicFloorAO(mask,3),floor,cx,0,cz);
   for(const [dx,dz,rot] of [[0,-1,0],[1,0,-Math.PI/2],[0,1,Math.PI],[-1,0,Math.PI/2]]){
    if(!open(x+dx,y+dz)){
+    // The hearth module builds this entire north wall segment, including the opening.
+    if(x===3&&y===1&&dz===-1)continue;
     const a=group(stat,cx+dx*1.5,0,cz+dz*1.5,rot);
     const rose=x===CELLA_ROSE.x&&y===CELLA_ROSE.y&&dx===-1;
     const profiles=inCella(x)?(x===CELLA_WINDOW.x&&y===CELLA_WINDOW.y&&dz===1?north:null):x===2&&y===1&&dz===-1?north:x===5&&y===5&&dz===1?south:dz===1&&map.tiles[y][x].wallFacility?.facility==='trough'?[tall]:x>=WING.x0?dx===1&&x===WING.x0+3&&y%2===0?[high]:null:x>=REFECTORY_X&&(dz===1||dx===1&&map.tiles[y][x].facility!=='pulpit')?[high]:null;
@@ -251,29 +254,32 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const barrel=(p:THREE.Object3D,x:number,z:number,sz=.65)=>{
   cyl(p,oak,sz*.39,sz*.35,sz,x,sz/2,z,12);for(const y of [.12,.78])cyl(p,iron,sz*.405,sz*.403,.055,x,sz*y,z,12);
  };
- // FOCULUS — broad stone fireplace, oak mantle and blind Gothic tracery.
- const hearth=station(10.5,3.04);plane(hearth,shadowMat,4.2,2.7,0,.011,.94,-Math.PI/2);
- box(hearth,sootedWall,3.13,3.20,.45,0,1.6,.21);box(hearth,sootedWall,2.19,1.39,.06,0,.93,.46);
- box(hearth,wall,3.25,.31,1.29,0,.16,.66);
- for(const n of [-1,1]){box(hearth,wall,.62,1.55,1.08,n*1.38,1.00,.64);box(hearth,carved,.72,.24,1.19,n*1.37,.44,.67);box(hearth,trim,.74,.18,1.20,n*1.37,1.65,.66);}
- for(let i=0;i<7;i++)box(hearth,wall,.468,.48,1.05,(i-3)*.482,1.97,.59);
- for(const n of [-1,1])for(let i=0;i<4;i++)box(hearth,wall,.645,.35,1.10,n*1.38,.59+i*.36,.65);box(hearth,oak,3.78,.23,1.34,0,2.30,.60);box(hearth,trim,3.47,.10,1.15,0,2.14,.59);
- const tracery=group(hearth,0,2.46,.52);box(tracery,sootedWall,3.22,1.74,.22,0,.87,-.12);
- for(const n of [-1,0,1])pointed(tracery,relief,n*.91,.72,.08,.85,.66,.047);
- for(let i=0;i<4;i++){const a=i*Math.PI/2;ring(tracery,carved,.237,.036,Math.cos(a)*.19,1.39+Math.sin(a)*.19,.13);}
- // Coal bed, logs,irons and animated hearth flame are distinct from the architecture.
+ // FOCULUS MAIOR — built into the north wall, not in front of it. The original
+ // fixture square, vault, pillars, shutters and interaction remain untouched.
+ const fh=FOCULUS_HEARTH;
+ const hearth=createFoculusHearth({wall,carved,trim,soot:sootedWall,relief});stat.add(hearth);
+ const fire=group(dyn,fh.x,0,fh.wallZ);fire.name='foculus-maior-fire';
+ // The fuel and flame are in the real recess, behind the arch of the portal.
  for(let i=0;i<7;i++){
-  const o=cyl(hearth,coalBark,.079,.095,.8+(i%3)*.12,(i-3)*.25,.40,.76+(i%2)*.20,7);o.rotation.z=Math.PI/2+(i%3-1)*.20;o.rotation.y=i%2?.2:-.23;
-  const c=mesh(hearth,new THREE.DodecahedronGeometry(.10+(i%3)*.019),coal,(i-3)*.27,.41,1.09);c.scale.y=.57;
+  const o=cyl(hearth,coalBark,.058,.068,.59+(i%3)*.10,(i-3)*.19,.15,-.43+(i%2)*.24,7);o.rotation.z=Math.PI/2+(i%3-1)*.18;o.rotation.y=i%2?.15:-.18;
+  const c=mesh(hearth,new THREE.DodecahedronGeometry(.075+(i%3)*.012),coal,(i-3)*.20,.135,-.15);c.scale.y=.48;
  }
- for(let i=0;i<10;i++)box(hearth,ember,.13,.055,.10,(i-4.5)*.19,.37,.87+(i%3)*.09);
- const fire=group(dyn,10.5,0,3.04);
- for(let i=0;i<5;i++)flame(fire,(i-2)*.29,.40+(i%2)*.03,.86+(i%2)*.16,.71+(i%3)*.15,.66+(2-Math.abs(i-2))*.29);
- const hearthLight=light(10.5,1.10,4.35,0xffbf7c,17,14);
- sprite(hearth,'pitcher',.98,2.42,.70,.43);box(hearth,darkWood,.51,.10,.31,-.23,2.48,.78);box(hearth,linen,.47,.045,.30,-.23,2.55,.78);
- cyl(hearth,wax,.057,.061,.34,-1.16,2.58,.73);cyl(hearth,copper,.13,.07,.07,-1.16,2.43,.73);
- const candle=group(dyn,9.34,2.77,3.77);flame(candle,0,0,0,.12,.21);const candleLight=light(9.34,2.91,3.77,0xffc28a,2.1,5);
- for(let i=0;i<3;i++){line(hearth,iron,v(1.98+i*.13,.26,.88),v(1.98+i*.13,1.43,.88),.027);ring(hearth,iron,.064,.022,1.98+i*.13,1.44,.88);}
+ for(let i=0;i<10;i++)box(fire,ember,.095,.032,.075,(i-4.5)*.135,.112,-.32+(i%3)*.09);
+ for(let i=0;i<5;i++)flame(fire,(i-2)*.25,.17+(i%2)*.03,-.33+(i%2)*.16,.54+(i%3)*.12,.59+(2-Math.abs(i-2))*.25);
+ const hearthLight=light(fh.x,.94,fh.wallZ+.41,0xffbf7c,17,14);
+ // The candle still follows the saved candle state. It sits on the stone cornice,
+ // in front of (not within) the blind tracery. The ash sweep remains a game action.
+ const candleHolderX=fh.x-1.10,candleHolderZ=fh.wallZ+.40;
+ cyl(hearth,copper,.10,.063,.045,-1.10,2.207,.40);
+ cyl(hearth,wax,.041,.046,.255,-1.10,2.356,.40);
+ const candle=group(dyn,candleHolderX,2.49,candleHolderZ);flame(candle,0,0,0,.105,.18);
+ const candleLight=light(candleHolderX,2.58,candleHolderZ,0xffc28a,2.1,5);
+ // The approved forged GLB is part of the ordinary monastery art pass; before
+ // that pass (or if the file is absent), the fitted, four-tool fallback remains.
+ const tools=art?.hearthTools?art.hearthTools.clone(true):createHearthToolFallback(iron,oak);
+ tools.name='foculus-maior-utensilia';tools.position.set(fh.tools.x,0,fh.tools.z);
+ if(art?.hearthTools)tools.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry=o.geometry.clone();});
+ stat.add(tools);
  // North bifora: real openings, stone tracery and independent original shutters.
  const win=station(7.5,3);
  for(const p of north){joinery(win,p,carved,.025,.068,false);joinery(win,p,darkWood,-.27,.028);}

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {CELL_SIZE} from './gothicVaultGeo';
 import {CLOISTER,LINDENS,SIDE_TURN,turned} from './cloisterData';
 import {buildCloister} from './cloisterView';
+import {foculusRoofOpening,createFoculusChimneyTop} from './foculusHearth';
 import {ROOFED,buildChurch} from './churchView';
 import {CHURCH_AT} from './churchSolids';
 import {FLIGHT} from './flight';
@@ -237,11 +238,19 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   const [sx,sz]=o(.42);box(base,2.5,.12,.7,sx,.06,sz,yaw);const [lx,lz]=o(.38,1.62);lamp(lx,2.35,lz,7);
  };
  // Foculus and kitchen under one ridge, the refectory across it, the Winter Garden leaning on the kitchen
- const gable=(x0:number,x1:number,z0:number,z1:number,eave:number,ridge:number,alongX:boolean)=>{
+ const gable=(x0:number,x1:number,z0:number,z1:number,eave:number,ridge:number,alongX:boolean,hearthChimney=false)=>{
   const o=.5,xm=(x0+x1)/2,zm=(z0+z1)/2;box(wall,x1-x0,eave,z1-z0,xm,eave/2,zm);box(base,x1-x0+.22,.6,z1-z0+.22,xm,.3,zm);box(trim,x1-x0+.2,.18,z1-z0+.2,xm,eave-.12,zm);
   const cover=snow?own((roof as THREE.MeshStandardMaterial).clone()):roof;if(snow)(cover as THREE.MeshStandardMaterial).color.setHex(0xf0f4fa);
   if(alongX){
-   quad(cover,[[x0-o,eave-.2,z1+o],[x1+o,eave-.2,z1+o],[x1+o,ridge,zm],[x0-o,ridge,zm]]);quad(cover,[[x1+o,eave-.2,z0-o],[x0-o,eave-.2,z0-o],[x0-o,ridge,zm],[x1+o,ridge,zm]]);
+   quad(cover,[[x0-o,eave-.2,z1+o],[x1+o,eave-.2,z1+o],[x1+o,ridge,zm],[x0-o,ridge,zm]]);// The north slope is cut around the actual hollow chimney, rather than a
+   // solid roof polygon passing through the flue.
+   if(hearthChimney){
+    const c=foculusRoofOpening(),a=wx(0),b=wz(0);
+    const roofY=(z:number)=>eave-.2+(ridge-eave+.2)*(z-(z0-o))/(zm-(z0-o));
+    const patch=(l:number,r:number,n:number,s:number)=>quad(cover,[[r,roofY(n),n],[l,roofY(n),n],[l,roofY(s),s],[r,roofY(s),s]]);
+    patch(x0-o,a+c.x0,z0-o,zm);patch(a+c.x1,x1+o,z0-o,zm);
+    patch(a+c.x0,a+c.x1,z0-o,b+c.z0);patch(a+c.x0,a+c.x1,b+c.z1,zm);
+   }else quad(cover,[[x1+o,eave-.2,z0-o],[x0-o,eave-.2,z0-o],[x0-o,ridge,zm],[x1+o,ridge,zm]]);
    quad(wall,[[x0,eave,z0],[x0,eave,z1],[x0,ridge-.15,zm]],2.7);quad(wall,[[x1,eave,z1],[x1,eave,z0],[x1,ridge-.15,zm]],2.7);box(top,x1-x0+1.1,.2,.32,xm,ridge+.03,zm);
   }else{
    quad(cover,[[x1+o,eave-.2,z1+o],[x1+o,eave-.2,z0-o],[xm,ridge,z0-o],[xm,ridge,z1+o]]);quad(cover,[[x0-o,eave-.2,z0-o],[x0-o,eave-.2,z1+o],[xm,ridge,z1+o],[xm,ridge,z0-o]]);
@@ -250,7 +259,7 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
  };
  const S=0,E=Math.PI/2,N=Math.PI,WW=-Math.PI/2;
  const bx=(x:number)=>wx(x)+.35;
- gable(bx(0),wx(13)-.35,bz(0),bz(7)-.7,6.0,10.6,true);
+ gable(bx(0),wx(13)-.35,bz(0),bz(7)-.7,6.0,10.6,true,true);
  function bz(y:number){return wz(y)+.35;}
  door(wx(3)+1.5,bz(7)-.7,S);
  open(wx(5)+1.5,1.5,bz(7)-.7,S,1.1,1.9,lit);open(wx(1)+1.5,1.7,bz(7)-.7,S,1.0,1.8,dim);open(wx(2)+1.5,4.1,bz(7)-.7,S,.8,1.2,dim);open(wx(5)+.4,4.1,bz(7)-.7,S,.8,1.2,lit);
@@ -269,7 +278,18 @@ export function buildPrecinct(root:THREE.Group,map:FloorMap,art:PrecinctArt,snow
   box(trim,.07,1.6,.13,x-.09,y,z);box(trim,.07,.13,1.6,x-.09,y,z);
   for(const a of [1,3,5,7]){const q=a*Math.PI/4;box(trim,.06,.20,.20,x-.09,y+Math.sin(q)*.40,z+Math.cos(q)*.40,0,Math.PI/4);}
  }
- for(const [x,z] of [[4.4,.62],[8,.40]] as const){const cx=wx(x),cz=wz(3+z);box(wall,1.1,3.2,1.1,cx,10.6,cz);box(top,1.35,.2,1.35,cx,12.25,cz);}
+ // Foculus: from the real hearth centre and flue. The kitchen keeps its
+ // separate old stack, with no change to its location or the precinct map.
+ {
+  const chimney=createFoculusChimneyTop(wall,trim,top,dark);
+  chimney.position.x+=wx(0);chimney.position.z+=wz(0);
+  chimney.updateMatrixWorld(true);
+  // Same material batches as the rest of the precinct.
+  chimney.traverse(o=>{if(o instanceof THREE.Mesh&&!Array.isArray(o.material)){
+   const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);g.translate(-chimney.position.x,0,-chimney.position.z);pour.add(g,o.material,chimney.position.x,0,chimney.position.z);o.geometry.dispose();
+  }});
+  const cx=wx(8),cz=wz(3.40);box(wall,1.1,3.2,1.1,cx,10.6,cz);box(top,1.35,.2,1.35,cx,12.25,cz);
+ }
  {
   const x0=wx(6)+.35,x1=wx(13),z0=bz(7)-.8,z1=wz(10)-.35,e=4.95;box(wall,x1-x0,e,z1-z0,(x0+x1)/2,e/2,(z0+z1)/2);box(base,x1-x0+.2,.6,z1-z0+.2,(x0+x1)/2,.3,(z0+z1)/2);
   const cover=snow?own((roof as THREE.MeshStandardMaterial).clone()):roof;if(snow)(cover as THREE.MeshStandardMaterial).color.setHex(0xf0f4fa);
