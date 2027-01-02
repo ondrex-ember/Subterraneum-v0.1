@@ -8,7 +8,7 @@ import { BASINS } from './water';
 import { createInitialGameState, moveParty, turnParty, interactDungeon, performCombatAction, relightTorch, toggleChalkMark } from './engine';
 const fresh=()=>createInitialGameState(1465,true);
 const ids=(c:ReturnType<typeof deriveAudioCues>)=>c.map(x=>x.id);
-test('sound bank contains 172 valid, nonempty wav assets and 4 sounds written in code, only physical sound names',()=>{
+test('sound bank contains 172 valid, nonempty wav assets and 5 sounds written in code, only physical sound names',()=>{
   const base=new URL('../assets/subterraneum/audio/',import.meta.url);
   const recorded=CLIP_NAMES.filter(name=>!SYNTH_CLIPS[name]);
   assert.equal(recorded.length,172);
@@ -316,7 +316,7 @@ test('a drop is heard at every tap of the built floors, close by only',()=>{
     s.mode='paused';assert.deepEqual(dripCues(s,[splash]),[]);
   }
 });
-test('sounds written in code: a step on oak is short, audible, clean at both ends and the same every time',()=>{
+test('sounds written in code (a step on oak, the cover of the model): short, audible, clean at both ends and the same every time',()=>{
   const clips=Object.entries(SYNTH_CLIPS);
   for(const rate of [44100,48000])for(const [name,make] of clips){
     const a=make(rate),peak=a.reduce((most,v)=>Math.max(most,Math.abs(v)),0);
@@ -326,5 +326,5 @@ test('sounds written in code: a step on oak is short, audible, clean at both end
     assert.ok(Math.abs(a[0])<.02&&Math.abs(a[a.length-1])<.02,name);
     assert.deepEqual(make(rate),a,name);
   }
-  assert.equal(new Set(clips.map(([,make])=>make(8000).join())).size,clips.length,'no two treads alike');
+  assert.equal(new Set(clips.map(([,make])=>make(8000).join())).size,clips.length,'no two alike');
 });

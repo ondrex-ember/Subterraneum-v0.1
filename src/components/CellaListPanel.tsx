@@ -5,8 +5,10 @@ import {CELLA_FEATURES,CELLA_FEATURE_IDS,CELLA_GROUPS,PUBLIC_CELLA,cellaListText
 
 const named=(ids:readonly CellaFeatureId[])=>ids.map(id=>CELLA_FEATURES[id].label).join(', ');
 
-export function CellaListPanel({shown,preview,note,onShown,onPreview,onDoor,onReset,onRecopy,onClose}:{
+export function CellaListPanel({shown,preview,note,modelOn,onShown,onPreview,onModel,onDoor,onReset,onRecopy,onClose}:{
  shown:readonly CellaFeatureId[];preview:boolean;note:string|null;
+ /** The model on the table of the author's own Cella, outside the preview. */
+ modelOn:boolean;onModel:(on:boolean)=>void;
  onShown:(shown:CellaFeatureId[])=>void;onPreview:(on:boolean)=>void;onDoor:()=>void;onReset:()=>void;onRecopy:()=>void;onClose:()=>void}){
  const [asking,setAsking]=useState<'reset'|'copy'|null>(null),[copied,setCopied]=useState<string|null>(null);
  const text=cellaListText(shown),same=text===cellaListText(PUBLIC_CELLA);
@@ -46,6 +48,8 @@ export function CellaListPanel({shown,preview,note,onShown,onPreview,onDoor,onRe
    <button type="button" className="fc08-action" data-testid="cella-copy" onClick={()=>void copy()}>{copied===text?'Zkopírováno':'Kopírovat'}</button>
   </details>
   <fieldset><legend>Admin hra</legend>
+   <label><input type="checkbox" data-testid="cella-model" checked={modelOn} onChange={e=>{onModel(e.target.checked);give(e);}}/>
+    <span>Model kláštera na mém stole<small>Platí mimo náhled; co vidí veřejnost, určuje seznam nahoře.</small></span></label>
    {asking?<>
     <small role="alert">{asking==='reset'
      ?'Smaže prostudované spisy a všechny zakázky v admin hře. Věci, úroveň a poznámky zůstanou.'

@@ -47,6 +47,15 @@ export function resetCellaProgress(state:GameState,admin:boolean=ADMIN):GameStat
  return next;
 }
 
+/** Whether the model of the abbey lies on the table of the author's own Cella (docs/MODEL-KLASTERA.md). */
+const MODEL_KEY='subterraneum_cella_model_v1'+SLOT;
+export function readModelOn():boolean{
+ try{return window.localStorage.getItem(MODEL_KEY)!=='0';}catch{return true;}
+}
+export function writeModelOn(on:boolean):void{
+ try{if(on)window.localStorage.removeItem(MODEL_KEY);else window.localStorage.setItem(MODEL_KEY,'0');}catch{/* the choice lasts as long as the page */}
+}
+
 /** The choice being tried, kept in the pocket until the committed list changes under it. */
 const DRAFT_KEY='subterraneum_cella_seznam_v1'+SLOT;
 export function readCellaPick():CellaFeatureId[]{

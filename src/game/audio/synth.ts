@@ -56,4 +56,6 @@ export const SYNTH_CLIPS:Readonly<Record<string,Synth>>={
  'step-oak-2':rate=>oakStep(rate,{seed:4027,tune:.94,toe:.071,creak:0}),
  'step-oak-3':rate=>oakStep(rate,{seed:2753,tune:1.03,toe:.094,creak:.34}),
  'step-oak-4':rate=>oakStep(rate,{seed:5381,tune:.97,toe:.077,creak:0}),
+ // small and hollow, as the cover comes off the model of the abbey
+ 'model-lid':rate=>oakStep(rate,{seed:7919,tune:2.15,toe:.15,creak:.28}),
 };

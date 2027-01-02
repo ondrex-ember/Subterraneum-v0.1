@@ -59,7 +59,10 @@ import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
 import { ADMIN, PUBLIC_EDITION, floorOpen, framed } from './game/edition';
 import { CellaListPanel, CellaPreviewChip } from './components/CellaListPanel';
-import { atDoor, readCellaPick, resetCellaProgress, showCella, writeCellaPick } from './game/cellaAdmin';
+import { AbbeyModelView } from './components/AbbeyModelView';
+import { atAbbeyTable, sitsAtTable } from './game/abbeyTable';
+import type { FlyPerch } from './game/abbeyView';
+import { atDoor, readCellaPick, readModelOn, resetCellaProgress, showCella, writeCellaPick, writeModelOn } from './game/cellaAdmin';
 import { PUBLIC_HIDDEN, hiddenBy, type CellaFeatureId } from './game/cellaFeatures';
 import { closePocket, holdAdmin, intoPocket, openPocket, pocketKnown, recopyPocket, takeStraight } from './game/admin';
 import { holdBack, intoOpen } from './game/editionGate';
@@ -363,13 +366,38 @@ function Game() {
   const [seated,setSeated]=useState<Seat[]|null>(null);
   const seatedRef=useRef(seated);
   seatedRef.current=seated;
-  const standUp=useCallback(()=>{seatedRef.current=null;setSeated(null);},[]);
+  // which of them the body took: only the armchair at the table looks into the model of the abbey
+  const [takenSeat,setTakenSeat]=useState<Seat|null>(null);
+  const takenSeatRef=useRef<Seat|null>(null);
+  const takeSeat=useCallback((seat:Seat|null)=>{takenSeatRef.current=seat;setTakenSeat(seat);},[]);
+  const standUp=useCallback(()=>{seatedRef.current=null;setSeated(null);takeSeat(null);},[takeSeat]);
   const sitDown=useCallback(()=>{
     const seats=seatsInReach(stateRef.current);
     if(!seats.length)return;
     void audioRef.current?.unlock();
     seatedRef.current=seats;setSeated(seats);
   },[]);
+  // The model of the abbey over the room (docs/MODEL-KLASTERA.md); a matter of the view alone
+  const [abbeyOpen,setAbbeyOpen]=useState(false);
+  const abbeyRef=useRef(abbeyOpen);
+  abbeyRef.current=abbeyOpen;
+  const closeAbbey=useCallback(()=>{abbeyRef.current=false;setAbbeyOpen(false);},[]);
+  const openAbbey=useCallback(()=>{
+    if(!atAbbeyTable(stateRef.current))return;
+    void audioRef.current?.unlock();
+    audioRef.current?.emit([{id:'modelLid',gain:.8,near:true}]);
+    abbeyRef.current=true;setAbbeyOpen(true);
+  },[]);
+  const flyToRef=useRef<((at:FlyPerch)=>string|null)|null>(null);
+  const [flyAsk,setFlyAsk]=useState<{at:FlyPerch;name:string}|null>(null);
+  const askFly=useCallback((at:FlyPerch,name:string)=>{closeAbbey();standUp();setFlyAsk({at,name});},[closeAbbey,standUp]);
+  // after the window is gone and the chair left, the view flies the author's fly there
+  useEffect(()=>{
+    if(!flyAsk)return;
+    setFlyAsk(null);
+    const why=flyToRef.current?flyToRef.current(flyAsk.at):'Muška teď vzlétnout nemůže';
+    animRef.current.floatingText={text:why??'Nad klášterem: '+flyAsk.name,tone:why?'miss':'heal',life:2};
+  },[flyAsk]);
   const actorIdsRef=useRef<ReadonlySet<string>>(new Set());
   const stateRef = useRef<GameState>(game);
   stateRef.current = game;
@@ -406,6 +434,8 @@ function Game() {
 
   // whatever takes the party elsewhere, into a fight or out of the game gets one to his feet, and so does a wound
   useEffect(()=>{standUp();},[game.floor,game.x,game.y,game.mode,game.activeEnemyId,game.expeditionId,standUp]);
+  // neither does the window with the model stay behind when the room is left, the game paused or another opened
+  useEffect(()=>{closeAbbey();},[game.floor,game.x,game.y,game.mode,game.activeEnemyId,game.expeditionId,closeAbbey]);
   const life=game.party.player.hp+game.party.havel.hp,lifeRef=useRef(life);
   useEffect(()=>{if(life<lifeRef.current)standUp();lifeRef.current=life;},[life,standUp]);
 
@@ -608,7 +638,9 @@ function Game() {
   const [cellaPreview,setCellaPreview]=useState(false),[cellaListOpen,setCellaListOpen]=useState(false),[cellaNote,setCellaNote]=useState<string|null>(null);
   const cellaListRef=useRef(cellaListOpen);
   cellaListRef.current=cellaListOpen;
-  const cellaHidden=useMemo(()=>PUBLIC_EDITION?PUBLIC_HIDDEN:cellaPreview?hiddenBy(cellaPick):[],[cellaPreview,cellaPick]);
+  const [modelOn,setModelOn]=useState(()=>ADMIN?readModelOn():true);
+  const cellaHidden=useMemo<readonly CellaFeatureId[]>(()=>PUBLIC_EDITION?PUBLIC_HIDDEN:cellaPreview?hiddenBy(cellaPick):modelOn?[]:['model'],[cellaPreview,cellaPick,modelOn]);
+  const pickModel=useCallback((on:boolean)=>{standUp();setModelOn(on);writeModelOn(on);},[standUp]);
   // Whatever state arrives, the public game or the preview is laid over it again; a save never keeps it
   useEffect(()=>{
     const now=stateRef.current;
@@ -1088,10 +1120,13 @@ function Game() {
     void audioRef.current?.unlock();
     // no rope is caught in mid-fall
     if(animRef.current.falling||animRef.current.realtimeView?.soul?.kind==='fly')return;
-    if(seatedRef.current){standUp();return;}
+    // in the armchair at the table the key looks into the model, elsewhere it gets one up
+    if(seatedRef.current){if(sitsAtTable(stateRef.current,takenSeatRef.current??undefined))openAbbey();else standUp();return;}
     const prev=stateRef.current;
-    // with nothing else at hand, the key takes a seat
-    if(mode==='default'&&!getContextualInteractLabel(prev,controlSettingsRef.current.combatMode==='realtime3d')&&seatsInReach(prev).length){sitDown();return;}
+    // with nothing else at hand, the key takes a seat, and standing by the table it looks into the model
+    const idle=mode==='default'&&!getContextualInteractLabel(prev,controlSettingsRef.current.combatMode==='realtime3d');
+    if(idle&&seatsInReach(prev).length){sitDown();return;}
+    if(idle&&atAbbeyTable(prev)){openAbbey();return;}
     if(getContextualInteractLabel(prev)===FIRE_INTERACT_LABEL){setBook({tab:'fire',member:'havel'});return;}
     const res = interactDungeon(prev, mode,undefined,chunkReadyRef.current,controlSettingsRef.current.combatMode === 'realtime3d');
     if(prev.floor===2&&res.state.breachAttempts>prev.breachAttempts&&!prev.world.breached){
@@ -1449,6 +1484,8 @@ function Game() {
       }
 
       if (cur.mode !== 'playing') return;
+      // the open model has the keys to itself
+      if (abbeyRef.current) return;
 
       if (e.key.toLowerCase() === 'l') {
         cycleTorchView();
@@ -1603,6 +1640,7 @@ function Game() {
   const interactLabel = getContextualInteractLabel(game,controlSettings.combatMode==='realtime3d');
   const status=placeStatus(game,!!currentFloor.isOutdoors,atmosphere,skyDate(new Date(),window.location.search),readTimeLabelMode());
   const canSit=!seated&&seatsInReach(game).length>0;
+  const atTable=!!atAbbeyTable(game),atChair=!!seated&&sitsAtTable(game,takenSeat??undefined);
   const frontVec = DIR_VECTORS[game.dir];
   const frontTile = getTile(game,game.x+frontVec.dx,game.y+frontVec.dy);
   const cat=localFriendlyCat(game);
@@ -1638,7 +1676,9 @@ function Game() {
             animRef={animRef}
             hasHotspotAction={Boolean(interactLabel)}
             controlSettings={controlSettings}
-            modalOpen={Boolean(book || catInfo || vigil)}
+            modalOpen={Boolean(book || catInfo || vigil || abbeyOpen)}
+            onSeatTaken={takeSeat}
+            flyToRef={flyToRef}
             onCanvasInteract={() => handleInteract('default')}
             onMobileJump={handleJump}
             onMobileInventory={() => openBook('bag')}
@@ -1844,7 +1884,7 @@ function Game() {
 
           {canInspectCat&&<FriendlyCatButton state={game} onClick={()=>setCatInfo(true)}/>}
           {/* Contextual 3D Interaction Bar (bottom center of viewport when not in combat/modal) */}
-          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||seated||canSit||atFoculus||(game.mode==='playing'&&(crackAhead(game)||swimming(game)))) && (
+          {!activeEnemy && !activeContainer && !game.activeInscription?.facility && (interactLabel||seated||canSit||atTable||atFoculus||(game.mode==='playing'&&(crackAhead(game)||swimming(game)))) && (
             <div
               className={`ap03-context absolute left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 px-3 ${
                 controlSettings.combatMode === 'realtime3d' ? 'bottom-[114px]' : 'bottom-4'
@@ -1852,11 +1892,14 @@ function Game() {
             >
               {(seated||interactLabel)&&<button
                 type="button"
+                data-testid={atChair?'abbey-open':undefined}
                 onClick={() => handleInteract('default')}
                 className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap"
               >
-                [F] {seated?'Vstát':interactLabel}
+                [F] {seated?(atChair?'Prohlédnout model':'Vstát'):interactLabel}
               </button>}
+              {atChair&&<button type="button" data-testid="stand" onClick={standUp} className="font-display cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2] whitespace-nowrap">[⇧F] Vstát</button>}
+              {atTable&&!atChair&&<button type="button" data-testid="abbey-open" onClick={openAbbey} className="font-display cursor-pointer border border-[#c5a059]/45 bg-[#291913]/92 px-3 py-2 text-xs text-[#e6c9a2] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#3d241b] whitespace-nowrap">Prohlédnout model</button>}
               {canSit&&<button type="button" data-testid="sit" onClick={sitDown} className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap">{interactLabel?'[⇧F]':'[F]'} Sednout si</button>}
               {swimming(game)&&<button type="button" data-testid="dive" onClick={handleDive} className="font-display cursor-pointer border border-[#6fa7ad] bg-[#10242a]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#d9f1ef] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#19363f] whitespace-nowrap">[Space] {game.dive?'Vynořit se':'Potopit se'}</button>}
               {crackAhead(game)&&<button type="button" data-testid="jump-crack" onClick={handleJump} className="font-display cursor-pointer border border-[#c5a059] bg-[#1a130e]/92 px-4 py-2 text-xs font-semibold tracking-wider text-[#f5e6c8] shadow-[0_4px_18px_rgba(0,0,0,0.85)] transition-colors hover:bg-[#312217] whitespace-nowrap">[Space] Přeskočit puklinu</button>}
@@ -1887,8 +1930,15 @@ function Game() {
             />
           )}
 
+          {abbeyOpen&&atTable&&(
+            <AbbeyModelView abbey={{map:game.floors[PRECINCT],ponds:game.ponds,snow:season==='winter'}} hearth={game.monastery.fuel>0}
+              secrets={!PUBLIC_EDITION} onClose={closeAbbey} fly={ADMIN?{why:!flightFree(game)?'Mušku teď nemáš po ruce'
+                :controlSettings.combatMode!=='realtime3d'?'Let muškou chce boj v reálném čase (Nastavení)':null,go:askFly}:undefined}/>
+          )}
+
           {ADMIN&&cellaListOpen&&game.mode==='playing'&&(
             <CellaListPanel shown={cellaPick} preview={cellaPreview} note={cellaNote} onShown={pickCella} onPreview={previewCella}
+              modelOn={modelOn} onModel={pickModel}
               onDoor={cellaDoor} onReset={cellaReset} onRecopy={cellaRecopy} onClose={()=>setCellaListOpen(false)}/>
           )}
           {ADMIN&&cellaPreview&&!cellaListOpen&&game.mode==='playing'&&!game.activeInscription&&(

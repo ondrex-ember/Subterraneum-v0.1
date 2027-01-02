@@ -194,6 +194,8 @@ export const SOUND_CATALOG={
   // Flint and steel over the tinder, and an axe in a fallen trunk (both synthesized by tools/synth_stove_sounds.py, docs/TOPENI.md).
   flintStrike:{bus:'foley',files:['flint-strike'],gain:.80,rate:[.97,1.03]},
   axeChop:{bus:'foley',files:['axe-chop'],gain:.72,rate:[.95,1.04]},
+  // The cover lifted off the model of the abbey: two light knocks of wood and its creak (audio/synth.ts).
+  modelLid:{bus:'foley',files:['model-lid'],gain:.5,rate:[.97,1.03]},
 } as const satisfies Record<string,SoundSpec>;
 export type SoundId=keyof typeof SOUND_CATALOG;
 export const CLIP_NAMES=Array.from(new Set(Object.values(SOUND_CATALOG).flatMap(s=>[...s.files])));

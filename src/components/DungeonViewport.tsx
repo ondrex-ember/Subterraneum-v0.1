@@ -12,6 +12,7 @@ import {CELLA_FLY_ID} from '../game/cellaFly';
 import {isCellaSpider} from '../game/cellaSpider';
 import {muscaSight,muscaTarget,BODY_ALARM,MUSCA_SECONDS,type HostSpell} from '../game/musca';
 import {flightFree,freeOffer} from '../game/adminFlight';
+import type {FlyPerch} from '../game/abbeyView';
 import {atOpening,flightView,outdoorWorld,placeFly,windLevel,INSIDE_BACK,OUTSIDE_START,WINDOW_IN,WINDOW_OUT} from '../game/outdoorFlight';
 import {createSpiderMotion,onFloor,spiderSurface,stepSpider,toggleSpider,type SpiderMotion} from '../game/araneaMotion';
 import {AraneaHud,type AraneaSnapshot} from './AraneaHud';
@@ -226,6 +227,10 @@ interface DungeonViewportProps {
   onMuscaMotion:(motion:ReturnType<typeof flyAcoustic>|null)=>void;
   /** The arrows of the panel: true when the free view takes the move over. */
   padRef: React.MutableRefObject<((move: PadMove) => boolean) | null>;
+  /** Which seat was taken, for what only one seat can do (the model of the abbey from the armchair). */
+  onSeatTaken?: (seat: Seat | null) => void;
+  /** The author's fly put down over a place of the grounds: nothing, or why she cannot go. */
+  flyToRef?: React.MutableRefObject<((at: FlyPerch) => string | null) | null>;
   /** The pace right now, the held Shift included. */
   gaitNow: () => Gait;
   /** A jump from a button: the view does it, or a quick step when somebody is fighting. */
@@ -341,6 +346,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   onCatReturn,
   onMuscaEnter,onMuscaReturn,onMuscaSees,onAraneaLog,onFlyField,onMuscaMotion,
   padRef,
+  onSeatTaken,flyToRef,
   gaitNow,
   jumpRef,
   onJumpStart,
@@ -365,6 +371,9 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   const standUpRef = useRef(onStandUp);
   standUpRef.current = onStandUp;
   const sittingRef = useRef<Sitting | null>(null);
+  const seatTakenRef = useRef<Seat | null>(null);
+  const onSeatTakenRef = useRef(onSeatTaken);
+  onSeatTakenRef.current = onSeatTaken;
   // the director (docs/REZISER.md): his state, the take that is running, and the word to give the eyes back
   const directorRef = useRef(createDirector());
   const flyPetsRef = useRef(new Map<string, FlyPet>());
@@ -1079,6 +1088,36 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
     [stateRef, animRef, chunkReadyRef, handleCat, leaveCat]
   );
 
+  // The model of the abbey sends the author's fly straight over a chosen place (docs/MODEL-KLASTERA.md).
+  useEffect(() => {
+    if (!flyToRef) return;
+    flyToRef.current = (at) => {
+      let soul = soulRef.current;
+      if (soul && !(soul.kind === 'fly' && soul.free)) return 'Nejprve se vrať do svého těla';
+      if (!soul) {
+        if (settingsRef.current.combatMode !== 'realtime3d') return 'Let muškou chce boj v reálném čase (Nastavení)';
+        // the eyes leave the chair at once, there is no getting up first
+        sittingRef.current = null;
+        animRef.current.seat = null;
+        handleScribeSkill('spell_musca');
+        soul = soulRef.current;
+        if (!soul?.flight || soul.kind !== 'fly' || !soul.free) return 'Muška teď vzlétnout nemůže';
+      }
+      const f = soul.flight!, pose = freePoseRef.current;
+      soul.outside = true;
+      soul.padPulse = undefined;
+      soul.verticalPulse = 0;
+      placeFly(f, at);
+      pose.x = at.x / TILE_METERS;
+      pose.y = at.z / TILE_METERS;
+      pose.yaw = f.yaw;
+      pose.pitch = at.pitch;
+      pose.muscaView = flyView(f, at.pitch);
+      return null;
+    };
+    return () => { flyToRef.current = null; };
+  }, [flyToRef, handleScribeSkill, animRef]);
+
   // The arrows under the picture walk in the free view too: they lead the camera, the squares follow it.
   useEffect(() => {
     padRef.current = (move) => {
@@ -1743,6 +1782,8 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         const before = sittingRef.current;
         const now = stepSitting(before, sitRef.current, curState.floor, body.x * TILE_METERS, body.y * TILE_METERS, dt);
         sittingRef.current = now;
+        const taken = sitRef.current && now ? now.seat : null;
+        if (taken !== seatTakenRef.current) { seatTakenRef.current = taken; onSeatTakenRef.current?.(taken); }
         // on the grid one turns to face the way the seat does
         if (now && !before && !curFree) freeDirRef.current(yawToCardinal(now.seat.yaw));
         // in the free view the eyes come round while one sits down

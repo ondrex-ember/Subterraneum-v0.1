@@ -139,6 +139,9 @@ export function openPassages(shellRoot:THREE.Object3D):void{
  }
 }
 
+/** The light model of the whole church, for a miniature of it (abbeyModel.ts): shared, copy before dressing it. */
+export const churchSmall=()=>load('kostel_lod').then(g=>g?.scene??null);
+
 export interface ChurchVisual {
  /** Where the viewer stands, in the world, and how high his eye is. */
  update:(x:number,z:number,y?:number)=>void;

@@ -15,7 +15,7 @@ Jediné místo: `PUBLIC_OPEN` v `src/game/edition.ts`.
 | `surface` | klášter venku a okolí | zavřeno |
 
 ## Veřejná Cella
-- Co v ní veřejnost má, říká `src/maps/cella-public.json` ([CELLA-FUNKCE.md](CELLA-FUNKCE.md)). Dnes: psací stůl, postel, umyvadlo, truhla, kamna se sekerou, obě okna. Kočka zůstává.
+- Co v ní veřejnost má, říká `src/maps/cella-public.json` ([CELLA-FUNKCE.md](CELLA-FUNKCE.md)). Dnes: psací stůl, postel, umyvadlo, truhla, kamna se sekerou, křeslo, trámový stůl s živým modelem kláštera, obě okna. Kočka zůstává.
 - Ostatní v cele není: nekreslí se, nedá se obsloužit a nepřekáží. Musca a Aranea se nenabízejí v HUD, boji ani v Deníku.
 - Dokud je les zavřený, kamna říkají, že cesta do lesa je zatím zavřená.
 - Seznam hlídá jen Cellu. Foculus, refektář a severní křídlo se otevřou tak, jak jsou dnes; před uvolněním domu je projdi.

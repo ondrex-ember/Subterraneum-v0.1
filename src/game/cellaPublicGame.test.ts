@@ -57,7 +57,7 @@ test('the Cella has the base only: no formulas found yet, no friends of them, th
  const game=createMonasteryVisit(1465),s=showCella(game,PUBLIC_HIDDEN);
  for(const id of ['trips','tray','cabinet','armory','toolCabinet','bookshelf','spis','mappa','musca','aranea'] as const)
   assert.ok(PUBLIC_HIDDEN.includes(id),id);
- for(const id of ['desk','bed','washstand','chest','stove','axe'] as const)assert.ok(!PUBLIC_HIDDEN.includes(id),id);
+ for(const id of ['desk','bed','washstand','chest','stove','armchair','bigTable','model','axe'] as const)assert.ok(!PUBLIC_HIDDEN.includes(id),id);
  assert.deepEqual([...knownSpells(s)],['lux','aqua','glacies']);assert.equal(knownSpells(game).length,SPELL_IDS.length);
  assert.ok(!s.enemies.some(e=>e.id===CELLA_FLY_ID||e.id===CELLA_SPIDER_ID));
  assert.ok(axeByStove(s.floors[-1]));

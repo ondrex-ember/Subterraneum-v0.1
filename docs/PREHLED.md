@@ -49,7 +49,7 @@ Zbraně s vlastním souborem jsou jen sekera a halapartna. Meč, dýku, hůl, ce
 
 Od sestavení tabulky přibyly mimo jiné `flint-strike` a `axe-chop` (karta `TOPENI.md`); 31. 12. je v repu 172 souborů WAV.
 
-Bez souboru: 4 varianty kroku na dubových schodech (`step-oak-1` až `-4`) vznikají kódem v `audio/synth.ts` při načtení zvuků.
+Bez souboru: 4 varianty kroku na dubových schodech (`step-oak-1` až `-4`) a kryt modelu kláštera (`model-lid`) vznikají kódem v `audio/synth.ts` při načtení zvuků.
 
 ## Soubory, na které hra neodkazuje
 

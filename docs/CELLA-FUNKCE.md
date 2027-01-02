@@ -15,8 +15,9 @@ Jeden pokoj a jeden seznam. Co z Celly dostane veřejnost, říká `src/maps/cel
 | `stove` | Kachlová kamna s košem | | ano |
 | `tray` | Stůl s jídlem | | |
 | `cabinet` | Skříňka | | |
-| `armchair` | Gotické křeslo | | |
-| `bigTable` | Velký trámový stůl | | |
+| `armchair` | Gotické křeslo | | ano |
+| `bigTable` | Velký trámový stůl | | ano |
+| `model` | Živý model kláštera na stole ([MODEL-KLASTERA.md](MODEL-KLASTERA.md)) | `bigTable` | ano |
 | `clothes` | Věšák s oděvy | | |
 | `rug` | Tkaný běhoun | | |
 | `chandelier` | Závěsný svícen (bez něj je v cele šero) | | |
@@ -55,6 +56,7 @@ V admin Celle: psací stůl → **Vybavení Celly**.
 | Nová kopie mé hry | zahodí admin hru i její poznámky a truhlu a vezme kopii vlastní uložené hry; vlastní hra se nemění, výsledky a denní lahvička admina zůstávají |
 
 - Náhled je jen pohled: uložená hra má vždy všechno na místě. Po obnovení stránky je náhled vypnutý, zkoušený výběr zůstává.
+- Mimo náhled si admin může model na svém stole vypnout („Model kláštera na mém stole“ v části Admin hra). Veřejnost se tím nemění.
 - Výběr se zahodí, když se změní verze v kódu.
 - Náhled mění jen vybavení. Postava, batoh, klíče a admin lety zůstávají, takže to není zkouška nové veřejné hry od začátku.
 

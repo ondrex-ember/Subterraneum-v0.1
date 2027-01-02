@@ -23,12 +23,15 @@ import {createGothicFurniture,createGothicMats,type GothicMats} from './gothicFu
 import {GOTHIC_FURNITURE,isGothicFurniture} from './gothicFurnitureData';
 import {CELLA_ORIGIN,CELLA_PROP,cellaAnchor,cellaFreePose,cellaPoint,cellaWallYaw,type CellaWallId} from './cellaLayout';
 import {FOCULUS_HEARTH,createFoculusHearth,createHearthToolFallback} from './foculusHearth';
+import {abbeyKey,buildAbbeyModel,type AbbeyModel,type AbbeyState} from './abbeyModel';
+import {abbeyTable,type AbbeyTable} from './abbeyTable';
+import {churchSmall} from './churchView';
 export interface HomeLight {x:number;y:number;z:number;color:number;baseIntensity:number;distance:number;phase:number;kind:'moon'|'sconce'|'shrine';
  /** A window says which way it looks; the sky decides what comes through it. */
  facing?:Facing;
  /** What it gives when somebody is in its part of the house. */
  full?:number}
-export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number,viewerY?:number,viewerX?:number,sky?:Sky,eye?:{x:number;z:number})=>void;dispose:()=>void}
+export interface HomeVisual {lights:HomeLight[];update:(state:MonasteryState,time:number,viewerY?:number,viewerX?:number,sky?:Sky,eye?:{x:number;z:number},abbey?:AbbeyState)=>void;dispose:()=>void}
 const H=3.12,R=2.15;
 const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 const elevation=(u:number,w:number)=>{
@@ -722,6 +725,8 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  }
  // Batch architectural meshes by material; preserve all sprites and animated meshes.
  // Keeping stat group unmerged for sprites is intentional: they face the live camera.
+ // The living model of the abbey on the big table (abbeyModel.ts), built again when the grounds or the water change
+ const modelAt=abbeyTable(map),onTable=modelAt?abbeyOnTable(dyn,modelAt):null;
  stat.updateMatrixWorld(true);
  const inverse=stat.matrixWorld.clone().invert();const batches=new Map<THREE.Material,THREE.BufferGeometry[]>();const collected:THREE.Mesh[]=[];
  stat.traverse(obj=>{if(!(obj instanceof THREE.Mesh)||Array.isArray(obj.material))return;const g=obj.geometry.index?obj.geometry.toNonIndexed():obj.geometry.clone();g.applyMatrix4(inverse.clone().multiply(obj.matrixWorld));
@@ -733,8 +738,9 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  collected.forEach(o=>{o.removeFromParent();o.geometry.dispose();});
  for(const [mat,geos] of batches){const g=mergeGeometries(geos);geos.forEach(o=>o.dispose());if(g)stat.add(new THREE.Mesh(g,mat));}
  const daylight=skyOnTheHouse(root,lights,[...(art?Object.values(art.objects).map(o=>o.material):[]),...plantMats.values()],{glow,snowMat,glass,smokeMat},extra);
- return {lights,update:(s,time,viewerY=0,viewerX=0,sky,eye)=>{
+ return {lights,update:(s,time,viewerY=0,viewerX=0,sky,eye,abbey)=>{
   brothers?.update(time,eye??null);
+  onTable?.update(abbey,time,s.fuel>0);
   // Only the five nearest lamps are lit and walls do not stop them: the corridor takes its share only with somebody in it.
   for(const l of corridorLights)l.light.baseIntensity=viewerY>=TROUGH_Y-2&&viewerX<=REFECTORY_X?l.base:0;
   for(const l of hallLights)l.light.baseIntensity=viewerX>=REFECTORY_X-3&&viewerX<CELLA.x0?l.base:0;
@@ -757,7 +763,25 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   cellaShutters.forEach((q,i)=>{q.rotation.y=Math.PI+(s.cellaWindowOpen!==false?(i?1.50:-1.50):0);});gardenLight.baseIntensity=s.gardenWindowOpen!==false?5.0:3.4;
   incenseMist.visible=s.incenseUntil>s.time;incenseMist.children.forEach((o,i)=>{const phase=(time*.32+i*.24)%1;o.position.set(Math.sin(phase*5+i)*.15,phase*1.1,0);o.scale.set(.35+phase*.28,.40+phase*.36,1);});
   if(sky)daylight(sky,time,s);
- },dispose:()=>{textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+ },dispose:()=>{onTable?.dispose();textures.forEach(t=>t.dispose());extra.forEach(m=>m.dispose());}};
+}
+
+/** The miniature on the table: put up at the first frame that knows the grounds, and again when they change. */
+function abbeyOnTable(parent:THREE.Group,table:AbbeyTable){
+ let model:AbbeyModel|null=null,key='';
+ const drop=()=>{model?.dispose();model=null;key='';};
+ return {
+  update(abbey:AbbeyState|undefined,time:number,hearth:boolean){
+   if(!abbey)return;
+   const next=abbeyKey(abbey);
+   if(next!==key){
+    drop();key=next;model=buildAbbeyModel(abbey,{church:churchSmall,selfLit:.1});
+    model.group.position.set(table.x,table.y,table.z);model.group.rotation.y=table.yaw;parent.add(model.group);
+   }
+   model!.update(time,hearth);
+  },
+  dispose:drop,
+ };
 }
 
 /** Merges the meshes of one thing by material, so that a thing shown or hidden as a whole costs few draws. */

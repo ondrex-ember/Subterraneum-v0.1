@@ -1886,3 +1886,30 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 .lib-map-frame{overflow:auto;margin-top:.5rem;border:1px solid #6b4d2e}
 .lib-map{display:block;width:100%;height:auto;font-family:var(--font-display)}
 .lib-map-frame.zoomed .lib-map{width:max(280%,900px)}
+/* The model of the abbey, opened from the armchair of the Cella (docs/MODEL-KLASTERA.md) */
+.abbey-view{position:fixed;inset:0;z-index:60;overflow:hidden;outline:none;touch-action:none;user-select:none;-webkit-user-select:none;color:#e8d8ba;background:radial-gradient(ellipse at 50% 40%,#3a2a1c 0%,#170f0a 70%,#0b0705 100%)}
+.abbey-view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;image-rendering:auto}
+.abbey-view canvas:active{cursor:grabbing}
+.abbey-names{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.abbey-names button{position:absolute;left:0;top:0;visibility:hidden;pointer-events:auto;white-space:nowrap;font-family:var(--font-display);font-size:11px;line-height:1.3;padding:1px 6px;color:#f3e4c2;background:#1a120cd9;border:1px solid #a5845299;cursor:pointer}
+.abbey-names button[data-on]{background:#6b4a24;border-color:#f0d79a;color:#fff3d6}
+.abbey-head{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));pointer-events:none;display:flex;flex-direction:column;text-shadow:0 1px 4px #000}
+.abbey-head small{font-size:10px;letter-spacing:.18em;color:#c9a96b}
+.abbey-head strong{font-family:var(--font-display);font-size:1.05rem;color:#f3e4c2}
+.abbey-tools{position:absolute;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:62%}
+.abbey-tools button,.abbey-fly{min-height:36px;min-width:36px;padding:.35rem .7rem;font-size:.76rem;background:#1a130eeb;color:#f5e6c8;border:1px solid #c5a059;cursor:pointer}
+.abbey-tools button:hover,.abbey-fly:hover{background:#312217}
+.abbey-tools button[aria-pressed=true]{background:#573d24}
+.abbey-fly:disabled{opacity:.5;cursor:default}
+.abbey-card{position:absolute;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(94%,440px);max-height:42%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;display:flex;flex-direction:column;gap:.25rem;background:linear-gradient(135deg,#352518f5,#201610f7);border:1px solid #b79662;box-shadow:0 6px 30px #000b,inset 0 0 0 3px #8f6e4933;padding:.8rem 2.4rem .8rem .9rem;font-size:.8rem}
+.abbey-card small{font-size:.66rem;letter-spacing:.14em;color:#c9a96b}
+.abbey-card strong{font-family:var(--font-display);font-size:1rem;color:#f3e4c2}
+.abbey-card em{color:#d9bd84;font-style:italic}
+.abbey-card p{margin:.15rem 0;line-height:1.45}
+.abbey-card .abbey-why{letter-spacing:0;font-size:.72rem}
+.abbey-card .abbey-fly{align-self:flex-start;margin-top:.25rem}
+.abbey-card-x{position:absolute;right:4px;top:4px;width:34px;height:34px;background:none;border:0;color:#e8d8ba;font-size:1.25rem;cursor:pointer}
+.abbey-hint{position:absolute;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(94%,520px);margin:0;text-align:center;font-size:.74rem;color:#cbb68f;text-shadow:0 1px 4px #000;pointer-events:none}
+.abbey-wait{position:absolute;left:0;right:0;top:46%;margin:0;text-align:center;pointer-events:none}
+@media(max-width:600px){.abbey-names button{font-size:9.5px;padding:0 4px}.abbey-tools{top:auto;bottom:max(8px,env(safe-area-inset-bottom));right:8px;left:8px;max-width:none;justify-content:center}.abbey-card,.abbey-hint{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 48px)}}
+@media(max-height:500px){.abbey-card{left:auto;transform:none;right:8px;top:56px;bottom:8px;width:min(320px,44%);max-height:none}.abbey-hint{display:none}}

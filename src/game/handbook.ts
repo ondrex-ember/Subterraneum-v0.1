@@ -37,6 +37,7 @@ export const HANDBOOK:readonly HandbookPage[]=[
   'Do cely se chodí z Foculu dveřmi v západní zdi.',
   'Na lůžku si odpočineš: zdraví naplno a k tomu Klid. Plný Klid dají teprve roztopená kamna spolu s krbem ve Foculu.',
   'Na psacím stole leží Deník a Kniha zakázek. Co uložíš do truhly, počká na další výpravu.',
+  'Na velkém stole leží model kláštera. Sedni si do křesla a stiskni F (na telefonu „Prohlédnout model“): dá se otočit, přiblížit a u každé stavby se dočteš, jak na tom je.',
  ]},
  {id:'wood',title:'Sekera a dřevo',areas:['house','surface'],lines:[
   'Sekera je v cele ve skříni na zbraně, nebo stojí u kamen. Vezmeš ji do batohu a můžeš ji zase vrátit.',

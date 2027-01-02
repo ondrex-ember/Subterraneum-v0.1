@@ -28,6 +28,7 @@ const SPECS={
  cabinet:{group:'Nábytek a zařízení',label:'Skříňka',wall:['cabinet']},
  armchair:{group:'Nábytek a zařízení',label:'Gotické křeslo',props:['armchair']},
  bigTable:{group:'Nábytek a zařízení',label:'Velký trámový stůl',props:['bigTable']},
+ model:{group:'Nábytek a zařízení',label:'Živý model kláštera na stole',note:'z křesla klávesou F',needs:'bigTable'},
  clothes:{group:'Nábytek a zařízení',label:'Věšák s oděvy',wall:['clothes']},
  rug:{group:'Nábytek a zařízení',label:'Tkaný běhoun',free:'rug'},
  chandelier:{group:'Nábytek a zařízení',label:'Závěsný svícen',note:'bez něj je v cele šero',free:'chandelier'},

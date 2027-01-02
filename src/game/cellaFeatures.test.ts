@@ -69,7 +69,7 @@ test('the public list is the file in the code, written as the panel writes it, a
  const file=readFileSync('src/maps/cella-public.json','utf8');
  assert.equal(file,cellaListText(PUBLIC_CELLA));
  assert.deepEqual(readCellaList(JSON.parse(file)),[...PUBLIC_CELLA]);
- assert.deepEqual([...PUBLIC_CELLA],['desk','bed','washstand','chest','stove','axe']);
+ assert.deepEqual([...PUBLIC_CELLA],['desk','bed','washstand','chest','stove','armchair','bigTable','model','axe']);
  assert.equal(readCellaList({schemaVersion:1,shown:['desk','throne']}),null);
  assert.equal(readCellaList({schemaVersion:2,shown:[]}),null);
  assert.equal(readCellaList(null),null);

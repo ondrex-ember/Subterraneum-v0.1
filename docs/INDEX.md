@@ -30,6 +30,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Veřejná edice | `VEREJNA-EDICE.md` | `edition.ts`, `editionGate.ts` | `edition.test.ts`, `cellaPublicGame.test.ts` | **golden**; cesta nahoru zavřená, Cella se základem připravená |
 | Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts`, `adminFlight.ts` | `admin.test.ts`, `adminPocket.test.ts`, `adminFlight.test.ts` | **golden**; S1 cela, S2 moucha, S3 let ven, S4 funkce |
 | Vybavení Celly a co z ní dostane veřejnost | `CELLA-FUNKCE.md` | `cellaFeatures.ts`, `cellaAdmin.ts`, `maps/cella-public.json`, `CellaListPanel.tsx` | `cellaFeatures.test.ts`, `cellaPublicGame.test.ts` | **golden**; platí ve veřejné edici (S5) |
+| Živý model kláštera na stole | `MODEL-KLASTERA.md` | `abbeyModel.ts`, `abbeyTable.ts`, `abbeyView.ts`, `AbbeyModelView.tsx` | `abbeyModel.test.ts` | **golden** (S6) |
 | Let venku (oknem nad klášter) | `LET-VENKU.md` | `outdoorFlight.ts`, `outdoorRayIndex.ts`, `renderer3d.ts` | `outdoorFlight.test.ts`, `outdoorRayIndex.test.ts` | **golden**; zatím moucha |
 | Letci (profil letu) | `LETCI.md` | `flyers.ts`, `muscaMotion.ts` | `flyers.test.ts` | **golden**; zatím moucha |
 | Základy v Deníku | `ZAKLADY.md` | `handbook.ts`, `LorePage.tsx` | `handbook.test.ts` | **golden** |
@@ -60,6 +61,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Pavoučí zrak, lezení s vláknem a chvění ([ARANEA.md](ARANEA.md)) | `AraneaVision`, `araneaMotion.ts`, `araneaSense.ts` |
 | Schránka na knihy, svitky a mapy ([KNIHOVNA.md](KNIHOVNA.md)) | `library.ts`, `LibraryShelf.tsx` |
 | Mapa kláštera na pergamenu z dat hry | `MonasteryMap.tsx` |
+| Zmenšenina kláštera z dat hry, na stůl i do okna ([MODEL-KLASTERA.md](MODEL-KLASTERA.md)) | `buildAbbeyModel` v `abbeyModel.ts` |
+| Okno s 3D předmětem v plném rozlišení, ovládání myší, prsty i klávesami, popisky bez překryvů | `AbbeyModelView.tsx`, `abbeyView.ts` (`placeLabels`) |
 | Schody | `createStairUp`, `createStairDown` v `stairwell.ts` |
 | Kolize s tím, co je venku nakresleno ([LET-VENKU.md](LET-VENKU.md)) | `OutdoorRayIndex` v `outdoorRayIndex.ts` |
 | Vítr psaný kódem (titulní obrazovka, let venku) | `TitleWeatherAudio` v `audio/titleWeatherAudio.ts`, `setState(hraje, déšť, vítr)` |

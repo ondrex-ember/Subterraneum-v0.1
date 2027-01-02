@@ -28,7 +28,7 @@ Modely nic o Celle nevědí. `createGothicFurniture(id, createGothicMats(dub, ž
 
 ## Co neumí
 
-- Na stůl se zatím nedá nic odkládat.
+- Hráč na stůl zatím nic neodkládá. Na trámovém stole leží živý model kláštera ([MODEL-KLASTERA.md](MODEL-KLASTERA.md)).
 - Moucha, pavouček ani kočka o nábytku nevědí a projdou jím.
 - V pochodu po polích nábytek nebrání; pevný je jen ve volném pohledu, stejně jako nábytek refektáře.
 - Šikmo otočený stůl se obchází po několika hranatých blocích, na rozích o pár centimetrů nepřesně.
