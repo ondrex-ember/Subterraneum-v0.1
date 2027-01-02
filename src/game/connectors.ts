@@ -3,7 +3,7 @@ import {isPalus,isPalusTunnel} from './palusData';
 /** Connectors (spojky): one physical place with two map representations.
  * Every shared place is registered here. Side-room masks share state but never
  * introduce a floor transition. The existing straight passages remain unchanged. */
-import type {DungeonTile,FloorMap,GameState} from './types';
+import type {Direction,DungeonTile,FloorMap,GameState} from './types';
 import {INFILL_BLOCKS,infillAt} from './staticInfill';
 
 type Floors=GameState['floors'];
@@ -20,6 +20,10 @@ export interface Connector{
  mirrorOnly?:true;
  /** Single shared threshold, never mirrors unrelated neighbouring cells. */
  exactOnly?:true;
+ /** A border one walks over (seams.ts). `out` leads off the owner map; off the twin it is the opposite way.
+  * `land`: open country on both sides, so each map also draws a strip of the other, and `dressedBy` says
+  * whose ground and growth lie on the shared squares in both pictures. */
+ seam?:{out:Direction;land?:{dressedBy:'owner'|'twin'}};
 }
 const sizeOf=(floor:number):Size=>floor===2?[11,29]:[23,24];
 export const CONNECTORS:readonly Connector[]=[
@@ -32,9 +36,10 @@ export const CONNECTORS:readonly Connector[]=[
  }]:[]),
  {id:'palus_bank',owner:{floor:-2,x:46,y0:3,y1:3},twin:{floor:7,dx:-26,dy:38},size:{owner:[91,91],twin:[40,42]},exactOnly:true},
  {id:'silva_bank',owner:{floor:-2,x:10,y0:3,y1:3},twin:{floor:9,dx:24,dy:46},size:{owner:[91,91],twin:[51,50]},exactOnly:true},
- {id:'silva_marsh',owner:{floor:7,x:0,y0:18,y1:18},twin:{floor:9,dx:50,dy:8},size:{owner:[40,42],twin:[51,50]},exactOnly:true},
- {id:'silva_cave',owner:{floor:8,x:0,y0:3,y1:3},twin:{floor:10,dx:18,dy:13},size:{owner:[12,65],twin:[19,18]},exactOnly:true},
- {id:'palus_tunnel',owner:{floor:4,x:0,y0:13,y1:13},twin:{floor:8,dx:8,dy:50},size:{owner:[23,24],twin:[12,65]},exactOnly:true},
+ // the whole bank where the marsh meets the western forest
+ {id:'silva_marsh',owner:{floor:7,x:0,y0:1,y1:40},twin:{floor:9,dx:50,dy:8},size:{owner:[40,42],twin:[51,50]},exactOnly:true,seam:{out:3,land:{dressedBy:'twin'}}},
+ {id:'silva_cave',owner:{floor:8,x:0,y0:3,y1:3},twin:{floor:10,dx:18,dy:13},size:{owner:[12,65],twin:[19,18]},exactOnly:true,seam:{out:3}},
+ {id:'palus_tunnel',owner:{floor:4,x:0,y0:13,y1:13},twin:{floor:8,dx:8,dy:50},size:{owner:[23,24],twin:[12,65]},exactOnly:true,seam:{out:3}},
 ];
 export function connectorCells(c:Connector):readonly Cell[]{
  const o=c.owner;

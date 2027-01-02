@@ -627,46 +627,46 @@
       "wallKind": "bush_wall",
       "rows": [
         "########################################",
-        "#...............#.#.#.#................#",
-        "##....#....#....#..#....#..WWWWW..#....#",
-        "#......#..#......#..#.....WPPPPPW....#.#",
-        "#...#...#....#....#....#..WPPPPPPW...#.#",
-        "#...#.......#.......##....WPPPPPW....#.#",
-        "#..######..................WWPPWW...####",
-        "####..............###.............###..#",
-        "#..#.....##............#.....##.....#..#",
-        "#..#...#....WWWWWWWW....#...#...#...#..#",
-        "#..#..#....WWPPPPPPWWW..#..#..#........#",
-        "#..#....#.WWPPPPPPPPWW.....#......#....#",
-        "##.#.#.#..WWPPPPPPPPPWW................#",
-        "#..#....#.WWPPPPPPPPPWW.....#....#....##",
-        "#..#..#....W.......#..#.........#..#..##",
-        "#.............................#...#....#",
-        "#.#..WWWW.#......##......#.............#",
-        "##..WPPPWW.............####.....WW.....#",
-        "#..WWPPPPW...............##.#WWWPPWWW..#",
-        "#..WPPPPPW.##.....##......#..WPPPPPPW..#",
-        "#..WPPPPW........#...#....#..WPPPPPPWW.#",
-        "#..WPPPW..#..#..#............PPPPPPPPW.#",
-        "##.WPPPW........#.#....#....#WPPPPPPWW.#",
-        "#...WPPW.....................WWPPPPWW..#",
-        "#...WWWWW...#....#....#.......WWWWWW...#",
-        "#.#...WW.............#..#..............#",
-        "#.#............#...#...#....#...#...#..#",
-        "##......#......#......#......#......#..#",
-        "#.................................####.#",
-        "#..WWWWPPW.####.....................####",
-        "#PPPPPPPPPPPPPPPPPPW.##......#.......WW#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
-        "#WWWWWWWWWWWWWWWWWWW.WWWWWWWWWWWWWWWWWW#",
+        "................#.#.#.#................#",
+        ".#....#....#....#..#....#..WWWWW..#....#",
+        ".......#..#......#..#.....WPPPPPW....#.#",
+        "....#...#....#....#....#..WPPPPPPW...#.#",
+        "....#.......#.......##....WPPPPPW....#.#",
+        "...######..................WWPPWW...####",
+        ".###..............###.............###..#",
+        "...#.....##............#.....##.....#..#",
+        "...#...#....WWWWWWWW....#...#...#...#..#",
+        "...#..#....WWPPPPPPWWW..#..#..#........#",
+        "...#....#.WWPPPPPPPPWW.....#......#....#",
+        ".#.#.#.#..WWPPPPPPPPPWW................#",
+        "...#....#.WWPPPPPPPPPWW.....#....#....##",
+        "...#..#....W.......#..#.........#..#..##",
+        "..............................#...#....#",
+        "..#..WWWW.#......##......#.............#",
+        ".#..WPPPWW.............####.....WW.....#",
+        "...WWPPPPW...............##.#WWWPPWWW..#",
+        "...WPPPPPW.##.....##......#..WPPPPPPW..#",
+        "...WPPPPW........#...#....#..WPPPPPPWW.#",
+        "...WPPPW..#..#..#............PPPPPPPPW.#",
+        ".#.WPPPW........#.#....#....#WPPPPPPWW.#",
+        "....WPPW.....................WWPPPPWW..#",
+        "....WWWWW...#....#....#.......WWWWWW...#",
+        "..#...WW.............#..#..............#",
+        "..#............#...#...#....#...#...#..#",
+        ".#......#......#......#......#......#..#",
+        "..................................####.#",
+        "...WWWWPPW.####.....................####",
+        "PPPPPPPPPPPPPPPPPPPW.##......#.......WW#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "PPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPPPP#",
+        "WWWWWWWWWWWWWWWWWWWW.WWWWWWWWWWWWWWWWWW#",
         "####################.###################"
       ],
       "entryFromAbove": {
@@ -4097,46 +4097,46 @@
         "#.........W......#..#....#...#...........##..#....#",
         "#..........W..............#.........#......#.#....#",
         "##.#.#......W.....##...##.......#.............##.##",
-        "#............W...#.............#..........##.#....#",
-        "##...#.......W...#....#......................#....#",
-        "#............W....#...#....#..##.....#........#...#",
-        "#............WW........#...#..#..#..#.#.....#.....#",
-        "#..#.#.........WW......#.#..................#.....#",
-        "###..........##..WW..................#............#",
-        "##................W...............................#",
-        "#..#.................#.......#...##......###......#",
-        "##..#.......###..W..#....#......#..#.#...#.#..#...#",
-        "##.##............W.#................#.#...........#",
-        "#.#.#.............W.............#.#...............#",
-        "#....#.............WW..........#...#..#..#.#......#",
-        "#....#..##..#........W...........#.#.#.##.........#",
-        "#.............#.......W...........#...............#",
-        "#........#....##.#....W............#..............#",
-        "#.............#....#..............#..........#....#",
-        "#..................#.W.#......#...............#...#",
+        "#............W...#.............#..........##.#.....",
+        "##...#.......W...#....#......................#.....",
+        "#............W....#...#....#..##.....#........#....",
+        "#............WW........#...#..#..#..#.#.....#......",
+        "#..#.#.........WW......#.#..................#......",
+        "###..........##..WW..................#.............",
+        "##................W................................",
+        "#..#.................#.......#...##......###.......",
+        "##..#.......###..W..#....#......#..#.#...#.#..#....",
+        "##.##............W.#................#.#............",
+        "#.#.#.............W.............#.#................",
+        "#....#.............WW..........#...#..#..#.#.......",
+        "#....#..##..#........W...........#.#.#.##..........",
+        "#.............#.......W...........#................",
+        "#........#....##.#....W............#...............",
+        "#.............#....#..............#..........#.....",
+        "#..................#.W.#......#...............#....",
         "##.#........#.##...#.W.#....#...#..#...............",
-        "#..........#.#.......#.W.....#....................#",
-        "#................#...#...W....##......#...........#",
-        "#.........#................W...#.....#...#..#.....#",
-        "#..#.##........#...........W.......#..............#",
-        "#....#............###.......W.........#.#.........#",
-        "#....#...#.......#..........W...#....#..#.........#",
-        "#..#..........#....#...#.....W....#..#....#.......#",
-        "#...#.#.....................#W##...............#.##",
-        "#.#..#.....#..............##.W..#....#...#........#",
-        "#............#..........#....W...#...#........#.###",
-        "#....#..#..#..................W...................#",
-        "#PWWW...............WWWPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPP#",
-        "#.................................................#",
+        "#..........#.#.......#.W.....#.....................",
+        "#................#...#...W....##......#............",
+        "#.........#................W...#.....#...#..#......",
+        "#..#.##........#...........W.......#...............",
+        "#....#............###.......W.........#.#..........",
+        "#....#...#.......#..........W...#....#..#..........",
+        "#..#..........#....#...#.....W....#..#....#........",
+        "#...#.#.....................#W##...............#.#.",
+        "#.#..#.....#..............##.W..#....#...#.........",
+        "#............#..........#....W...#...#........#.##.",
+        "#....#..#..#..................W....................",
+        "#PWWW...............WWWPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP.PPPPPPPPPPPPPPPP",
+        "#.................................................W",
         "##################################.################"
       ],
       "entryFromAbove": {
@@ -6858,12 +6858,9 @@
         },
         "50,9": {
           "silva": {
-            "asset": "beech_old",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 62559,
-            "rotation": 139,
-            "scale": 1.09
+            "density": "sparse",
+            "seed": 62559
           }
         },
         "0,10": {
@@ -7069,12 +7066,9 @@
         },
         "50,10": {
           "silva": {
-            "asset": "root_tangle",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 38784,
-            "rotation": 262,
-            "scale": 1.26
+            "density": "sparse",
+            "seed": 38784
           }
         },
         "0,11": {
@@ -7317,12 +7311,9 @@
         },
         "50,11": {
           "silva": {
-            "asset": "beech_old",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 23898,
-            "rotation": 170,
-            "scale": 1.14
+            "density": "sparse",
+            "seed": 23898
           }
         },
         "0,12": {
@@ -7572,12 +7563,9 @@
         },
         "50,12": {
           "silva": {
-            "asset": "beech_moss",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 62646,
-            "rotation": 270,
-            "scale": 0.85
+            "density": "sparse",
+            "seed": 62646
           }
         },
         "0,13": {
@@ -7770,12 +7758,9 @@
         },
         "50,13": {
           "silva": {
-            "asset": "beech_old",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 61161,
-            "rotation": 8,
-            "scale": 0.95
+            "density": "sparse",
+            "seed": 61161
           }
         },
         "0,14": {
@@ -7951,12 +7936,9 @@
         },
         "50,14": {
           "silva": {
-            "asset": "beech_old",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 12670,
-            "rotation": 197,
-            "scale": 1.08
+            "density": "sparse",
+            "seed": 12670
           }
         },
         "0,15": {
@@ -8055,12 +8037,9 @@
         },
         "50,15": {
           "silva": {
-            "asset": "beech_giant",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 51407,
-            "rotation": 342,
-            "scale": 0.99
+            "density": "sparse",
+            "seed": 51407
           }
         },
         "0,16": {
@@ -8243,12 +8222,9 @@
         },
         "50,16": {
           "silva": {
-            "asset": "beech_fork",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 40231,
-            "rotation": 355,
-            "scale": 1.02
+            "density": "sparse",
+            "seed": 40231
           }
         },
         "0,17": {
@@ -8421,12 +8397,9 @@
         },
         "50,17": {
           "silva": {
-            "asset": "log_dark",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 61974,
-            "rotation": 208,
-            "scale": 0.9
+            "density": "sparse",
+            "seed": 61974
           }
         },
         "0,18": {
@@ -8628,12 +8601,9 @@
         },
         "50,18": {
           "silva": {
-            "asset": "beech_young",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 46994,
-            "rotation": 294,
-            "scale": 0.9
+            "density": "sparse",
+            "seed": 46994
           }
         },
         "0,19": {
@@ -8782,12 +8752,9 @@
         },
         "50,19": {
           "silva": {
-            "asset": "root_tangle",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 19974,
-            "rotation": 285,
-            "scale": 0.94
+            "density": "sparse",
+            "seed": 19974
           }
         },
         "0,20": {
@@ -8996,12 +8963,9 @@
         },
         "50,20": {
           "silva": {
-            "asset": "beech_old",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 15168,
-            "rotation": 265,
-            "scale": 1.24
+            "density": "sparse",
+            "seed": 15168
           }
         },
         "0,21": {
@@ -9230,12 +9194,9 @@
         },
         "50,21": {
           "silva": {
-            "asset": "beech_fork",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 6806,
-            "rotation": 330,
-            "scale": 1.07
+            "density": "sparse",
+            "seed": 6806
           }
         },
         "0,22": {
@@ -9519,12 +9480,9 @@
         },
         "50,22": {
           "silva": {
-            "asset": "beech_old",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 28087,
-            "rotation": 113,
-            "scale": 1.29
+            "density": "sparse",
+            "seed": 28087
           }
         },
         "0,23": {
@@ -9704,12 +9662,9 @@
         },
         "50,23": {
           "silva": {
-            "asset": "beech_old",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 45423,
-            "rotation": 252,
-            "scale": 0.9
+            "density": "sparse",
+            "seed": 45423
           }
         },
         "0,24": {
@@ -9952,12 +9907,9 @@
         },
         "50,24": {
           "silva": {
-            "asset": "spruce_tall",
             "ground": "needles",
-            "density": "dense",
-            "seed": 42774,
-            "rotation": 150,
-            "scale": 1.16
+            "density": "sparse",
+            "seed": 42774
           }
         },
         "0,25": {
@@ -10106,12 +10058,9 @@
         },
         "50,25": {
           "silva": {
-            "asset": "beech_fork",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 12253,
-            "rotation": 74,
-            "scale": 1.05
+            "density": "sparse",
+            "seed": 12253
           }
         },
         "0,26": {
@@ -10535,12 +10484,9 @@
         },
         "50,27": {
           "silva": {
-            "asset": "beech_giant",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 20641,
-            "rotation": 44,
-            "scale": 1.33
+            "density": "sparse",
+            "seed": 20641
           }
         },
         "0,28": {
@@ -10716,12 +10662,9 @@
         },
         "50,28": {
           "silva": {
-            "asset": "beech_fork",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 33314,
-            "rotation": 37,
-            "scale": 0.86
+            "density": "sparse",
+            "seed": 33314
           }
         },
         "0,29": {
@@ -10937,12 +10880,9 @@
         },
         "50,29": {
           "silva": {
-            "asset": "beech_young",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 9209,
-            "rotation": 238,
-            "scale": 1.19
+            "density": "sparse",
+            "seed": 9209
           }
         },
         "0,30": {
@@ -11155,12 +11095,9 @@
         },
         "50,30": {
           "silva": {
-            "asset": "beech_young",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 9900,
-            "rotation": 259,
-            "scale": 1.15
+            "density": "sparse",
+            "seed": 9900
           }
         },
         "0,31": {
@@ -11424,12 +11361,9 @@
         },
         "50,31": {
           "silva": {
-            "asset": "root_tangle",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 5315,
-            "rotation": 265,
-            "scale": 0.91
+            "density": "sparse",
+            "seed": 5315
           }
         },
         "0,32": {
@@ -11625,12 +11559,9 @@
         },
         "50,32": {
           "silva": {
-            "asset": "root_tangle",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 49027,
-            "rotation": 256,
-            "scale": 0.82
+            "density": "sparse",
+            "seed": 49027
           }
         },
         "0,33": {
@@ -11879,12 +11810,9 @@
         },
         "50,33": {
           "silva": {
-            "asset": "log_dark",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 8822,
-            "rotation": 81,
-            "scale": 1.05
+            "density": "sparse",
+            "seed": 8822
           }
         },
         "0,34": {
@@ -12135,12 +12063,9 @@
         },
         "50,34": {
           "silva": {
-            "asset": "beech_fork",
             "ground": "leaves",
-            "density": "dense",
-            "seed": 16714,
-            "rotation": 23,
-            "scale": 1.33
+            "density": "sparse",
+            "seed": 16714
           }
         },
         "0,35": {
@@ -12399,12 +12324,9 @@
         },
         "50,35": {
           "silva": {
-            "asset": "fir_tall",
             "ground": "needles",
-            "density": "dense",
-            "seed": 55790,
-            "rotation": 129,
-            "scale": 0.84
+            "density": "sparse",
+            "seed": 55790
           }
         },
         "0,36": {
@@ -12634,12 +12556,9 @@
         },
         "50,36": {
           "silva": {
-            "asset": "spruce_tall",
             "ground": "needles",
-            "density": "dense",
-            "seed": 7520,
-            "rotation": 101,
-            "scale": 1.07
+            "density": "sparse",
+            "seed": 7520
           }
         },
         "0,37": {
@@ -12795,12 +12714,9 @@
         },
         "50,37": {
           "silva": {
-            "asset": "spruce_tall",
             "ground": "needles",
-            "density": "dense",
-            "seed": 53069,
-            "rotation": 38,
-            "scale": 1.34
+            "density": "sparse",
+            "seed": 53069
           }
         },
         "0,38": {
@@ -12813,16 +12729,6 @@
             "scale": 0.91
           }
         },
-        "50,38": {
-          "silva": {
-            "asset": "rock_moss",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 56240,
-            "rotation": 353,
-            "scale": 0.93
-          }
-        },
         "0,39": {
           "silva": {
             "asset": "spruce_tall",
@@ -12830,16 +12736,6 @@
             "density": "dense",
             "seed": 45261,
             "rotation": 81,
-            "scale": 1.33
-          }
-        },
-        "50,39": {
-          "silva": {
-            "asset": "rock_cluster",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 41085,
-            "rotation": 16,
             "scale": 1.33
           }
         },
@@ -12853,16 +12749,6 @@
             "scale": 0.94
           }
         },
-        "50,40": {
-          "silva": {
-            "asset": "beech_moss",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 24550,
-            "rotation": 162,
-            "scale": 1.31
-          }
-        },
         "0,41": {
           "silva": {
             "asset": "beech_fork",
@@ -12871,16 +12757,6 @@
             "seed": 22122,
             "rotation": 274,
             "scale": 1.05
-          }
-        },
-        "50,41": {
-          "silva": {
-            "asset": "beech_giant",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 12379,
-            "rotation": 254,
-            "scale": 0.92
           }
         },
         "0,42": {
@@ -12893,16 +12769,6 @@
             "scale": 1.08
           }
         },
-        "50,42": {
-          "silva": {
-            "asset": "spruce_tall",
-            "ground": "needles",
-            "density": "dense",
-            "seed": 50905,
-            "rotation": 133,
-            "scale": 0.85
-          }
-        },
         "0,43": {
           "silva": {
             "asset": "fir_tall",
@@ -12911,16 +12777,6 @@
             "seed": 3828,
             "rotation": 102,
             "scale": 0.97
-          }
-        },
-        "50,43": {
-          "silva": {
-            "asset": "beech_giant",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 31749,
-            "rotation": 107,
-            "scale": 1.12
           }
         },
         "0,44": {
@@ -12933,16 +12789,6 @@
             "scale": 1.14
           }
         },
-        "50,44": {
-          "silva": {
-            "asset": "beech_giant",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 9858,
-            "rotation": 213,
-            "scale": 1.34
-          }
-        },
         "0,45": {
           "silva": {
             "asset": "beech_fork",
@@ -12951,16 +12797,6 @@
             "seed": 33338,
             "rotation": 8,
             "scale": 1.28
-          }
-        },
-        "50,45": {
-          "silva": {
-            "asset": "beech_moss",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 26877,
-            "rotation": 200,
-            "scale": 1.2
           }
         },
         "0,46": {
@@ -12973,16 +12809,6 @@
             "scale": 1.04
           }
         },
-        "50,46": {
-          "silva": {
-            "asset": "beech_fork",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 63300,
-            "rotation": 161,
-            "scale": 1.08
-          }
-        },
         "0,47": {
           "silva": {
             "asset": "beech_old",
@@ -12993,16 +12819,6 @@
             "scale": 1.2
           }
         },
-        "50,47": {
-          "silva": {
-            "asset": "beech_moss",
-            "ground": "leaves",
-            "density": "dense",
-            "seed": 57047,
-            "rotation": 355,
-            "scale": 0.91
-          }
-        },
         "0,48": {
           "silva": {
             "asset": "beech_old",
@@ -13011,16 +12827,6 @@
             "seed": 43608,
             "rotation": 150,
             "scale": 0.83
-          }
-        },
-        "50,48": {
-          "silva": {
-            "asset": "spruce_tall",
-            "ground": "needles",
-            "density": "dense",
-            "seed": 43532,
-            "rotation": 243,
-            "scale": 1.32
           }
         },
         "0,49": {

@@ -19,6 +19,8 @@ export const BANK_PORTAL:TilePortal={targetFloor:PALUS,targetX:PALUS_ENTRY.x,tar
 export const RETURN_PORTAL:TilePortal={targetFloor:-2,targetX:BANK.x,targetY:BANK.y,targetDir:2,label:'Vrátit se k brodu u kláštera'};
 export const isPalus=(map?:FloorMap)=>map?.id===PALUS&&map.width===40&&map.height===42&&!!map.rooms?.some(r=>r.id==='palus_marsh');
 export const isPalusTunnel=(map?:FloorMap)=>map?.id===PALUS_TUNNEL&&map.width===12&&map.height===65&&!!map.rooms?.some(r=>r.id==='palus_tunnel_river');
+/** The authored well galleries, the far end of the passage under the river. */
+export const isOfficialGallery=(f?:FloorMap)=>f?.width===23&&f.height===24&&f.tiles[1]?.[8]?.kind==='hatch_up'&&f.tiles[13]?.[1]?.kind==='floor'&&f.tiles[21]?.[8]?.note?.latin==='NONDUM TEMPUS';
 type OnMap=Pick<GameState,'floor'>&Partial<Pick<GameState,'floors'>>;
 export const inPalus=(s:OnMap)=>s.floor===PALUS&&(!s.floors||isPalus(s.floors[PALUS]));
 export const inPalusTunnel=(s:OnMap)=>s.floor===PALUS_TUNNEL&&(!s.floors||isPalusTunnel(s.floors[PALUS_TUNNEL]));
@@ -54,10 +56,3 @@ export function palusGround(x:number,z:number,map?:FloorMap){
 }
 /** Gallery datum 0 at the last bend; 7.2m lower beneath the river. No disconnected teleport. */
 export const tunnelGround=(z:number)=>-7.2+7.2*clamp((z-153)/27,0,1);
-type Spot={floor:number;x:number;y:number};
-export function palusShift(before:Spot,after:Spot,dx:number,dy:number):{x:number;y:number}|null{
- const k=before.floor===4&&after.floor===8?1:before.floor===8&&after.floor===4?-1:0;
- if(!k)return null;
- const x=k*(TUNNEL_SEAM.x-GALLERY_SEAM.x),y=k*(TUNNEL_SEAM.y-GALLERY_SEAM.y);
- return after.x===before.x+dx+x&&after.y===before.y+dy+y?{x,y}:null;
-}

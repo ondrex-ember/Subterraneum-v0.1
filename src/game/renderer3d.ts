@@ -1,7 +1,9 @@
 import {SILVA_WEST,SILVA_CAVE,SILVA_BANK,isSilvaWest,isSilvaCave,inSilvaWest,inSilvaCave,silvaGround} from './silvaOccidentalisData';
-import {buildSilvaOccidentalis,buildSilvaCave} from './silvaOccidentalisView';
+import {buildSilvaCave} from './silvaOccidentalisView';
+import {buildLand} from './landView';
+import {openBorder,seamShift} from './seams';
 import {PALUS,PALUS_TUNNEL,BANK,PALUS_WATER,inPalus,inPalusTunnel,isPalus,isPalusTunnel,palusGround} from './palusData';
-import {addPalusBankSign,addPalusGalleryView,buildPalus,buildPalusTunnel} from './palusView';
+import {addPalusBankSign,addPalusGalleryView,buildPalusTunnel} from './palusView';
 import { LACUS,inLacus,isLacusMap,LACUS_CRYPT,LACUS_OAK,LACUS_WATER_Y,lacusPortalPresent,lacusGround } from './lacusData';
 import {buildLacus} from './lacusView';
 import {MeleeSlashVisuals} from './melee/MeleeSlashVisuals';
@@ -1271,7 +1273,12 @@ export class Dungeon3DRenderer {
       const map=state.floors[state.floor];
       // Snow and bare branches are built into the views, so the house is built again when they change.
       const sig=this.computeLevelSignature(state.floor,map)+(state.floor===-1||floorMap.isOutdoors?`|${sky.season==='winter'}|${sky.foliage.leaf<.35}`:'');
-      if(sig!==this.lastLevelSignature){this.rebuildLevelGeometry(state.floor,map,sky);this.lastLevelSignature=sig;}
+      if(sig!==this.lastLevelSignature){
+        // walking over an open border the air stays as thick as it was: no jump in the fog
+        const air=openBorder(this.builtFloor,state.floor)&&this.scene.fog instanceof THREE.FogExp2?this.scene.fog.density:null;
+        this.rebuildLevelGeometry(state.floor,map,sky,state.floors);this.lastLevelSignature=sig;
+        if(air!==null&&this.scene.fog instanceof THREE.FogExp2)this.scene.fog.density=air;
+      }
     }
 
     this.silvaVisual?.update(timeSec,(state.x+.5)*CELL_SIZE,(state.y+.5)*CELL_SIZE,false,!!getTile(state,state.x,state.y)?.silva);
@@ -1354,7 +1361,7 @@ export class Dungeon3DRenderer {
       // on to the other floor: the same stone, other numbers
       const spot = state.floor === PRECINCT && floorOf(state.relief) ? floorSpot(state.relief as FloorId, state.x, state.y) : stairSpot(state.floor, state.x, state.y);
       const toX = spot ? spot.x / CELL_SIZE - 0.5 : state.x, toY = spot ? spot.z / CELL_SIZE - 0.5 : state.y;
-      const over = stairShift(this.cam.floorId, state.floor);
+      const over = stairShift(this.cam.floorId, state.floor) ?? seamShift(this.cam.floorId, state.floor);
       if (over && Math.hypot(this.cam.x + over.x - toX - 0.5, this.cam.y + over.y - toY - 0.5) < 1.6) {
         this.cam.x += over.x; this.cam.y += over.y; this.cam.floorId = state.floor;
       }
@@ -2594,7 +2601,7 @@ export class Dungeon3DRenderer {
   }
 
   /** Rebuilds the complete 3D Gothic Vaulted level, Foculus monastery hall, or Chronicon 3D outdoor twilight grove */
-  private rebuildLevelGeometry(floorId: number, map: FloorMap, sky: Sky = this.skyNow()): void {
+  private rebuildLevelGeometry(floorId: number, map: FloorMap, sky: Sky = this.skyNow(), floors: GameState['floors'] = {[floorId]:map}): void {
     this.leaveOutdoors();this.hatches={sky:[],tree:[]};
     this.dryWater=null;this.wasUnder=false;
     this.monasteryVisual?.dispose();
@@ -2672,12 +2679,12 @@ export class Dungeon3DRenderer {
     } else if (floorId===PALUS&&isPalus(map)) {
       this.scene.background=this.skyArt??new THREE.Color(0x263344);
       this.scene.fog=new THREE.FogExp2(0x334c47,.047);
-      const built=buildPalus(group,map,{snow:sky.season==='winter'});
+      const built=buildLand(group,floorId,floors,{snow:sky.season==='winter'});
       this.silvaVisual=built.silva;group.userData.palusWater=built.water;
       this.dressOutdoors(group,sky);
     } else if (floorId===SILVA_WEST&&isSilvaWest(map)) {
       this.scene.background=this.skyArt??new THREE.Color(0x0f182c);this.scene.fog=new THREE.FogExp2(0x263344,.044);
-      const built=buildSilvaOccidentalis(group,map,{snow:sky.season==='winter'});this.silvaVisual=built.silva;group.userData.palusWater=built.water;
+      const built=buildLand(group,floorId,floors,{snow:sky.season==='winter'});this.silvaVisual=built.silva;group.userData.palusWater=built.water;
     } else if (floorId===SILVA_CAVE&&isSilvaCave(map)) {
       this.scene.background=new THREE.Color(0x09141c);this.scene.fog=new THREE.FogExp2(0x09141c,.071);buildSilvaCave(group,map);
     } else if (floorId===PALUS_TUNNEL&&isPalusTunnel(map)) {

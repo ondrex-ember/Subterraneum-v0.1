@@ -388,9 +388,10 @@ export const Automap: React.FC<AutomapProps> = ({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-[#5e4730]">
-        <span>{floor.id===3?`Souřadnice ${playerX}, ${playerY}`:'▲ Nahoru · ▼ Dolů'}</span>
+        {floor.id!==3&&<span>▲ Nahoru · ▼ Dolů</span>}
         <span>{floor.id === -1 ? '● Stanice · × Křída' : '◆ Kořist · × Křída'}</span>
         {floor.id!==-1&&<span className="w-full">? Zpozorněl · ! Pronásleduje · šipka směr hlídky</span>}
+        {!still&&<span className="w-full" data-testid="map-coords">Souřadnice {playerX}, {playerY} · patro {floor.id}</span>}
       </div>
     </div>
   );

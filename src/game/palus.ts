@@ -2,7 +2,7 @@ import {restoreSilvaAccess} from './silvaOccidentalis';
 /** Runtime installation of the authored pack and its two external connectors.
  * Lazy like the well galleries, compatible with pre-Palus saves and editor drafts. */
 import {buildFloorFromBlueprint} from './mapBlueprints';
-import {BANK,BANK_PORTAL,GALLERY_SEAM,PALUS,PALUS_BP,PALUS_ENTRY,PALUS_TUNNEL,PALUS_TUNNEL_BP,RETURN_PORTAL,TUNNEL_SEAM,isPalus,isPalusTunnel} from './palusData';
+import {BANK,BANK_PORTAL,PALUS,PALUS_BP,PALUS_ENTRY,PALUS_TUNNEL,PALUS_TUNNEL_BP,RETURN_PORTAL,isOfficialGallery,isPalus,isPalusTunnel} from './palusData';
 import type {GameState,TilePortal} from './types';
 import {syncConnectors} from './connectors';
 type Maps=Pick<GameState,'floors'>;
@@ -14,10 +14,9 @@ function putPortal(s:Maps,floor:number,x:number,y:number,portal:TilePortal){
  s.floors[floor]={...f,tiles};
 }
 const officialBank=(s:Maps)=>s.floors[-2]?.width===91&&s.floors[-2]?.height===91&&s.floors[-2]?.tiles[3]?.[46]?.kind==='floor';
-const officialGallery=(s:Maps)=>{const f=s.floors[4];return f?.width===23&&f.height===24&&f.tiles[1]?.[8]?.kind==='hatch_up'&&f.tiles[13]?.[1]?.kind==='floor'&&f.tiles[21]?.[8]?.note?.latin==='NONDUM TEMPUS';};
 const safeIds=(s:Maps)=>(!s.floors[PALUS]||isPalus(s.floors[PALUS]))&&(!s.floors[PALUS_TUNNEL]||isPalusTunnel(s.floors[PALUS_TUNNEL]));
 export function installPalusGalleryDoor(s:Maps){
- if(!officialGallery(s)||!safeIds(s))return;
+ if(!isOfficialGallery(s.floors[4])||!safeIds(s))return;
  const f=s.floors[4],t=f.tiles[13][0];
  if(t.kind!=='wall'||t.note||t.loot||t.portal)return;
  const tiles=f.tiles.slice();tiles[13]=tiles[13].slice();tiles[13][0]={kind:'floor'};
@@ -38,13 +37,4 @@ export function installPalus(s:Maps):boolean{
 }
 export function lazyPalusPortal(s:Maps&Pick<GameState,'floor'|'x'|'y'>,p:TilePortal){
  return s.floor===BANK.floor&&s.x===BANK.x&&s.y===BANK.y&&same(p,BANK_PORTAL)&&safeIds(s);
-}
-/** Cross only while entering the common threshold. Walking away does not bounce back. */
-export function palusCrossing(s:Maps&Pick<GameState,'floor'|'x'|'y'>){
- if(!safeIds(s))return null;
- if(s.floor===4&&s.x===GALLERY_SEAM.x&&s.y===GALLERY_SEAM.y&&officialGallery(s)&&s.floors[4].tiles[13][0].kind==='floor')
-  return {floor:PALUS_TUNNEL,...TUNNEL_SEAM};
- if(s.floor===PALUS_TUNNEL&&s.x===TUNNEL_SEAM.x&&s.y===TUNNEL_SEAM.y&&isPalusTunnel(s.floors[PALUS_TUNNEL]))
-  return !s.floors[4]||officialGallery(s)?{floor:4,x:GALLERY_SEAM.x,y:GALLERY_SEAM.y}:null;
- return null;
 }

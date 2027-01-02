@@ -10,6 +10,7 @@ import { DIR_TO_RAD } from './raycasterMath';
 import { Direction, GameState } from './types';
 import { barredByIce, deepAt } from './swim';
 import { openOnFoot } from './monasterySolids';
+import { seamBeyond } from './seams';
 import { stairSpot } from './undercroft';
 import { floorOf, floorSpot, stairBend, stairNod, stairOf, towerPoint, type FloorId, type StairId } from './churchTower';
 import { TILE_METERS } from './world/coords';
@@ -281,7 +282,9 @@ export function isPartyTileWalkable(state: GameState, tx: number, ty: number, ch
   if (level) return levelCell(level, tx, ty);
   if (barredByIce(state, tx, ty)) return false;
   if (isFreeTileWalkable(state, tx, ty, chunkReady)) return true;
-  return deepAt(state, tx, ty) && !crateAt(state, state.floor, tx, ty);
+  if (deepAt(state, tx, ty)) return !crateAt(state, state.floor, tx, ty);
+  // Over the border of a shared square the other map says what stops the body (seams.ts)
+  return seamBeyond(state.floors, state.floor, tx, ty);
 }
 
 /** What of the squares stops the body of the free view. On the floors of the tower nothing does: their rails are drawn

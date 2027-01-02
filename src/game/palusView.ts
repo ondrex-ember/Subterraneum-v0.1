@@ -6,6 +6,8 @@ import {SILVA_GROUNDS} from './silvaData';
 import {silvaTexture,buildSilvaForest} from './silvaRenderer';
 import {createCaveSurface,createCaveWoodSurface} from './world/caveStoneArt';
 import {hash32,rng32,TILE_METERS as S} from './world/coords';
+import {around,everywhere,type LandView} from './landView';
+import type {Rect} from './seams';
 import {PALUS_WATER,SHAFT,SHAFT_BOTTOM,SHAFT_CLIMB,bridgeAt,bridgeDeck,palusBed,palusBedMesh,palusGround,tunnelGround,TUNNEL_SEAM} from './palusData';
 
 type V=[number,number,number];
@@ -44,13 +46,21 @@ export function waterTex(){
  }
  const t=new THREE.DataTexture(buf,n,n);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;
 }
-export function buildPalus(root:THREE.Group,map:FloorMap,{snow=false}={}){
+export const PALUS_MARGIN=4;
+/** The water over a rectangle of squares, its ripples the same size whatever the rectangle. */
+export function waterPlane(area:Rect,material:THREE.Material){
+ const w=(area.x1-area.x0)*S,h=(area.y1-area.y0)*S,plane=new THREE.PlaneGeometry(w,h);plane.rotateX(-Math.PI/2);
+ const uv=plane.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/8,uv.getY(i)*h/5);
+ const mesh=new THREE.Mesh(plane,material);mesh.position.set(area.x0*S+w/2,PALUS_WATER,area.y0*S+h/2);mesh.renderOrder=2;return mesh;
+}
+export function buildPalus(root:THREE.Group,map:FloorMap,{snow=false,ground:mine=everywhere,dress=everywhere,water:wet=around(map,PALUS_MARGIN)}:LandView={}){
  const group=new THREE.Group();group.name='Palus Moravae';root.add(group);
  const {tex,wood,rock}=artMaterials(group),ground=new Batch(),reed=new Batch(),width=map.width*S,height=map.height*S;
  const soil=silvaTexture('soil');soil.wrapS=soil.wrapT=THREE.RepeatWrapping;tex.push(soil);
  const landMat=new THREE.MeshStandardMaterial({map:soil,vertexColors:true,roughness:1,side:THREE.DoubleSide});
  // Extend the continuous bank a little beyond the collision borders; it disappears into the outdoor fog.
  for(let z=-12;z<height+12;z++)for(let x=-12;x<width+12;x++){
+  if(!mine(Math.floor(x/S),Math.floor(z/S)))continue;
   const point=(a:number,b:number):V=>[a,palusBed(a,b),b];
   const h=palusBed(x+.5,z+.5),tile=map.tiles[Math.floor(z/S)]?.[Math.floor(x/S)],path=tile?.silva?.ground==='path';
   const c=shade(h<PALUS_WATER+.18?0x756f53:path?0xb9a17c:snow?0xb5b6a4:0x83936a,.86+.22*hash32(1465,x,z)/4294967296);
@@ -59,23 +69,22 @@ export function buildPalus(root:THREE.Group,map:FloorMap,{snow=false}={}){
  group.add(ground.mesh('Palus · ground and riverbed',landMat));
  const water=waterTex();tex.push(water);
  const wm=new THREE.MeshStandardMaterial({map:water,color:0x587a78,roughness:.36,metalness:.12,transparent:true,opacity:.88,side:THREE.DoubleSide,depthWrite:false});
- const plane=new THREE.PlaneGeometry(width+24,height+24);plane.rotateX(-Math.PI/2);
- const uv=plane.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*(width+24)/8,uv.getY(i)*(height+24)/5);
- const surface=new THREE.Mesh(plane,wm);surface.name='Morava · connected water surface';surface.position.set(width/2,PALUS_WATER,height/2);surface.renderOrder=2;group.add(surface);
+ if(wet){const surface=waterPlane(wet,wm);surface.name='Morava · connected water surface';group.add(surface);}
  // Reeds use batched blades, only in narrow shallows and along the reed beds.
  const rng=rng32(87142);
  for(let z=1;z<height;z+=.85)for(let x=1;x<width;x+=.85){
   const px=x+rng()*.6,pz=z+rng()*.6,h=palusBedMesh(px,pz),tx=Math.floor(px/S),ty=Math.floor(pz/S);
   if(h<PALUS_WATER-.48||h>PALUS_WATER+.45||bridgeAt(tx,ty,map)||map.tiles[ty]?.[tx]?.silva?.ground==='path'||rng()<.54)continue;
+  const stands=dress(tx,ty);
   for(let k=0;k<6;k++){
    const a=rng()*6.28,dx=Math.cos(a)*.045,dz=Math.sin(a)*.045,t=.65+rng()*.62,bx=px+(rng()-.5)*.49,bz=pz+(rng()-.5)*.49;
-   const by=palusBedMesh(bx,bz);reed.tri([bx-dx,by,bz-dz],[bx+dx,by,bz+dz],[bx+dx*3,by+t,bz+dz*3],shade(k%3?0x7d8550:0xa9985a,.7+rng()*.35),true);
+   const by=palusBedMesh(bx,bz);if(stands)reed.tri([bx-dx,by,bz-dz],[bx+dx,by,bz+dz],[bx+dx*3,by+t,bz+dz*3],shade(k%3?0x7d8550:0xa9985a,.7+rng()*.35),true);
   }
  }
- group.add(reed.mesh('Palus · reed banks',new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})));
+ if(reed.p.length)group.add(reed.mesh('Palus · reed banks',new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})));
  // The bridge is solid deck at exactly bridgeDeck(z), above a continuous water plane.
  const bridge=new Batch(),bridgeMat=wood.clone();bridgeMat.vertexColors=true;bridgeMat.side=THREE.DoubleSide;
- for(let y=29;y<=40;y++)if(bridgeAt(20,y,map)){
+ for(let y=29;y<=40;y++)if(bridgeAt(20,y,map)&&dress(20,y)){
   for(let j=0;j<10;j++){
    const z=y*S+j*.3,b=z+.287,a=60,c=63,h=bridgeDeck(z),hb=bridgeDeck(b),t=shade(0xc3b39a,.68+rng()*.31);
    bridge.quad([a,h,z],[a,hb,b],[c,hb,b],[c,h,z],t);
@@ -88,9 +97,9 @@ export function buildPalus(root:THREE.Group,map:FloorMap,{snow=false}={}){
    if(y%5!==2)box(group,wood,.13,.13,2.7,x,h+.68,z).rotation.x=(bridgeDeck(z+1)-bridgeDeck(z-1))/-2;
   }
  }
- group.add(bridge.mesh('Palus · timber crossing',bridgeMat));
+ if(bridge.p.length)group.add(bridge.mesh('Palus · timber crossing',bridgeMat));
  // Old wellhead/headframe. The closed timber lid is the safe standing/interact square.
- if(map.tiles[SHAFT.y]?.[SHAFT.x]?.portal){
+ if(map.tiles[SHAFT.y]?.[SHAFT.x]?.portal&&dress(SHAFT.x,SHAFT.y)){
   const x=(SHAFT.x+.5)*S,z=(SHAFT.y+.5)*S,y=palusGround(x,z,map),stone=rock('wall',0x77705a);stone.vertexColors=false;
   for(const a of [-1,1]){
    box(group,stone,.34,.47,2.45,x+a*1.07,y+.235,z);
@@ -103,9 +112,9 @@ export function buildPalus(root:THREE.Group,map:FloorMap,{snow=false}={}){
   box(group,wood,.24,.24,1.64,x,y+.15,z-.54);
   const drum=new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,1.65,10),wood);drum.rotation.z=Math.PI/2;drum.position.set(x,y+1.65,z-.63);group.add(drum);
  }
- addPalusBankSign(group,61.5+1.04,124.5,palusGround(62.54,124.5,map),wood);
- const silva=buildSilvaForest(group,map,{within:true,snow,groundOverride:(x,z)=>palusBedMesh(x,z)});
- return {water,silva};
+ if(dress(20,41))addPalusBankSign(group,61.5+1.04,124.5,palusGround(62.54,124.5,map),wood);
+ const silva=buildSilvaForest(group,map,{within:true,snow,groundOverride:(x,z)=>palusBedMesh(x,z),area:dress});
+ return {water,silva,group};
 }
 export function buildPalusTunnel(root:THREE.Group,map:FloorMap){
  const group=new THREE.Group();group.name='Cuniculus Moravae';root.add(group);

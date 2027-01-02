@@ -274,7 +274,9 @@ function terrainAtlas(map:FloorMap,land:ReturnType<typeof buildSilvaLand>,stamps
  return t;
 }
 /** `zone` pours columns into separate meshes, so that what lies behind the viewer is not drawn. `within` = a piece of forest inside a larger scene: no land, trees or slopes beyond its own squares. `snow` = a thin cover between the trails. */
-export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,snow=false,zone,groundOverride,largeWoodland=false}:{within?:boolean;snow?:boolean;zone?:(x:number,y:number)=>string;groundOverride?:(x:number,z:number)=>number;largeWoodland?:boolean}={}){
+export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,snow=false,zone,groundOverride,largeWoodland=false,area}:{within?:boolean;snow?:boolean;zone?:(x:number,y:number)=>string;groundOverride?:(x:number,z:number)=>number;largeWoodland?:boolean;
+ /** Only the growth on these squares: a strip of the forest seen from the map next door. */
+ area?:(x:number,y:number)=>boolean}={}){
  const w=new GeometryWriter(),textures:THREE.Texture[]=[],time={value:0};let cells=0;const land=buildSilvaLand(map);
  const ground=groundOverride??((x:number,z:number)=>land.height(x/CELL_SIZE,z/CELL_SIZE));
  const Q=8,step=CELL_SIZE/Q,heights=new Map<string,number>();
@@ -301,7 +303,7 @@ export function buildSilvaForest(root:THREE.Group,map:FloorMap,{within=false,sno
   mat.setPosition(w.pos[0],w.pos[1]-.08*w.scale,w.pos[2]);group.push(mat);
  };
  for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
-  const tile=map.tiles[y][x],s=tile.silva;if(!s)continue;cells++;w.zone=zone?'|'+zone(x,y):'';
+  const tile=map.tiles[y][x],s=tile.silva;if(!s||area&&!area(x,y))continue;cells++;w.zone=zone?'|'+zone(x,y):'';
   const r=rng(s.seed??(x*17131+y*4111+417));const cx=(x+.5)*CELL_SIZE,cz=(y+.5)*CELL_SIZE;
   w.pos=[cx,.008,cz];w.scale=1;w.rotation=0;const m=CELL_SIZE/2;
   const u=x/map.width,v=y/map.height,du=1/map.width,dv=1/map.height;

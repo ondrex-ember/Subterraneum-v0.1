@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createInitialGameState,getContextualInteractLabel,interactDungeon,moveParty,toggleChalkMark} from './engine';
-import {SILVA_WEST,SILVA_CAVE,SILVA_PLAN,SILVA_CAVE_PLAN,SILVA_BANK,SILVA_ENTRY,SILVA_MARSH,SILVA_MARSH_TWIN,SILVA_MOUTH,SILVA_CAVE_ENTRY,SILVA_SHAFT_SEAM,SILVA_CAVE_SEAM,SILVA_BANK_PORTAL,SILVA_RETURN_PORTAL,BROOK_POINTS,brookAt,brookLevel,silvaBedMesh,silvaGround,silvaCaveGround,silvaBridgeDeck,silvaShift} from './silvaOccidentalisData';
+import {SILVA_WEST,SILVA_CAVE,SILVA_PLAN,SILVA_CAVE_PLAN,SILVA_BANK,SILVA_ENTRY,SILVA_MARSH,SILVA_MARSH_TWIN,SILVA_MOUTH,SILVA_CAVE_ENTRY,SILVA_SHAFT_SEAM,SILVA_CAVE_SEAM,SILVA_BANK_PORTAL,SILVA_RETURN_PORTAL,BROOK_POINTS,brookAt,brookLevel,silvaBedMesh,silvaGround,silvaCaveGround,silvaBridgeDeck} from './silvaOccidentalisData';
+import {seamShift} from './seams';
 import {PALUS,PALUS_TUNNEL,PALUS_PLAN,TUNNEL_PLAN,PALUS_WATER,palusBedMesh,tunnelGround} from './palusData';
 import {PLAN} from './precinctData';
 import {installSilva,restoreSilvaAccess} from './silvaOccidentalis';
@@ -56,12 +57,18 @@ test('Silva is connected to Palus and the old shaft on foot, in both movement mo
   assert.deepEqual([interactDungeon(s).state.floor,interactDungeon(s).state.x,interactDungeon(s).state.y],[9,42,17]);
   // Walk down into the existing P8, without moving the procedural dungeon.
   const way=route(s.floors[10],s.x,s.y,18,16);assert.ok(way.length>20);
-  for(const d of way.slice(0,-1))s=step(s,d,free);const before=s;s=step(s,way.at(-1)!,free);
-  assert.deepEqual([s.floor,s.x,s.y],[8,0,3]);assert.deepEqual(silvaShift(before,s,1,0),{x:-18,y:-13});
-  s=step(s,1,free);const p=s;s=step(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[10,18,16]);assert.deepEqual(silvaShift(p,s,-1,0),{x:18,y:13});
-  // The other seam works in both directions and does not bounce on arrival.
-  pos(s,9,49,26,1);const prev=s;s=step(s,1,free);assert.deepEqual([s.floor,s.x,s.y],[7,0,18]);assert.deepEqual(silvaShift(prev,s,1,0),{x:-50,y:-8});
-  s=step(s,1,free);const p2=s;s=step(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[9,50,26]);assert.deepEqual(silvaShift(p2,s,-1,0),{x:50,y:8});
+  for(const d of way)s=step(s,d,free);
+  assert.deepEqual([s.floor,s.x,s.y],[10,18,16]);
+  s=step(s,1,free);assert.deepEqual([s.floor,s.x,s.y],[8,1,3]);
+  s=step(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[8,0,3]);
+  s=step(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[10,17,16]);
+  assert.deepEqual(seamShift(10,8),{x:-18,y:-13});assert.deepEqual(seamShift(8,10),{x:18,y:13});
+  // The other seam works in both directions and does not bounce on the shared square.
+  pos(s,9,49,26,1);s=step(s,1,free);assert.deepEqual([s.floor,s.x,s.y],[9,50,26]);
+  s=step(s,1,free);assert.deepEqual([s.floor,s.x,s.y],[7,1,18]);
+  s=step(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[7,0,18]);
+  s=step(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[9,49,26]);
+  assert.deepEqual(seamShift(9,7),{x:-50,y:-8});assert.deepEqual(seamShift(7,9),{x:50,y:8});
  }
 });
 

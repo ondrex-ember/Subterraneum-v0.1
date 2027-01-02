@@ -18,6 +18,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 |---|---|---|---|---|
 | Mapa | `JADRO-MAPY.md`, `jadro-mapy.json` | `precinctData.ts`, `maps/precinct-edits.json` | `precinctLock.test.ts` | **uzamčeno** |
 | Podzemí a spojky pater | `PODZEMI.md` | `connectors.ts`, `wellPassage.ts`, `undercroft.ts` | `connectors.test.ts` | **golden**; věci na zemi ve spojce zatím nesdílené |
+| Přechody mezi mapami pěšky (švy) | `PODZEMI.md` | `seams.ts`, `connectors.ts`, `landView.ts` | `seams.test.ts` | **golden** |
 | Lacus Quercus (patro 6) | `lacus-quercus.md` | `lacusData.ts`, `lacusView.ts`, `maps/static-floors.json` | `lacus.test.ts` | prototyp |
 | Palus Moravae (patra 7, 8) | `palus-moravae.md`, `palus-plan.svg` | `palusData.ts`, `palus.ts`, `palusView.ts` | `palus.test.ts`, `connectors.test.ts` | prototyp |
 | Hlavní postava | `PISAR-ONDREJ.md` | `hero.ts`, `heroModel.ts`, `catStage.ts` | `hero.test.ts` | **golden**; pro režiséra chybí klid a sed |

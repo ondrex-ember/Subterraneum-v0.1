@@ -56,7 +56,32 @@ Pro další autorskou práci: P1/P2 mají hotové buňky v `static-floors.json`,
 3. Do hlídače přidat ID a chování; test napsat dřív než kód.
 4. Vyzkoušet oběma směry, v krokovém i volném pohledu.
 
+## Švy: hranice, které se přecházejí pěšky (golden)
+
+Platí pro podzemí i povrch. Kód `seams.ts`, hlídač `seams.test.ts`.
+
+**Pravidlo:** na společném poli zůstává družina na mapě, po které přišla, i když jde podél hranice.
+Na druhou mapu přejde až dalším krokem ven. Na zpáteční cestě totéž.
+Žádný přechod se nepřepíná „při dojití“ a nemá vlastní kód.
+
+Nová hranice:
+1. Obě mapy mají stejná otevřená pole na stejných bodech plánu a navazující terén.
+2. V `CONNECTORS` záznam s `seam: {out}` (směr ven z mapy majitele). Volná krajina přidá `land: {dressedBy}` (která mapa staví porost na společném sloupci).
+3. V `seams.ts` doplnit mapy do `OFFICIAL`, `PLANS` a `PACKS`, pokud tam ještě nejsou.
+4. Volná krajina: stavitel terénu přijímá `LandView` (`landView.ts`) a zapíše se do `LANDS`. Za hranicí se pak kreslí pruh souseda jeho vlastním stavitelem.
+5. Starou uloženou hru, kde byla pole zavřená, otevře migrace (vzor `openBank` v `silvaOccidentalis.ts`).
+
+Pohyb po čtverečcích, volný pohled, kolize i plynulost kamery pak fungují samy a `seams.test.ts`
+projde nový šev na každém poli z obou stran (seznam ID v prvním testu je nutné doplnit).
+
+| ID | Společná pole | Ven z mapy majitele |
+|---|---|---|
+| `silva_marsh` | P7 x 0, y 1–40 ↔ P9 x 50, y 9–48 (celý břeh) | západ, volná krajina |
+| `silva_cave` | P8 (0,3) ↔ P10 (18,16) | západ |
+| `palus_tunnel` | P4 (0,13) ↔ P8 (8,63) | západ |
+
 ## Známé mezery (podle kódu, zatím se neřeší)
+- Za hranicí volné krajiny je vidět terén a porost souseda (12 polí), ale ne jeho bytosti a předměty; objeví se po přechodu.
 - Hozený kámen, odložený vak, tělo, bedna a nepřítel zůstávají na patře, kde vznikly. Po přechodu patra uprostřed úseku je z druhé strany není vidět.
 - Kde má studniční chodba mříž, má patro krypty obvodovou zeď. Z krypty je na tom místě vidět zeď.
 
@@ -88,7 +113,7 @@ na společné souřadnici (−31, −49); není zrcadlenou spojkou.
 | ID | Majitel | Druhé patro | Přechod |
 |---|---|---|---|
 | `silva_bank` | P−2 (10,3) | P9 (34,49) | F u značky na břehu |
-| `silva_marsh` | P7 (0,18) | P9 (50,26) | průchod pěšky / free look |
+| `silva_marsh` | P7 x 0, y 1–40 | P9 x 50, y 9–48 | šev po celé hranici |
 | `silva_cave` | P8 (0,3) | P10 (18,16) | průchod pěšky / free look |
 
 Karta: [SILVA_OCCIDENTALIS.md](SILVA_OCCIDENTALIS.md).

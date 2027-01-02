@@ -1,6 +1,7 @@
-import {installSilva,lazySilvaPortal,silvaCrossing} from './silvaOccidentalis';
+import {installSilva,lazySilvaPortal} from './silvaOccidentalis';
+import {seamStep} from './seams';
 import {SILVA_WEST,SILVA_CAVE,inSilvaWest} from './silvaOccidentalisData';
-import {installPalus,lazyPalusPortal,palusCrossing} from './palus';
+import {installPalus,lazyPalusPortal} from './palus';
 import {PALUS,PALUS_TUNNEL,inPalus} from './palusData';
 import {cellaSlot} from './cellaLayout';
 import {MELEE_MODE_SPECS} from './meleeCombat';
@@ -490,6 +491,12 @@ function movePartyCore(
   const dirOffset =
     moveKind === 'forward' ? 0 : moveKind === 'backward' ? 2 : moveKind === 'strafe_right' ? 1 : 3;
   const moveDir = ((state.dir + dirOffset) % 4) as Direction;
+  // Off a shared square over a border (seams.ts): first onto the other map, then the step is taken there
+  const over=seamStep(state.floors,state.floor,state.x,state.y,moveDir);
+  if(over){
+    const there=cloneState(state);
+    if(changeFloor(there,over))return movePartyCore(there,moveKind,customRoll,chunkReady,realtimeMode,leap,onFoot);
+  }
   const vec = DIR_VECTORS[moveDir];
   const tx = state.x + vec.dx;
   const ty = state.y + vec.dy;
@@ -700,7 +707,7 @@ function movePartyCore(
 
 /** `from` is where the step started, or null for the free view, which changes the floors of the stair by itself. */
 function crossPassage(state:GameState,from:GameState|null):void{
- const to=passageCrossing(state)??undercroftCrossing(state)??palusCrossing(state)??silvaCrossing(state)??(from?stairCrossing(from,state):null);
+ const to=passageCrossing(state)??undercroftCrossing(state)??(from?stairCrossing(from,state):null);
  if(to)changeFloor(state,to);
 }
 function takeTowerPlace(state:GameState,to:TowerPlace):void{
@@ -721,17 +728,19 @@ export function walkTower(state:GameState,to:TowerPlace):GameState{
 export function takeStair(state:GameState,to:{floor:number;x:number;y:number}):GameState{
  if(state.mode!=='playing'||state.activeEnemyId)return state;
  const next=cloneState(state);
- changeFloor(next,to);
+ if(!changeFloor(next,to))return state;
  return reconcileFriendlyCat(next,state);
 }
-function changeFloor(state:GameState,to:{floor:number;x:number;y:number}):void{
- if((to.floor===PALUS||to.floor===PALUS_TUNNEL)&&!installPalus(state))return;
- if((to.floor===SILVA_WEST||to.floor===SILVA_CAVE)&&!installSilva(state))return;
+/** False when the other map may not be built (an editor's own map stands in its place). */
+function changeFloor(state:GameState,to:{floor:number;x:number;y:number}):boolean{
+ if((to.floor===PALUS||to.floor===PALUS_TUNNEL)&&!installPalus(state))return false;
+ if((to.floor===SILVA_WEST||to.floor===SILVA_CAVE)&&!installSilva(state))return false;
  if(to.floor===GALLERY)installGallery(state);
  if(to.floor===UNDERCROFT)installUndercroft(state);
  delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;
  state.floor=to.floor;state.x=to.x;state.y=to.y;
  syncWorldEnemies(state);revealAround(state,state.floor,state.x,state.y);
+ return true;
 }
 
 /** Lets out what waits in a crate. The caller decides about the fight: contact in turns, proximity in real time. */

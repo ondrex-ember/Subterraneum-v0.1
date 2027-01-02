@@ -69,10 +69,3 @@ export const silvaCaveGround=(x:number,z:number)=>{
  const progress=clamp((x+z-21)/78);
  return entranceHeight+(tunnelGround(10.5)-entranceHeight)*progress;
 };
-type Spot={floor:number;x:number;y:number};
-export function silvaShift(before:Spot,after:Spot,dx:number,dy:number){
- const pair=before.floor===7&&after.floor===9?[50,8]:before.floor===9&&after.floor===7?[-50,-8]:before.floor===8&&after.floor===10?[18,13]:before.floor===10&&after.floor===8?[-18,-13]:null;
- if(!pair)return null;
- const [x,y]=pair;
- return after.x===before.x+dx+x&&after.y===before.y+dy+y?{x,y}:null;
-}

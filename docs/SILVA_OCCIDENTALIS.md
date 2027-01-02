@@ -10,7 +10,8 @@ Implementace západního lesa a jeho přírodní jeskyně. Výchozí revize
 - P10 (19 × 18 polí): přírodní skalní komora a sestup do již existující
   podzemní chodby P8.
 - Klášter P−2, pole (10, 3): interakce → P9 (34, 49), obousměrně.
-- P7 Palus (0, 18) ↔ P9 (50, 26): přechod chůzí přes společný okraj.
+- P7 Palus x 0, y 1–40 ↔ P9 x 50, y 9–48: otevřený společný břeh, přechod chůzí kdekoli po celé délce
+  (pravidlo švů v [PODZEMI.md](PODZEMI.md)).
 - P9 (42, 17) ↔ P10 (3, 3): interakce u ústí jeskyně.
 - P10 (18, 16) ↔ P8 (0, 3): přechod chůzí; výška dosedá na starou chodbu.
 
@@ -26,7 +27,8 @@ Nové úkoly, NPC, zvířata a další předměty nejsou součástí tohoto bal�
 
 Oficiální P9/P10 se zakládají líně a nepřepisují cizí mapy stejného ID.
 Migrace přidá chybějící přístup na skutečném severním břehu kláštera a
-otevře pouze původní volný okraj P7/P8, není-li na něm vlastní zásah.
+otevře okraj P7/P8 a někdejší porost na společném břehu P7/P9, není-li na nich vlastní zásah
+(křídová značka zůstává).
 Existující jiný portál, nápis, kořist nebo zařízení se nepřepisují.
 Společná pole mají propojení pro křídu a stav mapy. Při instalaci
 není nutné začínat novou výpravu; před prvním testem je doporučena záloha.

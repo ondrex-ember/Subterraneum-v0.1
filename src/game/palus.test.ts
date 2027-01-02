@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {createInitialGameState,getContextualInteractLabel,interactDungeon,moveParty,toggleChalkMark} from './engine';
 import {installPalus,restorePalusAccess} from './palus';
-import {BANK,PALUS,PALUS_ENTRY,PALUS_PLAN,PALUS_TUNNEL,PALUS_WATER,SHAFT,SHAFT_BOTTOM,TUNNEL_PLAN,TUNNEL_SEAM,GALLERY_SEAM,bridgeAt,bridgeDeck,palusBedMesh,palusGround,palusShift,tunnelGround} from './palusData';
+import {BANK,PALUS,PALUS_ENTRY,PALUS_PLAN,PALUS_TUNNEL,PALUS_WATER,SHAFT,SHAFT_BOTTOM,TUNNEL_PLAN,TUNNEL_SEAM,GALLERY_SEAM,bridgeAt,bridgeDeck,palusBedMesh,palusGround,tunnelGround} from './palusData';
+import {seamShift} from './seams';
 import {PLAN} from './precinctData';
 import {GALLERY_PLAN,installGallery} from './galleryData';
 import {buildPalus,buildPalusTunnel} from './palusView';
@@ -57,13 +58,16 @@ test('Palus route: dry crossing, reciprocal shaft, long walked tunnel and existi
   const back=interactDungeon(s).state;assert.deepEqual([back.floor,back.x,back.y],[7,10,22]);
   const route=path(s.floors[8],s.x,s.y,8,63);assert.ok(route.length>=75);
   for(const d of route)s=next(s,d,free);
-  assert.deepEqual([s.floor,s.x,s.y],[4,0,13]);
-  s.enemies=[];
-  s=next(s,1,free);const before=s;s=next(s,3,free);
+  // the shared square is reached on the map one came by; walking on goes over to the galleries
   assert.deepEqual([s.floor,s.x,s.y],[8,8,63]);
-  assert.deepEqual(palusShift(before,s,-1,0),{x:8,y:50});
-  s=next(s,3,free);const last=s;s=next(s,1,free);
-  assert.deepEqual([s.floor,s.x,s.y],[4,0,13]);assert.deepEqual(palusShift(last,s,1,0),{x:-8,y:-50});
+  s=next(s,1,free);assert.deepEqual([s.floor,s.x,s.y],[4,1,13]);
+  s.enemies=[];
+  s=next(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[4,0,13]);
+  s=next(s,3,free);assert.deepEqual([s.floor,s.x,s.y],[8,7,63]);
+  s=next(s,1,free);assert.deepEqual([s.floor,s.x,s.y],[8,8,63]);
+  s=next(s,1,free);assert.deepEqual([s.floor,s.x,s.y],[4,1,13]);
+  s=next(s,3,free);
+  assert.deepEqual(seamShift(8,4),{x:-8,y:-50});assert.deepEqual(seamShift(4,8),{x:8,y:50});
   // Already-established passage under the church, not a second or shrunken crypt.
   for(const d of path(s.floors[4],0,13,8,21))s=next(s,d,free);
   assert.equal(s.floor,5);

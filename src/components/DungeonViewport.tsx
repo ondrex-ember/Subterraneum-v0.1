@@ -1,5 +1,4 @@
-import {silvaShift} from '../game/silvaOccidentalisData';
-import {palusShift} from '../game/palusData';
+import {seamPassage} from '../game/seams';
 import {lacusSolids} from '../game/lacusData';
 import {cycleMeleeMode, resolveModeFromMouseDelta, MELEE_MODE_SPECS} from '../game/meleeCombat';
 import {directionMode, meleeWeapon} from '../game/meleeAdapter';
@@ -2276,8 +2275,10 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
               pose.x = led.x / TILE_METERS;
               pose.y = led.z / TILE_METERS;
             }
+            // and over a seam (seams.ts) the ground goes on in another map
             const stair = soul || pitFallRef.current ? null : stairPassage(stateRef.current.floor,
-              { x: glideFrom.x * TILE_METERS, z: glideFrom.y * TILE_METERS }, { x: pose.x * TILE_METERS, z: pose.y * TILE_METERS });
+              { x: glideFrom.x * TILE_METERS, z: glideFrom.y * TILE_METERS }, { x: pose.x * TILE_METERS, z: pose.y * TILE_METERS })
+              ?? seamPassage(stateRef.current.floors, stateRef.current.floor, pose.x * TILE_METERS, pose.y * TILE_METERS);
             if (stair) {
               const ox = stair.dx / TILE_METERS, oy = stair.dz / TILE_METERS;
               freeStairRef.current({ floor: stair.floor, x: Math.floor(pose.x + ox), y: Math.floor(pose.y + oy) });
@@ -2315,9 +2316,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
               const afterStep = stateRef.current;
               const along = passageShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
-                ?? undercroftShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
-                ?? palusShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy)
-                ?? silvaShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
+                ?? undercroftShift(stateBeforeTile, afterStep, across ? dx : 0, across ? 0 : dy);
               if (along) {
                 // The passage to the well goes on: only the numbers of the squares change, the eye stays where it was
                 pose.x += along.x;
