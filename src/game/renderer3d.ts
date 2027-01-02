@@ -2685,6 +2685,7 @@ export class Dungeon3DRenderer {
     } else if (floorId===SILVA_WEST&&isSilvaWest(map)) {
       this.scene.background=this.skyArt??new THREE.Color(0x0f182c);this.scene.fog=new THREE.FogExp2(0x263344,.044);
       const built=buildLand(group,floorId,floors,{snow:sky.season==='winter'});this.silvaVisual=built.silva;group.userData.palusWater=built.water;
+      this.dressOutdoors(group,sky);
     } else if (floorId===SILVA_CAVE&&isSilvaCave(map)) {
       this.scene.background=new THREE.Color(0x09141c);this.scene.fog=new THREE.FogExp2(0x09141c,.071);buildSilvaCave(group,map);
     } else if (floorId===PALUS_TUNNEL&&isPalusTunnel(map)) {
