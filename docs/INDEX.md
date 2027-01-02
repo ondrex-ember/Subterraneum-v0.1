@@ -16,6 +16,7 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 
 | Oblast | Karta | Kde to žije | Hlídač | Stav |
 |---|---|---|---|---|
+| Obsah a kód (co patří do dat) | `OBSAH.md` | `contentCheck.ts`, `maps/*.json` | `catalog.test.ts` | **golden** |
 | Mapa | `JADRO-MAPY.md`, `jadro-mapy.json` | `precinctData.ts`, `maps/precinct-edits.json` | `precinctLock.test.ts` | **uzamčeno** |
 | Podzemí a spojky pater | `PODZEMI.md` | `connectors.ts`, `wellPassage.ts`, `undercroft.ts` | `connectors.test.ts` | **golden**; věci na zemi ve spojce zatím nesdílené |
 | Přechody mezi mapami pěšky (švy) | `PODZEMI.md` | `seams.ts`, `connectors.ts`, `landView.ts` | `seams.test.ts` | **golden** |

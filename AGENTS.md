@@ -12,6 +12,11 @@
 - Při selhání CI najdi konkrétní `not ok` a jeho assertion v logu GitHub Actions,
   nehádej příčinu ze závěrečného součtu. Reprodukuj selhání a přidej regresní
   test, pokud stávající nepokrývá opravený případ.
+- Obsah patří do dat, ne do kódu: před přidáním předmětu, nepřítele, textu nebo
+  rozmístění si přečti `docs/OBSAH.md`. Nový datový soubor zapiš do jeho tabulky.
+  ID se nepřejmenovávají. `catalog.test.ts` neobcházej výjimkami.
+- Novou funkci piš do nového modulu, ne do `engine.ts`, `renderer3d.ts`,
+  `DungeonViewport.tsx` ani `App.tsx`; tam patří jen napojení.
 - `state.enemies` není automaticky seznam hrozeb. Přátelská moucha v Celle je
   rozpoznatelná pomocí `isCellaFly`. Při změnách aktérů zkontroluj vedle boje také
   kolize/pohyb, posednutí, sezení, sbírání, doprovodné NPC, indikátory nebezpečí,
