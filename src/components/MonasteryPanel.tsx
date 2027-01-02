@@ -1,5 +1,5 @@
 import {survivalNeeded} from '../game/survival';
-import { FACILITIES,FUEL_LABEL,FUEL_SECONDS,HOME_FUEL_MAX,JOB_DEFS,canStartJob,type FacilityId,type HomeAction,type FuelId,type LocalJobId } from '../game/monasteryData';
+import { FACILITIES,FUEL_LABEL,FUEL_SECONDS,HOME_FUEL_MAX,JOB_DEFS,MONASTERY_FLOOR,canStartJob,type FacilityId,type HomeAction,type FuelId,type LocalJobId } from '../game/monasteryData';
 import {HERBS,HERB_IDS,PREPARATIONS,PREPARATION_IDS,gardenTime,preparationStock,troughGrow,troughIndex,troughReadyIn,troughStage} from '../game/winterGarden';
 import type {GameState} from '../game/types';
 import {StoreTransfer,type MoveItem} from './StoreTransfer';
@@ -9,7 +9,8 @@ import {LibraryShelf} from './LibraryShelf';
 import {isCabinet} from '../game/cabinets';
 import {BASKET_LOGS,LOG_SECONDS,STOVE_LOGS,coldStove,stoveBlocker,stoveLit,stoveLogs} from '../game/stove';
 import {cellaWarmth,restedCalm} from '../game/dndRules';
-import {bagCount} from '../game/inventory';
+import {bagCount,fitsInBag,lentCount} from '../game/inventory';
+import {axeByStove,cellaHas} from '../game/cellaFeatures';
 const time=(s:number)=>s>=172800?Math.ceil(s/86400)+' d':s<60?Math.ceil(s)+' s':s<3600?Math.ceil(s/60)+' min':(s/3600).toFixed(s%3600===0?0:1).replace('.',',')+' h';
 export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:GameState;id:FacilityId;onAction:(a:HomeAction)=>void;onMove:MoveItem;onClose:()=>void;desk:Omit<DeskActions,'onSetOut'|'onYard'>}){
  const home=state.monastery,f=FACILITIES[id],jobs=(Object.keys(JOB_DEFS) as LocalJobId[]).filter(k=>JOB_DEFS[k].facility===id);
@@ -49,7 +50,14 @@ export function MonasteryPanel({state,id,onAction,onMove,onClose,desk}:{state:Ga
      <small>V koši {stove.basket} / {BASKET_LOGS} · v batohu dřevo {bagCount(state,'firewood')}, troud {bagCount(state,'tinder')}</small>
      {stoveNeed&&<small>{stoveNeed}</small>}
    </>}
-   {id==='desk'&&<DeskPanel {...desk} onSetOut={()=>onAction({kind:'setOut'})} onYard={()=>onAction({kind:'toYard'})}/>}
+   {id==='stove'&&axeByStove(state.floors[MONASTERY_FLOOR])&&<div data-testid="stove-axe">
+     <div className="fc08-actions">
+       {btn('Vzít sekeru',{kind:'take',item:'axe'},!fitsInBag(state,[{item:'axe',amount:1}]))}
+       {btn('Vrátit sekeru',{kind:'giveBack',item:'axe'},!lentCount(state,'axe')||!bagCount(state,'axe'))}
+     </div>
+     <small>Sekera na dříví stojí u koše{bagCount(state,'axe')?' · v batohu ×'+bagCount(state,'axe'):lentCount(state,'axe')?' · nejdřív ji sundej':''}.</small>
+   </div>}
+   {id==='desk'&&<DeskPanel {...desk} trips={cellaHas(state.floors[MONASTERY_FLOOR],'trips')} onSetOut={()=>onAction({kind:'setOut'})} onYard={()=>onAction({kind:'toYard'})}/>}
    {(id==='hearth'||id==='bench'||id==='bed')&&<div className="fc08-rest">
      <button type="button" className="fc08-action fc08-rest-btn" disabled={!partyNeedsRest} onClick={()=>onAction({kind:'rest'})}>
        {partyNeedsRest

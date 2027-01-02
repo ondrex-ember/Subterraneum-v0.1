@@ -6,11 +6,16 @@ import {pondDepth} from './precinctData';
 import {onIce,swimming} from './swim';
 import {sips,skinOf} from './water';
 import {getTile} from './world/worldStore';
+import {cellaHas} from './cellaFeatures';
+import {MONASTERY_FLOOR} from './monasteryData';
 
 /** Rudimenta, the first degree: formulae from the breviary, known from the start and paid for with Calm. */
 export const SPELL_DEGREE='Rudimenta';
 export type SpellId='lux'|'aqua'|'glacies'|'musca'|'aranea';
 export const SPELL_IDS:readonly SpellId[]=['lux','aqua','glacies','musca','aranea'];
+/** The formulas to be offered: the list of the Cella holds back those not there to be found. */
+export const knownSpells=(s:Pick<GameState,'floors'>):readonly SpellId[]=>
+ SPELL_IDS.filter(id=>(id!=='musca'&&id!=='aranea')||cellaHas(s.floors[MONASTERY_FLOOR],id));
 export interface Spell {latin:string;key:'u'|'k'|'n'|'y'|'Y';cost:number;hint:string;fight:string}
 export const SPELLS:Readonly<Record<SpellId,Spell>>={
  lux:{latin:'Lux',key:'u',cost:8,hint:'Světlo bez louče na 40 kroků',fight:'Rozsvítí i uprostřed boje'},

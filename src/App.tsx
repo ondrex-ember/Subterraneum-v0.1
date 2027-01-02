@@ -40,7 +40,7 @@ import {
   createInitialFloors,
   readEditorDraftStaticPack,
 } from './game/dungeonData';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { DungeonHud } from './components/DungeonHud';
 import { CombatPanel } from './components/CombatPanel';
@@ -58,7 +58,10 @@ import { ItemIcon } from './components/ItemIcon';
 import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
 import { ADMIN, PUBLIC_EDITION, floorOpen, framed } from './game/edition';
-import { closePocket, holdAdmin, intoPocket, openPocket, pocketKnown, takeStraight } from './game/admin';
+import { CellaListPanel, CellaPreviewChip } from './components/CellaListPanel';
+import { atDoor, readCellaPick, resetCellaProgress, showCella, writeCellaPick } from './game/cellaAdmin';
+import { PUBLIC_HIDDEN, hiddenBy, type CellaFeatureId } from './game/cellaFeatures';
+import { closePocket, holdAdmin, intoPocket, openPocket, pocketKnown, recopyPocket, takeStraight } from './game/admin';
 import { holdBack, intoOpen } from './game/editionGate';
 import { MONASTERY_FLOOR } from './game/monasteryData';
 import type { BookTab } from './components/PartyBook';
@@ -397,7 +400,8 @@ function Game() {
   // Sync game state machine to document.body.dataset.state & auto-save active expeditions
   useEffect(() => {
     document.body.dataset.state = game.mode;
-    if(!isCellaPlaytest()&&readStartMode()!=='cave-dev')setSaveWarning(saveExpeditionState(game)?null:getSaveIssue());
+    // what the public game or the admin preview hides is a look, not a change: the saved game has everything in its place
+    if(!isCellaPlaytest()&&readStartMode()!=='cave-dev')setSaveWarning(saveExpeditionState(showCella(game,[]))?null:getSaveIssue());
   }, [game]);
 
   // whatever takes the party elsewhere, into a fight or out of the game gets one to his feet, and so does a wound
@@ -599,6 +603,35 @@ function Game() {
     closePocket();
     window.location.reload();
   }, []);
+  // The list of what the Cella has, and the look at it as the public will have it; only in the Admin Cella (CELLA-FUNKCE.md)
+  const [cellaPick,setCellaPick]=useState<CellaFeatureId[]>(()=>ADMIN?readCellaPick():[]);
+  const [cellaPreview,setCellaPreview]=useState(false),[cellaListOpen,setCellaListOpen]=useState(false),[cellaNote,setCellaNote]=useState<string|null>(null);
+  const cellaListRef=useRef(cellaListOpen);
+  cellaListRef.current=cellaListOpen;
+  const cellaHidden=useMemo(()=>PUBLIC_EDITION?PUBLIC_HIDDEN:cellaPreview?hiddenBy(cellaPick):[],[cellaPreview,cellaPick]);
+  // Whatever state arrives, the public game or the preview is laid over it again; a save never keeps it
+  useEffect(()=>{
+    const now=stateRef.current;
+    if(!(ADMIN||PUBLIC_EDITION)||now.mode!=='playing')return;
+    const next=showCella(now,cellaHidden);
+    if(next!==now){stateRef.current=next;setGame(next);}
+  },[game,cellaHidden]);
+  const pickCella=useCallback((shown:CellaFeatureId[])=>{standUp();setCellaPick(shown);writeCellaPick(shown);},[standUp]);
+  const previewCella=useCallback((on:boolean)=>{standUp();setCellaPreview(on);},[standUp]);
+  const openCellaList=useCallback(()=>{
+    standUp();setCellaNote(null);setCellaListOpen(true);setCellaPreview(true);
+    setGame(p=>p.activeInscription?{...p,activeInscription:null}:p);
+  },[standUp]);
+  const cellaDoor=useCallback(()=>{standUp();const prev=stateRef.current;commit(prev,atDoor(prev));},[commit,standUp]);
+  const cellaReset=useCallback(()=>{
+    const prev=stateRef.current,next=resetCellaProgress(prev);
+    commit(prev,next);setCellaNote(next===prev?'Teď to nejde.':'Spisy i zakázky jsou od začátku.');
+  },[commit]);
+  const cellaRecopy=useCallback(()=>{
+    const taken=recopyPocket();
+    if(!taken.state){setCellaNote(taken.why);return;}
+    setCellaPreview(false);resume(taken.state);setCellaNote('Admin hra je nová kopie tvé hry. Náhled je vypnutý.');
+  },[resume]);
   /** The way in from the desk: not for the public edition, a game of Scriptorium or a test run. */
   const adminOffered = !PUBLIC_EDITION && !linked && !framed() && !isCellaPlaytest() && readStartMode() !== 'cave-dev';
   // The same saved game, another world behind the Průlom
@@ -1388,6 +1421,11 @@ function Game() {
       }
 
       if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
+        if (e.key === 'Escape' && cellaListRef.current) {
+          e.preventDefault();
+          setCellaListOpen(false);
+          return;
+        }
         if (cur.activeContainerId) {
           e.preventDefault();
           handleCloseContainer();
@@ -1845,8 +1883,16 @@ function Game() {
               onAction={handleHomeAction}
               onMove={moveItem}
               onClose={() => setGame((p) => ({ ...p, activeInscription: null }))}
-              desk={{ onJournal: openJournal, onQuestBook: openQuests, onAdmin: !ADMIN&&adminOffered?enterAdmin:undefined, onLeaveAdmin: ADMIN?leaveAdmin:undefined }}
+              desk={{ onJournal: openJournal, onQuestBook: openQuests, onAdmin: !ADMIN&&adminOffered?enterAdmin:undefined, onLeaveAdmin: ADMIN?leaveAdmin:undefined, onCellaList: ADMIN?openCellaList:undefined }}
             />
+          )}
+
+          {ADMIN&&cellaListOpen&&game.mode==='playing'&&(
+            <CellaListPanel shown={cellaPick} preview={cellaPreview} note={cellaNote} onShown={pickCella} onPreview={previewCella}
+              onDoor={cellaDoor} onReset={cellaReset} onRecopy={cellaRecopy} onClose={()=>setCellaListOpen(false)}/>
+          )}
+          {ADMIN&&cellaPreview&&!cellaListOpen&&game.mode==='playing'&&!game.activeInscription&&(
+            <CellaPreviewChip onList={openCellaList} onOff={()=>previewCella(false)}/>
           )}
 
           {/* Reading Plaque / Shrine / Gate Overlay */}

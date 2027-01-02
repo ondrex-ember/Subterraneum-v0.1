@@ -5,6 +5,7 @@
 import {Matrix4,Quaternion,Vector3} from 'three';
 import {isCellaFly,CELLA_FLY_ID} from './cellaFly';
 import {CELLA_BOX,cellaPerches} from './cellaTray';
+import {cellaHas} from './cellaFeatures';
 import {autopilotStance,createAutopilot,stepAutopilot,PERCH_EYE,type Autopilot,type AutopilotView,type Perch} from './flyAutopilot';
 import {isFreeTileWalkable} from './freeLook';
 import {FLY_CLEARANCE,type FlyProbe} from './muscaMotion';
@@ -48,7 +49,7 @@ export function roomBox(state:GameState,x:number,y:number,ground=0):Pick<FlyHome
 
 /** The Cella's friend knows the tray and the walls by measure; any other takes the room it finds itself in. */
 export function flyHome(state:GameState,e:DungeonEnemy,ground=0):FlyHome{
- return e.id===CELLA_FLY_ID?{perches:cellaPerches(state.floors[-1]?.cellaLayout),...CELLA_BOX}:{perches:[],...roomBox(state,e.x,e.y,ground)};
+ return e.id===CELLA_FLY_ID?{perches:cellaHas(state.floors[-1],'tray')?cellaPerches(state.floors[-1]?.cellaLayout):[],...CELLA_BOX}:{perches:[],...roomBox(state,e.x,e.y,ground)};
 }
 
 export const inFlyRoom=(home:FlyHome,x:number,z:number,margin=0):boolean=>

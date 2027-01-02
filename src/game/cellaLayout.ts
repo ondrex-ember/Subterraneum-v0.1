@@ -5,6 +5,7 @@ import rawLayout from '../maps/monastery-interiors.json';
 import {GOTHIC_FURNITURE,GOTHIC_SCALE,gothicHalf,isGothicFurniture,type GothicFurnitureId} from './gothicFurnitureData';
 import type {Direction, FloorMap, DungeonTile} from './types';
 import type {FacilityId} from './monasteryData';
+import {wallShown} from './cellaFeatures';
 
 export const CELLA_ORIGIN={x:90,z:3} as const;
 export const CELLA_DIM=15;
@@ -159,11 +160,8 @@ export function readCellaLayout(value:unknown):CellaLayout|null{
 }
 export const SHIPPED_CELLA_LAYOUT=readCellaLayout(rawLayout)??emptyCellaLayout();
 export const cellaLayoutKey=(l:CellaLayout)=>JSON.stringify({wall:Object.fromEntries(CELLA_WALL_IDS.filter(id=>l.wall[id]).map(id=>[id,l.wall[id]])),free:Object.fromEntries(['rug','chandelier'].filter(id=>l.free[id as CellaFreeId]).map(id=>[id,l.free[id as CellaFreeId]])),props:l.props});
-/** Preserve tiles, notes and marks. Only Cella's station bindings change, and only for an authored layout. */
-export function applyCellaLayout(map:FloorMap,layout:CellaLayout):void{
- if(map.id!==-1||!map.tiles[5]?.[34])return;
- if(!hasCellaEdits(layout)&&!map.cellaLayout)return;
- const valid=readCellaLayout(layout);if(!valid)return;
+/** Which station stands on which wall of the Cella, as the layout places them and without those hidden (cellaFeatures.ts). */
+function bindStations(map:FloorMap,layout:CellaLayout):void{
  for(let y=1;y<=5;y++)for(let x=30;x<=34;x++){
   const t=map.tiles[y]?.[x];if(t){delete t.wallFacility;delete t.wallFacilities;}
  }
@@ -172,10 +170,23 @@ export function applyCellaLayout(map:FloorMap,layout:CellaLayout):void{
   const item={face:s.face,facility};if(t.wallFacility)(t.wallFacilities??=[]).push(item);else t.wallFacility=item;
  };
  // Order matters for the original desk/bookshelf corner: desk takes priority.
- for(const id of CELLA_WALL_IDS){const spec:WallSpec=CELLA_WALL[id];if(spec.facility)bind(cellaSlot(valid,id),spec.facility);}
+ for(const id of CELLA_WALL_IDS){const spec:WallSpec=CELLA_WALL[id];if(spec.facility&&wallShown(map.cellaHidden,id))bind(cellaSlot(layout,id),spec.facility);}
  bind(CELLA_RESERVED[0],'roundWindow');bind(CELLA_RESERVED[1],'cellaWindow');
- const s=cellaSlot(valid,'stove');bind(w(s.x+[0,-1,0,1][s.face],s.y+[1,0,-1,0][s.face],s.face),'stove');
+ const s=cellaSlot(layout,'stove');if(wallShown(map.cellaHidden,'stove'))bind(w(s.x+[0,-1,0,1][s.face],s.y+[1,0,-1,0][s.face],s.face),'stove');
+}
+/** Preserve tiles, notes and marks. Only Cella's station bindings change, and only for an authored layout. */
+export function applyCellaLayout(map:FloorMap,layout:CellaLayout):void{
+ if(map.id!==-1||!map.tiles[5]?.[34])return;
+ if(!hasCellaEdits(layout)&&!map.cellaLayout)return;
+ const valid=readCellaLayout(layout);if(!valid)return;
+ bindStations(map,valid);
  if(hasCellaEdits(valid))map.cellaLayout=valid;else delete map.cellaLayout;
+}
+/** Hides these things of the Cella and brings back all the others ([] = everything is there). */
+export function showCellaMap(map:FloorMap,hidden:readonly string[]):void{
+ if(map.id!==-1||!map.tiles[5]?.[34])return;
+ if(hidden.length)map.cellaHidden=[...hidden];else delete map.cellaHidden;
+ bindStations(map,map.cellaLayout??SHIPPED_CELLA_LAYOUT);
 }
 const DRAFT='subterraneum_editor_draft_cella_v1';
 export function readCellaDraft(base: CellaLayout=SHIPPED_CELLA_LAYOUT):CellaLayout|null{

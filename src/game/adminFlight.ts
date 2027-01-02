@@ -2,13 +2,15 @@
  * game itself stay as they are (musca.ts). Card: docs/ADMIN.md; the exception is written in docs/PRAVIDLA-DND.md. */
 import {inAdminRoom} from './admin';
 import {CELLA_FLY_HOME,CELLA_FLY_ID,installCellaFly} from './cellaFly';
+import {cellaHas} from './cellaFeatures';
 import {ADMIN} from './edition';
 import {appendLog,cloneState} from './engine';
 import {MONASTERY_FLOOR} from './monasteryData';
 import type {GameState} from './types';
 
 export const flightFree=(s:GameState,admin:boolean=ADMIN):boolean=>
- admin&&s.mode==='playing'&&!s.activeEnemyId&&!s.activeContainerId&&!s.activeInscription&&s.party.player.hp>0&&inAdminRoom(s);
+ admin&&s.mode==='playing'&&!s.activeEnemyId&&!s.activeContainerId&&!s.activeInscription&&s.party.player.hp>0&&inAdminRoom(s)
+ &&cellaHas(s.floors[MONASTERY_FLOOR],'musca');
 
 /** Where the friend is now, as far as the real-time world knows; else her own place. */
 export function freeOffer(rt:{enemies:ReadonlyMap<string,{wx:number;wz:number}>}):{id:string;x:number;y:number}{

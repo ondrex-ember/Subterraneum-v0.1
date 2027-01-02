@@ -1,6 +1,6 @@
 /** The Admin Cella: the author's copy of the Cella outside the world. The same game with its own saved game (SLOT `_admin`),
  * the same room, and its one door stays shut. Card: docs/ADMIN.md. */
-import {ADMIN,ADMIN_HERE_KEY,ADMIN_KNOWN_KEY,ADMIN_STRAIGHT_KEY,PUBLIC_EDITION} from './edition';
+import {ADMIN,ADMIN_HERE_KEY,ADMIN_KNOWN_KEY,ADMIN_STRAIGHT_KEY,PUBLIC_EDITION,SLOT} from './edition';
 import {cellaSlot} from './cellaLayout';
 import {createMonasteryVisit,revealAround} from './engine';
 import {reconcileFriendlyCat} from './friendlyCat';
@@ -59,6 +59,21 @@ export function openPocket(source:GameState|null):boolean{
   window.sessionStorage.setItem(ADMIN_STRAIGHT_KEY,'1');
   return true;
  }catch{return false;}
+}
+/** The pocket's game is thrown away for a new copy of the own one, with the cat, the chest and the notes. Nothing of the own
+ * game is written. Gives the game to go on with, or says why there is none and leaves everything as it was. */
+export function recopyPocket(admin:boolean=ADMIN):{state:GameState;why?:undefined}|{why:string;state?:undefined}{
+ if(!admin)return {why:'Novou kopii lze vzít jen z admin Celly.'};
+ const own=(key:string)=>key.slice(0,key.length-SLOT.length);
+ try{
+  const storage=window.localStorage,raw=storage.getItem(own(STORAGE_KEY));
+  if(!raw)return {why:'Vlastní hra v tomhle prohlížeči uložená není.'};
+  let from:GameState;
+  try{from=readExpedition(raw);}catch{return {why:'Vlastní hru se nepodařilo přečíst.'};}
+  if(from.mode!=='playing'||from.launch)return {why:'Vlastní hra právě neběží. Vezmi kopii, až v ní budeš hrát.'};
+  for(const key of [HOME_KEY,NOTES_KEY].map(own)){const value=storage.getItem(key);if(value===null)storage.removeItem(key+POCKET);else storage.setItem(key+POCKET,value);}
+  return {state:atDesk(from)};
+ }catch{return {why:'V prohlížeči teď nejde nic uložit.'};}
 }
 /** Back to the own game, which was not touched; the caller reloads the page. */
 export function closePocket():void{

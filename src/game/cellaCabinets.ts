@@ -103,6 +103,19 @@ export function createWeaponCabinet(m: CabinetMats): THREE.Group {
   return g;
 }
 
+/** Where the axe stands by the stove, in the stove station's own measures: head on the floor in front of the basket,
+ * the haft resting on its rim. */
+export const STANDING_AXE={x:1.52,z:.88} as const;
+/** GOLDEN (docs/CELLA-FUNKCE.md): the cabinet's own axe put down, head on the floor and the haft leaning towards -z. */
+export function createStandingAxe(mat: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), lean = new THREE.Group();
+  g.name = 'standing-axe';
+  lean.rotation.x = -0.42;
+  g.add(lean);
+  void loadWeaponModel('axe').then((v) => { if (v) place(lean, v, mat, 0, 0, 0, true); });
+  return g;
+}
+
 /** Three picks by their heads, and torches standing below them. */
 export function createToolCabinet(m: CabinetMats): THREE.Group {
   const g = createOpenCabinet(m);

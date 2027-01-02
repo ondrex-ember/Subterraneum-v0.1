@@ -9,6 +9,7 @@ import type {MeleeAttackMode} from './types';
 import {infillAt,INFILL_GRATE_XP} from './staticInfill';
 import {installCellaFly} from './cellaFly';
 import {installCellaSpider,isCellaFriend} from './cellaSpider';
+import {axeByStove,bookShown,cellaHas} from './cellaFeatures';
 import {containerItems,studied} from './library';
 import {generatedEnemyOrigin} from './world/worldStore';
 import {questActionHere,useQuestAction} from './quests/questProgress';
@@ -993,7 +994,7 @@ function restInCave(state:GameState,full:boolean,customRoll?:RollFn):GameState{
  }else appendLog(next,'narrative',`Družina si u ohniště vydechla (Únava −${recovered} %).`);
  return next;
 }
-function facingHomeFacility(state:GameState){
+export function facingHomeFacility(state:GameState){
   if(state.floor!==MONASTERY_FLOOR)return undefined;
   const here=getTileAt(state,state.floor,state.x,state.y);
   const wall=wallFacilityFacing(here,state.dir);
@@ -3226,21 +3227,23 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
     case 'take':
     case 'giveBack': {
       const id = action.item;
-      if (!isCabinet(fixture) || !CABINET_STOCK[fixture].includes(id)) return state;
+      // The axe standing by the stove is the cabinet's own, taken and returned the same way
+      const standing = fixture === 'stove' && id === 'axe' && axeByStove(state.floors[MONASTERY_FLOOR]);
+      if (!standing && (!isCabinet(fixture) || !CABINET_STOCK[fixture].includes(id))) return state;
       if (action.kind === 'take') {
         if (!fitsInBag(state, [{ item: id, amount: 1 }])) return state;
         lend(next, id);
-        message = 'Ze skříně: ' + itemName(id) + '.';
+        message = (standing ? 'Od kamen: ' : 'Ze skříně: ') + itemName(id) + '.';
       } else {
         if (!lentCount(state, id) || !bagCount(state, id)) return state;
         takeBack(next, id);
-        message = 'Zpátky do skříně: ' + itemName(id) + '.';
+        message = (standing ? 'Zpátky ke kamnům: ' : 'Zpátky do skříně: ') + itemName(id) + '.';
       }
       break;
     }
     case 'study': {
       const item = fixture === 'bookshelf' ? containerItems('cella').find((i) => i.id === action.item) : undefined;
-      if (!item?.study || studied(state, item)) return state;
+      if (!item?.study || studied(state, item) || !bookShown(state.floors[MONASTERY_FLOOR], item.id)) return state;
       next.aranea = 2;
       message = 'Prostudoval jsi ' + item.title + '. Formule Aranea má 2. úroveň.';
       break;
@@ -3347,7 +3350,7 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
       break;
     case 'setOut': {
       // The word is asked for on the screen; here only the desk and a living party count
-      if (fixture !== 'desk' || next.party.player.hp <= 0) return state;
+      if (fixture !== 'desk' || next.party.player.hp <= 0 || !cellaHas(next.floors[MONASTERY_FLOOR], 'trips')) return state;
       // The portal stands behind the split wall: setting out opens it, so the way back cannot trap anyone
       next.world.breached = true;
       descend(next);
@@ -3369,7 +3372,7 @@ export function performHomeAction(state: GameState, action: HomeAction): GameSta
     }
     case 'toYard': {
       // The training ground on the garth; the word is asked on the screen, the way back is the desk's own
-      if (fixture !== 'desk' || next.party.player.hp <= 0) return state;
+      if (fixture !== 'desk' || next.party.player.hp <= 0 || !cellaHas(next.floors[MONASTERY_FLOOR], 'trips')) return state;
       delete next.explorationSmoke;
       next.activeInscription = null;
       next.activeContainerId = null;

@@ -8,7 +8,7 @@ import { itemDef } from '../game/itemCatalog';
 import { formatIntentDetail, getIntelligenceProfile, getTacticalActionMeta } from '../game/dndRules';
 import { DungeonEnemy, GameState } from '../game/types';
 import { ItemIcon, ItemIconName } from './ItemIcon';
-import { SPELLS, SPELL_IDS } from '../game/spells';
+import { SPELLS, knownSpells } from '../game/spells';
 import { gridDistance } from '../game/enemyRoaming';
 import { buildOf, canAimAtHead, stoneChance, throwLevel, type StoneAim } from '../game/stoneOdds';
 
@@ -220,8 +220,8 @@ export const CombatPanel: React.FC<CombatPanelProps> = ({ state, enemy, onAction
             />
             <Action name="Ustoupit" hotkey="R" onClick={() => onAction('retreat')} />
           </div>
-          <div className="formule-row" role="group" aria-label="Formule">
-            {SPELL_IDS.map((id) => {
+          <div className="formule-row" role="group" aria-label="Formule" data-n={knownSpells(state).length}>
+            {knownSpells(state).map((id) => {
               const why = combatActionBlocker(state, `spell_${id}`);
               return (
                 <button key={id} type="button" data-testid={'combat-spell-' + id} disabled={why !== null} title={why ?? SPELLS[id].fight} onClick={() => onAction(`spell_${id}`)}>

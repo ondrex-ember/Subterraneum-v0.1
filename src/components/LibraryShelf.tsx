@@ -4,6 +4,8 @@ import {createPortal} from 'react-dom';
 import {LIBRARY_KIND,containerItems,studied,type ContainerId,type LibraryItem} from '../game/library';
 import type {GameState} from '../game/types';
 import {PLAN,siteById} from '../game/precinctData';
+import {bookShown} from '../game/cellaFeatures';
+import {MONASTERY_FLOOR} from '../game/monasteryData';
 import {MonasteryMap} from './MonasteryMap';
 
 export function LibraryShelf({state,container,onStudy}:{state:GameState;container:ContainerId;onStudy:(item:string)=>void}){
@@ -17,11 +19,14 @@ export function LibraryShelf({state,container,onStudy}:{state:GameState;containe
   if(zoom&&el)el.scrollLeft=(at.x+at.w/2-PLAN.x0)/(PLAN.x1-PLAN.x0+1)*el.scrollWidth-el.clientWidth/2;
  },[zoom]);
  const show=(item:LibraryItem|null)=>{setOpen(item);setZoom(false);setAsked(false);};
+ // what the list of the Cella hides does not stand on the shelf (cellaFeatures.ts)
+ const items=containerItems(container).filter(item=>bookShown(state.floors[MONASTERY_FLOOR],item.id));
  return <>
-  <ul className="lib-list" data-testid="library-shelf">{containerItems(container).map(item=>
+  <ul className="lib-list" data-testid="library-shelf">{items.map(item=>
    <li key={item.id}><button type="button" className="fc08-action" data-testid={'library-'+item.id} onClick={()=>show(item)}>
     <small>{LIBRARY_KIND[item.kind]}{studied(state,item)?' · prostudováno':''}</small>{item.title}
    </button></li>)}</ul>
+  {!items.length&&<small>Police jsou zatím prázdné.</small>}
   {/* out of the panel: it is moved with a transform and would hold the page inside itself */}
   {open&&createPortal(<div className="lib-reader" role="dialog" aria-label={open.title}>
    <div className="fc08-panel-head"><div><small>{open.latin}</small><strong>{open.title}</strong></div>

@@ -6,6 +6,8 @@ import {awarenessOf} from './enemyRoaming';
 import {isCaged} from './enemyCrates';
 import {hasTileLineOfSight,type RealtimeCombatRuntime} from './realtimeCombat';
 import {wallBetween} from './undercroft';
+import {cellaHas} from './cellaFeatures';
+import {MONASTERY_FLOOR} from './monasteryData';
 import {onLevel} from './world/caveLevels';
 import {swimming} from './swim';
 import type {GameState} from './types';
@@ -22,6 +24,8 @@ export type HostSpell=keyof typeof HOSTS;
 /** Actual continuous positions, not tile centres: no targeting through a wall or from behind. */
 export function muscaTarget(s:GameState,rt:RealtimeCombatRuntime,p:{x:number;y:number;yaw:number;pitch?:number},walk:(x:number,y:number)=>boolean,spell:HostSpell='musca'):MuscaOffer{
  const host=HOSTS[spell];
+ // A formula the list of the Cella hides is not known at all (cellaFeatures.ts)
+ if(!cellaHas(s.floors[MONASTERY_FLOOR],spell))return {why:'Tuhle formuli ještě neznáš.'};
  if(s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription||s.party.player.hp<=0||rt.combatActive||[...rt.enemies.values()].some(a=>!['idle','fleeing','surrendering'].includes(a.aiState))||rt.possessedEnemyId||onLevel(s)||swimming(s))return {why:host.only};
  if(s.calm<SPELLS[spell].cost)return {why:host.calm};
  const candidates=s.enemies.filter(e=>e.floor===s.floor&&e.sprite===host.sprite&&!e.defeated&&e.hp>0&&!isCaged(s,e));
@@ -41,7 +45,7 @@ export function muscaTarget(s:GameState,rt:RealtimeCombatRuntime,p:{x:number;y:n
 }
 export function enterHost(s:GameState,id:string,spell:HostSpell):GameState{
  const cost=SPELLS[spell].cost;
- if(s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription||s.party.player.hp<=0||s.calm<cost)return s;
+ if(!cellaHas(s.floors[MONASTERY_FLOOR],spell)||s.mode!=='playing'||s.activeEnemyId||s.activeContainerId||s.activeInscription||s.party.player.hp<=0||s.calm<cost)return s;
  const e=s.enemies.find(e=>e.id===id&&e.sprite===HOSTS[spell].sprite&&e.floor===s.floor&&!e.defeated&&e.hp>0);
  if(!e||isCaged(s,e)||awarenessOf(e,s).level!=='unaware')return s;
  const next=cloneState(s);next.calm-=cost;

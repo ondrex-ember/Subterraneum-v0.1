@@ -39,7 +39,7 @@ export const HANDBOOK:readonly HandbookPage[]=[
   'Na psacím stole leží Deník a Kniha zakázek. Co uložíš do truhly, počká na další výpravu.',
  ]},
  {id:'wood',title:'Sekera a dřevo',areas:['house','surface'],lines:[
-  'Sekera visí v cele ve skříni na zbraně. Vezmeš ji do batohu a můžeš ji zase vrátit.',
+  'Sekera je v cele ve skříni na zbraně, nebo stojí u kamen. Vezmeš ji do batohu a můžeš ji zase vrátit.',
   'Les je za arboretem, které leží na východ od zahrady. Padlé kmeny najdeš i v západním lese, vchod je na břehu Moravy.',
   `Postav se čelem k padlému kmeni a stiskni F: ${LOG_YIELD} polen. Bez sekery kmen nerozštípeš.`,
   `Troud seškrábneš z hub bez sekery, po ${TINDER_YIELD} kusu.`,

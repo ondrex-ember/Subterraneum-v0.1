@@ -12,7 +12,7 @@ import { getTacticalActionMeta } from '../game/dndRules';
 import { RealtimeHudSnapshot } from '../game/realtimeCombat';
 import { GameState } from '../game/types';
 import { ItemIcon } from './ItemIcon';
-import { spellBlocker, SPELLS, SPELL_IDS,spellKeyLabel } from '../game/spells';
+import { spellBlocker, SPELLS, knownSpells,spellKeyLabel } from '../game/spells';
 
 interface RealtimeCombatHudProps {
   state: GameState;
@@ -412,8 +412,8 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
               onClick={() => onScribeAction('player_tactic')}
             />
           </div>
-          <div className="formule-row w-full" role="group" aria-label="Formule">
-            {SPELL_IDS.map((id) => {
+          <div className="formule-row w-full" role="group" aria-label="Formule" data-n={knownSpells(state).length}>
+            {knownSpells(state).map((id) => {
               const cooling = hud.scribeCooldowns[`spell_${id}`];
               const why = id==='musca'?muscaWhy:id==='aranea'?araneaWhy:hud.focusedEnemy ? null : spellBlocker(state, id);
               const free = id==='musca'&&!!muscaFree;

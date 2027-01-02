@@ -5,6 +5,7 @@ import type {Solid} from './ground';
 import type {DungeonTile,GameState} from './types';
 import {CELLA_ORIGIN,type CellaLayout,type CellaPropInstance} from './cellaLayout';
 import {GOTHIC_FURNITURE,gothicHalf,isGothicFurniture} from './gothicFurnitureData';
+import {propShown} from './cellaFeatures';
 
 /** May the free view walk onto this square, among the shapes below? */
 export const openOnFoot=(tile:DungeonTile|null|undefined):boolean=>
@@ -57,12 +58,13 @@ export function furnitureSolids({asset,pose}:CellaPropInstance):Solid[]{
   return {x0:x-half.x,x1:x+half.x,z0:z-half.z,z1:z+half.z,top:solidTop*pose.scale};
  });
 }
-const furnished=new WeakMap<CellaLayout,readonly Solid[]>();
+const furnished=new WeakMap<CellaLayout,{hidden:string;solids:readonly Solid[]}>();
 export function monasterySolids(state:{floor:number;floors?:GameState['floors']}):readonly Solid[]{
  if(state.floor!==-1)return NONE;
- const layout=state.floors?.[-1]?.cellaLayout;
+ const map=state.floors?.[-1],layout=map?.cellaLayout;
  if(!layout)return IN_THE_WAY;
+ const hidden=String(map.cellaHidden??'');
  let all=furnished.get(layout);
- if(!all)furnished.set(layout,all=[...IN_THE_WAY,...layout.props.flatMap(furnitureSolids)]);
- return all;
+ if(!all||all.hidden!==hidden)furnished.set(layout,all={hidden,solids:[...IN_THE_WAY,...layout.props.filter(p=>propShown(map.cellaHidden,p.asset)).flatMap(furnitureSolids)]});
+ return all.solids;
 }

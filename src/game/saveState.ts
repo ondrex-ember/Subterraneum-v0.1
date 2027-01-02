@@ -328,7 +328,7 @@ export function loadExpeditionState():GameState|null{
   nameHero(s);
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);installMuscaBestiary(s);installMuscaSpawns(s);installCellaFly(s);installLacus(s);restorePalusAccess(s);restoreSilvaAccess(s);syncConnectors(s.floors);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);installMuscaBestiary(s);installMuscaSpawns(s);installCellaFly(s);installCellaSpider(s);installLacus(s);restorePalusAccess(s);restoreSilvaAccess(s);syncConnectors(s.floors);}
   // A level that does not fit where the party stands is forgotten before the ground is checked
   if(s.relief&&!onLevel(s))delete s.relief;
   if(!stairOf(s.relief)||!Number.isFinite(s.climb))delete s.climb;

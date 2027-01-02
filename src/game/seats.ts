@@ -8,6 +8,7 @@ import {GOTHIC_FURNITURE} from './gothicFurnitureData';
  * Sitting is only a way of looking. The body stays where it stood, nothing of it is saved. */
 import {CELLA,CELLA_DESK,CELLA_DESK_ALONG_OFFSET,WING,MONASTERY_FLOOR} from './monasteryData';
 import {DAIS,SIDE_CHAIR_X} from './monasterySolids';
+import {propShown,wallShown} from './cellaFeatures';
 import {takenPlaces} from './monasteryFigures';
 import type {Point} from './monasteryWalk';
 import {churchSquare} from './churchData';
@@ -78,21 +79,21 @@ export const HOUSE_FURNITURE:readonly Furniture[]=[
 export const HOUSE_SEATS:readonly Seat[]=HOUSE_FURNITURE.flatMap(placesOf);
 
 /** The armchairs put into the Cella in its editor. A model faces +z at yaw 0, a sitter's yaw 0 is east. */
-export function cellaPropFurniture(layout:CellaLayout|undefined):Furniture[]{
+export function cellaPropFurniture(layout:CellaLayout|undefined,hidden?:readonly string[]):Furniture[]{
  const {seat,seatZ}=GOTHIC_FURNITURE.armchair;
- return (layout?.props??[]).filter(p=>p.asset==='armchair').map(({pose:a})=>
+ return (layout?.props??[]).filter(p=>p.asset==='armchair'&&propShown(hidden,p.asset)).map(({pose:a})=>
   piece('chair',CELLA_ORIGIN.x+a.x+Math.sin(a.yaw)*seatZ*a.scale,CELLA_ORIGIN.z+a.z+Math.cos(a.yaw)*seatZ*a.scale,seat*a.scale,SOUTH-a.yaw));
 }
 
 /** The house as a Cella layout leaves it: the stool and the bed's edge move with their stations, the chairs put
- * in by the editor come on top. */
-export function houseFurniture(layout:CellaLayout|undefined):Furniture[]{
- if(!layout)return [...HOUSE_FURNITURE];
- const moved=HOUSE_FURNITURE.slice(-3).map((f,i)=>{
+ * in by the editor come on top. A thing the list of the Cella hides cannot be sat on. */
+export function houseFurniture(layout:CellaLayout|undefined,hidden?:readonly string[]):Furniture[]{
+ if(!layout&&!hidden?.length)return [...HOUSE_FURNITURE];
+ const moved=HOUSE_FURNITURE.slice(-3).flatMap((f,i)=>{
   const id=i===0?'desk':'bed',[x,top,z]=cellaPoint(layout,id,[f.x,f.top,f.z]);
-  return {...f,x,z,top,yaw:f.yaw-cellaDeltaYaw(layout,id)};
+  return wallShown(hidden,id)?[{...f,x,z,top,yaw:f.yaw-cellaDeltaYaw(layout,id)}]:[];
  });
- return [...HOUSE_FURNITURE.slice(0,-3),...moved,...cellaPropFurniture(layout)];
+ return [...HOUSE_FURNITURE.slice(0,-3),...moved,...cellaPropFurniture(layout,hidden)];
 }
 
 /** The abbey church, in metres from the corner of its plot, as its model counts: the oak benches along the side
@@ -145,8 +146,8 @@ export const NOT_SEATS:ReadonlyArray<{where:string;x0:number;x1:number;z0:number
 export function seatsOn(state:GameState,tx:number,ty:number):Seat[]{
  const on=(s:Seat)=>Math.floor(s.x/S)===tx&&Math.floor(s.z/S)===ty;
  if(state.floor===MONASTERY_FLOOR){
-  const layout=state.floors[MONASTERY_FLOOR]?.cellaLayout;
-  return (layout?houseFurniture(layout).flatMap(placesOf):HOUSE_SEATS).filter(on);
+  const map=state.floors[MONASTERY_FLOOR],layout=map?.cellaLayout,hidden=map?.cellaHidden;
+  return (layout||hidden?houseFurniture(layout,hidden).flatMap(placesOf):HOUSE_SEATS).filter(on);
  }
  if(state.floor===PRECINCT)return CHURCH_SEATS.filter(on);
  if(state.floor!==3)return [];

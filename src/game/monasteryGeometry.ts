@@ -10,7 +10,8 @@ import {refectoryBrothers,type Brothers} from './monasteryFigures';
 import {DAIS,PULPIT,SIDE_CHAIR_X} from './monasterySolids';
 import {TROUGH_COUNT,TROUGH_FIRST_X,TROUGH_Y,gardenTime,troughStage} from './winterGarden';
 import type { MonasteryArt,ObjectArt,Surface } from './monasteryArt';
-import {createToolCabinet,createWeaponCabinet} from './cellaCabinets';
+import {createStandingAxe,createToolCabinet,createWeaponCabinet,STANDING_AXE} from './cellaCabinets';
+import {axeByStove,freeShown,propShown,wallShown} from './cellaFeatures';
 import {createCellaStove,createCellaFirewoodBasket,flickerStoveFire,CELLA_STOVE_TILE,CELLA_STOVE_Z_OFFSET,CELLA_FIREWOOD} from './cellaStove';
 import {stoveLit} from './stove';
 import {createBreadBasket,createCheeseWheels,createCrumbs} from './foodModels';
@@ -243,8 +244,11 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  const station=(x:number,z:number,yaw=0)=>group(stat,x,0,z,yaw);
  // The original geometry factories still build their exact meshes; only their anchor changes.
  const layout=map.cellaLayout;
- const cellaStation=(id:CellaWallId)=>{const [x,y,z]=cellaAnchor(layout,id);const q=group(stat,x,y,z,cellaWallYaw(layout,id));q.userData.cellaAsset=id;return q;};
- const cellaLight=(id:CellaWallId,x:number,y:number,z:number,hex:number,intensity:number,distance:number)=>{const [px,py,pz]=cellaPoint(layout,id,[x,y,z]);return light(px,py,pz,hex,intensity,distance);};
+ // What the list of the Cella hides (cellaFeatures.ts) is built into a group nobody draws, and casts no light.
+ const hidden=map.cellaHidden,unseen=new THREE.Group();
+ const into=(shown:boolean,parent:THREE.Group)=>shown?parent:unseen;
+ const cellaStation=(id:CellaWallId)=>{const [x,y,z]=cellaAnchor(layout,id);const q=group(into(wallShown(hidden,id),stat),x,y,z,cellaWallYaw(layout,id));q.userData.cellaAsset=id;return q;};
+ const cellaLight=(id:CellaWallId,x:number,y:number,z:number,hex:number,intensity:number,distance:number)=>{if(!wallShown(hidden,id))return undefined;const [px,py,pz]=cellaPoint(layout,id,[x,y,z]);return light(px,py,pz,hex,intensity,distance);};
  // Fixed wall sconces, real world point lights and separate ember sprites.
  const sconce=(p:THREE.Group,px:number,py:number,pz:number)=>{
   box(p,iron,.22,.51,.10,px,py-.25,pz);line(p,iron,v(px,py-.36,pz),v(px,py-.11,pz+.30),.05);
@@ -614,14 +618,20 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   const stoveModel=createCellaStove(extra,textures);stove.add(stoveModel);
   // One wicker basket of split logs to its right, before the original washstand.
   const [bx,by,bz]=cellaPoint(layout,'stove',[C0+CELLA_FIREWOOD.wallOffset,0,CELLA_FIREWOOD.centerZ]);
-  const firewood=group(stat,bx,by,bz,cellaWallYaw(layout,'stove'));firewood.name='cella-stove-basket';
+  const firewood=group(into(wallShown(hidden,'stove'),stat),bx,by,bz,cellaWallYaw(layout,'stove'));firewood.name='cella-stove-basket';
   plane(firewood,shadowMat,1.02,.92,0,.011,.36,-Math.PI/2);
   const basket=createCellaFirewoodBasket(extra);firewood.add(basket);
   // What changes leaves the batched house: the fire behind the door and the logs, one by one.
   stat.updateMatrixWorld(true);
-  stoveFire=stoveModel.getObjectByName('stove-fire')!;dyn.attach(stoveFire);
-  for(const log of basket.children.filter(o=>o.name.startsWith('cella-firewood-log-'))){
-   batchByMaterial(log as THREE.Group);dyn.attach(log);log.userData.y=log.position.y;stoveBasket.push(log);
+  if(wallShown(hidden,'stove')){
+   stoveFire=stoveModel.getObjectByName('stove-fire')!;dyn.attach(stoveFire);
+   for(const log of basket.children.filter(o=>o.name.startsWith('cella-firewood-log-'))){
+    batchByMaterial(log as THREE.Group);dyn.attach(log);log.userData.y=log.position.y;stoveBasket.push(log);
+   }
+  }
+  if(axeByStove(map)){
+   const voxel=createWeaponMaterial();extra.push(voxel);
+   const axe=createStandingAxe(voxel);axe.position.set(STANDING_AXE.x,0,STANDING_AXE.z);stove.add(axe);
   }
   stoveLight=cellaLight('stove',C0+1.40,.72,wx(CELLA_STOVE_TILE.y)+CELLA_STOVE_Z_OFFSET,0xff9a4a,0,6.5);
   // Bed along the west wall, its head to the south
@@ -634,7 +644,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   box(bed,wool,2.06,.10,1.17,.46,.76,.73);box(bed,wool,2.06,.34,.04,.46,.62,1.33);box(bed,linen,.26,.11,1.18,-.62,.765,.73);
   for(const x of [.55,1.05])box(bed,straw,.07,.008,1.19,x,.815,.73);
   // A woven runner beside it
-  {const r=cellaFreePose(layout,'rug'),rug=group(stat,CELLA_ORIGIN.x+r.x,r.y,CELLA_ORIGIN.z+r.z,r.yaw);rug.name='cella-rug';rug.scale.setScalar(r.scale);plane(rug,color(0x7d4031),1.15,2.9,0,.006,0,-Math.PI/2);for(const z of [-1.2,-.4,.4,1.2])plane(rug,color(0x8d744c),1.15,.09,0,.009,z,-Math.PI/2);}
+  {const r=cellaFreePose(layout,'rug'),rug=group(into(freeShown(hidden,'rug'),stat),CELLA_ORIGIN.x+r.x,r.y,CELLA_ORIGIN.z+r.z,r.yaw);rug.name='cella-rug';rug.scale.setScalar(r.scale);plane(rug,color(0x7d4031),1.15,2.9,0,.006,0,-Math.PI/2);for(const z of [-1.2,-.4,.4,1.2])plane(rug,color(0x8d744c),1.15,.09,0,.009,z,-Math.PI/2);}
   // A tray with bread, cheese, an onion and small beer
   const tray=cellaStation('tray');tray.name='cella-tray';
   plane(tray,shadowMat,2.1,1.5,0,.009,.55,-Math.PI/2);
@@ -657,13 +667,14 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
   // Lamps: two on the wall of the door (one between the cabinets), one by the round window
   sconce(station(C1-.08,12.0,-Math.PI/2),0,2.30,.0);sconce(station(C1-.08,5.3,-Math.PI/2),0,2.30,.0);sconce(station(C0+.08,11.9,Math.PI/2),0,2.30,.0);
   const crown=cellaFreePose(layout,'chandelier');
-  light(CELLA_ORIGIN.x+crown.x,crown.y-.25,CELLA_ORIGIN.z+crown.z,0xffd0a0,26,19,'shrine');
-  {const hang=group(stat,CELLA_ORIGIN.x+crown.x,crown.y,CELLA_ORIGIN.z+crown.z,crown.yaw);hang.name='cella-chandelier';const o=ring(hang,iron,.62,.035,0,0,0);o.rotation.x=Math.PI/2;
+  const hung=freeShown(hidden,'chandelier');
+  if(hung)light(CELLA_ORIGIN.x+crown.x,crown.y-.25,CELLA_ORIGIN.z+crown.z,0xffd0a0,26,19,'shrine');
+  {const hang=group(into(hung,stat),CELLA_ORIGIN.x+crown.x,crown.y,CELLA_ORIGIN.z+crown.z,crown.yaw);hang.name='cella-chandelier';const o=ring(hang,iron,.62,.035,0,0,0);o.rotation.x=Math.PI/2;
    for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,px=.62*Math.cos(a),pz=.62*Math.sin(a);cyl(hang,copper,.11,.08,.10,px,.07,pz,8);cyl(hang,wax,.05,.055,.22,px,.22,pz,8);flame(hang,px,.33,pz,.13,.23);line(hang,iron,v(px,0,pz),v(0,1.0,0),.017);}
    line(hang,iron,v(0,1.0,0),v(0,1.90,0),.022);}
   // Only decorative copies and plain furniture may be added freely; no cloned inventory stations.
   let gothic:GothicMats|undefined;
-  for(const p of layout?.props??[]){
+  for(const p of (layout?.props??[]).filter(p=>propShown(hidden,p.asset))){
    const a=p.pose,q=group(stat,CELLA_ORIGIN.x+a.x,a.y,CELLA_ORIGIN.z+a.z,a.yaw);q.name=p.id;q.scale.setScalar(a.scale);
    if(isGothicFurniture(p.asset)){
     const size=GOTHIC_FURNITURE[p.asset];gothic??=createGothicMats(oak,iron,extra);
@@ -676,7 +687,7 @@ export function buildMonasteryLevel(root:THREE.Group,map:FloorMap,art:MonasteryA
  }
  // The chest in the Cella. Until there is one, only the paler square it once left on the floor.
  const [chx,chy,chz]=cellaAnchor(layout,'chest'),[mx,my,mz]=cellaPoint(layout,'chest',[(CELLA.x0+2.5)*CELL_SIZE,0,17.92]);
- const chest=group(dyn,chx,chy,chz,cellaWallYaw(layout,'chest')),chestMark=group(dyn,mx,my,mz,cellaWallYaw(layout,'chest'));chest.name='cella-chest';
+ const chestHome=into(wallShown(hidden,'chest'),dyn),chest=group(chestHome,chx,chy,chz,cellaWallYaw(layout,'chest')),chestMark=group(chestHome,mx,my,mz,cellaWallYaw(layout,'chest'));chest.name='cella-chest';
  const paler=new THREE.MeshBasicMaterial({color:0xbfae90,transparent:true,opacity:.15,depthWrite:false});extra.push(paler);
  plane(chestMark,paler,1.72,.86,0,.014,.62,-Math.PI/2);
  plane(chest,shadowMat,2.2,1.5,0,.012,.62,-Math.PI/2);

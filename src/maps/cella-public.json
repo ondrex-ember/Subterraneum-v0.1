@@ -1,0 +1,11 @@
+{
+ "schemaVersion": 1,
+ "shown": [
+  "desk",
+  "bed",
+  "washstand",
+  "chest",
+  "stove",
+  "axe"
+ ]
+}

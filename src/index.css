@@ -562,6 +562,20 @@
 .ap03-vital-sub[data-tier="panic"]{color:#e86b5e;font-weight:600}
 .ap03-vital-sub[data-tier="focused"]{color:#8ec99f}
 @media(max-height:500px){.fc08-panel{bottom:.25rem;padding:.5rem}.fc08-panel p{margin:.35rem 0}.fc08-action{min-height:28px;padding:.3rem}}
+/* The Admin Cella's list of the Cella: a drawer at the side, so that the room stays in sight; on a phone a sheet below. */
+.fc08-panel.cella-list{left:auto;transform:none;right:.5rem;top:.5rem;bottom:.5rem;width:min(340px,48%);max-height:none;z-index:28;overscroll-behavior:contain}
+.cella-list fieldset{border:0;border-top:1px solid #b99a6238;margin:.5rem 0 0;padding:.35rem 0 0}
+.cella-list legend{font-family:var(--font-display);color:#d7b87d;font-size:.74rem;padding-right:.4rem}
+.cella-list label{display:flex;gap:.5rem;align-items:flex-start;padding:.28rem 0;cursor:pointer;min-height:26px}
+.cella-list label input{width:16px;height:16px;flex:none;margin-top:1px;accent-color:#c5a059;cursor:pointer}
+.cella-list label[data-off]{opacity:.5;cursor:default}
+.cella-list .cella-list-preview{margin:.5rem 0 .25rem;padding:.45rem .5rem;border:1px solid #9a7946;background:#3a2a1a;font-weight:600}
+.cella-list details{margin-top:.55rem}
+.cella-list summary{cursor:pointer;color:#d7b87d;font-family:var(--font-display);padding:.25rem 0}
+.cella-list textarea{width:100%;background:#1d140c;color:#f2dfb6;border:1px solid #9a7946;padding:.4rem;margin:.35rem 0;font:11px/1.35 var(--font-mono);resize:vertical}
+@media(max-width:600px){.fc08-panel.cella-list{left:0;right:0;top:auto;bottom:0;width:auto;max-height:55%}}
+.cella-chip{position:absolute;z-index:27;left:50%;top:3.6rem;transform:translateX(-50%);display:flex;gap:.4rem;align-items:center;white-space:nowrap;background:#201610ee;color:#e8d8ba;border:1px solid #c5a059;padding:.3rem .45rem;font-size:.72rem}
+.cella-chip button{background:#573d24;color:#f2dfb6;border:1px solid #9a7946;padding:.25rem .55rem;cursor:pointer;min-height:30px}
 @media(max-width:600px) and (max-height:720px){.fc08-title-monastery{min-height:37px!important}.fc08-title-monastery .ap05-icon{width:22px;height:22px}.ap05-title-actions{gap:5px}}
 
 
@@ -1803,6 +1817,8 @@ button.ap03-vital:hover > div:first-child { color:#f3dfb9; }
 
 /* Musca – insect sight, not a second independent game view. */
 .formule-row{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,3fr) minmax(0,3fr) minmax(0,3fr)}
+.formule-row[data-n="3"]{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr)}
+.formule-row[data-n="4"]{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,3fr) minmax(0,3fr)}
 .formule-row button[data-musca-ready=true]{border-color:#b4bd7d;background:#293122;color:#e3e8b3}
 .musca-hud{position:absolute;z-index:24;left:50%;bottom:12px;transform:translateX(-50%);width:min(425px,calc(100% - 24px));background:linear-gradient(180deg,#22271eec,#101510f5);border:1px solid #818461;box-shadow:0 3px 14px #000b;padding:9px 12px;color:#dce1cb;font-size:12px;pointer-events:auto;font-family:Georgia,serif}
 .musca-hud header{display:flex;align-items:center;gap:8px;letter-spacing:1.5px;font-size:11px;color:#c3ca9e}

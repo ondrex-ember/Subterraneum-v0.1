@@ -10,6 +10,6 @@ Deník → „Popisy“ → „Základy“. Krátké stránky o tom, co hráč p
 - Nová věc, bez které se hráč nehne dál, dostane řádek nebo stránku.
 
 ## Veřejná edice dnes
-Vidět jsou: Ovládání, Louč a křesadlo, Batoh, Voda, Uložení hry. Cela, sekera a kamna čekají na otevření domu a lesa.
+Vidět jsou: Ovládání, Louč a křesadlo, Batoh, Voda, Uložení hry. Cela, sekera a kamna čekají na otevření domu a lesa. V autorském náhledu `?edice=verejna&dum=1` přibudou stránky Cela a Kamna v cele.
 
 **Hlídač:** `src/game/handbook.test.ts`.

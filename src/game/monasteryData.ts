@@ -1,4 +1,4 @@
-import {applyCellaLayout,SHIPPED_CELLA_LAYOUT,type CellaLayout} from './cellaLayout';
+import {applyCellaLayout,showCellaMap,SHIPPED_CELLA_LAYOUT,type CellaLayout} from './cellaLayout';
 import type {HomeChest} from './stores';
 import type {ItemId} from './itemCatalog';
 import {burnStove,stoveLit,type StoveOp,type StoveState} from './stove';
@@ -157,6 +157,8 @@ export function installWinterGarden(state:Pick<GameState,'floors'|'monastery'>&P
   }
   // The two cabinets of the Cella came later: hung on the wall of a floor already saved
   const floor=state.floors[MONASTERY_FLOOR];
+  // A save never keeps things of the Cella out of sight: whoever hides them says so again (cellaFeatures.ts)
+  if(floor.cellaHidden)showCellaMap(floor,[]);
   // Older saves carry an evening written into the year; the hour is the sky's to tell
   floor.era=fresh.era;
   fresh.tiles.forEach((row,y)=>row.forEach((t,x)=>{

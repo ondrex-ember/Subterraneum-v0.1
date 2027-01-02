@@ -1,12 +1,12 @@
 /** The formulae of the breviary: what each does, what it costs, and speaking it in peace. */
-import {SPELLS,SPELL_DEGREE,SPELL_IDS,spellBlocker,type SpellId} from '../../game/spells';
+import {SPELLS,SPELL_DEGREE,knownSpells,spellBlocker,type SpellId} from '../../game/spells';
 import type {GameState} from '../../game/types';
 
 export function SpellsPage({state,locked,onSpell}:{state:GameState;locked:boolean;onSpell:(id:SpellId)=>void}){
   return <>
     <h4>{SPELL_DEGREE} <span>první stupeň · Klid {state.calm} %</span></h4>
     <div data-testid="book-spells">
-      {SPELL_IDS.map(id=>{
+      {knownSpells(state).map(id=>{
         const spell=SPELLS[id],blocker=locked?'V boji ji vyslovíš klávesou nebo z lišty':spellBlocker({...state,activeInscription:null},id);
         return <div key={id} className="jr-card">
           <div className="jr-title"><i>{spell.latin}</i><small>klávesa {spell.key.toUpperCase()} · −{spell.cost} Klid</small></div>

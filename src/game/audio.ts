@@ -6,6 +6,7 @@ import {getTile} from './world/worldStore';
 import {silvaWeather} from './silvaData';
 import {nearbyLitFire} from './caveFire';
 import {stoveLit} from './stove';
+import {cellaHas} from './cellaFeatures';
 import {CAVE_SPRING} from './world/caveRelief';
 import {springsNear} from './world/caveSprings';
 import {VECTORS} from './world/coords';
@@ -24,7 +25,7 @@ import {estimateRoomAcoustics,somaticStress,audioVariation,type AcousticRoom} fr
 import {heartbeatSamples,hurtLevel} from './hurt';
 import {TitleWeatherAudio} from './audio/titleWeatherAudio';
 
-type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean;spring?:number;font?:{x:number;y:number;gain:number}};
+type Scene=Pick<GameState,'floor'|'x'|'y'|'dir'|'torchFuel'|'mode'|'activeEnemyId'|'seed'|'monastery'>&{builtFire?:CaveFire;silva?:boolean;silvaMist?:boolean;heart?:boolean;under?:boolean;noStove?:boolean;spring?:number;font?:{x:number;y:number;gain:number}};
 type LoopRequest={signature:string;bus:AudioBus;gain:number;load:()=>Promise<AudioBuffer|null>;pan?:number;position?:SoundPosition;fade:number;loopStart?:number;loopEnd?:number;rate?:number;lowpass?:number;phase?:number};
 type LoopSlot={signature:string;gain:number;voice:Voice|null;token:number;pan?:number;rate?:number;lowpass?:number};
 /** The spring's landing in squares, and how loud it comes through from where the party stands. */
@@ -190,7 +191,7 @@ export class DungeonAudio {
   }
   syncScene(state:GameState):void{
     if(this.lastState!==state){this.acoustic=estimateRoomAcoustics(state);this.stress=somaticStress(state);this.lastState=state;}
-    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive,spring:springHeard(state),font:fontHeard(state)};this.updateGate();
+    const previous=this.scene;const {floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery}=state;this.scene={floor,x,y,dir,torchFuel,mode,activeEnemyId,seed,monastery,noStove:!cellaHas(state.floors[-1],'stove'),builtFire:state.mode==='playing'?nearbyLitFire(state):undefined,silva:floor===0&&!!getTile(state,x,y)?.silva,silvaMist:silvaWeather(state.steps)!=='calm',heart:state.mode==='playing'&&hurtLevel(state.party.player)==='critical',under:state.mode==='playing'&&!!state.dive,spring:springHeard(state),font:fontHeard(state)};this.updateGate();
     const changed=!!previous&&(previous.floor!==state.floor||previous.seed!==state.seed);
     const titleBoundary=!!previous&&((previous.mode==='title')!==(state.mode==='title'));
     if(titleBoundary||changed||state.mode==='gameover'){this.musca=null;this.flyField=null;}
@@ -318,7 +319,7 @@ export class DungeonAudio {
         const def=SOUND_CATALOG.torchBed,file=def.files[0];
         desired.set('hearth',{signature:file,bus:def.bus,gain:def.gain*.90,position:{x:3,y:1,z:.65},fade:.6,load:()=>bank.load(file)});
       }
-      if(stoveLit(scene.monastery.stove)){
+      if(stoveLit(scene.monastery.stove)&&!scene.noStove){
         // the tiled stove in the Cella: the same crackle, heard from before it (docs/TOPENI.md)
         const def=SOUND_CATALOG.torchBed,file=def.files[0];
         desired.set('stove',{signature:file,bus:def.bus,gain:def.gain*.80,position:{x:31,y:4,z:.5},fade:.6,load:()=>bank.load(file)});

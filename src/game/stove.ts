@@ -1,6 +1,7 @@
 /** Rules of a wood-burning stove that is filled with logs and lit with flint and tinder (golden, docs/TOPENI.md).
  * A stove knows nothing of the room it stands in: whoever has one keeps a StoveState and passes it here.
  * The time is the house clock (advanceMonastery), so a stove burns only while time passes at home. */
+import {floorOpen} from './edition';
 import {bagCount,changeBag} from './inventory';
 import type {GameState} from './types';
 
@@ -32,7 +33,8 @@ export function burnStove(s:StoveState,seconds:number):void{
   if(s.heat===0)s.lit=false;
 }
 
-const NO_WOOD='Nemáš dřevo. Natěžíš ho v lese sekerou.';
+/** The public game has the stove before it has the way to the forest. */
+const NO_WOOD=floorOpen(-2)?'Nemáš dřevo. Natěžíš ho v lese sekerou.':'Nemáš dřevo. Cesta do lesa je zatím zavřená.';
 /** Why this cannot be done now; null when it can. */
 export function stoveBlocker(state:Pick<GameState,'bag'>,stove:StoveState,op:StoveOp):string|null{
   const carried=bagCount(state,'firewood');

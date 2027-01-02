@@ -2,10 +2,13 @@
  * Public is `vite build --mode public`; `?edice=verejna` shows it inside the full build.
  * No imports here: the storage keys are built from this file. */
 export type Area='underground'|'house'|'surface';
-/** THE list of what the public edition has open. Releasing the Cella with the inside of the monastery = add 'house'. */
-export const PUBLIC_OPEN:readonly Area[]=['underground'];
-
-const asked=():boolean=>{try{return new URLSearchParams(window.location.search).get('edice')==='verejna';}catch{return false;}};
+const param=(name:string):string|null=>{try{return new URLSearchParams(window.location.search).get(name);}catch{return null;}};
+const asked=():boolean=>param('edice')==='verejna';
+/** The author's look at the public game with the house open, before it is released: `?edice=verejna&dum=1`.
+ * The real public build (`--mode public`) does not take it. */
+export const housePreview=(mode:string|undefined=import.meta.env?.MODE):boolean=>mode!=='public'&&asked()&&param('dum')==='1';
+/** THE list of what the public edition has open. Releasing the Cella with the inside of the monastery = add 'house' here. */
+export const PUBLIC_OPEN:readonly Area[]=['underground',...(housePreview()?['house'] as const:[])];
 export const PUBLIC_EDITION:boolean=import.meta.env?.MODE==='public'||asked();
 /** The author's Admin Cella, a pocket of the full edition with its own saved game (ADMIN.md). The browser that was let in once
  * remembers it, the tab says whether it is inside now. Nothing goes into the address: the offline shell would not serve it. */

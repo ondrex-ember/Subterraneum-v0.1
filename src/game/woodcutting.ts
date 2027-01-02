@@ -40,7 +40,7 @@ export function woodLabel(state:GameState,spot:WoodSpot):string{
 /** Why nothing can be taken now; null when it can. */
 export function woodBlocker(state:GameState,spot:WoodSpot):string|null{
   if(!woodGrown(state,spot))return spot.kind==='log'?'Z tohohle kmene už dnes nic neukrojíš. Vrať se později.':'Choroše jsou obrané. Chvíli potrvá, než doschnou nové.';
-  if(spot.kind==='log'&&!canChop(state))return 'Holýma rukama kmen nerozštípeš. Sekera visí ve skříni na zbraně v Celle.';
+  if(spot.kind==='log'&&!canChop(state))return 'Holýma rukama kmen nerozštípeš. Sekera je v Celle ve skříni na zbraně, nebo stojí u kamen.';
   if(!fitsInBag(state,[gives(spot)]))return spot.kind==='log'?`Na ${LOG_YIELD} polen nemáš v batohu místo.`:'Batoh je plný.';
   return null;
 }
