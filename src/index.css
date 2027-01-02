@@ -576,6 +576,24 @@
 @media(max-width:600px){.fc08-panel.cella-list{left:0;right:0;top:auto;bottom:0;width:auto;max-height:55%}}
 .cella-chip{position:absolute;z-index:27;left:50%;top:3.6rem;transform:translateX(-50%);display:flex;gap:.4rem;align-items:center;white-space:nowrap;background:#201610ee;color:#e8d8ba;border:1px solid #c5a059;padding:.3rem .45rem;font-size:.72rem}
 .cella-chip button{background:#573d24;color:#f2dfb6;border:1px solid #9a7946;padding:.25rem .55rem;cursor:pointer;min-height:30px}
+/* The Admin Cella's trials (ZKOUSENI.md): a tag on the picture, a drawer like the list's and the meter's lines. */
+.cella-trial-tag{position:absolute;z-index:27;left:.5rem;top:5rem;display:flex;flex-direction:column;align-items:flex-start;background:#201610dd;color:#e8d8ba;border:1px solid #9a7946;padding:.3rem .55rem;font-size:.72rem;cursor:pointer;min-height:32px;justify-content:center}
+.cella-trial-tag[data-tried]{border-color:#e3b368;box-shadow:0 0 0 1px #e3b36880}
+.cella-trial-tag small{color:#e3b368;font-size:.66rem}
+.cella-trial .fc08-panel-head{position:sticky;top:-.85rem;z-index:1;background:#2c1e15;margin-top:-.85rem;padding-top:.85rem}
+.cella-trial .cella-chips{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center;margin:.3rem 0}
+.cella-trial .cella-chips>span{flex:0 0 100%;color:#c3ab80;font-size:.67rem}
+.cella-trial .cella-chips .fc08-action{padding:.35rem .6rem}
+.cella-trial .fc08-action[aria-pressed=true]{background:#8a6530;border-color:#f0d08c;color:#fff3d4}
+.cella-trial label.cella-trial-hour{align-items:center;cursor:default}
+.cella-trial .cella-trial-hour input{flex:1;width:auto;height:26px}
+.cella-trial .cella-trial-hour span{font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}
+.cella-trial-item{display:flex;gap:.3rem;margin:.4rem 0}
+.cella-trial-item select{flex:1;min-width:0;background:#1d140c;color:#f2dfb6;border:1px solid #9a7946;padding:.35rem;font-size:16px}
+.cella-trial-item .fc08-action{min-width:40px}
+.cella-trial .cella-trial-note{color:#f0d08c;margin-top:.35rem}
+.cella-meter{position:absolute;z-index:25;left:.5rem;top:8.3rem;margin:0;pointer-events:none;background:#0b0806cc;color:#e8d8ba;border:1px solid #6e5236;padding:.3rem .45rem;font:10px/1.45 var(--font-mono);white-space:pre}
+@media(max-width:600px){.cella-trial-tag{top:13rem}.cella-meter{top:16rem;font-size:9px}}
 @media(max-width:600px) and (max-height:720px){.fc08-title-monastery{min-height:37px!important}.fc08-title-monastery .ap05-icon{width:22px;height:22px}.ap05-title-actions{gap:5px}}
 
 

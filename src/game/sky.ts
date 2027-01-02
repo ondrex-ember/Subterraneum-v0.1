@@ -69,6 +69,9 @@ export function skyDate(now:Date,search=''):Date{
  return Number.isNaN(d.getTime())?now:d;
 }
 
+/** The day the sky, the trees and the frost go by: the one tried out, else today or the one of `?date=`. */
+export const skyDay=(atmosphere:Pick<TitleAtmosphere,'day'>|undefined,now:Date,search=''):Date=>atmosphere?.day??skyDate(now,search);
+
 /** Whole calendar months, as the chronicle and the fields of Scriptorium count them. */
 export function seasonOf(month:number):Season{
  return month>=2&&month<=4?'spring':month>=5&&month<=7?'summer':month>=8&&month<=10?'autumn':'winter';

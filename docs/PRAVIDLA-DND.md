@@ -94,7 +94,7 @@ Jen ve 3D v reálném čase. Tělo zůstává na místě; po návratu je, jak by
 | Doba | 30 s |
 | Konec | klávesa Návrat, čas, smrt hostitele; probuzený nepřítel do 1,5 pole od těla přeruší |
 
-**Výjimka: Admin Cella** (jen autor, `ADMIN.md`): Musca odkudkoli z místnosti, bez ceny klidu, bez času, bez cooldownu a nic ji nepřeruší ani nezraní; smí i oknem ven nad klášter (`LET-VENKU.md`), kde se jen dívá. Aranea má i tam běžná pravidla.
+**Výjimka: Admin Cella** (jen autor, `ADMIN.md`): Musca odkudkoli z místnosti, bez ceny klidu, bez času, bez cooldownu a nic ji nepřeruší ani nezraní; smí i oknem ven nad klášter (`LET-VENKU.md`), kde se jen dívá. Aranea má i tam běžná pravidla. Panel Zkoušení (`ZKOUSENI.md`) smí autorovi v admin hře přidat věci a nastavit Klid, zdraví, kamna a krb mimo pravidla; do vlastní hry se nic z toho nedostane.
 
 Čísla drží `rulesGolden.test.ts`, výjimku `adminFlight.test.ts`, letové hodnoty jsou v `LETCI.md`.
 

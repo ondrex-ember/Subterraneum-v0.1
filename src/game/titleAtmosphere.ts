@@ -46,6 +46,8 @@ export interface TitleAtmosphere {
   rainIntensity: number;
   windIntensity: number;
   stormIntensity: number;
+  /** Another day than today, when the author tries a season out (adminTrial.ts). */
+  day?: Date;
 }
 
 const OLOMOUC_LAT = 49.5938;

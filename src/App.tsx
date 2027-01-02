@@ -59,6 +59,8 @@ import { MonasteryPanel } from './components/MonasteryPanel';
 import { LootContainerModal } from './components/LootContainerModal';
 import { ADMIN, PUBLIC_EDITION, floorOpen, framed } from './game/edition';
 import { CellaListPanel, CellaPreviewChip } from './components/CellaListPanel';
+import { AdminTrialPanel, AdminTrialTag } from './components/AdminTrialPanel';
+import { NO_TRIAL, adminKit, readTrial, triedAtmosphere, writeTrial, type KitAct, type Trial } from './game/adminTrial';
 import { AbbeyModelView } from './components/AbbeyModelView';
 import { atAbbeyTable, sitsAtTable } from './game/abbeyTable';
 import type { FlyPerch } from './game/abbeyView';
@@ -158,7 +160,7 @@ import { craftTorch, craftSurvival, dropItem, equipItem, setQuickSlot, unequipIt
 import { getSaveIssue, listExpeditionResults, loadExpeditionState, saveExpeditionState } from './game/saveState';
 import { pondsFreeze, swimming } from './game/swim';
 import { seatsInReach, type Seat } from './game/seats';
-import { seasonOf, skyDate } from './game/sky';
+import { seasonOf, skyDay } from './game/sky';
 import { olomoucClock, readTimeLabelMode } from './game/titleAtmosphere';
 import { placeStatus } from './game/placeStatus';
 import {applyLinkedLaunch,buildExpeditionResult,newExpeditionId,downloadResult} from './game/expeditionResult';
@@ -231,7 +233,10 @@ export default function App() {
 }
 
 function Game() {
-  const atmosphere = useOlomoucAtmosphere();
+  const liveAtmosphere = useOlomoucAtmosphere();
+  // The Admin Cella may try another hour, weather and season (ZKOUSENI.md); everywhere else the sky is the one outside
+  const [trial,setTrial]=useState<Trial>(()=>ADMIN?readTrial():NO_TRIAL);
+  const atmosphere=useMemo(()=>ADMIN?triedAtmosphere(liveAtmosphere,trial):liveAtmosphere,[liveAtmosphere,trial]);
   const [seed, setSeed] = useState<number>(linked?.seed ?? straight?.seed ?? 1465);
   const [game, setGame] = useState<GameState>(() => moveIn((() => {
     if (linked) {
@@ -508,7 +513,7 @@ function Game() {
     return ()=>window.clearInterval(timer);
   },[waterRuns,commit]);
   // A winter frost covers the full ponds; the engine reads neither the calendar nor the thermometer itself
-  const season=seasonOf(olomoucClock(skyDate(new Date(),window.location.search)).month);
+  const season=seasonOf(olomoucClock(skyDay(atmosphere,new Date(),window.location.search)).month);
   // The fallback weather is a guess from the month and the hour: the ponds wait for a measured temperature
   const frost=pondsFreeze(season==='winter',atmosphere.source==='fallback'?null:atmosphere.temperatureC,game.frost??true);
   useEffect(()=>{
@@ -650,8 +655,22 @@ function Game() {
   },[game,cellaHidden]);
   const pickCella=useCallback((shown:CellaFeatureId[])=>{standUp();setCellaPick(shown);writeCellaPick(shown);},[standUp]);
   const previewCella=useCallback((on:boolean)=>{standUp();setCellaPreview(on);},[standUp]);
+  // The Admin Cella's trials: sky, things, body and the frame meter
+  const [trialOpen,setTrialOpen]=useState(false),[trialNote,setTrialNote]=useState<string|null>(null);
+  const trialRef=useRef(trialOpen);
+  trialRef.current=trialOpen;
+  const meterRef=useRef<HTMLPreElement>(null);
+  const tryOut=useCallback((next:Trial)=>{setTrial(next);writeTrial(next);},[]);
+  const tryKit=useCallback((what:KitAct)=>{
+    const prev=stateRef.current,done=adminKit(prev,what);
+    setTrialNote(done.note);commit(prev,done.state);
+  },[commit]);
+  const openTrial=useCallback(()=>{
+    setTrialNote(null);setCellaListOpen(false);setTrialOpen(open=>!open);
+    setGame(p=>p.activeInscription?{...p,activeInscription:null}:p);
+  },[]);
   const openCellaList=useCallback(()=>{
-    standUp();setCellaNote(null);setCellaListOpen(true);setCellaPreview(true);
+    standUp();setCellaNote(null);setTrialOpen(false);setCellaListOpen(true);setCellaPreview(true);
     setGame(p=>p.activeInscription?{...p,activeInscription:null}:p);
   },[standUp]);
   const cellaDoor=useCallback(()=>{standUp();const prev=stateRef.current;commit(prev,atDoor(prev));},[commit,standUp]);
@@ -1456,9 +1475,10 @@ function Game() {
       }
 
       if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
-        if (e.key === 'Escape' && cellaListRef.current) {
+        if (e.key === 'Escape' && (cellaListRef.current || trialRef.current)) {
           e.preventDefault();
           setCellaListOpen(false);
+          setTrialOpen(false);
           return;
         }
         if (cur.activeContainerId) {
@@ -1603,7 +1623,7 @@ function Game() {
     return (
       <>
       <TitleScreen
-        liveAtmosphere={atmosphere}
+        liveAtmosphere={liveAtmosphere}
         seed={seed}
         canContinue={saved!==null}
         muted={muted}
@@ -1638,7 +1658,7 @@ function Game() {
     ? game.containers.find((c) => c.id === game.activeContainerId) ?? null
     : null;
   const interactLabel = getContextualInteractLabel(game,controlSettings.combatMode==='realtime3d');
-  const status=placeStatus(game,!!currentFloor.isOutdoors,atmosphere,skyDate(new Date(),window.location.search),readTimeLabelMode());
+  const status=placeStatus(game,!!currentFloor.isOutdoors,atmosphere,skyDay(atmosphere,new Date(),window.location.search),readTimeLabelMode());
   const canSit=!seated&&seatsInReach(game).length>0;
   const atTable=!!atAbbeyTable(game),atChair=!!seated&&sitsAtTable(game,takenSeat??undefined);
   const frontVec = DIR_VECTORS[game.dir];
@@ -1668,6 +1688,7 @@ function Game() {
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <DungeonViewport
             atmosphere={atmosphere}
+            meterRef={ADMIN?meterRef:undefined}
             stateRef={stateRef}
             chunkReadyRef={chunkReadyRef}
             actorIdsRef={actorIdsRef}
@@ -1943,6 +1964,12 @@ function Game() {
           )}
           {ADMIN&&cellaPreview&&!cellaListOpen&&game.mode==='playing'&&!game.activeInscription&&(
             <CellaPreviewChip onList={openCellaList} onOff={()=>previewCella(false)}/>
+          )}
+          {ADMIN&&trial.meter&&<pre ref={meterRef} className="cella-meter" data-testid="trial-meter-out">měřím…</pre>}
+          {ADMIN&&game.mode==='playing'&&<AdminTrialTag trial={trial} open={trialOpen} onOpen={openTrial}/>}
+          {ADMIN&&trialOpen&&game.mode==='playing'&&(
+            <AdminTrialPanel trial={trial} sky={atmosphere} state={game} note={trialNote} onTrial={tryOut} onKit={tryKit}
+              onClose={()=>setTrialOpen(false)}/>
           )}
 
           {/* Reading Plaque / Shrine / Gate Overlay */}

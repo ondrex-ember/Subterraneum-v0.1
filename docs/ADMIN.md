@@ -1,6 +1,6 @@
 # Admin Cella (golden)
 
-**Stav: golden od 1. 1. 2027. Sprint S1: oddělená cela. Sprint S2: admin moucha. Sprint S3: let nad klášter. Sprint S4: funkce. Sprint S5: veřejný základ Celly. Sprint S6: živý model na stole.**
+**Stav: golden od 1. 1. 2027. Sprint S1: oddělená cela. Sprint S2: admin moucha. Sprint S3: let nad klášter. Sprint S4: funkce. Sprint S5: veřejný základ Celly. Sprint S6: živý model na stole. Sprint S7: zkoušení.**
 
 Autorova kopie Celly mimo svět. Stejná místnost a stejná hra, jen s vlastní uloženou hrou. Dveře do Foculu nikam nevedou.
 
@@ -33,6 +33,9 @@ Psací stůl → **Vybavení Celly**: co z Celly dostane veřejnost, náhled, v�
 ## Model kláštera (S6)
 V křesle u velkého stolu otevře `F` živý model. V adminu se dá ze stolu vzít (Vybavení Celly) a z karty stavby jde „Přeletět muškou sem“. Vše v `MODEL-KLASTERA.md`.
 
+## Zkoušení (S7)
+Štítek **Zkoušení** na obraze: jiná hodina, počasí a roční období, věci do batohu, Klid, zdraví, kamna a krb, měřič výkonu. Vše v `ZKOUSENI.md`.
+
 ## Co drží tvou hru
 - Klíče uložené hry v adminu končí `_admin` (`SLOT` v `edition.ts`): výprava, kočka s truhlou, poznámky, výsledky, denní lahvička.
 - Nastavení (ovládání, zvuk, vzhled) je společné.
@@ -44,8 +47,8 @@ V křesle u velkého stolu otevře `F` živý model. V adminu se dá ze stolu vz
 Heslo jen drží běžného hráče venku. Hra běží v prohlížeči, kdo čte kód, dostane se dovnitř; uvidí ale jen svou vlastní hru.
 
 ## Sprinty
-S1 oddělit (hotovo) → S2 admin moucha v Celle (hotovo) → S3 let oknem nad klášter (hotovo) → S4 admin funkce (hotovo) → S5 veřejný základ Celly (hotovo) → S6 živý model kláštera na stole (hotovo).
+S1 oddělit (hotovo) → S2 admin moucha v Celle (hotovo) → S3 let oknem nad klášter (hotovo) → S4 admin funkce (hotovo) → S5 veřejný základ Celly (hotovo) → S6 živý model kláštera na stole (hotovo) → S7 zkoušení (hotovo).
 
-**Další fáze (domluveno 2. 1. 2027, zatím nezačato):** další volby admina na zkoušení, například přepnutí dne a noci.
+**Dál (domluveno 2. 1. 2027, zatím nezačato):** letové převtělení v admin Celle do kavky a netopýra, potom S8: nová veřejná hra od nuly.
 
-**Hlídač:** `src/game/admin.test.ts`, `src/game/adminPocket.test.ts`, `src/game/adminFlight.test.ts`, `src/game/outdoorFlight.test.ts`, `src/game/cellaFeatures.test.ts`, `src/game/abbeyModel.test.ts`.
+**Hlídač:** `src/game/admin.test.ts`, `src/game/adminPocket.test.ts`, `src/game/adminFlight.test.ts`, `src/game/outdoorFlight.test.ts`, `src/game/cellaFeatures.test.ts`, `src/game/abbeyModel.test.ts`, `src/game/adminTrial.test.ts`.

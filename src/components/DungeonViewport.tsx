@@ -13,6 +13,7 @@ import {isCellaSpider} from '../game/cellaSpider';
 import {muscaSight,muscaTarget,BODY_ALARM,MUSCA_SECONDS,type HostSpell} from '../game/musca';
 import {flightFree,freeOffer} from '../game/adminFlight';
 import type {FlyPerch} from '../game/abbeyView';
+import {FrameMeter,meterText} from '../game/frameMeter';
 import {atOpening,flightView,outdoorWorld,placeFly,windLevel,INSIDE_BACK,OUTSIDE_START,WINDOW_IN,WINDOW_OUT} from '../game/outdoorFlight';
 import {createSpiderMotion,onFloor,spiderSurface,stepSpider,toggleSpider,type SpiderMotion} from '../game/araneaMotion';
 import {AraneaHud,type AraneaSnapshot} from './AraneaHud';
@@ -165,6 +166,8 @@ interface Soul {
 
 interface DungeonViewportProps {
   atmosphere: TitleAtmosphere;
+  /** Where the frame meter writes, while it is asked for. */
+  meterRef?: React.RefObject<HTMLElement | null>;
   stateRef: React.MutableRefObject<GameState>;
   animRef: React.MutableRefObject<ViewportAnimState>;
   hasHotspotAction: boolean;
@@ -307,6 +310,7 @@ const FREE_KEYS = new Set([
 
 export const DungeonViewport: React.FC<DungeonViewportProps> = ({
   atmosphere,
+  meterRef,
   stateRef,
   animRef,
   hasHotspotAction,
@@ -1616,6 +1620,7 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
 
     let lastTs = performance.now();
     let visualTime = lastTs / 1000;
+    const meter = new FrameMeter();
     let cancelNext: (() => void) | null = null;
     let active = true;
 
@@ -2472,7 +2477,12 @@ export const DungeonViewport: React.FC<DungeonViewportProps> = ({
         renderer.aloft=!!soulRef.current?.outside;
         // out of the window nothing of the house goes with the eyes: the cat stays, the body is not drawn
         if(renderer.aloft&&anim.realtimeView)anim.realtimeView.cat=null;
+        const meterAt = meterRef?.current, drawFrom = meterAt ? performance.now() : 0;
         renderer.render(seen(), visualTime, dt, anim, activeFreePose, atmosphereRef.current);
+        if (meterAt) {
+          const report = meter.add(rawDt * 1000, performance.now() - drawFrom);
+          if (report) meterAt.textContent = meterText(report, renderer.drawStats());
+        }
         // Friendly flies left alone go about their rooms (flyPet.ts). After the drawing, so the house they feel is this one.
         {
           const state=stateRef.current,pets=flyPetsRef.current,at=state.seed+':'+state.floor;

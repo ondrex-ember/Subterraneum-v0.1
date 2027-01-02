@@ -28,8 +28,9 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Vlastní poznámky | `POZNAMKY.md` | `notes.ts`, `NotesPage.tsx` | `notes.test.ts` | **golden** |
 | Veřejná edice | `VEREJNA-EDICE.md` | `edition.ts`, `editionGate.ts` | `edition.test.ts`, `cellaPublicGame.test.ts` | **golden**; cesta nahoru zavřená, Cella se základem připravená |
-| Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts`, `adminFlight.ts` | `admin.test.ts`, `adminPocket.test.ts`, `adminFlight.test.ts` | **golden**; S1 cela, S2 moucha, S3 let ven, S4 funkce |
+| Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts`, `adminFlight.ts` | `admin.test.ts`, `adminPocket.test.ts`, `adminFlight.test.ts` | **golden**; S1 cela, S2 moucha, S3 let ven, S4 funkce, S7 zkoušení |
 | Vybavení Celly a co z ní dostane veřejnost | `CELLA-FUNKCE.md` | `cellaFeatures.ts`, `cellaAdmin.ts`, `maps/cella-public.json`, `CellaListPanel.tsx` | `cellaFeatures.test.ts`, `cellaPublicGame.test.ts` | **golden**; platí ve veřejné edici (S5) |
+| Zkoušení v admin Celle (obloha, věci, výkon) | `ZKOUSENI.md` | `adminTrial.ts`, `frameMeter.ts`, `AdminTrialPanel.tsx` | `adminTrial.test.ts` | **golden** (S7) |
 | Živý model kláštera na stole | `MODEL-KLASTERA.md` | `abbeyModel.ts`, `abbeyTable.ts`, `abbeyView.ts`, `AbbeyModelView.tsx` | `abbeyModel.test.ts` | **golden** (S6) |
 | Let venku (oknem nad klášter) | `LET-VENKU.md` | `outdoorFlight.ts`, `outdoorRayIndex.ts`, `renderer3d.ts` | `outdoorFlight.test.ts`, `outdoorRayIndex.test.ts` | **golden**; zatím moucha |
 | Letci (profil letu) | `LETCI.md` | `flyers.ts`, `muscaMotion.ts` | `flyers.test.ts` | **golden**; zatím moucha |
@@ -63,6 +64,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Mapa kláštera na pergamenu z dat hry | `MonasteryMap.tsx` |
 | Zmenšenina kláštera z dat hry, na stůl i do okna ([MODEL-KLASTERA.md](MODEL-KLASTERA.md)) | `buildAbbeyModel` v `abbeyModel.ts` |
 | Okno s 3D předmětem v plném rozlišení, ovládání myší, prsty i klávesami, popisky bez překryvů | `AbbeyModelView.tsx`, `abbeyView.ts` (`placeLabels`) |
+| Jiná hodina, počasí a období nad živou oblohou ([ZKOUSENI.md](ZKOUSENI.md)) | `triedAtmosphere` v `adminTrial.ts`, `skyDay` v `sky.ts` |
+| Měřič snímků a zátěže kreslení ([ZKOUSENI.md](ZKOUSENI.md)) | `FrameMeter` v `frameMeter.ts` |
 | Schody | `createStairUp`, `createStairDown` v `stairwell.ts` |
 | Kolize s tím, co je venku nakresleno ([LET-VENKU.md](LET-VENKU.md)) | `OutdoorRayIndex` v `outdoorRayIndex.ts` |
 | Vítr psaný kódem (titulní obrazovka, let venku) | `TitleWeatherAudio` v `audio/titleWeatherAudio.ts`, `setState(hraje, déšť, vítr)` |

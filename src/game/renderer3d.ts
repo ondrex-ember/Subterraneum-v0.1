@@ -20,7 +20,8 @@ import {ReliefTravel,poolEye} from './reliefView';
 import {TowerTravel,floorOf,floorSpot,towerLamp,type FloorId} from './churchTower';
 import {onLevel} from './world/caveLevels';
 import {CAVE_POOL} from './world/caveRelief';
-import {computeSky,skyDate,lightning,type Sky} from './sky';
+import {computeSky,skyDay,lightning,type Sky} from './sky';
+import type {DrawStats} from './frameMeter';
 import {createFallingWeather,fogDensity,outdoorDressing,outdoorLight,paintSkyDome,skyDirection} from './outdoorSky';
 import {buildSilvaForest} from './silvaRenderer';
 import {SpiderModel} from './spiderModel';
@@ -273,7 +274,7 @@ export class Dungeon3DRenderer {
   private skyNow(atmosphere?:TitleAtmosphere):Sky{
     const minute=Math.floor(Date.now()/60000),kept=this.skyAt;
     if(kept&&kept.from===atmosphere&&kept.minute===minute)return kept.sky;
-    const sky=computeSky(atmosphere??initialOlomoucAtmosphere(),skyDate(new Date(),typeof window==='undefined'?'':window.location.search));
+    const sky=computeSky(atmosphere??initialOlomoucAtmosphere(),skyDay(atmosphere,new Date(),typeof window==='undefined'?'':window.location.search));
     this.skyAt={from:atmosphere,minute,sky};
     return sky;
   }
@@ -1041,6 +1042,15 @@ export class Dungeon3DRenderer {
     return this._isCameraMoving;
   }
 
+  private drawnCalls=0;
+  private drawnTriangles=0;
+  /** For the frame meter: what the last picture took (docs/ZKOUSENI.md). */
+  public drawStats():DrawStats{
+    const {memory}=this.renderer.info;
+    return {calls:this.drawnCalls,triangles:this.drawnTriangles,geometries:memory.geometries,textures:memory.textures,
+      width:this.domElement.width,height:this.domElement.height,software:this.isSoftwareGl};
+  }
+
   /** Resizes the low-res pixel-art WebGL drawing buffer cleanly while CSS upscales pixelated */
   public setViewportSize(cssWidth: number, cssHeight: number): void {
     const w = Math.max(320, Math.round(cssWidth));
@@ -1619,6 +1629,8 @@ export class Dungeon3DRenderer {
 
     // 8. Render crisp pixel-art WebGL frame
     this.renderer.render(this.scene, this.camera);
+    // what the room itself cost, before a second pass counts over it
+    this.drawnCalls=this.renderer.info.render.calls;this.drawnTriangles=this.renderer.info.render.triangles;
     if(flyEyes>0){
       this.muscaVision??=new MuscaVision();
       this.muscaVision.paint(this.renderer,this.camera.aspect,!!floorMap.isOutdoors,flyEyes);
