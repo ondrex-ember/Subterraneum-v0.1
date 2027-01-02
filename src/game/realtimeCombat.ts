@@ -3,6 +3,7 @@ import {directionMode, meleeWeapon, meleeReachTiles, hasMeleeShield, canWeaponPa
 import type {MeleeAttackMode, MeleeImpactEvent, WeaponId} from './types';
 import {FLY_HOMES} from './cellaFly';
 import {ARANEA_DUMMY_ID,FRIEND_IDS,isCellaFriend} from './cellaSpider';
+import {dormantWinged} from "./winged";
 import {isStoneGiant,isDormantStoneGiant,GIANT_WAKE_SECONDS,GIANT_RADIUS_TILES} from './stoneGiant';
 /**
  * Ultima Underworld II-Inspired Real-Time 3D D&D 5e Combat Simulation
@@ -200,6 +201,8 @@ export const SCRIBE_COOLDOWNS: Record<RealtimeScribeActionId, number> = {
   spell_lux: 4.0,
   spell_musca: 5.0,
   spell_aranea: 5.0,
+  spell_vespertilio: 5.0,
+  spell_monedula: 5.0,
   spell_aqua: 6.0,
   spell_glacies: 7.0,
   player_tactic: 6.0,
@@ -222,6 +225,9 @@ export interface EnemyArchetypeSpeed {
 export function getEnemyMobility(enemy: DungeonEnemy): EnemyArchetypeSpeed {
   switch (enemy.sprite) {
     case 'giant_fly':return {moveSpeed:2.05,meleeRange:.85,strikeReach:1.28,radius:.16,detectRange:1.8};
+    case 'bat':case 'jackdaw':return {moveSpeed:2.05,meleeRange:0,strikeReach:0,radius:.11,detectRange:0};
+    case 'giant_bat':return {moveSpeed:2.05*1.5,meleeRange:.85,strikeReach:1.25,radius:.26,detectRange:4};
+    case 'giant_jackdaw':return {moveSpeed:2.05*1.7,meleeRange:.85,strikeReach:1.25,radius:.22,detectRange:4};
     case 'stone_giant':return {moveSpeed:0,meleeRange:1.75,strikeReach:2.05,radius:GIANT_RADIUS_TILES,detectRange:6.5};
     case 'wolf':
       return { moveSpeed: 1.55, meleeRange: 1.05, strikeReach: 1.55, radius: 0.31, detectRange: 6.8 };
@@ -305,6 +311,8 @@ export function createRealtimeCombatRuntime(state: GameState): RealtimeCombatRun
         spell_lux: 0,
         spell_musca: 0,
         spell_aranea: 0,
+        spell_vespertilio: 0,
+        spell_monedula: 0,
         spell_aqua: 0,
         spell_glacies: 0,
         player_tactic: 0,
@@ -887,7 +895,7 @@ export function stepRealtimeCombat(
 
   for (const actor of actors) {
     const enemy = state.enemies.find((e) => e.id === actor.id && !e.defeated && e.floor === state.floor);
-    if (!enemy) continue;
+    if (!enemy||isCellaFriend(enemy)) continue;
 
     if (actor.hitRecoil > 0) actor.hitRecoil = Math.max(0, actor.hitRecoil - dt * 4.5);
     if (actor.lungeAmount > 0 && actor.aiState !== 'strike') {
@@ -912,6 +920,7 @@ export function stepRealtimeCombat(
       }
     }
 
+    if(dormantWinged(enemy)){actor.aiState='idle';actor.vx=actor.vz=actor.windupProgress=actor.lungeAmount=0;continue;}
     if(isStoneGiant(enemy)){
       actor.wx=enemy.x+.5;actor.wz=enemy.y+.5;actor.vx=actor.vz=0;
       if(isDormantStoneGiant(enemy)){actor.aiState='idle';actor.windupProgress=actor.lungeAmount=0;continue;}
@@ -1265,7 +1274,7 @@ export function buildRealtimeHudSnapshot(
         aiState: actor.aiState,
         windupProgress: actor.windupProgress,
         intentLabel: intent.label,
-        neutral:isDormantStoneGiant(enemy),
+        neutral:isDormantStoneGiant(enemy)||dormantWinged(enemy),
         intentKind: intent.kind,
         intentDisruptable: Boolean(intent.disruptable),
         moraleState: enemy.moraleState,

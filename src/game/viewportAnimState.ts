@@ -43,7 +43,7 @@ export interface RealtimeViewportVisual {
   /** Felis while she uses one of her powers; null leaves her to her own walk. */
   cat: CatPose | null;
   /** The scribe is looking through her eyes; here his body stands (tiles). */
-  soul: { x: number; y: number; yaw: number; kind?:'cat'|'fly'; targetId?:string; spider?:boolean; form?:'young'|'mother' } | null;
+  soul: { x: number; y: number; yaw: number; kind?:'cat'|'fly'; targetId?:string; spider?:boolean; spell?:import('./musca').HostSpell; focus?:boolean; echoAt?:number; form?:'young'|'mother' } | null;
 }
 
 export interface ViewportAnimState {
@@ -72,6 +72,7 @@ export interface ViewportAnimState {
   director?: { position: import('three').Vector3; quaternion: import('three').Quaternion; k: number; enemyId: string } | null;
   /** Friendly flies out and about (flyPet.ts): where each model goes instead of its square, and whether it is on the wing. */
   webbed?: ReadonlyMap<string, unknown>;
+  wingedPets?:ReadonlyMap<string,import("./wingedPet").WingedPet>;
   flyPets?: ReadonlyMap<string, { position: import('three').Vector3; quaternion: import('three').Quaternion; airborne: boolean }>;
   /** The weapon and the shield are put away and the hand is free. */
   weaponsAway?: boolean;
@@ -79,4 +80,6 @@ export interface ViewportAnimState {
   coveredBelow?: number;
   /** Share of the view behind the panel of the real-time fight, however wide it is; the hand on the weapon stays above it. */
   panelBelow?: number;
+  /** The thing a jackdaw holds in its beak (game/beakThings.ts). */
+  beakCarry?: string;
 }

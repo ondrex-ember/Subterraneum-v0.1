@@ -1,3 +1,6 @@
+import {VespertilioAudio,type BatSelfMotion} from "./audio/VespertilioAudio";
+import {MonedulaAudio,loadMonedulaSamples,type MonedulaSelfMotion} from "./audio/MonedulaAudio";
+import type {WingedSpell} from "./winged";
 import {aliveFly,gridFlyField,type FlyField} from './audio/flyField';
 import type {flyAcoustic} from './muscaMotion';
 import {MusicaTransport,playlistSnapshot,type PlaylistSnapshot} from './audio/musicaSynth';
@@ -50,7 +53,54 @@ function writePref(key:string,value:string){try{localStorage.setItem(key,value);
 function readMusicEnabled(){try{return localStorage.getItem(MUSIC_PREF)!=='off';}catch{return true;}}
 const scoreScenes:Record<Scene['floor'],MusicScene>={[-2]:'grove',[-1]:'monastery',0:'grove',1:'cellar',2:'crypt',3:'crypt',5:'crypt'};
 
+const birdSamples:Record<string,string>=(()=>{try{return import.meta.glob('../assets/subterraneum/audio/monedula/*.wav',{eager:true,query:'?url',import:'default'}) as Record<string,string>;}catch{return {};}})();
 export class DungeonAudio {
+  private batAudio?:VespertilioAudio;
+  private birdAudio?:MonedulaAudio;
+  private batSelf:BatSelfMotion|null=null;
+  private birdSelf:MonedulaSelfMotion|null=null;
+  private wingedField:import('./audio/wingedField').WingedField|null=null;
+  private ensureWingedAudio(){
+    if(!this.ctx||!this.mixer||this.ctx.state!=='running'||this.settings.muted||this.hidden||this.scene?.mode!=='playing'||this.disposed)return false;
+    if(!this.batAudio)this.batAudio=new VespertilioAudio(this.ctx,this.mixer.creaturesInput,this.mixer.nearCreaturesInput);
+    if(!this.birdAudio){
+      const bird=this.birdAudio=new MonedulaAudio(this.ctx,this.mixer.creaturesInput,this.mixer.nearCreaturesInput);
+      void loadMonedulaSamples(this.ctx,file=>birdSamples['../assets/subterraneum/audio/monedula/'+file]??'').then(r=>bird.setSampleBank(r.bank));
+    }
+    return true;
+  }
+  setWingedMotion(spell:WingedSpell|null,motion:{flying:boolean;speed01:number;wind?:number}|null,echo=false){
+    if(!echo){this.skyWind=spell?motion?.wind??0:0;this.reconcileFlightWind();}
+    if(!spell){this.batSelf=this.birdSelf=null;this.batAudio?.update([],null);this.birdAudio?.update([],null);return;}
+    if(!this.ensureWingedAudio())return;
+    if(echo){this.batAudio?.echo();return;}
+    this.batSelf=spell==='vespertilio'&&motion?{flying:motion.flying,hanging:!motion.flying,speed01:motion.speed01}:null;
+    const prev=this.birdSelf;
+    this.birdSelf=spell==='monedula'&&motion?{id:'self',flight:motion.flying?'flapping':'perched',speed01:motion.speed01}:null;
+    if(prev&&this.birdSelf&&prev.flight!==this.birdSelf.flight){if(motion?.flying)this.birdAudio?.takeoff();else this.birdAudio?.landing();}
+    this.batAudio?.update(this.wingedField?.bats??[],this.batSelf);this.birdAudio?.update(this.wingedField?.birds??[],this.birdSelf);
+  }
+  setWingedField(field:import('./audio/wingedField').WingedField|null){
+    const previous=this.wingedField;this.wingedField=field;if(!field){this.batAudio?.clear();this.birdAudio?.clear();return;}
+    if(!field.bats.length&&!field.birds.length&&!this.batSelf&&!this.birdSelf&&!this.batAudio&&!this.birdAudio)return;
+    if(this.ensureWingedAudio()){
+      if(previous){
+        for(const bat of field.bats){
+          // roused, and again as each stoop begins: the cry is what tells where it comes from
+          if(field.provoked.has(bat.id)&&!previous.provoked.has(bat.id)||field.striking.has(bat.id)&&!previous.striking.has(bat.id))this.batAudio?.alarm(bat.gain,bat.pan,bat.large,bat.occlusion);
+        }
+        for(const bird of field.birds){
+          if(field.provoked.has(bird.id)&&!previous.provoked.has(bird.id))this.birdAudio?.alarm(bird);
+          if(field.striking.has(bird.id)&&!previous.striking.has(bird.id))this.birdAudio?.peck(bird,false);
+        }
+      }
+      this.batAudio?.update(field.bats,this.batSelf);this.birdAudio?.update(field.birds,this.birdSelf);
+    }
+  }
+  birdPeckSound(){if(this.ensureWingedAudio())this.birdAudio?.peck();}
+  /** The jackdaw takes a thing in its beak, or lets it go. */
+  birdBeakSound(kind:'take'|'drop'){if(this.ensureWingedAudio()){if(kind==='take')this.birdAudio?.pickup();else this.birdAudio?.drop();}}
+
   private ctx:AudioContext|null=null;
   private mixer:AudioMixer|null=null;
   private bank:SampleBank|null=null;
@@ -78,6 +128,8 @@ export class DungeonAudio {
   private musca:ReturnType<typeof flyAcoustic>|null=null;
   /** The wind round one who flies out of doors: the draught of the title screen, without its rain (docs/LET-VENKU.md). */
   private flightWind:TitleWeatherAudio|null=null;
+  /** The wind round one who is a bat or a jackdaw out of doors. */
+  private skyWind=0;
   private flyField:FlyField|null=null;
   private titleWeather:TitleWeatherAudio|null=null;
   private titleWeatherLevels={rain:0,wind:0};
@@ -223,6 +275,7 @@ export class DungeonAudio {
     }
   }
   private cancelScene(fade=.045):void{
+    this.batAudio?.clear();this.birdAudio?.clear();this.wingedField=null;this.batSelf=this.birdSelf=null;
     this.generation++;
     this.mixer?.stopShots(fade);
     for(const slot of this.slots.values())slot.voice?.stop(fade);
@@ -261,7 +314,7 @@ export class DungeonAudio {
   }
   /** One perspective bed, owned by the normal scene lifecycle. No repeated buzz one-shots. */
   private reconcileFlightWind():void{
-    const level=this.musca?.wind??0;
+    const level=Math.max(this.musca?.wind??0,this.skyWind);
     const active=level>.01&&this.scene?.mode==='playing'&&!this.settings.muted&&!this.hidden&&!this.disposed&&this.ctx?.state==='running';
     if(active&&this.ctx&&this.mixer&&!this.flightWind){
       try{this.flightWind=new TitleWeatherAudio(this.ctx,this.mixer.ambienceInput);}
@@ -406,7 +459,7 @@ export class DungeonAudio {
   }
   dispose():void{
     if(this.disposed)return;
-    this.disposed=true;this.titleWeather?.dispose();this.titleWeather=null;this.flightWind?.dispose();this.flightWind=null;this.musica?.dispose();this.musica=null;this.cancelScene(.005);this.mixer?.dispose();
+    this.disposed=true;this.batAudio?.dispose();this.birdAudio?.dispose();this.titleWeather?.dispose();this.titleWeather=null;this.flightWind?.dispose();this.flightWind=null;this.musica?.dispose();this.musica=null;this.cancelScene(.005);this.mixer?.dispose();
     if(this.ctx)void this.ctx.close().catch(()=>{});
     this.ctx=null;this.mixer=null;this.bank=null;this.heart=null;
   }

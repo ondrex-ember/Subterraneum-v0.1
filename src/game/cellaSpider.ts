@@ -1,3 +1,5 @@
+import {isWingedFriend} from './winged';
+import {WINGED_ROUTES} from './wingedRoutes';
 import {createEnemyPreset} from './enemyCatalog';
 import {FLY_HOMES,isCellaFly} from './cellaFly';
 import {PRECINCT} from './precinctData';
@@ -18,9 +20,9 @@ export const SPIDER_HOMES=[
 export const isCellaSpider=(e:Pick<DungeonEnemy,'id'|'sprite'|'floor'>):boolean=>
  e.sprite==='spiderling'&&SPIDER_HOMES.some(h=>h.id===e.id&&h.floor===e.floor);
 /** Whoever lives at the abbey as a friend: never a foe, a target or a body in the way. */
-export const isCellaFriend=(e:Pick<DungeonEnemy,'id'|'sprite'|'floor'>):boolean=>isCellaFly(e)||isCellaSpider(e);
+export const isCellaFriend=(e:Pick<DungeonEnemy,'id'|'sprite'|'floor'>):boolean=>isCellaFly(e)||isCellaSpider(e)||isWingedFriend(e);
 /** For the fighting loop, which knows its actors only by ID. */
-export const FRIEND_IDS:ReadonlySet<string>=new Set([...FLY_HOMES,...SPIDER_HOMES].map(h=>h.id));
+export const FRIEND_IDS:ReadonlySet<string>=new Set([...FLY_HOMES,...SPIDER_HOMES,...WINGED_ROUTES].map(h=>h.id));
 
 export function installCellaSpider(s:Pick<GameState,'floors'|'enemies'>):boolean{
  // Synthetic/editor scenarios may deliberately carry no original dungeon inhabitants.

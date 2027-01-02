@@ -82,19 +82,21 @@ Výhoda a nevýhoda se vzájemně ruší.
 **Smrt:** Písař na 0 HP = konec výpravy. Havel hází záchrany proti smrti (10+ úspěch, 1 = dva neúspěchy, 20 = vstane s 1 HP, tři neúspěchy = Infirmarium na 1–2 dny, neumírá).
 **Léčení:** obvaz 8 + DUV. Táboření = plné HP a +35 klidu; ohniště jen únava; Boží muka půl HP a +30 klidu za louč a chléb; Foculus vše naplno. Lůžko v Celle: HP naplno, klid +30 a ze zbytku do 100 dají hořící kamna 80 % a krb Foculu 20 % (`cellaWarmth`, `restedCalm`; čísla drží `stove.test.ts`, karta `TOPENI.md`).
 
-### Vtělení (Musca, Aranea)
+### Vtělení (Musca, Aranea, Vespertilio, Monedula)
 
 Jen ve 3D v reálném čase. Tělo zůstává na místě; po návratu je, jak bylo.
 
 | | Pravidlo |
 |---|---|
-| Cena | 12 klidu (Musca i Aranea); návratem se nevrací |
-| Hostitel | živá moucha nebo pavouček do 3 polí, čelem k němu, na dohled, který o družině neví |
+| Cena | 12 klidu (všechna čtyři); návratem se nevrací |
+| Hostitel | živá moucha, pavouček, přátelský netopýr nebo kavka do 3 polí, čelem k němu, na dohled, který o družině neví |
 | Kdy ne | boj, probuzený nepřítel na patře, plavání, jáma a římsy |
 | Doba | 30 s |
 | Konec | klávesa Návrat, čas, smrt hostitele; probuzený nepřítel do 1,5 pole od těla přeruší |
 
-**Výjimka: Admin Cella** (jen autor, `ADMIN.md`): Musca odkudkoli z místnosti, bez ceny klidu, bez času, bez cooldownu a nic ji nepřeruší ani nezraní; smí i oknem ven nad klášter (`LET-VENKU.md`), kde se jen dívá. Aranea má i tam běžná pravidla. Panel Zkoušení (`ZKOUSENI.md`) smí autorovi v admin hře přidat věci a nastavit Klid, zdraví, kamna a krb mimo pravidla; do vlastní hry se nic z toho nedostane.
+**Kavka a netopýr** (`VESPERTILIO-MONEDULA.md`): kavka klovne do 0,7 m za 2–4 zranění (jednou za vteřinu) a nosí malé věci v zobáku (`VTELENI.md`); netopýr má ozvěnu do 8 polí. Obří netopýr a obří kavka nezaútočí, dokud je nevyruší úder.
+
+**Výjimka: Admin Cella** (jen autor, `ADMIN.md`): každé tělo (i kočka) odkudkoli z místnosti, bez ceny klidu, bez času, bez cooldownu a nic ho nepřeruší ani nezraní; létající smějí i oknem ven nad klášter (`LET-VENKU.md`). Panel Zkoušení (`ZKOUSENI.md`) smí autorovi v admin hře přidat věci a nastavit Klid, zdraví, kamna a krb mimo pravidla; do vlastní hry se nic z toho nedostane.
 
 Čísla drží `rulesGolden.test.ts`, výjimku `adminFlight.test.ts`, letové hodnoty jsou v `LETCI.md`.
 

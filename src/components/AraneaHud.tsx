@@ -33,10 +33,10 @@ export function AraneaHud({hud,onReturn,onSnap,onThread,onMorph,onWeb}:{hud:Aran
    reading={hud.form==='mother'?(hud.web?'Použita':'Připravena'):WHERE[hud.surface]} readingLabel={hud.form==='mother'?'Síť':'Povrch'}
    surfaceGlyph={hud.surface==='thread'?'↕':hud.form==='mother'?'✳':hud.surface==='wall'?'▥':hud.surface==='ceiling'?'▔':'▁'} actions={actions}/>:
   <section className="musca-hud aranea-hud" data-form={hud.form} aria-label="Převtělení Aranea" onPointerDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
-   <header><span>✦</span> {hud.form==='mother'?'ARANEA MATER':'ARANEA'} <span className="musca-heading">{hud.heading}</span><strong>{Math.ceil(hud.left)} s</strong></header>
+   <header><span>✦</span> {hud.form==='mother'?'ARANEA MATER':'ARANEA'} <span className="musca-heading">{hud.heading}</span><strong>{Number.isFinite(hud.left)?`${Math.ceil(hud.left)} s`:'∞'}</strong></header>
    <div className="musca-gauges">
     <div><label>Život {hud.hp}/{hud.maxHp}</label><meter min={0} max={hud.maxHp} value={hud.hp}/></div>
-    <div><label>Výdrž převtělení</label><meter min={0} max={30} value={Math.max(0,hud.left)}/></div>
+    <div><label>Výdrž převtělení</label><meter min={0} max={30} value={Math.max(0,Math.min(30,hud.left))}/></div>
     <div><label>Povrch</label><b>{WHERE[hud.surface]}</b></div>
    </div>
    <div className="musca-actions">

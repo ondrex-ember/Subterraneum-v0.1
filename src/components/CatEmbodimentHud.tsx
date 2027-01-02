@@ -37,8 +37,10 @@ export const CatEmbodimentHud: React.FC<CatEmbodimentHudProps> = ({
   onStopPropagation,
 }) => {
   const senses = state ? computeCatSensoryReadout(state) : null;
+  // the author in the Admin Cella has no clock (docs/VTELENI.md)
+  const endless = !Number.isFinite(soulLeft);
   const seconds = Math.max(0, Math.ceil(soulLeft));
-  const tetherRatio = Math.max(0, Math.min(1, soulLeft / MAX_SOUL_SECONDS));
+  const tetherRatio = endless ? 1 : Math.max(0, Math.min(1, soulLeft / MAX_SOUL_SECONDS));
   const ringCircumference = 2 * Math.PI * 22;
   const ringOffset = ringCircumference * (1 - tetherRatio);
   const fading = soulLeft <= 4.5;
@@ -133,7 +135,7 @@ export const CatEmbodimentHud: React.FC<CatEmbodimentHudProps> = ({
               transform="rotate(-90 26 26)"
             />
           </svg>
-          <b className="font-mono-num">{seconds} s</b>
+          <b className="font-mono-num">{endless ? '∞' : `${seconds} s`}</b>
         </span>
         <span className="cat-embody-return-copy">
           <strong>Zpět do těla</strong>

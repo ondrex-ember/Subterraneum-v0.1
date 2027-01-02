@@ -1,7 +1,10 @@
 /** The author's trials in the Admin Cella (docs/ZKOUSENI.md): another hour, weather and season than those outside,
  * and things, Calm, health and fires set at will. Nothing here runs in the public game or in the author's own one. */
 import {ADMIN,SLOT} from './edition';
-import {createInitialGameState,appendLog,cloneState} from './engine';
+import {createInitialGameState,appendLog,cloneState,DIR_VECTORS} from './engine';
+import {createEnemyPreset} from './enemyCatalog';
+import {tileAt} from './world/worldStore';
+import {WINGED,type WingedSpell} from './winged';
 import {bagCount,changeBag,fitsInBag,forgetLent,lentCount} from './inventory';
 import {ITEM_IDS,itemName,type ItemId} from './itemCatalog';
 import {BASKET_LOGS,LOG_SECONDS,STOVE_LOGS,coldStove,logsWord} from './stove';
@@ -104,7 +107,31 @@ export type KitAct=
  |{kind:'calm';value:number}
  |{kind:'health';share:number}
  |{kind:'stove';to:Stoves}
- |{kind:'hearth';lit:boolean};
+ |{kind:'hearth';lit:boolean}
+ /** A giant to try the winged fight on, and taking it away again. */
+ |{kind:'foe';spell:WingedSpell}
+ |{kind:'foeAway'};
+
+export const TRIAL_FOE_ID='admin_trial_foe';
+/** A free square two or three steps off, ahead of the party if there is one. */
+function foeSquare(state:GameState):{x:number;y:number}|undefined{
+ const ahead=DIR_VECTORS[state.dir],seen=new Set([state.x+','+state.y]),queue=[{x:state.x,y:state.y,d:0}];
+ let best:{x:number;y:number;score:number}|undefined;
+ for(let i=0;i<queue.length;i++){
+  const p=queue[i];
+  if(p.d>=2){
+   const t=tileAt(state,state.floor,p.x,p.y)!,score=(p.x-state.x)*ahead.dx+(p.y-state.y)*ahead.dy-p.d*.1;
+   if(!t.loot&&!t.facility&&!state.enemies.some(e=>!e.defeated&&e.floor===state.floor&&e.x===p.x&&e.y===p.y)&&(!best||score>best.score))best={x:p.x,y:p.y,score};
+  }
+  if(p.d===3)continue;
+  for(const v of Object.values(DIR_VECTORS)){
+   const n={x:p.x+v.dx,y:p.y+v.dy,d:p.d+1},k=n.x+','+n.y;
+   if(seen.has(k)||tileAt(state,state.floor,n.x,n.y)?.kind!=='floor')continue;
+   seen.add(k);queue.push(n);
+  }
+ }
+ return best;
+}
 
 const STOVE_KIT:readonly [ItemId,number][]=[['axe',1],['flint_steel',1],['tinder',3],['firewood',6]];
 export const KIT_ITEMS:readonly ItemId[]=[...ITEM_IDS].sort((a,b)=>itemName(a).localeCompare(itemName(b),'cs'));
@@ -151,6 +178,17 @@ export function adminKit(state:GameState,act:KitAct,admin:boolean=ADMIN):{state:
  if(act.kind==='stove'){
   next.monastery.stove=act.to==='cold'?coldStove():{lit:act.to==='lit',heat:STOVE_LOGS*LOG_SECONDS,basket:BASKET_LOGS};
   return done(act.to==='cold'?'kamna jsou studená a koš prázdný.':'v kamnech '+STOVE_LOGS+' '+logsWord(STOVE_LOGS)+(act.to==='lit'?', hoří.':', nezatopeno.'));
+ }
+ if(act.kind==='foe'||act.kind==='foeAway'){
+  const there=next.enemies.some(e=>e.id===TRIAL_FOE_ID);
+  if(next.activeEnemyId===TRIAL_FOE_ID)return no('Nejdřív boj ukonči.');
+  next.enemies=next.enemies.filter(e=>e.id!==TRIAL_FOE_ID);
+  if(act.kind==='foeAway')return there?done('přivolaný protivník je pryč.'):no('Žádný přivolaný protivník tu není.');
+  const at=foeSquare(next);
+  if(!at)return no('Tady na něj není místo.');
+  const foe={...createEnemyPreset(WINGED[act.spell].enemy,next.floor,at.x,at.y,'trial'),id:TRIAL_FOE_ID,training:true as const,xpReward:0,loot:[]};
+  next.enemies.push(foe);
+  return done(foe.name+' je opodál. Nezaútočí, dokud ho nevyrušíš.');
  }
  next.monastery.fuel=act.lit?86400:0;
  return done(act.lit?'krb ve Foculu hoří.':'krb ve Foculu vyhasl.');

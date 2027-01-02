@@ -1,3 +1,4 @@
+import {dormantWinged} from './winged';
 import {isCellaFriend} from './cellaSpider';
 import {isSpider,sameBrood,inSpiderNest} from './spiderNest';
 import {crackBetween} from './cracks';
@@ -140,8 +141,12 @@ export function provokeStoneGiant(state:GameState,e:DungeonEnemy):boolean{
  if(!isDormantStoneGiant(e))return false;
  const roam=memory(e,state);roam.giantProvoked=true;persist(state,e,roam);markEnemyEngaged(state,e);return true;
 }
+export function provokeWinged(state:GameState,e:DungeonEnemy):boolean{
+ if(!dormantWinged(e))return false;
+ const roam=memory(e,state);roam.wingedProvoked=true;persist(state,e,roam);markEnemyEngaged(state,e);return true;
+}
 export function markEnemyEngaged(state:GameState,e:DungeonEnemy):void{
- if(isDormantStoneGiant(e))return;
+ if(isDormantStoneGiant(e)||dormantWinged(e))return;
  const roam=memory(e,state),a=roam.awareness!;
  a.level='alerted';a.last={x:state.x,y:state.y};a.warning=0;a.lost=0;a.facing=face(e,state);
  delete roam.investigation;delete roam.retreat;delete roam.aid;persist(state,e,roam);
@@ -167,7 +172,7 @@ function patrolGoal(state:GameState,e:DungeonEnemy,home:Point,containers:Set<str
 /** Which foes would go and look when a stone clatters down: people and beasts that are not already on to the party.
  * The dead, the armour of the forge, the giant, spiders and a coiled snake pay a falling stone no mind. */
 export const followsNoise=(state:GameState,e:DungeonEnemy)=>alive(e)&&e.floor===state.floor&&!isCellaFriend(e)&&!isCaged(state,e)&&e.moraleState==='steady'&&
- (kindOf(e)==='humanoid'||kindOf(e)==='beast')&&!isStoneGiant(e)&&!isSpider(e.sprite)&&e.sprite!=='giant_snake'&&e.sprite!=='fire_guardian';
+ (kindOf(e)==='humanoid'||kindOf(e)==='beast')&&!isStoneGiant(e)&&!dormantWinged(e)&&!isSpider(e.sprite)&&e.sprite!=='giant_snake'&&e.sprite!=='fire_guardian';
 /** The square next on the way to `to`, or undefined when there is no way within `limit` squares. */
 export const routeStep=(from:Point,to:Point,limit:number,walk:(p:Point)=>boolean):Point|undefined=>
  bestStep(from,to,limit,neighbors(from).filter(walk),walk);
@@ -208,6 +213,7 @@ export function advanceEnemyExploration(state:GameState,trigger:ExplorationTrigg
  const breachTarget=trigger==='breach_noise'?candidates.filter(e=>kindOf(e)==='humanoid'&&heardDistance(state,e,party,ENEMY_ROAM.breachNoise)<=ENEMY_ROAM.breachNoise)
    .sort((a,b)=>heardDistance(state,a,party,7)-heardDistance(state,b,party,7)||a.id.localeCompare(b.id))[0]?.id:undefined;
  for(const e of candidates){
+  if(dormantWinged(e))continue;
   if(isStoneGiant(e)){if(!isDormantStoneGiant(e)&&dist(e,party)===1&&!result.approaching)result.approaching=e;continue;}
   const archetype=kindOf(e),roam=memory(e,state),a=roam.awareness!,home={x:roam.homeX,y:roam.homeY};
   const shotTarget=(trigger==='shot'||trigger==='step')&&e.id===shotTargetId;
@@ -407,7 +413,7 @@ export function campThreats(state:GameState):CampThreat[]{
  const active=localEnemies(state),occupied=new Set(active.map(key)),containers=containerKeys(state);
  const results:CampThreat[]=[];
  for(const e of active){
-  if(isStoneGiant(e)||dist(e,state)>6||e.sprite==='spider_mother'&&dist(e,state)!==1)continue;
+  if(isStoneGiant(e)||dormantWinged(e)||dist(e,state)>6||e.sprite==='spider_mother'&&dist(e,state)!==1)continue;
   const home=homeOf(e),walk=walkFor(state,e,occupied,containers);
   const seen=new Set([key(e)]),queue:{p:Point;path:Point[]}[]=[{p:e,path:[]}];
   for(let i=0;i<queue.length;i++){

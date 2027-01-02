@@ -8,6 +8,7 @@ import {MELEE_MODE_SPECS} from './meleeCombat';
 import {directionMode, canWeaponParry, hasMeleeShield} from './meleeAdapter';
 import type {MeleeAttackMode} from './types';
 import {infillAt,INFILL_GRATE_XP} from './staticInfill';
+import {installCellaWinged} from './cellaWinged';
 import {installCellaFly} from './cellaFly';
 import {installCellaSpider,isCellaFriend} from './cellaSpider';
 import {axeByStove,bookShown,cellaHas} from './cellaFeatures';
@@ -98,13 +99,16 @@ import {buildOf,canAimAtHead,stoneChance,stoneZone,throwLevel,STONE_RANGE,type S
 import {burnTorch,torchBlocker,kindleTorch,torchReserve,bestTorch,torchCount,cheapestTorch,type TorchItemId} from './torchSystem';
 import {generatedAnimalLoot} from './survivalRecipes';
 import {installGallery,GALLERY,GALLERY_ENTRY} from './galleryData';
+import {beakInReachOfHand} from './beakThings';
+import {installWingedFoes} from './wingedFoes';
 import { HERO } from './hero';
 import {passageCrossing} from './wellPassage';
 import {UNDERCROFT,STAIR_TOP,STAIR_FOOT,DOOR,CABINET,installUndercroft,stairCrossing,undercroftCrossing,undercroftStair,wallBetween} from './undercroft';
 import {sourceBlocker,sourceLabel,useSource,waterSource,WELL_EXIT} from './water';
 import {castSpell,isIced,spellAtFoe,spellBlocker,settleSpellKill,SPELL_RANGE,type SpellId} from './spells';
 import {isDormantStoneGiant,isStoneGiant} from "./stoneGiant";
-import {provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,gridDistance,drawToNoise,visibleEnemyIds,type ExplorationTrigger} from './enemyRoaming';
+import {dormantWinged} from "./winged";
+import {provokeWinged,provokeStoneGiant,provokeSpiderBrood,spiderRound,advanceEnemyExploration,openingSurprise,markEnemyEngaged,rememberRangedWound,campThreats,approachCamp,explorationSignals,ageExplorationSmoke,callForAid,advanceCombatAid,hasLivingRetreat,retreatLivingHumanoid,gridDistance,drawToNoise,visibleEnemyIds,type ExplorationTrigger} from './enemyRoaming';
 import {recordEnemyAttackSound,recordEnemyDefenseSound,recordSpiderSupport} from './audio/combatTrace';
 import {gendered} from './grammar';
 import {
@@ -292,6 +296,8 @@ export function createInitialGameState(seed = 1465, autoStart = false, mercenary
 
   installCellaFly(state);
   installCellaSpider(state);
+  installCellaWinged(state);
+  installWingedFoes(state);
   state.startedWith={items:carriedItems(state),grose:state.grose};
   installCavePickaxe(state);
   installSanctum(state);
@@ -393,7 +399,7 @@ function engageEnemy(
   partyApproached=true,
   forcedSurprise?:'enemy'
 ): void {
-  if(isDormantStoneGiant(enemy))return;
+  if(isDormantStoneGiant(enemy)||dormantWinged(enemy))return;
   const surprise=forcedSurprise??openingSurprise(state,enemy,partyApproached);
   markEnemyEngaged(state,enemy);
   delete state.explorationSmoke;
@@ -443,7 +449,7 @@ function findAdjacentEnemy(state: GameState): DungeonEnemy | undefined {
   for (const turn of [0, 1, 3, 2]) {
     const v = DIR_VECTORS[((state.dir + turn) % 4) as Direction];
     const enemy = getEnemyAt(state, state.floor, state.x + v.dx, state.y + v.dy);
-    if (enemy&&!isDormantStoneGiant(enemy)) return enemy;
+    if (enemy&&!isDormantStoneGiant(enemy)&&!dormantWinged(enemy)) return enemy;
   }
   return undefined;
 }
@@ -587,6 +593,10 @@ function movePartyCore(
   // Check if an enemy stands on target tile -> in turn-based mode engage; in realtime3d mode body collision handles spacing
   const enemy = getEnemyAt(next, next.floor, tx, ty);
   if (enemy && !realtimeMode) {
+    if(dormantWinged(enemy)){
+      const reason='Zvíře zůstává klidné. Můžeš jej obejít.';
+      return {state:next,moved:false,bumpReason:reason};
+    }
     if(isDormantStoneGiant(enemy)){
       const reason='Kamenný obr stojí klidně. Můžeš jej obejít.';
       if(next.logs[0]?.text!==reason)appendLog(next,'narrative',reason);
@@ -735,7 +745,8 @@ export function takeStair(state:GameState,to:{floor:number;x:number;y:number}):G
 function changeFloor(state:GameState,to:{floor:number;x:number;y:number}):boolean{
  if((to.floor===PALUS||to.floor===PALUS_TUNNEL)&&!installPalus(state))return false;
  if((to.floor===SILVA_WEST||to.floor===SILVA_CAVE)&&!installSilva(state))return false;
- if(to.floor===GALLERY)installGallery(state);
+ if(to.floor===SILVA_WEST)installWingedFoes(state);
+ if(to.floor===GALLERY){installGallery(state);installWingedFoes(state);}
  if(to.floor===UNDERCROFT)installUndercroft(state);
  delete state.explorationSmoke;delete state.slingReady;delete state.rangedEnemyId;
  state.floor=to.floor;state.x=to.x;state.y=to.y;
@@ -859,6 +870,7 @@ export function throwStoneAt(state:GameState,aim:StoneAim,customRoll?:RollFn,chu
   // Shift at a low animal is an ordinary throw: it has no head of its own to pick out
   const at:StoneAim=canAimAtHead(buildOf(aimed.enemy))?aim:'body';
   const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===aimed.enemy.id)!;
+  if(provokeWinged(next,enemy))appendLog(next,'warning','Vyrušené zvíře se brání!');
   if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
   if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
   const thrown=stoneDice(next,enemy,aimed.distance,at,aimed.disadvantage,roll),killed=enemy.hp<=0;
@@ -913,6 +925,7 @@ export function resolveStoneHit(state:GameState,enemyId:string,zone:Zone,customR
   const target=state.enemies.find(e=>e.id===enemyId&&!isCellaFriend(e)&&!e.defeated&&e.floor===state.floor);
   if(!target||isCaged(state,target))return null;
   const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===enemyId)!;
+  if(provokeWinged(next,enemy))appendLog(next,'warning','Vyrušené zvíře se brání!');
   if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
   if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
   const {damage,resisted}=stoneStrikes(enemy,zone,roll);
@@ -937,7 +950,8 @@ export function fireSling(state:GameState,customRoll?:RollFn,chunkReady?:(x:numb
  if(chunkReady&&!chunkReady(aimed.enemy.x,aimed.enemy.y))return {state,outcome:'blocked'};
  const next=cloneState(state),roll=resolveRollFn(next,customRoll),enemy=next.enemies.find(e=>e.id===aimed.enemy.id)!;
  const target={id:enemy.id,x:enemy.x,y:enemy.y,distance:aimed.distance};
- if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
+ if(provokeWinged(next,enemy))appendLog(next,'warning','Vyrušené zvíře se brání!');
+  if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
  if(provokeSpiderBrood(next,enemy))appendLog(next,'warning','Pavoučí matka se rozzuřila a brání kokon!');
  const calm=getCalmModifiers(next.calm),disadv=effectiveLight(next)<=25||calm.disadvantage||next.visionCloudedTurns>0;
  const mode=resolveRollMode(false,disadv),d20=rollD20Mode(roll,mode).value;
@@ -1017,7 +1031,7 @@ export function facingHomeFacility(state:GameState){
 export function descendWell(state:GameState):GameState{
  if(state.mode!=='playing'||state.activeEnemyId||state.activeInscription?.well!=='garden'||state.floor!==PRECINCT)return state;
  const next=cloneState(state);
- installGallery(next);
+ installGallery(next);installWingedFoes(next);
  delete next.explorationSmoke;next.activeInscription=null;next.expeditionStarted=true;
  next.floor=GALLERY;next.x=GALLERY_ENTRY.x;next.y=GALLERY_ENTRY.y;
  next.dir=arrivalDirection(next,GALLERY_ENTRY.dir);
@@ -1207,8 +1221,11 @@ export function getContextualInteractLabel(state: GameState,realtimeMode=false):
   const sunk = sunkenInReach(state);
   if (sunk && (!sunk.deep || state.dive)) return `Vytáhnout ${sunk.find.label}`;
   if (sunk && swimming(state)) return 'Na dně se něco leskne';
+  const lying = beakInReachOfHand(state, frontPos);
+  if (lying) return `Sebrat: ${itemDef(lying.thing.item).name.cs}`;
   if (off) return RELIEF_LABEL[off];
   const giant=getEnemyAt(state,state.floor,frontPos.x,frontPos.y);
+  if(giant&&dormantWinged(giant)&&!realtimeMode)return 'Vyrušit zvíře útokem';
   if(giant&&isDormantStoneGiant(giant)&&!realtimeMode)return 'Zaútočit na kamenného obra';
 
   // Foculus & Monastery portals and stations
@@ -1559,6 +1576,9 @@ function interactDungeonCore(
   if(onLevel(state))return {state:takeRelief(state),sound:'none'};
 
   const giant=getEnemyAt(next,next.floor,frontPos.x,frontPos.y);
+  if(!realtimeMode&&giant&&dormantWinged(giant)&&mode==='default'){
+    provokeWinged(next,giant);engageEnemy(next,giant,roll,'Vyrušil jsi zvíře útokem!');return {state:next,sound:'none'};
+  }
   if(!realtimeMode&&giant&&isDormantStoneGiant(giant)&&mode==='default'){
     provokeStoneGiant(next,giant);engageEnemy(next,giant,roll,'Zaútočil jsi na kamenného obra. Skála ožívá!');
     return {state:next,sound:'none'};
@@ -1574,6 +1594,16 @@ function interactDungeonCore(
     return {state:next,sound:'loot'};
   }
   if(sunk&&swimming(next)){appendLog(next,'narrative','Na dně se něco leskne. Musíš se k tomu potopit.');return {state:next,sound:'none'};}
+
+  // What a jackdaw has let fall, or anything of the same kind that lies low enough
+  const lying=beakInReachOfHand(next,frontPos);
+  if(lying){
+    const found=[{item:lying.thing.item,amount:1}];
+    if(!fitsInBag(next,found)){appendLog(next,'warning',BAG_FULL);return {state:next,sound:'fail'};}
+    gainItems(next,found);next.beak={...next.beak,[lying.thing.id]:null};
+    appendLog(next,'loot',`Sebráno: ${itemDef(lying.thing.item).name.cs}.`);
+    return {state:next,sound:'loot'};
+  }
 
   // The rite before the statue: once, and the portal behind it stands open for good
   if(facesStatue(next,frontPos)){
@@ -1659,6 +1689,8 @@ function interactDungeonCore(
   // 1. Vertical transitions on current tile (data-driven custom portals take precedence)
   if (here?.portal && (next.floors[here.portal.targetFloor]||lazyPalusPortal(next,here.portal)&&installPalus(next)||lazySilvaPortal(next,here.portal)&&installSilva(next))) {
     const portal = here.portal;
+    // the forest or the galleries may only just have been laid out
+    if(portal.targetFloor===SILVA_WEST||portal.targetFloor===GALLERY)installWingedFoes(next);
     const targetMap = next.floors[portal.targetFloor];
     const tx = Math.max(0, Math.min(targetMap.width - 1, portal.targetX));
     const ty = Math.max(0, Math.min(targetMap.height - 1, portal.targetY));
@@ -2075,6 +2107,8 @@ export type CombatActionId =
   | 'spell_aqua'
   | 'spell_musca'
   | 'spell_aranea'
+  | 'spell_vespertilio'
+  | 'spell_monedula'
   | 'spell_glacies'
   | 'retreat';
 
@@ -2307,6 +2341,7 @@ export function combatActionBlocker(state: GameState, action: CombatActionId): s
   if (action === 'player_tactic') return getTacticalActionMeta(enemy, state).disabledReason ?? null;
   if(action==='player_torch')return torchBlocker(state,undefined,true);
   if(action==='spell_musca')return 'Musca se sesílá pouze z 3D pohledu mimo boj';
+  if(action==='spell_vespertilio'||action==='spell_monedula')return 'Pouze z 3D pohledu mimo boj';
   if(action==='spell_aranea')return 'Aranea se sesílá pouze z 3D pohledu mimo boj';
   if(action==='spell_lux'||action==='spell_aqua'||action==='spell_glacies')return spellBlocker(state,action.slice(6) as SpellId,enemy);
   const item: ItemId = action === 'player_smoke' ? 'smoke_pellet' : action === 'player_tonic' ? TONIC : 'bandage';
@@ -2592,7 +2627,8 @@ export function performCombatAction(
     }
   } else if (action === 'player_stone' || action === 'player_stone_head') {
     next.actedThisRound.player = true;
-    if (provokeStoneGiant(next, enemy)) appendLog(next, 'warning', 'Kamenný obr se probouzí!');
+    if(provokeWinged(next,enemy))appendLog(next,'warning','Vyrušené zvíře se brání!');
+  if (provokeStoneGiant(next, enemy)) appendLog(next, 'warning', 'Kamenný obr se probouzí!');
     const distance = Math.max(1, gridDistance(next, enemy));
     stone = stoneDice(next, enemy, distance, action === 'player_stone_head' ? 'head' : 'body', partyDisadv, roll);
     if (stone.zone === 'head') enemy.stoneDazed = true;
@@ -3498,7 +3534,8 @@ export function resolveRealtimeMeleeStrike(
     seen.add(t.enemyId);
     const enemy = next.enemies.find((e) => e.id === t.enemyId && !isCellaFriend(e) && !e.defeated && e.floor === next.floor);
     if (!enemy || isCaged(next,enemy)) continue;
-    if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
+    if(provokeWinged(next,enemy))appendLog(next,'warning','Vyrušené zvíře se brání!');
+  if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     if (provokeSpiderBrood(next, enemy)) {
       appendLog(next, 'warning', 'Pavoučí matka se rozzuřila a brání kokon!');
     }
@@ -3618,7 +3655,7 @@ export function resolveRealtimeEnemyStrike(
   customRoll?: RollFn
 ): RealtimeEnemyStrikeResult {
   const baseEnemy = state.enemies.find((e) => e.id === enemyId && !isCellaFriend(e) && !e.defeated && e.floor === state.floor);
-  if (state.mode !== 'playing' || !baseEnemy || isDormantStoneGiant(baseEnemy)) {
+  if (state.mode !== 'playing' || !baseEnemy || isDormantStoneGiant(baseEnemy) || dormantWinged(baseEnemy)) {
     return { state, outcome: 'miss', damage: 0, targetId: 'havel' };
   }
 
@@ -3776,6 +3813,8 @@ export type RealtimeScribeActionId =
   | 'spell_aqua'
   | 'spell_musca'
   | 'spell_aranea'
+  | 'spell_vespertilio'
+  | 'spell_monedula'
   | 'spell_glacies';
 
 /**
@@ -3788,7 +3827,7 @@ export function resolveRealtimeScribeAction(
   targetEnemyId: string | null,
   customRoll?: RollFn
 ): { state: GameState; ok: boolean; interrupted: boolean; sound: 'hit' | 'combo' | 'heal' | 'miss' } {
-  if (state.mode !== 'playing' || action === 'spell_musca' || action === 'spell_aranea') return { state, ok: false, interrupted: false, sound: 'miss' };
+  if (state.mode !== 'playing' || action === 'spell_musca' || action === 'spell_aranea' || action === 'spell_vespertilio' || action === 'spell_monedula') return { state, ok: false, interrupted: false, sound: 'miss' };
   const next = cloneState(state);
   const roll = resolveRollFn(next, customRoll);
   const enemy = targetEnemyId
@@ -3835,7 +3874,8 @@ export function resolveRealtimeScribeAction(
       return cast === state ? { state, ok: false, interrupted: false, sound: 'miss' } : { state: cast, ok: true, interrupted: false, sound: 'heal' };
     }
     if (spellBlocker(state, id, enemy)) return { state, ok: false, interrupted: false, sound: 'miss' };
-    if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
+    if(provokeWinged(next,enemy))appendLog(next,'warning','Vyrušené zvíře se brání!');
+  if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     if (provokeSpiderBrood(next, enemy)) appendLog(next, 'warning', 'Pavoučí matka se rozzuřila a brání kokon!');
     const { interrupted } = spellAtFoe(next, id, enemy, roll);
     settleSpellKill(next, enemy);
@@ -3877,7 +3917,8 @@ export function resolveRealtimeScribeAction(
   if (!enemy) return { state, ok: false, interrupted: false, sound: 'miss' };
 
   if (action === 'scribe_trip') {
-    if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
+    if(provokeWinged(next,enemy))appendLog(next,'warning','Vyrušené zvíře se brání!');
+  if(provokeStoneGiant(next,enemy))appendLog(next,'warning','Kamenný obr se probouzí!');
     const staff = next.party.player.gear.weapon;
     const mode = resolveRollMode(enemy.conditions.includes('blinded') || enemy.conditions.includes('frightened'), darkPenalty || calmMod.disadvantage || !staff);
     const d20 = rollD20Mode(roll, mode).value;

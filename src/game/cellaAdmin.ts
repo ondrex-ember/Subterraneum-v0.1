@@ -5,6 +5,8 @@ import {inAdminRoom} from './admin';
 import {PUBLIC_CELLA,cellaListText,readCellaList,type CellaFeatureId} from './cellaFeatures';
 import {CELLA_FLY_ID,installCellaFly} from './cellaFly';
 import {showCellaMap} from './cellaLayout';
+import {WINGED_HOMES,installCellaWinged} from './cellaWinged';
+import {WINGED_SPELLS} from './winged';
 import {CELLA_SPIDER_ID,installCellaSpider} from './cellaSpider';
 import {isCaged} from './enemyCrates';
 import {appendLog,cloneState,facingHomeFacility,revealAround} from './engine';
@@ -22,6 +24,10 @@ export function showCella(state:GameState,hidden:readonly CellaFeatureId[]):Game
  for(const [formula,id,install] of [['musca',CELLA_FLY_ID,installCellaFly],['aranea',CELLA_SPIDER_ID,installCellaSpider]] as const){
   if(hidden.includes(formula))next.enemies=next.enemies.filter(e=>e.id!==id||e.defeated||isCaged(next,e));
   else install(next);
+ }
+ for(const spell of WINGED_SPELLS){
+  if(hidden.includes(spell))next.enemies=next.enemies.filter(e=>e.id!==WINGED_HOMES[spell].id||e.defeated||isCaged(next,e));
+  else installCellaWinged(next,spell);
  }
  if(next.floor===MONASTERY_FLOOR&&next.activeInscription?.facility&&facingHomeFacility(next)!==next.activeInscription.facility)next.activeInscription=null;
  return next;
@@ -42,6 +48,8 @@ export function resetCellaProgress(state:GameState,admin:boolean=ADMIN):GameStat
  if(!admin||state.mode!=='playing')return state;
  const taken=questsOf(state).active.reduce((s,q)=>abandonQuest(s,q.id),state),next=cloneState(taken);
  delete next.aranea;
+ // what the bird has moved lies where it lay; only for trying it again, what the bag holds stays there
+ delete next.beak;
  if(next.quests)next.quests={...emptyQuests(),modeEnabled:next.quests.modeEnabled};
  appendLog(next,'narrative','Objevy a zakázky jsou znovu od začátku.');
  return next;

@@ -65,7 +65,8 @@ Stav k 30. 12. 2026. Main `cec1c7d` **na telefonu drží** (autor). Opravy pravi
 - Jméno chodícího bratra.
 
 ## Inbox (nic není v plánu)
-- Netopýr a vtělení.
+- Létání netopýra a kavky v dynamické jeskyni (domluveno 2. 1. 2027 jako pozdější krok).
+- Zakázka pro kavčí zobák (`VTELENI.md`).
 - Nepřátelé: sliznatec, červ, vosí roj, krtonožka.
 - Kouzla: návrat do Foculu a zpět, neviditelnost, neslyšitelnost, zemětřesení, pavučina, sliz, průchod zdí, vidění přes zeď.
 - Obchod, trh, hospoda a žoldnéř, další NPC.

@@ -42,6 +42,8 @@ html:has(.ap03-shell), body:has(.ap03-shell) { overscroll-behavior: none; }
   -webkit-touch-callout: none;
   touch-action: none;
 }
+/* whoever flies keeps the stick in sight: it lies over the frame of the body, not under it */
+:root[data-ui-embodiment="fly"] .subterra-touch-stick { z-index: 26; }
 [data-touch-controls="true"][data-touch-mode="dual"] .subterra-touch-stick:not([data-active="true"]) {
   display: block;
   pointer-events: auto;

@@ -1,4 +1,5 @@
 import {installSilva} from './game/silvaOccidentalis';
+import {letGo} from './game/beakThings';
 import {SILVA_WEST,SILVA_CAVE} from './game/silvaOccidentalisData';
 import {installPalus} from './game/palus';
 import {PALUS,PALUS_TUNNEL} from './game/palusData';
@@ -9,8 +10,10 @@ import {localFriendlyCat,reconcileFriendlyCat} from './game/friendlyCat';
 import {answerWhisper,chooseGift,feedCat,gateSentence,hiddenScroll,readScroll,strokeCat,witnessCat,type CatLevel} from './game/catBond';
 import {endCatPower,resolveCatGift,resolveCatPower,resolveCatSwipe,type CatEvent,type CatOrder} from './game/catPowers';
 import {installAraneaDummy} from './game/cellaSpider';
+import {monedulaPeck} from "./game/monedulaPeck";
 import {enterHost,endMusca,type HostSpell} from './game/musca';
 import {enterFree,flightFree} from './game/adminFlight';
+import type {AdminBody} from './game/adminBodies';
 import {catSees,catTouches,scoutRings} from './game/catWays';
 import type {PadMove} from './game/freeLook';
 import {computeUiMood,dirToHeadingDeg,unwrapHeadingDeg} from './game/uiMood';
@@ -403,6 +406,15 @@ function Game() {
     const why=flyToRef.current?flyToRef.current(flyAsk.at):'Muška teď vzlétnout nemůže';
     animRef.current.floatingText={text:why??'Nad klášterem: '+flyAsk.name,tone:why?'miss':'heal',life:2};
   },[flyAsk]);
+  // The Admin Cella's panel puts the author into a body, once the panel is gone (docs/VTELENI.md)
+  const embodyRef=useRef<((body:AdminBody)=>string|null)|null>(null);
+  const [bodyAsk,setBodyAsk]=useState<AdminBody|null>(null);
+  useEffect(()=>{
+    if(!bodyAsk)return;
+    setBodyAsk(null);
+    const why=embodyRef.current?embodyRef.current(bodyAsk):'Vtělení teď nejde';
+    if(why)animRef.current.floatingText={text:why,tone:'miss',life:2};
+  },[bodyAsk]);
   const actorIdsRef=useRef<ReadonlySet<string>>(new Set());
   const stateRef = useRef<GameState>(game);
   stateRef.current = game;
@@ -1055,7 +1067,7 @@ function Game() {
   },[commit]);
   const handleMuscaEnter=useCallback((id:string,spell:HostSpell)=>{
     void audioRef.current?.unlock();
-    const prev=stateRef.current,next=spell==='musca'&&flightFree(prev)?enterFree(prev):enterHost(prev,id,spell);
+    const prev=stateRef.current,next=flightFree(prev,undefined,spell)?enterFree(prev,undefined,spell):enterHost(prev,id,spell);
     if(next===prev)return false;
     commit(prev,next);return true;
   },[commit]);
@@ -1700,6 +1712,7 @@ function Game() {
             modalOpen={Boolean(book || catInfo || vigil || abbeyOpen)}
             onSeatTaken={takeSeat}
             flyToRef={flyToRef}
+            embodyRef={embodyRef}
             onCanvasInteract={() => handleInteract('default')}
             onMobileJump={handleJump}
             onMobileInventory={() => openBook('bag')}
@@ -1737,6 +1750,13 @@ function Game() {
             onAraneaLog={handleAraneaLog}
             onMuscaMotion={motion=>audioRef.current?.setMuscaMotion(motion)}
             onFlyField={field=>audioRef.current?.setFlyField(field)}
+            onWingedField={field=>audioRef.current?.setWingedField(field)}
+            onWingedAudio={(spell,motion,echo)=>audioRef.current?.setWingedMotion(spell,motion,echo)}
+            onBirdPeck={(host,target)=>{const prev=stateRef.current,next=monedulaPeck(prev,host,target);if(next!==prev){audioRef.current?.birdPeckSound();commit(prev,next);}}}
+            onBirdBeak={(kind,thing,x,y,under)=>{
+              audioRef.current?.birdBeakSound(kind);
+              if(kind==='drop'){const prev=stateRef.current,next=letGo(prev,thing,x,y,under);if(next!==prev)commit(prev,next);}
+            }}
             padRef={padRef}
             gaitNow={paceNow}
             jumpRef={jumpRef}
@@ -1969,6 +1989,7 @@ function Game() {
           {ADMIN&&game.mode==='playing'&&<AdminTrialTag trial={trial} open={trialOpen} onOpen={openTrial}/>}
           {ADMIN&&trialOpen&&game.mode==='playing'&&(
             <AdminTrialPanel trial={trial} sky={atmosphere} state={game} note={trialNote} onTrial={tryOut} onKit={tryKit}
+              onBody={body=>{setTrialOpen(false);standUp();setBodyAsk(body);}}
               onClose={()=>setTrialOpen(false)}/>
           )}
 

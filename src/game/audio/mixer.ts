@@ -222,6 +222,8 @@ export class AudioMixer {
     try{src.start(when,src.loop?src.loopStart+(src.loopEnd-src.loopStart)*Math.max(0,Math.min(.999,finite(opt.loopPhase,0))):0);}catch{cleanup();return null;}
     return voice;
   }
+  get creaturesInput():AudioNode{return this.buses.creatures;}
+  get nearCreaturesInput():AudioNode{return this.nearBuses.creatures;}
   get ambienceInput(): AudioNode { return this.buses.ambience; }
   /** The ears go under the surface and come out again. */
   setUnderwater(on:boolean):void {this.water.frequency.setTargetAtTime(on?UNDER_WATER:OPEN_AIR,this.ctx.currentTime,.06);}

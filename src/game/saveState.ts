@@ -1,6 +1,7 @@
 import {restoreSilvaAccess} from './silvaOccidentalis';
 import {restorePalusAccess} from './palus';
 import {SLOT} from './edition';
+import {installCellaWinged} from './cellaWinged';
 import {installCellaFly} from './cellaFly';
 import {installCellaSpider} from './cellaSpider';
 import {foldPrecinct,installPrecinct,unfoldPrecinct,untouched} from './precinctData';
@@ -10,6 +11,8 @@ import {readStove} from './stove';
 import {readWoodcut} from './woodcutting';
 import {validSilva} from './silvaData';
 import {installBestiary,installCatWays,installMuscaBestiary,installMuscaSpawns,installLacus} from './dungeonData';
+import {readBeak} from './beakThings';
+import {installWingedFoes} from './wingedFoes';
 import {validCrate} from './enemyCrates';
 import {reconcileFriendlyCat} from './friendlyCat';
 import {installWinterGarden} from './monasteryData';
@@ -83,7 +86,7 @@ function validMemory(v:Record<string,any>,origin:{x:number;y:number}):boolean{
   if(!record(a)||!['unaware','suspicious','alerted'].includes(a.level)||![0,1,2,3].includes(a.facing)||!int(a.warning)||a.warning<0||a.warning>2||!int(a.lost)||a.lost<0||a.lost>4||a.last!==undefined&&!near(a.last,origin,17))return false;
  }
  if(v.aid!==undefined&&(!near(v.aid,origin,14)||!int(v.aid.remaining)||v.aid.remaining<0||v.aid.remaining>2))return false;
- if(v.calledForAid!==undefined&&v.calledForAid!==true||v.retreatWound!==undefined&&v.retreatWound!==true||v.rangedWound!==undefined&&v.rangedWound!==true||v.spiderAngry!==undefined&&v.spiderAngry!==true||v.giantProvoked!==undefined&&v.giantProvoked!==true)return false;
+ if(v.calledForAid!==undefined&&v.calledForAid!==true||v.retreatWound!==undefined&&v.retreatWound!==true||v.rangedWound!==undefined&&v.rangedWound!==true||v.spiderAngry!==undefined&&v.spiderAngry!==true||v.giantProvoked!==undefined&&v.giantProvoked!==true||v.wingedProvoked!==undefined&&v.wingedProvoked!==true)return false;
  return v.retreat===undefined||near(v.retreat,origin,6);
 }
 function validRoam(v:unknown):boolean{
@@ -99,7 +102,7 @@ function validWorld(w:unknown):w is WorldState{
   if(!record(w.roaming)||!Object.entries(w.roaming).every(([id,m])=>{
    const origin=generatedEnemyOrigin(id);
    return !!origin&&record(m)&&int(m.x)&&int(m.y)&&Math.abs(m.x-origin.x)+Math.abs(m.y-origin.y)<=(id.startsWith('m:')?48:6)&&validMemory(m,origin)&&
-    (m.hp===undefined||(m.retreatWound===true||m.rangedWound===true||m.giantProvoked===true||(id.startsWith('s:')||id.startsWith('m:')))&&int(m.hp)&&m.hp>0&&m.hp<=10000);
+    (m.hp===undefined||(m.retreatWound===true||m.rangedWound===true||m.giantProvoked===true||m.wingedProvoked===true||(id.startsWith('s:')||id.startsWith('m:')))&&int(m.hp)&&m.hp>0&&m.hp<=10000);
   }))return false;
  }
  if(!w.defeated.every((id:unknown)=>typeof id==='string'&&/^[wafsgm]:-?\d+,-?\d+:\d+$/.test(id)))return false;
@@ -168,7 +171,7 @@ function validBase(s:unknown,version:number,preWorld=false):s is GameState{
 export function settleRoaming<T>(input:T):T{
  const s=input as Record<string,any>;
  if(!record(s)||!Array.isArray(s.enemies))return input;
- const wounds=(m:Record<string,any>)=>Object.fromEntries(['calledForAid','retreatWound','rangedWound','spiderAngry','giantProvoked'].filter(k=>m[k]===true).map(k=>[k,true]));
+ const wounds=(m:Record<string,any>)=>Object.fromEntries(['calledForAid','retreatWound','rangedWound','spiderAngry','giantProvoked','wingedProvoked'].filter(k=>m[k]===true).map(k=>[k,true]));
  const far=(a:{x:number;y:number},x:number,y:number,limit=6)=>Math.abs(a.x-x)+Math.abs(a.y-y)>limit;
  let moved=false;
  const taken=new Set<string>([s.floor+':'+s.x+','+s.y]);
@@ -240,7 +243,7 @@ export function readExpedition(raw:string):GameState{
  return restoreInfill(nameHero(saved.preWorld?upgradeWorld(saved.state,6):saved.state));
 }
 function restoreInfill(s:GameState):GameState{
- if(s.mode!=='gameover'){const infill=installStaticInfill(s),annex=installMuscaBestiary(s);installCellaFly(s);installCellaSpider(s);installLacus(s);restorePalusAccess(s);restoreSilvaAccess(s);if(infill||annex)syncConnectors(s.floors);}
+ if(s.mode!=='gameover'){const infill=installStaticInfill(s),annex=installMuscaBestiary(s);installCellaFly(s);installCellaSpider(s);installCellaWinged(s);installLacus(s);restorePalusAccess(s);restoreSilvaAccess(s);installWingedFoes(s);if(infill||annex)syncConnectors(s.floors);}
  return s;
 }
 /** null for a save that cannot be read at all. */
@@ -258,6 +261,7 @@ function readSaved(raw:string):{state:GameState;preWorld:boolean}|null{
   ...(mended.ponds!==undefined&&{ponds:readPonds(mended.ponds)}),
   ...(mended.frost!==undefined&&{frost:mended.frost===true}),
   ...(mended.sunk!==undefined&&{sunk:Array.isArray(mended.sunk)?mended.sunk.filter(id=>typeof id==='string'):[]}),
+  ...(mended.beak!==undefined&&{beak:readBeak(mended.beak)}),
   ...(mended.stones!==undefined&&{stones:readStones(mended.stones)}),
   ...(mended.stonesTaken!==undefined&&{stonesTaken:readStonesTaken(mended.stonesTaken)}),
   ...(mended.woodcut!==undefined&&{woodcut:readWoodcut(mended.woodcut)}),
@@ -328,7 +332,7 @@ export function loadExpeditionState():GameState|null{
   nameHero(s);
   // Existing Victus saves keep the exact lit fuel and acquire the reusable tool once.
   if(s.torchKind===undefined){s.torchKind='torch_resin';s.bag.flint_steel=1;if(s.startedWith)s.startedWith.items.flint_steel=1;}
-  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);installMuscaBestiary(s);installMuscaSpawns(s);installCellaFly(s);installCellaSpider(s);installLacus(s);restorePalusAccess(s);restoreSilvaAccess(s);syncConnectors(s.floors);}
+  if(s.mode!=='gameover'){installBestiary(s);installCatWays(s);installCavePickaxe(s);installWinterGarden(s);installPrecinct(s);installPassage(s);installUndercroftPassage(s);installStairLanding(s);installSanctum(s);installCaveCamp(s);installTonicBrick(s);installStaticInfill(s);installMuscaBestiary(s);installMuscaSpawns(s);installCellaFly(s);installCellaSpider(s);installCellaWinged(s);installLacus(s);restorePalusAccess(s);restoreSilvaAccess(s);installWingedFoes(s);syncConnectors(s.floors);}
   // A level that does not fit where the party stands is forgotten before the ground is checked
   if(s.relief&&!onLevel(s))delete s.relief;
   if(!stairOf(s.relief)||!Number.isFinite(s.climb))delete s.climb;

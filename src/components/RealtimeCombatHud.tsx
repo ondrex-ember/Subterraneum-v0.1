@@ -19,7 +19,10 @@ interface RealtimeCombatHudProps {
   muscaWhy?:string|null;
   /** The Admin Cella: the fly has no price. */
   muscaFree?:boolean;
+  araneaFree?:boolean;
   araneaWhy?:string|null;
+  wingedWhy?:Partial<Record<'vespertilio'|'monedula',string|null>>;
+  wingedFree?:readonly string[];
   hud: RealtimeHudSnapshot;
   pointerLocked: boolean;
   onSelectStyle: (style: RealtimeStrikeStyle) => void;
@@ -45,7 +48,8 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
   state,
   muscaWhy,
   muscaFree,
-  araneaWhy,
+  araneaFree,
+  araneaWhy,wingedWhy,wingedFree,
   hud,
   pointerLocked,
   onSelectStyle,
@@ -415,8 +419,8 @@ export const RealtimeCombatHud: React.FC<RealtimeCombatHudProps> = ({
           <div className="formule-row w-full" role="group" aria-label="Formule" data-n={knownSpells(state).length}>
             {knownSpells(state).map((id) => {
               const cooling = hud.scribeCooldowns[`spell_${id}`];
-              const why = id==='musca'?muscaWhy:id==='aranea'?araneaWhy:hud.focusedEnemy ? null : spellBlocker(state, id);
-              const free = id==='musca'&&!!muscaFree;
+              const why = id==='musca'?muscaWhy:id==='aranea'?araneaWhy:id==='vespertilio'||id==='monedula'?wingedWhy?.[id]:hud.focusedEnemy ? null : spellBlocker(state, id);
+              const free = id==='musca'&&!!muscaFree||id==='aranea'&&!!araneaFree||!!wingedFree?.includes(id);
               return (
                 <button key={id} type="button" data-testid={'rt-spell-' + id} disabled={cooling > 0.05} data-blocked={why ? 'true' : undefined} data-musca-ready={(id==='musca'||id==='aranea')&&!why?'true':undefined} title={why ?? (free ? 'Admin Cella: bez ceny, bez času, odkudkoli z místnosti' : hud.focusedEnemy ? SPELLS[id].fight : SPELLS[id].hint)} onClick={() => onScribeAction(`spell_${id}`)}>
                   <span>{cooling > 0.05 ? `${cooling.toFixed(1)}s` : SPELLS[id].latin}</span>

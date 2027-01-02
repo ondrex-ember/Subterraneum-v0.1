@@ -1,4 +1,5 @@
 import {isCellaSpider} from './cellaSpider';
+import {isWingedFriend,isWingedEnemy} from './winged';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -46,11 +47,12 @@ test('wraith glides and pivots, exactly three movement pulses and no false boot 
 });
 test('named actors, including real Vít in depth 3, keep identity; procedural enemies are unchanged',()=>{
  const s=createInitialGameState(1465,true);
- for(const e of s.enemies.filter(e=>!e.caged&&e.sprite!=='giant_fly'&&!isCellaSpider(e))){
+ for(const e of s.enemies.filter(e=>!e.caged&&e.sprite!=='giant_fly'&&!isCellaSpider(e)&&!isWingedFriend(e)&&!isWingedEnemy(e))){
   const k=namedModel(e);assert.ok(k);
   assert.equal(namedModel(e,false),undefined);
   assert.equal(enemyArtId({...e,floor:3}),e.sprite);assert.equal(enemySoundId({...e,floor:3}),enemySoundId(e));
  }
+ for(const e of s.enemies.filter(e=>isWingedFriend(e)||isWingedEnemy(e)))assert.equal(namedModel(e),undefined,'winged actor uses its own model');
  assert.equal(namedModel({id:'w:1,3:22',sprite:'smuggler'}),undefined);
  assert.equal(enemyArtId({id:'w:1,3:22',floor:3,sprite:'smuggler'}),'miner');
  assert.equal(enemySoundId({id:'w:1,3:22',floor:3,sprite:'smuggler'}),'miner');

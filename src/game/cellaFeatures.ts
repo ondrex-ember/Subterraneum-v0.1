@@ -41,6 +41,8 @@ const SPECS={
  mappa:{group:'Knihy',label:'Mapa kláštera',book:'mappa_monasterii',needs:'bookshelf'},
  musca:{group:'Formule',label:'Musca a přátelská moucha'},
  aranea:{group:'Formule',label:'Aranea a přátelský pavouček'},
+ vespertilio:{group:'Formule',label:'Vespertilio a přátelský netopýr'},
+ monedula:{group:'Formule',label:'Monedula a přátelská kavka'},
 } satisfies Record<string,Spec>;
 
 export type CellaFeatureId=keyof typeof SPECS;

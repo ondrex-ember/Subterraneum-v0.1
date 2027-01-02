@@ -896,3 +896,23 @@ export function buildNativeGiantFlySprite(): PixelSprite {
  for(let i=0;i<3;i++){for(let j=0;j<9;j++){let y=27+i*3+Math.floor(j/3);if(y<h){pixels[y*w+18-j]=P(4);pixels[y*w+29+j]=P(4);}}}
  return {w,h,pixels,footBottomY:detectFootRow(pixels,w,h)};
 }
+
+/** Visible if a winged GLB cannot be fetched, and in the classic renderer. */
+export function buildNativeWingedSprite(bat:boolean):PixelSprite{
+ const w=64,h=40,pixels=new Uint32Array(w*h);
+ const oval=(cx:number,cy:number,rx:number,ry:number,c:number)=>{
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)pixels[y*w+x]=P(c);
+ };
+ for(let i=0;i<2;i++){
+  const sign=i===0?-1:1;
+  for(let x=2;x<29;x++){
+   const y0=9+Math.floor(x*.16),y1=bat?21+Math.floor(4*Math.sin(x*.45)):19+Math.floor(x*.28);
+   for(let y=y0;y<y1;y++)pixels[y*w+32+sign*x]=P(y===y0?6:5);
+  }
+ }
+ oval(32,22,bat?5:6,bat?8:11,bat?8:6);oval(32,13,5,5,bat?8:5);
+ if(bat){oval(28,7,2,5,8);oval(36,7,2,5,8);}
+ else {for(let y=13;y<17;y++)for(let x=30;x<35;x++)pixels[y*w+x]=P(4);}
+ pixels[12*w+29]=P(20);pixels[12*w+35]=P(20);
+ return {w,h,pixels,footBottomY:detectFootRow(pixels,w,h)};
+}

@@ -73,7 +73,7 @@ export type SpiderSpriteId = 'spider_mother'|'spiderling';
 export interface SpiderBrood { id:string; homeX:number; homeY:number; x0:number; y0:number; }
 /** Looks that share the rules of another species. In the cave they come by themselves. */
 export type EnemyLook = 'miner'|'cave_dog'|'miner_wraith'|'fire_guardian_olda';
-export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | 'stone_giant' | 'giant_fly' | AnimalEnemySpriteId;
+export type EnemySpriteId = SpiderSpriteId | 'smuggler' | 'wolf' | 'wraith' | 'fire_guardian' | 'stone_giant' | 'giant_fly' | 'bat' | 'giant_bat' | 'jackdaw' | 'giant_jackdaw' | AnimalEnemySpriteId;
 export const isAnimalEnemy = (sprite: EnemySpriteId): sprite is AnimalEnemySpriteId => sprite==='giant_rat'||sprite==='giant_snake'||sprite==='giant_toad';
 
 export type EnemyCondition =
@@ -143,7 +143,7 @@ export interface EnemyAid {x:number;y:number;remaining:number;}
 export interface EnemyRoamMemory {
   investigation?:EnemyInvestigation; awareness?:EnemyAwareness;
   aid?:EnemyAid; calledForAid?:true;
-  retreat?:{x:number;y:number}; retreatWound?:true; rangedWound?:true; spiderAngry?:true; giantProvoked?:true;
+  retreat?:{x:number;y:number}; retreatWound?:true; rangedWound?:true; spiderAngry?:true; giantProvoked?:true; wingedProvoked?:true;
 }
 export interface EnemyRoam extends EnemyRoamMemory { homeX:number; homeY:number; }
 export interface EnemyRoamDelta extends EnemyRoamMemory { x:number; y:number; hp?:number; }
@@ -501,6 +501,8 @@ export interface GameState {
   climb?: number;
   /** Finds already brought up from the bottom of the ponds. */
   sunk?: string[];
+  /** Things a jackdaw's beak has moved (game/beakThings.ts): where one was let go, or null once it is collected. */
+  beak?: Record<string,import('./beakThings').BeakPlace|null>;
   /** Stones thrown by hand that lie where they fell, and natural ones picked up, with the step at which each
    * lies there again (game/looseStones.ts). */
   stones?: import('./looseStones').ThrownStone[];

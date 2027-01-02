@@ -34,7 +34,9 @@ export function flySurface(f:FlyMotion):'floor'|'wall'|'ceiling'|'air'{
  return !f.normal?'air':f.normal.y>.65?'floor':f.normal.y<-.65?'ceiling':'wall';
 }
 export function cling(f:FlyMotion,hit:FlyHit,world:FlyWorld,want:Vector3):boolean{
- const n=hit.normal.clone().normalize(),p=hit.point.clone().addScaledVector(n,f.clearance??flyerOf(f).clearance);
+ const n=hit.normal.clone().normalize();
+ const perch=flyerOf(f).perch;if(perch==='ceiling'&&n.y>-.65||perch==='floor'&&n.y<.65)return false;
+ const p=hit.point.clone().addScaledVector(n,f.clearance??flyerOf(f).clearance);
  if(!world.valid(f.position,p))return false;
  f.position.copy(p);f.heading.copy(tangent(want,n));f.normal=n;return true;
 }
@@ -63,6 +65,15 @@ function advance(f:FlyMotion,delta:Vector3,w:FlyWorld){
   return;
  }
  if(!w.valid(f.position,p))return;
+ const wings=flyerOf(f).wingspan;
+ if(wings&&!f.normal){
+  const side=f.heading.clone().cross(UP).normalize();
+  for(const sign of [-1,1]){
+   const wing=f.position.clone().addScaledVector(side,sign*wings/2);
+   const dir=side.clone().multiplyScalar(sign),was=w.probe(f.position,dir,wings/2),next=w.probe(p,dir,wings/2);
+   if(next&&(!was||next.distance<was.distance-.001)||!was&&w.probe(wing,d,len+c))return;
+  }
+ }
  if(f.normal){
   const n=f.normal,from=p.clone().addScaledVector(n,c+.10),support=w.probe(from,n.clone().negate(),c+.57);
   if(support&&support.normal.dot(n)>.25)cling(f,support,w,f.heading);

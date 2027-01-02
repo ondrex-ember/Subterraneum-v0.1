@@ -1,6 +1,6 @@
 # Let venku: oknem nad klášter (golden)
 
-**Stav: golden od 1. 1. 2027 (sprint S3). Zatím jen admin moucha.**
+**Stav: golden od 1. 1. 2027 (sprint S3). Od 2. 1. 2027 i kavka a netopýr.**
 
 Moucha v admin Celle proletí dvojitým oknem ven, obletí klášter a vrátí se. Tělo zůstává u stolu. Venku se jen dívá: hra se nemění, nic se neukládá a plán domu se neodkrývá.
 
@@ -11,6 +11,9 @@ Moucha v admin Celle proletí dvojitým oknem ven, obletí klášter a vrátí s
 | Okenice zavřené | neproletí, hlásí „Okenice jsou zavřené“ |
 | Zpět oknem | stejné okno zvenku (u něj se svítí), ve výšce 1,15 až 2,9 m |
 | Zpět odkudkoli | `Y` nebo Návrat: rovnou do těla, moucha je zase na svém místě v cele |
+
+## Kdo smí ven
+Oknem z Celly: moucha, kavka a netopýr vzatí z admin Celly. Pod otevřené nebe rovnou: kavka a netopýr vzatí v zahradě, i v běžné hře (30 s, přelet odkrývá pole mapy). Pavouk ven nesmí. V dynamické jeskyni se zatím nelétá.
 
 ## Venkovní let
 - Do 3 m nad zemí letí jako doma, od 14 m rychleji: 13 m/s vodorovně, 6 m/s nahoru a dolů (`outdoor` v `flyers.ts`, `LETCI.md`).

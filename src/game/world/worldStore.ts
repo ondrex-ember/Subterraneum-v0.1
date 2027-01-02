@@ -135,16 +135,16 @@ export function generatedEnemyOrigin(id:string):{x:number;y:number}|null{
  * generated record. Other combat state retains the original window behavior. */
 export function rememberEnemyRoam(state:GameState,e:DungeonEnemy,home:{x:number;y:number},investigation?:EnemyInvestigation):void{
  if(e.floor!==3||!generatedEnemyOrigin(e.id))return;
- const {awareness,aid,calledForAid,retreat,retreatWound,rangedWound,spiderAngry,giantProvoked}=e.roam??{};
+ const {awareness,aid,calledForAid,retreat,retreatWound,rangedWound,spiderAngry,giantProvoked,wingedProvoked}=e.roam??{};
  const memory:EnemyRoamMemory={...(investigation?{investigation:{...investigation}}:{}),
   ...(awareness?{awareness:structuredClone(awareness)}:{}),...(aid?{aid:{...aid}}:{}),
-  ...(calledForAid?{calledForAid:true}:{}),...(retreat?{retreat:{...retreat}}:{}),...(retreatWound?{retreatWound:true}:{}),...(rangedWound?{rangedWound:true}:{}),...(spiderAngry?{spiderAngry:true}:{}),...(giantProvoked?{giantProvoked:true}:{})};
+  ...(calledForAid?{calledForAid:true}:{}),...(retreat?{retreat:{...retreat}}:{}),...(retreatWound?{retreatWound:true}:{}),...(rangedWound?{rangedWound:true}:{}),...(spiderAngry?{spiderAngry:true}:{}),...(giantProvoked?{giantProvoked:true}:{}),...(wingedProvoked?{wingedProvoked:true}:{})};
  if(e.x===home.x&&e.y===home.y&&!Object.keys(memory).length&&!((e.spiderBrood||e.sprite==='giant_fly')&&e.hp<e.maxHp)){
   if(state.world.roaming)delete state.world.roaming[e.id];
   return;
  }
  const roaming=state.world.roaming??(state.world.roaming={});
- roaming[e.id]={x:e.x,y:e.y,...memory,...(retreatWound||rangedWound||giantProvoked||(e.spiderBrood||e.sprite==='giant_fly')&&e.hp<e.maxHp?{hp:e.hp}:{})};
+ roaming[e.id]={x:e.x,y:e.y,...memory,...(retreatWound||rangedWound||giantProvoked||wingedProvoked||(e.spiderBrood||e.sprite==='giant_fly')&&e.hp<e.maxHp?{hp:e.hp}:{})};
 }
 /** Active simulated foes are exactly 3x3 around the party. Combat locks movement. */
 export function syncWorldEnemies(state:GameState):void{
@@ -168,7 +168,7 @@ export function syncWorldEnemies(state:GameState):void{
     const {x,y,hp,...persistent}=memory;
     enemy.roam={homeX:enemy.x,homeY:enemy.y,...structuredClone(persistent)};
     enemy.x=x;enemy.y=y;
-    if((memory.retreatWound||memory.rangedWound||memory.giantProvoked||enemy.spiderBrood||enemy.sprite==='giant_fly')&&hp!==undefined){enemy.hp=Math.max(1,Math.min(enemy.maxHp,hp));if(memory.retreatWound)enemy.moraleState='shaken';}
+    if((memory.retreatWound||memory.rangedWound||memory.giantProvoked||memory.wingedProvoked||enemy.spiderBrood||enemy.sprite==='giant_fly')&&hp!==undefined){enemy.hp=Math.max(1,Math.min(enemy.maxHp,hp));if(memory.retreatWound)enemy.moraleState='shaken';}
    }
    current.push(enemy);
   }

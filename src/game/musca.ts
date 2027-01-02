@@ -1,3 +1,7 @@
+import {isWingedSpell} from './winged';
+import {TILE_METERS} from './world/coords';
+import {tileAt} from './world/worldStore';
+import {terrainHeight} from './ground';
 import {isCellaFly} from './cellaFly';
 import {isCellaSpider} from './cellaSpider';
 import {appendLog,cloneState} from './engine';
@@ -19,6 +23,8 @@ export type MuscaOffer={id:string;x:number;y:number}|{why:string};
 export const HOSTS={
  musca:{sprite:'giant_fly',calm:'Na Muscu nemáš dost klidu',only:'Musca pouze mimo boj a na pevné zemi',none:'Žádná živá moucha do 3 polí',face:'Otoč se čelem k mouše',look:'Podívej se přímo na mouchu',hidden:'Moucha není vidět',noticed:'Moucha už si tě všimla'},
  aranea:{sprite:'spiderling',calm:'Na Araneu nemáš dost klidu',only:'Aranea pouze mimo boj a na pevné zemi',none:'Žádný pavouček do 3 polí',face:'Otoč se čelem k pavoučkovi',look:'Podívej se přímo na pavoučka',hidden:'Pavouček není vidět',noticed:'Pavouček už si tě všiml'},
+ vespertilio:{sprite:'bat',calm:'Na Vespertilio nemáš dost klidu',only:'Pouze mimo boj a na pevné zemi',none:'Žádný přátelský netopýr do 3 polí',face:'Otoč se k netopýrovi',look:'Podívej se na netopýra',hidden:'Netopýr není vidět',noticed:'Netopýr už si tě všiml'},
+ monedula:{sprite:'jackdaw',calm:'Na Monedula nemáš dost klidu',only:'Pouze mimo boj a na pevné zemi',none:'Žádná přátelská kavka do 3 polí',face:'Otoč se ke kavce',look:'Podívej se na kavku',hidden:'Kavka není vidět',noticed:'Kavka už si tě všimla'},
 } as const;
 export type HostSpell=keyof typeof HOSTS;
 /** Actual continuous positions, not tile centres: no targeting through a wall or from behind. */
@@ -36,8 +42,13 @@ export function muscaTarget(s:GameState,rt:RealtimeCombatRuntime,p:{x:number;y:n
   const dx=a.wx-p.x,dy=a.wz-p.y,d=Math.hypot(dx,dy);
   if(d>MUSCA_RANGE||d<.01)continue;
   if((dx*Math.cos(p.yaw)+dy*Math.sin(p.yaw))/d<Math.cos(MUSCA_CONE)){reason=host.face;continue;}
-  if(Math.abs(p.pitch??0)>Math.PI/4){reason=host.look;continue;}
-  if(!walk(Math.floor(a.wx),Math.floor(a.wz))||!muscaSight(s.floor,p.x,p.y,a.wx,a.wz,walk)){reason=host.hidden;continue;}
+  if(isWingedSpell(spell)){
+   const eye=terrainHeight(s,p.x*TILE_METERS,p.y*TILE_METERS)+1.46,dy=(a.wy??eye)-eye;
+   if(Math.abs(Math.atan2(dy,d*TILE_METERS)-(p.pitch??0))>Math.PI/5){reason=host.look;continue;}
+  }else if(Math.abs(p.pitch??0)>Math.PI/4){reason=host.look;continue;}
+  // a bat or a jackdaw is seen over a herb bed or a table: only what stands to the roof hides it
+  const clear=isWingedSpell(spell)?(x:number,y:number)=>walk(x,y)||tileAt(s,s.floor,x,y)?.kind==='fixture':walk;
+  if(!clear(Math.floor(a.wx),Math.floor(a.wz))||!muscaSight(s.floor,p.x,p.y,a.wx,a.wz,clear)){reason=host.hidden;continue;}
   if(a.aiState!=='idle'||a.lure||awarenessOf(e,s).level!=='unaware'||e.roam?.investigation){reason=host.noticed;continue;}
   offers.push({id:e.id,x:a.wx,y:a.wz,d});
  }
@@ -51,7 +62,7 @@ export function enterHost(s:GameState,id:string,spell:HostSpell):GameState{
  const next=cloneState(s);next.calm-=cost;
  const line=spell==='musca'
   ?isCellaFly(e)?'„Musca.“ Přátelská moucha ti propůjčila svůj zrak':'„Musca.“ Díváš se očima jeskynní mouchy. Tvé tělo zůstává na místě'
-  :isCellaSpider(e)?'„Aranea.“ Přátelský pavouček tě pustil k sobě. Podlaha se najednou chvěje každým krokem':'„Aranea.“ Osm nohou cítí každý dotek kamene. Tvé tělo zůstává na místě';
+  :spell==='vespertilio'?'„Vespertilio.“ Slyšíš ozvěny kolem sebe':spell==='monedula'?'„Monedula.“ Rozhlížíš se očima kavky':isCellaSpider(e)?'„Aranea.“ Přátelský pavouček tě pustil k sobě. Podlaha se najednou chvěje každým krokem':'„Aranea.“ Osm nohou cítí každý dotek kamene. Tvé tělo zůstává na místě';
  appendLog(next,'narrative',`${line} (−${cost} Klidu).`);
  return next;
 }
@@ -59,7 +70,7 @@ export const enterMusca=(s:GameState,id:string):GameState=>enterHost(s,id,'musca
 export function endMusca(s:GameState,alarm:boolean,spell:HostSpell='musca'):GameState{
  if(s.mode!=='playing')return s;
  const next=cloneState(s),name=SPELLS[spell].latin;
- appendLog(next,alarm?'warning':'narrative',alarm?`Nebezpečí u tvého těla přerušilo ${spell==='musca'?'Muscu':'Araneu'}.`:`„${name}.“ Vědomí se vrátilo do těla.`);
+ appendLog(next,alarm?'warning':'narrative',alarm?`Nebezpečí u tvého těla přerušilo ${name}.`:`„${name}.“ Vědomí se vrátilo do těla.`);
  return next;
 }
 

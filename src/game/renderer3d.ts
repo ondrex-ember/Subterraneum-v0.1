@@ -1,4 +1,6 @@
 import {SILVA_WEST,SILVA_CAVE,SILVA_BANK,isSilvaWest,isSilvaCave,inSilvaWest,inSilvaCave,silvaGround} from './silvaOccidentalisData';
+import {createBeakModel,disposeBeakModel} from './beakModels';
+import {BEAK_THINGS,beakThingsOn} from './beakThings';
 import {buildSilvaCave} from './silvaOccidentalisView';
 import {buildLand} from './landView';
 import {openBorder,seamShift} from './seams';
@@ -88,6 +90,11 @@ import {createDeath,disposeDeath,updateDeath,SETTLED,type Death} from './remains
 import { FireGuardianFlames } from './fireGuardianVisual';
 import { enemySight, awarenessOf } from './enemyRoaming';
 import { SmugglerVitModel } from './smugglerVitModel';
+import {WingedVision} from "./wingedVision";
+import {isWingedSpell} from "./winged";
+import {WingedModel} from './wingedModel';
+import {wingedSpell,isWingedFriend,dormantWinged} from './winged';
+import {FOE_FLIGHT,flyFoe,foeHeight} from './wingedFlight';
 import {FlyModel} from './flyModel';
 import {FLY_PET,isFriendlyFly} from './flyPet';
 import {FRIENDLY_SPIDER_SIZE,isCellaSpider} from './cellaSpider';
@@ -130,7 +137,7 @@ import {
   buildNativeSmugglerSprite,
   buildNativeWolfSprite,
   buildNativeWraithSprite,buildNativeFireGuardianSprite,
-  buildNativeGiantFlySprite,buildNativeSpiderSprite,buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
+  buildNativeWingedSprite,buildNativeGiantFlySprite,buildNativeSpiderSprite,buildNativeGiantRatSprite,buildNativeGiantSnakeSprite,buildNativeGiantToadSprite,
 } from './nativePixelSprites';
 import { PALETTE_U32 } from './pixelPalette';
 import { ART_MATERIAL_SIZE, loadAuthoredMaterials, markSecretStone, mirrorMaterial, jointedRibMaterial } from './authoredMaterials';
@@ -181,6 +188,8 @@ interface EnemyBillboardNode {
   spriteId: EnemySpriteId;
   artId: EnemyArtId;
   walkFromX:number; walkFromZ:number; walkToX:number; walkToZ:number; walkStartedAt:number;
+  /** A winged foe's height over the floor and when it was last moved (wingedFlight.ts). */
+  wingY?:number; wingAt?:number;
   group: THREE.Group;
   bodyMesh: THREE.Mesh;
   bodyMat: THREE.MeshStandardMaterial;
@@ -193,7 +202,7 @@ interface EnemyBillboardNode {
   wraithModel?: WraithModel;
   spiderModel?: SpiderModel;
   web?:ReturnType<typeof createWebWrap>;
-  caveModel?: CaveCreatureModel; giantModel?:StoneGiantModel; flyModel?:FlyModel;
+  caveModel?: CaveCreatureModel; giantModel?:StoneGiantModel; flyModel?:FlyModel|WingedModel;
   lastIntentIndex: number;
   attackStartedAt: number;
   vitAttackKind?:EnemyIntentKind;
@@ -339,6 +348,7 @@ export class Dungeon3DRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private muscaVision: MuscaVision|null=null;
   private araneaVision: AraneaVision|null=null;
+  private wingedVision:WingedVision|null=null;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private chestGlance = 0;
@@ -457,6 +467,8 @@ export class Dungeon3DRenderer {
   private readonly sitterEyes=new THREE.Matrix4();
   /** The eyes are out over the grounds (outdoorFlight.ts): they see far, and the grounds themselves are in the way. */
   public aloft=false;
+  /** The eyes have left the house by the window: nothing of the house is drawn with them. */
+  public away=false;
   /** The floor that stands built now. */
   private builtFloor:number|null=null;
   private outdoorIndex:OutdoorRayIndex|null=null;
@@ -485,6 +497,14 @@ export class Dungeon3DRenderer {
     const normal=h.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
     if(normal.dot(dir)>0)normal.negate();return {point:h.point.clone(),normal,distance:h.distance};
   }
+  /** Nearby real flame anchors, used by the winged roost controller. */
+  public wingedFire(at:THREE.Vector3):THREE.Vector3|undefined{
+    let best:THREE.Vector3|undefined,d=2.2;
+    const take=(p:THREE.Vector3)=>{const r=p.distanceTo(at);if(r<d){best=p;d=r;}};
+    for(const light of this.worldLights)if(light.kind==='sconce'&&light.baseIntensity>0)take(new THREE.Vector3(light.x,light.y,light.z));
+    if(this.torchLight.visible&&this.torchLight.intensity>0)take(this.torchLight.getWorldPosition(new THREE.Vector3()));
+    return best;
+  }
   private caveRenderer:CaveChunkRenderer|null=null;
   private readonly warmedApertures=new WeakSet<THREE.Group>();
   private apertureWarmPending=false;
@@ -493,6 +513,8 @@ export class Dungeon3DRenderer {
   private enemyNodes = new Map<string, EnemyBillboardNode>();
   private readonly guardianLight=new THREE.PointLight(0xff8a36,0,6.5,2);
   private containerGroup: THREE.Group;
+  /** What lies within a jackdaw's reach, and what is held in its beak (game/beakThings.ts). */
+  private readonly beakNodes=new Map<string,THREE.Group>();
   private containerNodes = new Map<string, { group: THREE.Group; looted: boolean; glint: THREE.Object3D | null }>();
   private readonly crateNodes = new Map<string, THREE.Group>();
   private worldLights: WorldLightAnchor[] = [];
@@ -769,6 +791,8 @@ export class Dungeon3DRenderer {
       spider_mother:this.buildSpriteFrameSet(buildNativeSpiderSprite(true),true),
       spiderling:this.buildSpriteFrameSet(buildNativeSpiderSprite(false),true),
       giant_fly: this.buildSpriteFrameSet(buildNativeGiantFlySprite(),false),
+      bat:this.buildSpriteFrameSet(buildNativeWingedSprite(true),false),giant_bat:this.buildSpriteFrameSet(buildNativeWingedSprite(true),false),
+      jackdaw:this.buildSpriteFrameSet(buildNativeWingedSprite(false),false),giant_jackdaw:this.buildSpriteFrameSet(buildNativeWingedSprite(false),false),
       giant_rat: this.buildSpriteFrameSet(buildNativeGiantRatSprite(),true),
       giant_snake: this.buildSpriteFrameSet(buildNativeGiantSnakeSprite(),true),
       giant_toad: this.buildSpriteFrameSet(buildNativeGiantToadSprite(),true),
@@ -1593,20 +1617,22 @@ export class Dungeon3DRenderer {
     this.updateExplorationCards(state,timeSec);
     this.updateContainers(state, timeSec);
     this.updateCrates(state, timeSec);
+    this.updateBeakThings(state, anim.beakCarry, timeSec);
     this.syncWater(state, timeSec);
     this.camera.getWorldDirection(_vLook);const flat=Math.hypot(_vLook.x,_vLook.z)||1;
     this.catModel.update(state,timeSec,dt,{x:worldX,z:worldZ,fx:_vLook.x/flat,fz:_vLook.z/flat,moving:this._isCameraMoving});dressCat(this.catModel.root,state.catBond?.coat??'black');
     // She waits above while he is down the rope or up on the rock, and in the house while his eyes are out of it
-    if(onLevel(state)||this.aloft)this.catModel.root.visible=false;
+    if(onLevel(state)||this.away)this.catModel.root.visible=false;
     const rtView=anim.realtimeView,soul=rtView?.soul??null;
     this.catStage.enter(rtView?.cat??null,!!soul&&soul.kind!=='fly');
     // A fly sees wide, and from a finger's width off a loaf. Whoever looks through her eyes sees as she does: the
     // one who has become her, and the director's watcher, whose sight goes over as gradually as the camera.
     const spiderEyes=!shot&&soul?.kind==='fly'&&soul.spider;
-    const flyEyes=shot?shot.k:soul?.kind==='fly'&&!soul.spider?1:0;
-    const fov=64+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes+(spiderEyes?soul?.form==='mother'?24:18:0),near=shot||spiderEyes?.02:.12;
+    const winged=!shot&&soul?.spell&&isWingedSpell(soul.spell)?soul.spell:undefined;
+    const flyEyes=shot?shot.k:soul?.kind==='fly'&&!soul.spider&&!winged?1:0;
+    const fov=(winged==='monedula'?(soul?.focus?53:86):winged==='vespertilio'?80:64)+(muscaVerticalFov(this.camera.aspect)-64)*flyEyes+(spiderEyes?soul?.form==='mother'?24:18:0),near=shot||spiderEyes?.02:.12;
     if(this.camera.fov!==fov||this.camera.near!==near){this.camera.fov=fov;this.camera.near=near;this.camera.updateProjectionMatrix();}
-    const body=this.emptyBody.root;body.visible=!!soul&&!this.aloft;
+    const body=this.emptyBody.root;body.visible=!!soul&&!this.away;
     if(soul||(state.catBond?.level??0)>=CAT_POWERS.become.level)this.emptyBody.fetch();
     if(soul){body.position.set(soul.x*CELL_SIZE,terrainHeight(state,soul.x*CELL_SIZE,soul.y*CELL_SIZE),soul.y*CELL_SIZE);body.rotation.y=Math.PI/2-soul.yaw;this.emptyBody.update(timeSec,state.torchFuel>0);}
     const petted=!!state.catBond?.trip.care;if(petted&&this.catPetted===false)this.catModel.pet();this.catPetted=petted;
@@ -1642,6 +1668,7 @@ export class Dungeon3DRenderer {
       this.muscaVision??=new MuscaVision();
       this.muscaVision.paint(this.renderer,this.camera.aspect,!!floorMap.isOutdoors,flyEyes);
     }
+    if(winged){this.wingedVision??=new WingedVision();this.wingedVision.paint(this.renderer,this.scene,this.camera,winged,!!soul?.focus,soul?.echoAt);}
     if(spiderEyes){
       this.araneaVision??=new AraneaVision();
       this.araneaVision.paint(this.renderer,this.camera.aspect,soul?.form??'young');
@@ -2090,6 +2117,14 @@ export class Dungeon3DRenderer {
       else if(!bound&&node.web){node.web.dispose();node.web=undefined;}
       node.group.visible=anim.realtimeView?.soul?.targetId!==enemy.id&&!(anim.director?.enemyId===enemy.id&&anim.director.k>.5);
       if(!node.group.visible)continue;
+      const wingedPet=node.flyModel&&anim.wingedPets?.get(enemy.id);
+      if(wingedPet){
+        node.group.position.copy(wingedPet.position);node.shadowMesh.visible=node.windupRing.visible=false;
+        node.bodyMesh.position.set(0,0,0);node.bodyMesh.rotation.set(0,node.flyModel!.ready?0:Math.atan2(camPos.x-wingedPet.position.x,camPos.z-wingedPet.position.z),0);node.bodyMesh.scale.setScalar(1);
+        node.bodyMat.visible=!node.flyModel!.ready;node.flyModel!.root.quaternion.copy(wingedPet.quaternion);
+        node.flyModel!.pose(timeSec,wingedPet.airborne);
+        node.wingY=wingedPet.position.y;node.wingAt=timeSec;continue;
+      }
       const pet=node.flyModel&&anim.flyPets?.get(enemy.id);
       if(pet){
         // a friend about her room: the model hangs as told, with none of the shadow and signs of a foe on a square
@@ -2177,7 +2212,15 @@ export class Dungeon3DRenderer {
       }
       const ex = ground?.x ?? (rtSnap ? targetX : node.walkFromX+(node.walkToX-node.walkFromX)*walking.travel);
       const ez = ground?.z ?? (rtSnap ? targetZ : node.walkFromZ+(node.walkToZ-node.walkFromZ)*walking.travel);
-      const hoverY = enemy.sprite==='giant_fly'?.83+Math.sin(timeSec*7+enemy.x)*.11-(rtSnap?.lungeAmount??0)*.32 : enemy.sprite === 'wraith' ? 0.14 + Math.sin(timeSec * 2.5) * 0.07 : 0;
+      // A giant on the wing climbs, gathers and stoops; one at rest hangs where it was put, or stands if it is a bird in the open
+      const winged=wingedSpell(enemy.sprite),roofed=!getLocationInfo(state).isOutdoors,resting=!!winged&&dormantWinged(enemy);
+      let wingPitch=0,wingY=resting?(winged==='monedula'&&!roofed?.2:FOE_FLIGHT.rest):0;
+      if(winged&&!resting){
+        const flown=flyFoe(node.wingY??FOE_FLIGHT.rest,foeHeight(winged,{state:rtSnap?.aiState,windup:rtSnap?.windupProgress,lunge:rtSnap?.lungeAmount,time:timeSec,phase:enemy.x,roofed}),rtSnap?.aiState==='strike',timeSec-(node.wingAt??timeSec));
+        wingY=flown.y;wingPitch=flown.pitch;
+      }
+      if(winged){node.wingY=wingY;node.wingAt=timeSec;}
+      const hoverY = winged?wingY:enemy.sprite==='giant_fly'?.83+Math.sin(timeSec*7+enemy.x)*.11-(rtSnap?.lungeAmount??0)*.32 : enemy.sprite === 'wraith' ? 0.14 + Math.sin(timeSec * 2.5) * 0.07 : 0;
       const dx = ex-camPos.x;
       const dz = ez-camPos.z;
       const dist = Math.max(0.01,Math.hypot(dx,dz));
@@ -2189,7 +2232,7 @@ export class Dungeon3DRenderer {
           ? motion.lunge*(node.blocked?.45:1)*lungeScale
           : 0;
       const displacement=model?0:recoil-lunge;
-      node.group.position.set(ex+dx/dist*displacement,0,ez+dz/dist*displacement);
+      node.group.position.set(ex+dx/dist*displacement,winged&&!roofed?terrainHeight(state,ex,ez):0,ez+dz/dist*displacement);
       const walkLift=!isActive&&!rtSnap&&walking.moving
         ? walking.stride*(enemy.sprite==='giant_toad'?.14:enemy.sprite==='giant_snake'||enemy.sprite==='wraith'?0:.035):0;
       const billboardYaw=Math.atan2(camPos.x-ex,camPos.z-ez);
@@ -2198,9 +2241,9 @@ export class Dungeon3DRenderer {
       node.bodyMesh.rotation.y=model?0:billboardYaw;
       if(node.flyModel){
         node.bodyMat.visible=!node.flyModel.ready;
-        node.flyModel.pose(timeSec+enemy.x*.03);
-        node.flyModel.root.rotation.y=yaw-billboardYaw;
-        node.flyModel.root.rotation.x=(rtSnap?.lungeAmount??0)*.32;
+        node.flyModel.pose(timeSec+enemy.x*.03,!resting);
+        node.flyModel.root.rotation.order='YXZ';
+        node.flyModel.root.rotation.set((rtSnap?.lungeAmount??0)*.32+wingPitch,yaw-billboardYaw,0);
       }
       node.bodyMesh.rotation.z=set.authored && measuredHit>0.01 ? Math.sin(measuredHit*Math.PI)*0.065 : 0;
       node.bodyMesh.scale.set(1,1,1);
@@ -2365,7 +2408,7 @@ export class Dungeon3DRenderer {
   private createEnemyNode(enemy: DungeonEnemy): EnemyBillboardNode {
     const artId=enemyArtId(enemy),set=this.spriteSets[artId];
     // Physically realistic heights relative to 2.65m Gothic wall height!
-    const baseH = enemy.sprite==='giant_fly'?.55:enemy.sprite==='stone_giant'?6.6:(enemy.sprite==='spider_mother'?1.1:enemy.sprite==='spiderling'?.52:enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
+    const baseH = wingedSpell(enemy.sprite)?(isWingedFriend(enemy)?.36:.7):enemy.sprite==='giant_fly'?.55:enemy.sprite==='stone_giant'?6.6:(enemy.sprite==='spider_mother'?1.1:enemy.sprite==='spiderling'?.52:enemy.sprite === 'wolf' ? 1.06 : enemy.sprite === 'wraith' ? 1.88 : enemy.sprite==='giant_rat'?1.13:enemy.sprite==='giant_snake'?1.70:enemy.sprite==='giant_toad'?1.32:enemy.sprite==='fire_guardian'?1.96:1.82) * (set.heightScale??1);
     const baseW = enemy.sprite==="stone_giant"?4.86:baseH * set.aspect;
 
     // Shift geometry up so local y = 0 sits EXACTLY at footBottomY (zero floating!)
@@ -2388,8 +2431,9 @@ export class Dungeon3DRenderer {
     const bodyMesh = new THREE.Mesh(geo, bodyMat);
     bodyMesh.castShadow = !this.isSoftwareGl;
     let vitModel:SmugglerVitModel|undefined,wolfModel:WolfModel|undefined,wraithModel:WraithModel|undefined,spiderModel:SpiderModel|undefined,caveModel:CaveCreatureModel|undefined;
-    const flyModel=enemy.sprite==='giant_fly'?new FlyModel():undefined;
-    if(flyModel){flyModel.root.scale.setScalar(isFriendlyFly(enemy)?FLY_PET.scale:1);bodyMesh.add(flyModel.root);}
+    const winged=wingedSpell(enemy.sprite);
+    const flyModel=winged?new WingedModel(winged,isWingedFriend(enemy)):enemy.sprite==='giant_fly'?new FlyModel():undefined;
+    if(flyModel){if(!winged)flyModel.root.scale.setScalar(isFriendlyFly(enemy)?FLY_PET.scale:1);bodyMesh.add(flyModel.root);}
     const giantModel=enemy.sprite==='stone_giant'?new StoneGiantModel():undefined;
     if(giantModel){bodyMat.visible=false;bodyMesh.castShadow=false;bodyMesh.add(giantModel.root);}
     const kind=namedModel(enemy,!!set.authored);
@@ -2797,6 +2841,30 @@ export class Dungeon3DRenderer {
           const pulse = 0.88 + Math.sin(timeSec * 3.4 + c.x + c.y) * 0.18;
           node.glint.scale.setScalar(pulse);
         }
+      }
+    }
+  }
+
+  /** The thing held in the beak rides with the eyes, a little under them; the others lie where the rules say. */
+  private updateBeakThings(state:GameState,held:string|undefined,timeSec:number):void{
+    const lying=beakThingsOn(state,state.floor),carried=BEAK_THINGS.find(t=>t.id===held);
+    const want=new Map(lying.map(l=>[l.thing.id,l]));
+    for(const [id,node] of this.beakNodes){
+      if(want.has(id)||carried?.id===id)continue;
+      node.removeFromParent();disposeBeakModel(node);this.beakNodes.delete(id);
+    }
+    for(const thing of carried&&!want.has(carried.id)?[...lying.map(l=>l.thing),carried]:lying.map(l=>l.thing)){
+      let node=this.beakNodes.get(thing.id);
+      if(!node){node=createBeakModel(thing.item);this.beakNodes.set(thing.id,node);}
+      const spark=node.getObjectByName('beak_spark')!;
+      if(carried?.id===thing.id){
+        if(node.parent!==this.camera){this.camera.add(node);node.position.set(0,-.085,-.3);node.rotation.set(.15,.12,0);node.scale.setScalar(.55);}
+        spark.visible=false;
+      }else{
+        const {x,y,h}=want.get(thing.id)!.place,wx=x*CELL_SIZE,wz=y*CELL_SIZE;
+        if(node.parent!==this.containerGroup){this.containerGroup.add(node);node.scale.setScalar(1);node.rotation.set(0,hashTile(Math.floor(x),Math.floor(y),37)*6.28,0);}
+        node.position.set(wx,terrainHeight(state,wx,wz)+h,wz);
+        spark.visible=true;spark.scale.setScalar(.7+Math.sin(timeSec*4+x+y)*.35);spark.rotation.y=timeSec*2;
       }
     }
   }
@@ -3930,7 +3998,7 @@ export class Dungeon3DRenderer {
     for (const t of this.ownedTextures) t.dispose();
 
     this.muscaVision?.dispose();this.muscaVision=null;
-    this.araneaVision?.dispose();this.araneaVision=null;
+    this.araneaVision?.dispose();this.araneaVision=null;this.wingedVision?.dispose();this.wingedVision=null;
     this.renderer.dispose();
   }
 }

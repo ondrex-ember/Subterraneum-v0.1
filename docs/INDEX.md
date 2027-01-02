@@ -16,7 +16,6 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 
 | Oblast | Karta | Kde to žije | Hlídač | Stav |
 |---|---|---|---|---|
-| Obsah a kód (co patří do dat) | `OBSAH.md` | `contentCheck.ts`, `maps/*.json` | `catalog.test.ts` | **golden** |
 | Mapa | `JADRO-MAPY.md`, `jadro-mapy.json` | `precinctData.ts`, `maps/precinct-edits.json` | `precinctLock.test.ts` | **uzamčeno** |
 | Podzemí a spojky pater | `PODZEMI.md` | `connectors.ts`, `wellPassage.ts`, `undercroft.ts` | `connectors.test.ts` | **golden**; věci na zemi ve spojce zatím nesdílené |
 | Přechody mezi mapami pěšky (švy) | `PODZEMI.md` | `seams.ts`, `connectors.ts`, `landView.ts` | `seams.test.ts` | **golden** |
@@ -30,6 +29,8 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Hlášky | `HLASKY-NPC.md` | `speech.ts`, `Banderole.tsx` | `speech.test.ts`, `banderole.test.ts` | **golden** |
 | Vlastní poznámky | `POZNAMKY.md` | `notes.ts`, `NotesPage.tsx` | `notes.test.ts` | **golden** |
 | Veřejná edice | `VEREJNA-EDICE.md` | `edition.ts`, `editionGate.ts` | `edition.test.ts`, `cellaPublicGame.test.ts` | **golden**; cesta nahoru zavřená, Cella se základem připravená |
+| Netopýr a kavka (přátelé, obři, trasy, křídla) | `VESPERTILIO-MONEDULA.md` | `wingedRoutes.ts`, `wingedPet.ts`, `wingedFoes.ts`, `wingedFlight.ts`, `wingedModel.ts` | `winged.test.ts`, `wingedRoutes.test.ts`, `wingedFoes.test.ts`, `wingBeat.test.ts` | **golden**; v dynamické jeskyni se nelétá |
+| Vtělení z admin Celly a zobák | `VTELENI.md` | `adminBodies.ts`, `adminFlight.ts`, `beakThings.ts`, `beakModels.ts` | `adminBodies.test.ts`, `adminFlight.test.ts`, `beakThings.test.ts` | **golden**; zobák má zatím jednu věc, zakázka žádná |
 | Admin Cella | `ADMIN.md` | `admin.ts`, `edition.ts`, `adminFlight.ts` | `admin.test.ts`, `adminPocket.test.ts`, `adminFlight.test.ts` | **golden**; S1 cela, S2 moucha, S3 let ven, S4 funkce, S7 zkoušení |
 | Vybavení Celly a co z ní dostane veřejnost | `CELLA-FUNKCE.md` | `cellaFeatures.ts`, `cellaAdmin.ts`, `maps/cella-public.json`, `CellaListPanel.tsx` | `cellaFeatures.test.ts`, `cellaPublicGame.test.ts` | **golden**; platí ve veřejné edici (S5) |
 | Zkoušení v admin Celle (obloha, věci, výkon) | `ZKOUSENI.md` | `adminTrial.ts`, `frameMeter.ts`, `AdminTrialPanel.tsx` | `adminTrial.test.ts` | **golden** (S7) |
@@ -59,6 +60,9 @@ Pořadí prací: `ROADMAP.md`. Modely a zvuky: `PREHLED.md`.
 | Co | Kde |
 |---|---|
 | Chléb v košíku, sýr, drobky (`JIDLO.md`) | `foodModels.ts` |
+| Obchůzka letce po zastávkách s odpočinkem ([VESPERTILIO-MONEDULA.md](VESPERTILIO-MONEDULA.md)) | `createWingedPet` v `wingedPet.ts`, data `wingedRoutes.ts` |
+| Mávání ptačích a netopýřích křídel | `wingBeat` v `wingedFlight.ts` |
+| Malá věc ve světě, kterou donese pták ([VTELENI.md](VTELENI.md)) | `BEAK_THINGS` v `beakThings.ts`, `createBeakModel` v `beakModels.ts` |
 | Autopilot mouchy: místa přistání a volná chůze po stěnách a klenbě (`AUTOPILOT.md`) | `flyAutopilot.ts`, vzor míst `cellaTray.ts` |
 | Mušší zrak (fasety a falešné barvy nad hotovým snímkem) | `MuscaVision` v `muscaVision.ts` |
 | Pavoučí zrak, lezení s vláknem a chvění ([ARANEA.md](ARANEA.md)) | `AraneaVision`, `araneaMotion.ts`, `araneaSense.ts` |

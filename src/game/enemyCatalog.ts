@@ -6,7 +6,7 @@ import type {DungeonEnemy,EnemyIntent,EnemyLook,EnemySpriteId,FloorId,LootEntry}
  * and its book all read it from here. Named foes of the static floors (Vít, the wolf of the Morava, the censer
  * wraith) are people of their own and keep their numbers in static-floors.json.
  * `depth` is the distance from the authored cave; it matters only to species that live down there. */
-export type SpeciesId='giant_rat'|'giant_snake'|'giant_toad'|'spiderling'|'spider_mother'|'wolf'|'cave_dog'|'smuggler'|'miner'|'wraith'|'miner_wraith'|'fire_guardian'|'fire_guardian_olda'|'stone_giant'|'giant_fly';
+export type SpeciesId='giant_rat'|'giant_snake'|'giant_toad'|'spiderling'|'spider_mother'|'wolf'|'cave_dog'|'smuggler'|'miner'|'wraith'|'miner_wraith'|'fire_guardian'|'fire_guardian_olda'|'stone_giant'|'giant_fly'|'bat'|'giant_bat'|'jackdaw'|'giant_jackdaw';
 type Strength=Pick<DungeonEnemy,'name'|'subtitle'|'hp'|'ac'|'atkBonus'|'xpReward'|'loot'|'dnd'|'intents'>;
 export interface Species{
  id:SpeciesId;
@@ -94,6 +94,14 @@ const LIST:Species[]=[
    dnd:{archetype:'beast',abilities:{sil:5,obr:19,odo:7,int:1,mou:13,cha:3},moraleDc:9,fleeHpRatio:.2,resistances:[],vulnerabilities:['fire'],traitLabel:'Rychlý let · Slabina: oheň · Musca'},
    intents:[{kind:'quick',label:'Bodnutí sosákem',damageRange:[2,4],detail:'Krátký rychlý výpad'},heavy('Střemhlavý nálet',[3,5],'Ustup nebo kryj družinu')]})},
 
+ ...(['bat','giant_bat','jackdaw','giant_jackdaw'] as const).map((id):Species=>{
+  const bat=id==='bat'||id==='giant_bat',friend=id==='bat'||id==='jackdaw';
+  const name=bat?(friend?'Přátelský netopýr':'Obří netopýr'):(friend?'Přátelská kavka':'Obří kavka');
+  return {id,sprite:id,label:name,badge:bat?'V':'M',color:bat?'#887b69':'#75808a',lore:friend?'Přátelský host převtělení.':'Brání se, pokud jej vyrušíš útokem.',
+   strength:fixed({name,subtitle:bat?'Vespertilio':'Monedula',hp:bat?(friend?18:45):(friend?25:50),ac:14,atkBonus:friend?0:4,xpReward:friend?0:20,loot:[],
+    dnd:{archetype:'beast',abilities:{sil:8,obr:16,odo:12,int:3,mou:15,cha:4},moraleDc:10,fleeHpRatio:.2,resistances:[],vulnerabilities:[],traitLabel:friend?'Přátelský host':'Neutrální do vyrušení'},
+    intents:[{kind:'quick',label:bat?'Kousnutí':'Klovnutí',damageRange:friend?[0,0]:bat?[5,8]:[6,10],detail:'Krátký nálet'}]})};
+ }),
 ];
 export const ENEMY_SPECIES:readonly SpeciesId[]=LIST.map(s=>s.id);
 const BY_ID=Object.fromEntries(LIST.map(s=>[s.id,s])) as Record<SpeciesId,Species>;

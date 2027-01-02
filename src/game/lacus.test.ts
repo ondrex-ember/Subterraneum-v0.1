@@ -1,3 +1,4 @@
+import {isCellaFriend} from './cellaSpider';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -24,7 +25,7 @@ test('Lacus ladder goes both ways without touching the old sealed gate or openin
  assert.equal(n.floors[2].tiles[7][7].kind,'sealed_deep');
  const gate=fresh();gate.floor=2;gate.x=6;gate.y=7;gate.dir=1;
  assert.match(getContextualInteractLabel(gate)??'',/zapečetěnou bránu/);
- assert.equal(n.floors[3],undefined);assert.equal(n.enemies.filter(e=>e.floor===LACUS).length,0);
+ assert.equal(n.floors[3],undefined);assert.equal(n.enemies.filter(e=>e.floor===LACUS&&!isCellaFriend(e)).length,0,'no foe by the lake, only the resident bat');
  assert.equal(n.x+LACUS_ORIGIN.dx,LACUS_CRYPT.x);assert.equal(n.y+LACUS_ORIGIN.dy,LACUS_CRYPT.y);
  const back=interactDungeon(n).state;assert.deepEqual([back.floor,back.x,back.y],[2,5,6]);
  assert.deepEqual(back.world,before);

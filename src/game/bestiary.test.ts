@@ -38,9 +38,9 @@ test('Catalog: every species has one strength, wherever it is placed, and is dra
  assert.notEqual(speciesStrength('giant_rat').intents,speciesStrength('giant_rat').intents,'copies, never the catalog itself');
 });
 
-test('Bestiary: the cage-sized catalog lives in cages, without experience and loot',()=>{
+test('Bestiary: existing cage roster remains unchanged; winged forms are editor species and Cella friends',()=>{
  const caged=createInitialEnemies().filter(e=>e.caged);
- assert.deepEqual(caged.map(e=>speciesOfEnemy(e).id).sort(),ENEMY_SPECIES.filter(id=>id!=='stone_giant').sort());
+ assert.deepEqual(caged.map(e=>speciesOfEnemy(e).id).sort(),ENEMY_SPECIES.filter(id=>!['stone_giant','bat','giant_bat','jackdaw','giant_jackdaw'].includes(id)).sort());
  const s=fresh();
  for(const e of caged){assert.ok(isCaged(s,e),e.id);assert.equal(e.xpReward,0);assert.deepEqual(e.loot,[]);}
 });
@@ -150,7 +150,7 @@ test('Save: crates survive, an expedition from before gets the hall and keeps ev
  assert.equal(g.width,now.width);assert.equal(g.height,now.height);
  assert.equal(g.tiles[3][4].kind,'door_open');assert.equal(g.tiles[7][4].kind,'secret_open');assert.ok(g.tiles[7][3].chalkMark&&g.explored[7][3]);
  assert.equal(g.tiles[8][7].lockKey,'bestiary_key');assert.ok(g.tiles[5][0].looseBrick);
- assert.equal(got.enemies.filter(e=>e.caged).length,ENEMY_SPECIES.filter(id=>id!=='stone_giant').length);assert.ok(got.enemies.find(e=>e.id==='smuggler_vit')!.defeated);
+ assert.equal(got.enemies.filter(e=>e.caged).length,ENEMY_SPECIES.filter(id=>!['stone_giant','bat','giant_bat','jackdaw','giant_jackdaw'].includes(id)).length);assert.ok(got.enemies.find(e=>e.id==='smuggler_vit')!.defeated);
  assert.equal(installBestiary(got),false,'only once');
  const own=fresh();own.floors[1]={...f,tiles:f.tiles.map(r=>r.map(t=>({...t})))};own.floors[1].tiles[6][6]={kind:'floor'};
  assert.equal(installBestiary(own),false,'a cellar somebody rebuilt stays as it is');

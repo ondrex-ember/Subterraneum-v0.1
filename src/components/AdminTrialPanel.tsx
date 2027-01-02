@@ -1,6 +1,7 @@
 /** The Admin Cella's trials (docs/ZKOUSENI.md): the sky as the author wants it, things and body at will, and the
  * frame meter. A tag on the picture opens it and tells what is being tried. */
 import {useState} from 'react';
+import {ADMIN_BODIES,type AdminBody} from '../game/adminBodies';
 import {DAY_MOMENTS,KIT_ITEMS,NO_TRIAL,SEASONS,WEATHERS,clockText,skyTried,trialHour,trialText,type KitAct,type Trial} from '../game/adminTrial';
 import {BAG_PLACES,bagCount,bagPlacesUsed} from '../game/inventory';
 import {itemName,type ItemId} from '../game/itemCatalog';
@@ -8,9 +9,9 @@ import {stoveLit} from '../game/stove';
 import {WEATHER_LABELS,type TitleAtmosphere} from '../game/titleAtmosphere';
 import type {GameState} from '../game/types';
 
-export function AdminTrialPanel({trial,sky,state,note,onTrial,onKit,onClose}:{
+export function AdminTrialPanel({trial,sky,state,note,onTrial,onKit,onBody,onClose}:{
  trial:Trial;/** The sky as the picture has it now. */sky:TitleAtmosphere;state:GameState;note:string|null;
- onTrial:(trial:Trial)=>void;onKit:(act:KitAct)=>void;onClose:()=>void}){
+ onTrial:(trial:Trial)=>void;onKit:(act:KitAct)=>void;onBody:(body:AdminBody)=>void;onClose:()=>void}){
  const [item,setItem]=useState<ItemId>('axe');
  // A click gives the keys back to the room behind
  const give=(e:{currentTarget:HTMLElement})=>e.currentTarget.blur();
@@ -25,6 +26,19 @@ export function AdminTrialPanel({trial,sky,state,note,onTrial,onKit,onClose}:{
    <button type="button" className="fc08-close" aria-label="Zavřít" onClick={onClose}>×</button></div>
   <small role="status" data-testid="trial-sky">Na obrazovce: {sky.everydayLabel}, {sky.canonicalLabel} · {sky.weatherLabel}{sky.temperatureC===null?'':' · '+sky.temperatureC+' °C'}</small>
   {note&&<small role="status" className="cella-trial-note" data-testid="trial-note">{note}</small>}
+
+  <fieldset><legend>Vtělení</legend><div className="cella-chips">
+   {ADMIN_BODIES.map(b=><button key={b.id} type="button" className="fc08-action" data-testid={'trial-body-'+b.id}
+     onClick={e=>{give(e);onBody(b.id);}}>{b.label}</button>)}
+  </div>
+  <small>Bez ceny, bez času, odkudkoli z místnosti. Zpět klávesou Y nebo tlačítkem Návrat.</small></fieldset>
+
+  <fieldset><legend>Protivník</legend><div className="cella-chips">
+   {act('foe-bat','Obří netopýr',{kind:'foe',spell:'vespertilio'})}
+   {act('foe-jackdaw','Obří kavka',{kind:'foe',spell:'monedula'})}
+   {act('foe-away','Odvolat',{kind:'foeAway'})}
+  </div>
+  <small>Cvičný, bez zkušeností a kořisti. Zaútočí až po prvním úderu.</small></fieldset>
 
   <fieldset><legend>Čas</legend><div className="cella-chips">
    {chip('time-live','Teď',trial.time===null,()=>onTrial({...trial,time:null}))}

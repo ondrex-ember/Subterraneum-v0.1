@@ -16,6 +16,8 @@ Autorova kopie Celly mimo svět. Stejná místnost a stejná hra, jen s vlastní
 - Veřejná edice a hra poslaná ze Scriptoria admin nemají.
 
 ## Moucha bez limitů (S2)
+Totéž dnes platí pro všechna těla z oddílu níže.
+
 Stojíš v admin Celle a dáš Muscu obvyklou cestou (klávesa `Y`, tlačítko Musca). V adminu:
 - nestojí klid, nemá čas (panel ukazuje ∞) ani cooldown,
 - nemusíš být u ní ani na ni koukat, vezme tě odkudkoli z místnosti,
@@ -49,6 +51,9 @@ Heslo jen drží běžného hráče venku. Hra běží v prohlížeči, kdo čte
 ## Sprinty
 S1 oddělit (hotovo) → S2 admin moucha v Celle (hotovo) → S3 let oknem nad klášter (hotovo) → S4 admin funkce (hotovo) → S5 veřejný základ Celly (hotovo) → S6 živý model kláštera na stole (hotovo) → S7 zkoušení (hotovo).
 
-**Dál (domluveno 2. 1. 2027, zatím nezačato):** letové převtělení v admin Celle do kavky a netopýra, potom S8: nová veřejná hra od nuly.
+## Vtělení (od 2. 1. 2027)
+Zkoušení → **Vtělení**: moucha, pavouček, matka pavouků, netopýr, kavka, kočka. Kavka nosí věci v zobáku. Vše v `VTELENI.md`. Zkoušení → **Protivník** přivolá cvičného obřího netopýra nebo kavku (`VESPERTILIO-MONEDULA.md`).
+
+**Dál:** ladění veřejných zakázek, potom S8: nová veřejná hra od nuly.
 
 **Hlídač:** `src/game/admin.test.ts`, `src/game/adminPocket.test.ts`, `src/game/adminFlight.test.ts`, `src/game/outdoorFlight.test.ts`, `src/game/cellaFeatures.test.ts`, `src/game/abbeyModel.test.ts`, `src/game/adminTrial.test.ts`.
